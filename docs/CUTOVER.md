@@ -86,7 +86,13 @@
 
 - 服务运行时已接入真实 OPC UA SecureChannel / CreateSession / ActivateSession / Read：`opcua_runtime` 可见 connected/polls/last_values/error；只支持 None/None/Anonymous、只读。
 - 本机 asyncua 双端证据 `docs/cutover/gateway-runtime-opcua-0.0.26.json`：DO 2.0→2.1、Flow 1020→1000；停 server 后 `state=error`、`all_connected=false`、`last_values=[]`，重启恢复；CLI 成功/失败见 `gateway-check-opcua-0.0.26.json` 与 `gateway-check-opcua-failclosed-0.0.26.json`。
-- 这是本机协议双端，不是现场 PLC/SCADA 验收；OPC UA 签名/加密/用户名认证、Write、Subscription、现场设备与 24 h soak 仍未完成；Cutover 判定不变。
+- 这是本机协议双端，不是现场 PLC/SCADA 验收；OPC UA 签名/加密/用户名认证、Subscription、现场设备与 24 h soak 仍未完成；Cutover 判定不变。
+
+## 4.7 0.0.27 增量（不改变 NO-GO）
+
+- OPC UA operator 写回已落地：`opcua.write[]` 显式映射，单次写新开 SecureChannel/Session，只接受 `Good`；成功后更新镜像并写审计，失败 502 且点值/审计不变。
+- 本机证据 `docs/cutover/gateway-write-opcua-0.0.27.json`：DO_SP 2.0→3.0，审计 #1，CLI 回读 3.0；`gateway-write-opcua-failclosed-0.0.27.json` 记录停 server 后 502、审计仍 #1。
+- 仅支持 `None/None/Anonymous`，写必须显式 `allow_insecure_write=true`；签名/加密/用户名认证仍无。现场设备与 24 h soak 未完成；Cutover 判定不变。
 
 ## 5. 重新评估条件
 

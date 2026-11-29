@@ -23,6 +23,7 @@ pub struct IndustrialHub {
     last_check: Arc<Mutex<Option<Value>>>,
     mqtt_runtime: Arc<Mutex<Value>>,
     opcua_runtime: Arc<Mutex<Value>>,
+    write_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +114,7 @@ impl IndustrialHub {
             last_check: Arc::new(Mutex::new(None)),
             mqtt_runtime: Arc::new(Mutex::new(mqtt_runtime)),
             opcua_runtime: Arc::new(Mutex::new(opcua_runtime)),
+            write_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -608,7 +610,7 @@ impl IndustrialHub {
         json!({ "adapters": adapters, "note": "模拟适配层：不连接真实 PLC；写入只更新网关镜像并进入审计链。" })
     }
 
-    pub fn write(&self, request: WriteRequest, actor: &str) -> Result<Value, ApiError> {
+    pub async fn write(&self, request: WriteRequest, actor: &str) -> Result<Value, ApiError> {
         if request.point_id.trim().is_empty() {
             return Err(ApiError::new(
                 axum::http::StatusCode::BAD_REQUEST,
@@ -625,19 +627,22 @@ impl IndustrialHub {
                 "value must be a finite number",
             ));
         }
-        let mut points = self.points.lock().expect("industrial points mutex");
-        let point = points
-            .iter_mut()
-            .find(|point| point.id == request.point_id)
-            .ok_or_else(|| {
-                ApiError::new(
-                    axum::http::StatusCode::NOT_FOUND,
-                    "POINT_NOT_FOUND",
-                    "Unknown industrial point",
-                    "point_id is not present in the adapter image",
-                )
-            })?;
-        if !point.writable {
+        let (point_id, min, max, writable) = {
+            let points = self.points.lock().expect("industrial points mutex");
+            let point = points
+                .iter()
+                .find(|point| point.id == request.point_id)
+                .ok_or_else(|| {
+                    ApiError::new(
+                        axum::http::StatusCode::NOT_FOUND,
+                        "POINT_NOT_FOUND",
+                        "Unknown industrial point",
+                        "point_id is not present in the adapter image",
+                    )
+                })?;
+            (point.id.clone(), point.min, point.max, point.writable)
+        };
+        if !writable {
             return Err(ApiError::new(
                 axum::http::StatusCode::CONFLICT,
                 "POINT_READ_ONLY",
@@ -645,22 +650,34 @@ impl IndustrialHub {
                 "telemetry mirror points cannot be written",
             ));
         }
-        if request.value < point.min || request.value > point.max {
+        if request.value < min || request.value > max {
             return Err(ApiError::new(
                 axum::http::StatusCode::UNPROCESSABLE_ENTITY,
                 "POINT_RANGE",
                 "Value outside point range",
-                format!(
-                    "{} must be between {} and {}",
-                    point.id, point.min, point.max
-                ),
+                format!("{point_id} must be between {min} and {max}"),
             ));
         }
-        if let Some(real) = &self.real {
-            self.write_real(real, &point.id, request.value)?;
-        }
-        let old_value = point.value;
-        point.value = request.value;
+
+        // One field write at a time. The points mutex is not held across the
+        // network await, so OPC UA/Modbus latency cannot stall the telemetry
+        // read path or the HTTP worker.
+        let _write_guard = self.write_lock.lock().await;
+        let field_write = if let Some(real) = &self.real {
+            self.write_real(real, &point_id, request.value).await?
+        } else {
+            Value::Null
+        };
+        let (updated, old_value) = {
+            let mut points = self.points.lock().expect("industrial points mutex");
+            let point = points
+                .iter_mut()
+                .find(|point| point.id == point_id)
+                .expect("validated point must still exist");
+            let old_value = point.value;
+            point.value = request.value;
+            (point.clone(), old_value)
+        };
         let reason = if request.reason.trim().is_empty() {
             "operator write".to_owned()
         } else {
@@ -671,7 +688,7 @@ impl IndustrialHub {
             .append_audit(
                 "industrial.write",
                 actor,
-                &point.id,
+                &point_id,
                 Some(old_value),
                 Some(request.value),
                 &reason,
@@ -685,19 +702,77 @@ impl IndustrialHub {
                 )
             })?;
         Ok(json!({
-            "point": point,
+            "point": updated,
             "previous_value": old_value,
+            "field_write": field_write,
             "audit": record,
         }))
     }
 
-    fn write_real(&self, real: &RealGateway, point_id: &str, value: f64) -> Result<(), ApiError> {
+    async fn write_real(
+        &self,
+        real: &RealGateway,
+        point_id: &str,
+        value: f64,
+    ) -> Result<Value, ApiError> {
         if let Some(error) = &real.error {
             return Err(ApiError::new(
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
                 "GATEWAY_CONFIG_ERROR",
                 "Gateway config is invalid",
                 error.clone(),
+            ));
+        }
+        let opcua_mapped = real
+            .config
+            .get("opcua")
+            .and_then(|opcua| opcua.get("write"))
+            .and_then(Value::as_array)
+            .map(|writes| {
+                writes
+                    .iter()
+                    .any(|write| write["point_id"].as_str() == Some(point_id))
+            })
+            .unwrap_or(false);
+        let modbus_mapped = real
+            .config
+            .get("modbus")
+            .and_then(|modbus| modbus.get("write"))
+            .and_then(Value::as_array)
+            .map(|writes| {
+                writes
+                    .iter()
+                    .any(|write| write["point_id"].as_str() == Some(point_id))
+            })
+            .unwrap_or(false);
+        if opcua_mapped && modbus_mapped {
+            return Err(ApiError::conflict(
+                "WRITE_MAPPING_CONFLICT",
+                format!(
+                    "{point_id} is mapped in both opcua.write and modbus.write; refusing an ambiguous field write"
+                ),
+            ));
+        }
+        if opcua_mapped {
+            let opcua = real.config.get("opcua").ok_or_else(|| {
+                ApiError::conflict("NO_WRITE_MAPPING", "opcua.write mapping is unavailable")
+            })?;
+            let detail = crate::opcua::write_once(opcua, point_id, value)
+                .await
+                .map_err(|error| {
+                    ApiError::new(
+                        axum::http::StatusCode::BAD_GATEWAY,
+                        "GATEWAY_WRITE_FAILED",
+                        "Real OPC UA write failed",
+                        error,
+                    )
+                })?;
+            return Ok(json!({"protocol": "opcua", "detail": detail}));
+        }
+        if !modbus_mapped {
+            return Err(ApiError::conflict(
+                "NO_WRITE_MAPPING",
+                format!("{point_id} has no opcua.write or modbus.write mapping"),
             ));
         }
         let modbus = real.config.get("modbus").ok_or_else(|| {
@@ -761,7 +836,8 @@ impl IndustrialHub {
                 "Real Modbus write failed",
                 error,
             )
-        })
+        })?;
+        Ok(json!({"protocol": "modbus", "register": register, "raw": raw}))
     }
 
     pub fn audit(&self, limit: usize) -> Result<Vec<AuditRecord>, ApiError> {
@@ -1023,8 +1099,8 @@ mod tests {
         server.join().expect("server");
     }
 
-    #[test]
-    fn real_modbus_write_is_forwarded_before_audit() {
+    #[tokio::test]
+    async fn real_modbus_write_is_forwarded_before_audit() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
         let endpoint = listener.local_addr().expect("addr").to_string();
         let server = std::thread::spawn(move || {
@@ -1050,6 +1126,7 @@ mod tests {
                 },
                 "tester",
             )
+            .await
             .expect("write");
         assert_eq!(result["point"]["value"], 1500.0);
         assert_eq!(result["audit"]["seq"], 1);
@@ -1158,8 +1235,39 @@ mod tests {
         assert_eq!(hub.adapters()["all_connected"], true);
     }
 
-    #[test]
-    fn unmapped_real_write_fails_closed_without_audit() {
+    #[tokio::test]
+    async fn conflicting_write_mappings_fail_closed() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({
+                "opcua": {"endpoint":"opc.tcp://127.0.0.1:1","write":[{"point_id":"influent.flow","node_id":"ns=2;s=Flow_SP"}]},
+                "modbus": {"endpoint":"127.0.0.1:1","write":[{"point_id":"influent.flow","register":10}]}
+            }),
+        );
+        let error = hub
+            .write(
+                WriteRequest {
+                    point_id: "influent.flow".to_owned(),
+                    value: 1500.0,
+                    client_id: "test".to_owned(),
+                    reason: "test".to_owned(),
+                },
+                "tester",
+            )
+            .await
+            .expect_err("conflicting mappings");
+        assert_eq!(error.code, "WRITE_MAPPING_CONFLICT");
+        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        let point = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "influent.flow")
+            .expect("point");
+        assert_eq!(point.value, 1000.0);
+    }
+
+    #[tokio::test]
+    async fn unmapped_real_write_fails_closed_without_audit() {
         let hub = IndustrialHub::with_real_config(
             store(),
             json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"timeout_seconds":0.2,"read":[]}}),
@@ -1174,13 +1282,14 @@ mod tests {
                 },
                 "tester",
             )
+            .await
             .expect_err("unmapped write");
         assert_eq!(error.code, "NO_WRITE_MAPPING");
         assert_eq!(hub.audit(5).expect("audit").len(), 0);
     }
 
-    #[test]
-    fn unreachable_real_write_keeps_value_and_audit_clean() {
+    #[tokio::test]
+    async fn unreachable_real_write_keeps_value_and_audit_clean() {
         let hub = IndustrialHub::with_real_config(
             store(),
             json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"timeout_seconds":0.2,"write":[{"point_id":"influent.flow","register":10}]}}),
@@ -1195,6 +1304,7 @@ mod tests {
                 },
                 "tester",
             )
+            .await
             .expect_err("unreachable write");
         assert_eq!(error.code, "GATEWAY_WRITE_FAILED");
         assert_eq!(hub.audit(5).expect("audit").len(), 0);

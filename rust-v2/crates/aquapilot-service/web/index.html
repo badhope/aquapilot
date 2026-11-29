@@ -2675,9 +2675,14 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
 
   async function loadIndustrial() {
     try {
-      const [points, adapters] = await Promise.all([api("/api/v1/industrial/points"), api("/api/v1/industrial/adapters")]);
+      const [points, adapters, audit] = await Promise.all([
+        api("/api/v1/industrial/points"),
+        api("/api/v1/industrial/adapters"),
+        api("/api/v1/industrial/audit?limit=1").catch(() => ({records: []})),
+      ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
+      if (audit.records?.[0]) state.industrial.last = audit.records[0];
       state.industrial.real = adapters.real === true;
       state.industrial.allConnected = adapters.all_connected === true;
       state.industrial.mqttRuntime = adapters.mqtt_runtime || null;
@@ -2704,7 +2709,8 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       const point = (state.industrial.points || []).find((item) => item.id === point_id);
       if (point) point.value = value;
       renderIndustrial();
-      toast(`已写入 ${point_id} = ${fmt(value, 3)}，审计 #${result.audit.seq}`);
+      const route = result.field_write?.protocol ? ` · ${result.field_write.protocol === "opcua" ? "OPC UA" : "Modbus"}` : "";
+      toast(`已写入 ${point_id} = ${fmt(value, 3)}${route}，审计 #${result.audit.seq}`);
     } catch (error) {
       toast(`写入失败：${error.message}`, "error");
     } finally { button.disabled = false; }

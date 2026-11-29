@@ -1,0 +1,66 @@
+{
+ "schema": "aquapilot.gateway.write.opcua.failclosed.v1",
+ "service_version": "0.0.27",
+ "config": "/tmp/gateway-service-027-opcua.json",
+ "scenario": "OPC UA server stopped; POST /api/v1/industrial/write must fail 502 before audit or point update",
+ "http_status": 502,
+ "response": {
+  "type": "urn:aquapilot:problem:GATEWAY_WRITE_FAILED",
+  "title": "Real OPC UA write failed",
+  "status": 502,
+  "detail": "OPC UA SecureChannel/session failed: BadCommunicationError: Could not connect to host 127.0.0.1:4841, Os { code: 111, kind: ConnectionRefused, message: \"Connection refused\" }",
+  "instance": "urn:aquapilot:request",
+  "code": "GATEWAY_WRITE_FAILED"
+ },
+ "point_image_after_failed_write": [
+  {
+   "point_id": "influent.flow",
+   "value": 1000.0,
+   "quality": "good"
+  },
+  {
+   "point_id": "aerobic.do",
+   "value": 3.0,
+   "quality": "good"
+  },
+  {
+   "point_id": "aerobic.kla",
+   "value": 8.0,
+   "quality": "good"
+  }
+ ],
+ "audit_records": [
+  {
+   "action": "industrial.write",
+   "actor": "local-dev",
+   "created_at": 1795912934,
+   "hash": "46c89e40aa7bedb019eca499028ddda794e9d84452985b1f5b800161a6c4c7b2",
+   "new_value": 3.0,
+   "previous_hash": "genesis",
+   "previous_value": 2.0,
+   "reason": "0.0.27 OPC UA write acceptance",
+   "seq": 1,
+   "target": "aerobic.do"
+  }
+ ],
+ "recovery": {
+  "all_connected": true,
+  "opcua_state": "connected",
+  "last_values": [
+   {
+    "point_id": "aerobic.do",
+    "value": 2.0
+   },
+   {
+    "point_id": "aerobic.kla",
+    "value": 8.0
+   },
+   {
+    "point_id": "influent.flow",
+    "value": 1000.0
+   }
+  ],
+  "note": "mock server restart resets DO_SP to 2.0; not a product rollback. The failed write happened before restart and left the point at 3.0."
+ },
+ "assertion": "failed field write leaves point value 3.0 and audit seq 1 unchanged"
+}

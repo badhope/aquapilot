@@ -192,7 +192,7 @@ async fn industrial_write(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let auth = state.security.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.subject)?;
-    let value = state.industrial.write(request, &auth.subject)?;
+    let value = state.industrial.write(request, &auth.subject).await?;
     Ok((StatusCode::CREATED, Json(value)))
 }
 
@@ -1133,7 +1133,7 @@ fn openapi_document() -> Value {
             "/api/v1/industrial/adapters": {"get": {"summary": "Industrial adapter health; real gateway includes last check", "responses": {"200": {"description": "OPC UA / Modbus / MQTT adapter states"}}}},
             "/api/v1/industrial/write": {
                 "post": {
-                    "summary": "Write a setpoint through the mock adapter or configured real Modbus mapping, then append audit",
+                    "summary": "Write a setpoint through a configured real OPC UA/Modbus mapping or the mock adapter, then append audit",
                     "requestBody": {"required": true, "content": {"application/json": {"schema": {
                         "type": "object", "required": ["point_id", "value"],
                         "properties": {"point_id": {"type": "string"}, "value": {"type": "number"}, "client_id": {"type": "string"}, "reason": {"type": "string"}}
@@ -2035,7 +2035,7 @@ mod tests {
         assert_eq!(openapi.status(), StatusCode::OK);
         let document = body_json(openapi).await;
         assert_eq!(document["openapi"], "3.1.0");
-        assert_eq!(document["info"]["version"], "0.0.26");
+        assert_eq!(document["info"]["version"], "0.0.27");
         assert!(document["paths"]["/api/v1/experiments"].is_object());
         assert!(document["paths"]["/api/v1/presets"].is_object());
         assert!(document["paths"]["/api/v1/topologies/validate"].is_object());

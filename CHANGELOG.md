@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.0.27] — 2026-11-29
+
+### Added
+
+- OPC UA operator 写回：`opcua.write[]` 映射 `point_id → node_id`，支持 double/float/int32/uint16、scale/offset；每次写使用新 SecureChannel/Session，只接受 `Good`，成功后才更新镜像并落 SHA-256 审计。
+- 写操作串行化，网络 await 不持有 points mutex；`opcua.write` 与 `modbus.write` 双映射返回 `WRITE_MAPPING_CONFLICT`，无映射返回 `NO_WRITE_MAPPING`。
+- 在仅 `None/None/Anonymous` 时，OPC UA 写必须显式 `allow_insecure_write=true`；否则 fail-closed。UI 刷新时读取最近审计，写入 toast 标注协议。
+
+### Verification
+
+- `cargo test --workspace` 114 项通过；fmt/clippy 通过；版本 0.0.27。
+- 本机 asyncua 双端：`aerobic.do` 写 `DO_SP` 2.0→3.0，审计 #1，CLI 回读 DO 3.0；停 server 后写返回 502，点值 3.0、审计 #1 不变，重启恢复。证据 `docs/cutover/gateway-write-opcua-0.0.27.json`、`gateway-write-opcua-failclosed-0.0.27.json`。
+- OPC UA 安全策略/认证、现场设备、24 h soak 未完成；Cutover 仍 NO-GO。
+
 ## [0.0.26] — 2026-11-29
 
 ### Added

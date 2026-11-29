@@ -1,0 +1,102 @@
+{
+ "schema": "aquapilot.gateway.write.opcua.v1",
+ "service_version": "0.0.27",
+ "config": "/tmp/gateway-service-027-opcua.json",
+ "mode": "real OPC UA SecureChannel/CreateSession/ActivateSession/Write on one fresh session; explicit opcua.write mapping; audit only after StatusCode Good",
+ "allow_insecure_write": true,
+ "write_response": {
+  "audit": {
+   "action": "industrial.write",
+   "actor": "local-dev",
+   "created_at": 1795912934,
+   "hash": "46c89e40aa7bedb019eca499028ddda794e9d84452985b1f5b800161a6c4c7b2",
+   "new_value": 3.0,
+   "previous_hash": "genesis",
+   "previous_value": 2.0,
+   "reason": "0.0.27 OPC UA write acceptance",
+   "seq": 1,
+   "target": "aerobic.do"
+  },
+  "field_write": {
+   "detail": {
+    "node_id": "ns=2;s=DO_SP",
+    "point_id": "aerobic.do",
+    "raw": 3.0,
+    "status": "Good",
+    "value": 3.0,
+    "value_type": "double"
+   },
+   "protocol": "opcua"
+  },
+  "point": {
+   "adapter": "opcua",
+   "id": "aerobic.do",
+   "kind": "setpoint",
+   "label": "好氧 DO 设定",
+   "max": 10.0,
+   "min": 0.0,
+   "quality": "good",
+   "unit": "mg/L",
+   "value": 3.0,
+   "writable": true
+  },
+  "previous_value": 2.0
+ },
+ "point_image_at_write": [
+  {
+   "point_id": "influent.flow",
+   "value": 1000.0,
+   "quality": "good"
+  },
+  {
+   "point_id": "aerobic.do",
+   "value": 3.0,
+   "quality": "good"
+  },
+  {
+   "point_id": "aerobic.kla",
+   "value": 8.0,
+   "quality": "good"
+  }
+ ],
+ "audit_record": {
+  "action": "industrial.write",
+  "actor": "local-dev",
+  "created_at": 1795912934,
+  "hash": "46c89e40aa7bedb019eca499028ddda794e9d84452985b1f5b800161a6c4c7b2",
+  "new_value": 3.0,
+  "previous_hash": "genesis",
+  "previous_value": 2.0,
+  "reason": "0.0.27 OPC UA write acceptance",
+  "seq": 1,
+  "target": "aerobic.do"
+ },
+ "readback": {
+  "all_connected": true,
+  "values": [
+   {
+    "node_id": "ns=2;s=DO",
+    "point_id": "aerobic.do",
+    "raw": 3.0,
+    "status": "Good",
+    "value": 3.0
+   },
+   {
+    "node_id": "ns=2;s=KLa",
+    "point_id": "aerobic.kla",
+    "raw": 8.0,
+    "status": "Good",
+    "value": 8.0
+   },
+   {
+    "node_id": "ns=2;s=Flow",
+    "point_id": "influent.flow",
+    "raw": 1010.0,
+    "status": "Good",
+    "value": 1010.0
+   }
+  ]
+ },
+ "ui_screenshot": "docs/screenshots/v2-ui-opcua-write.png",
+ "note": "Local asyncua server with writable DO_SP mirroring to read node DO. Not a field PLC/SCADA acceptance. None/Anonymous and allow_insecure_write=true only; writes refused without the explicit flag."
+}
