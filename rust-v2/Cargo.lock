@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-cli"
-version = "0.0.30"
+version = "0.0.31"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-engine",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-domain"
-version = "0.0.30"
+version = "0.0.31"
 dependencies = [
  "serde",
  "thiserror",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-engine"
-version = "0.0.30"
+version = "0.0.31"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-model",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-model"
-version = "0.0.30"
+version = "0.0.31"
 dependencies = [
  "aquapilot-domain",
  "serde",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-service"
-version = "0.0.30"
+version = "0.0.31"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-engine",
@@ -162,6 +162,7 @@ dependencies = [
  "hex",
  "http-body-util",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -171,6 +172,7 @@ dependencies = [
  "tracing",
  "ureq",
  "uuid",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

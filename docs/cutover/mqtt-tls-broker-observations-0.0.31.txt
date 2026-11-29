@@ -1,0 +1,17 @@
+AquaPilot 0.0.31 MQTT TLS broker observations
+Broker: Python ssl TLS 1.3, 127.0.0.1:8883
+Certificate: server.pem signed by AquaPilot MQTT Test CA; SAN DNS:localhost, IP:127.0.0.1
+Client: ca_cert_path=/tmp/aquapilot-mqtt31-tls/ca.der, server_name=localhost, verify (no insecure skip)
+Auth: username aquapilot (password not logged)
+
+2026-11-29T13:53:22 TLS TLSv1.3 TLS_AES_256_GCM_SHA384 peer=('127.0.0.1', 53326)
+2026-11-29T13:53:22 CONNECT client=aquapilot-check-031-runtime proto=b'MTTQ' level=4 flags=0xc2 user='aquapilot' qos_ready=1
+2026-11-29T13:53:22 AUTH_OK client=aquapilot-check-031-runtime
+2026-11-29T13:53:22 TLS TLSv1.3 TLS_AES_256_GCM_SHA384 peer=('127.0.0.1', 53330)
+2026-11-29T13:53:22 SUBSCRIBE client=aquapilot-check-031-runtime topics=[('aquapilot/telemetry/effluent/cod', 1), ('aquapilot/telemetry/effluent/nh4', 1), ('aquapilot/telemetry/effluent/tp', 1)] grant_qos=1
+2026-11-29T13:53:22 PUBACK client=aquapilot-check-031-runtime header=0x40 packet_id=000a
+2026-11-29T13:53:22 PUBACK client=aquapilot-check-031-runtime header=0x40 packet_id=000b
+2026-11-29T13:53:22 PUBACK client=aquapilot-check-031-runtime header=0x40 packet_id=000c
+2026-11-29T13:53:38 TLS TLSv1.3 TLS_AES_256_GCM_SHA384 peer=('127.0.0.1', 41108)
+2026-11-29T13:53:38 CONNECT client=aquapilot-check-031 proto=b'MTTQ' level=4 flags=0xc2 user='aquapilot' qos_ready=1
+2026-11-29T13:53:38 AUTH_OK client=aquapilot-check-031

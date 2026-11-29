@@ -21,6 +21,8 @@ tracing = "0.1"
 futures-util = "0.3"
 ureq = { version = "2", features = ["json"] }
 async-opcua = { version = "0.19", features = ["client"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
+webpki-roots = "1"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

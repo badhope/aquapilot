@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.0.31] — 2026-11-29
+
+### Added
+
+- MQTT TLS：`mqtts://` + `rustls`，根证书来自显式 DER CA 或 `webpki-roots`；不做跳过证书校验，不使用系统信任库。
+- 用户名/密码认证：`username` 与 `password` 必须成对；CONNECT flags 按凭据拼接 `0x80/0x40`，CONNACK 拒绝码带原因。
+- QoS 1：`qos` 只允许 0/1、默认 1；SUBSCRIBE 按配置 QoS，SUBACK 授予值必须逐个等于请求值，降级即 fail-closed；入站 QoS 1 PUBLISH 回 PUBACK，QoS 2 继续拒绝。
+- `gateway-check` 与运行时摘要新增 `tls/tls_server_name/tls_ca_configured/auth/username_configured/qos`；UI 工业网关分两行显示 OPC UA 与 MQTT 安全状态。
+- 修复 OPC UA adapter 在 `gateway-check` 已返回时被重复追加的问题。
+
+### Verification
+
+- `cargo test --workspace` 125 项通过；fmt/clippy/release build 通过；版本 0.0.31。
+- 本机 TLS MQTT broker：TLS 1.3 / TLS_AES_256_GCM_SHA384，用户名 `aquapilot`；CONNECT `flags=0xc2`，SUBSCRIBE 三主题均授予 QoS 1，PUBACK `000a/000b/000c`。证据 `docs/cutover/gateway-check-mqtt-tls-0.0.31.json`、`gateway-runtime-mqtt-tls-0.0.31.json`、`mqtt-tls-broker-observations-0.0.31.txt`。
+- 负向：错误密码 `CONNACK code 5 (not authorized)`；`mqtts://` 配 `tls=false` 在连接前失败；不配 CA 报 `UnknownIssuer`；SUBACK QoS 降级由单测 fail-closed。
+- OPC UA 回归：三节点 2.8/8.0/1000.0、订阅 3 点 3 notif；写 DO_SP 2.8→2.0→2.8，审计 seq 1/2 哈希链完整。UI 截图 `docs/screenshots/v2-ui-mqtt-tls-0.0.31.png`。
+- 未做 mTLS/CRL/OCSP/证书轮换、MQTT 5/QoS 2/retained/will、broker ACL、现场 broker 与 24 h soak；Cutover 仍 NO-GO。
+
 ## [0.0.30] — 2026-11-29
 
 ### Added

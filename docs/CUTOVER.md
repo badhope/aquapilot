@@ -114,6 +114,13 @@
 - 0.0.29 回归：`gateway-check-opcua-browse-0.0.30.json` 三节点全部 Good；运行时 `transport=subscription`、`notifications=3`、`polls=0`；`gateway-write-opcua-browse-1/2-0.0.30.json` 记录 DO_SP 2.8→2.0→2.8 与审计 seq 1/2。
 - 仍未做现场 PLC/SCADA 验收、生产 CA/证书轮换、节点角色权限、MQTT TLS/认证、24 h soak 与任意有向分支管网；Cutover 判定不变。
 
+## 4.11 0.0.31 增量（不改变 NO-GO）
+
+- MQTT 运行时从匿名明文 QoS 0 升级为 TLS + 用户名/密码 + QoS 1：`mqtts://` 强制 TLS，CA 只接受显式 DER 或 `webpki-roots`，不做跳过校验；用户名/密码必须成对，SUBACK 授予 QoS 必须等于请求值。
+- 本机证据 `docs/cutover/gateway-check-mqtt-tls-0.0.31.json`：TLS handshake + CONNACK 通过，`tls=true`、`auth=username`、`qos=1`；`docs/cutover/gateway-runtime-mqtt-tls-0.0.31.json`：三主题 QoS 1 订阅，`messages=3`，COD/NH4/TP 更新为 42.5/0.68/0.12；broker 观测 `docs/cutover/mqtt-tls-broker-observations-0.0.31.txt`。
+- 负向：错误密码 `CONNACK code 5`；`mqtts://` 配 `tls=false` 连接前失败；无 CA `UnknownIssuer`。OPC UA 订阅与安全写回归通过，写审计 seq 1/2 哈希链完整。
+- 仍未做现场 broker/PLC 验收、mTLS/CRL/OCSP/证书轮换、MQTT 5/QoS 2/retained/will、broker ACL 与 24 h soak；Cutover 判定不变。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

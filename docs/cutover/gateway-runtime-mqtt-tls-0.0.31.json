@@ -1,0 +1,143 @@
+{
+  "schema": "aquapilot.gateway.runtime.mqtt_tls.v1",
+  "service_version": "0.0.31",
+  "config": "/tmp/gateway-service-031-combined.json",
+  "service": "127.0.0.1:5218",
+  "database": "/tmp/aquapilot-mqtt31.sqlite",
+  "all_connected": true,
+  "mqtt_adapter": {
+    "auth": "username",
+    "client_id": "aquapilot-check-031",
+    "connected": true,
+    "endpoint": "mqtts://127.0.0.1:8883",
+    "error": null,
+    "kind": "mqtt",
+    "mode": "real-mqtt-3.1.1-tls",
+    "points": 3,
+    "qos": 1,
+    "runtime": {
+      "auth": "username",
+      "bad_payloads": 0,
+      "connected": true,
+      "connected_at_unix": 1795931602,
+      "endpoint": "mqtts://127.0.0.1:8883",
+      "error": null,
+      "last_message_at_unix": 1795931602,
+      "last_point_id": "effluent.tp",
+      "last_topic": "aquapilot/telemetry/effluent/tp",
+      "last_value": 0.12,
+      "messages": 3,
+      "qos": 1,
+      "state": "connected",
+      "tls": true,
+      "tls_ca_configured": true,
+      "tls_server_name": "localhost",
+      "topics": [
+        "aquapilot/telemetry/effluent/cod",
+        "aquapilot/telemetry/effluent/nh4",
+        "aquapilot/telemetry/effluent/tp"
+      ],
+      "username_configured": true
+    },
+    "tls": true,
+    "tls_ca_configured": true,
+    "tls_server_name": "localhost",
+    "username_configured": true
+  },
+  "opcua_adapter": {
+    "auth": "username",
+    "certificate_configured": true,
+    "connected": true,
+    "endpoint": "opc.tcp://127.0.0.1:4842",
+    "error": null,
+    "kind": "opcua",
+    "mode": "real-opcua-session",
+    "points": 3,
+    "runtime": {
+      "auth": "username",
+      "bad_values": 0,
+      "certificate_configured": true,
+      "connected": true,
+      "connected_at_unix": 1795931602,
+      "error": null,
+      "last_read_at_unix": 1795931602,
+      "last_values": [
+        {
+          "point_id": "aerobic.do",
+          "value": 2.8
+        },
+        {
+          "point_id": "aerobic.kla",
+          "value": 8.0
+        },
+        {
+          "point_id": "influent.flow",
+          "value": 1000.0
+        }
+      ],
+      "notifications": 3,
+      "polls": 0,
+      "publishing_interval_ms": 500,
+      "secure_write_ready": true,
+      "security_mode": "SignAndEncrypt",
+      "security_policy": "Basic256Sha256",
+      "state": "connected",
+      "subscription_items": 3,
+      "transport": "subscription",
+      "trust_server_certs": false,
+      "verify_server_certs": true
+    },
+    "secure_write_ready": true,
+    "security_mode": "SignAndEncrypt",
+    "security_policy": "Basic256Sha256",
+    "trust_server_certs": false,
+    "verify_server_certs": true
+  },
+  "mqtt_points": [
+    {
+      "adapter": "mqtt",
+      "id": "effluent.cod",
+      "kind": "measurement",
+      "label": "出水 COD",
+      "max": 1000.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 42.5,
+      "writable": false
+    },
+    {
+      "adapter": "mqtt",
+      "id": "effluent.nh4",
+      "kind": "measurement",
+      "label": "出水 NH4-N",
+      "max": 100.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 0.68,
+      "writable": false
+    },
+    {
+      "adapter": "mqtt",
+      "id": "effluent.tp",
+      "kind": "measurement",
+      "label": "出水 TP",
+      "max": 50.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 0.12,
+      "writable": false
+    }
+  ],
+  "broker": {
+    "endpoint": "mqtts://127.0.0.1:8883",
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "connect_flags": "0xc2 (clean-session + username + password)",
+    "subscribe_qos": 1,
+    "granted_qos": 1,
+    "puback": "0x40 for packet ids 0x000a/0x000b/0x000c"
+  }
+}

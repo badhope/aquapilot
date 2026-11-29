@@ -1,4 +1,4 @@
-> 状态注（0.0.30）：服务运行时已接入真实 MQTT 3.1.1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.30.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
+> 状态注（0.0.31）：服务运行时已接入真实 MQTT 3.1.1 TLS + 用户名/密码 + QoS 1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.31.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
 
 # WP8 工业接口：协议适配层与模拟服务器
 
@@ -240,3 +240,11 @@ WP8 不修改 `apiRoutes.ts`。
 - 变量行批量读取 `AccessLevel` / `UserAccessLevel`，`UserAccessLevel` 含 `CurrentWrite` 才标 `writable=true`；根节点失败 fail-closed，子节点失败跳过分支。
 - 本机验收证据 `docs/cutover/opcua-browse-objects-0.0.30.json`：`i=85` 深度 2 返回 39 节点/38 边，`DO_SP` 的 `UserAccessLevel=3` 可写，`DO`/`KLa`/`Flow` 为只读；`opcua-browse-badnode-0.0.30.txt` 记录坏节点退出码 1。
 - 这仍是本机 asyncua 双端，不是现场 PLC/SCADA 验收；生产 CA/证书轮换、节点角色权限与 24 h soak 未完成。
+
+## 10. 0.0.31：MQTT TLS、认证与 QoS 1
+
+- `mqtt.broker` 支持 `mqtt://` 与 `mqtts://`；`mqtts://` 必须 `tls=true`。根证书来自 `ca_cert_path`（单张 DER）或 `webpki-roots`，没有跳过校验开关。
+- `username` / `password` 必须成对；CONNECT flags 为 clean session + 凭据位，CONNACK 非 0 即失败。
+- `qos` 只允许 0/1、默认 1；SUBACK 授予 QoS 必须逐个等于请求值，降级即 fail-closed；入站 QoS 1 PUBLISH 回 PUBACK，QoS 2 拒绝。
+- 本机验收证据 `docs/cutover/gateway-check-mqtt-tls-0.0.31.json`、`gateway-runtime-mqtt-tls-0.0.31.json`：TLS 1.3、三主题 QoS 1、消息 3 条、点位 42.5/0.68/0.12；负向见 `gateway-check-mqtt-badpass-0.0.31.json`、`gateway-check-mqtt-scheme-mismatch-0.0.31.json`、`gateway-check-mqtt-no-ca-0.0.31.json`。
+- 仍未做 mTLS、CRL/OCSP、证书轮换、MQTT 5/QoS 2/retained/will、broker ACL 与现场 broker 验收；Cutover 仍 NO-GO。

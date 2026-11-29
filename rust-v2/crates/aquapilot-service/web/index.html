@@ -2644,7 +2644,11 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     const security = opcuaRuntime.security_policy
       ? `${opcuaRuntime.security_policy} · ${opcuaRuntime.security_mode} · ${opcuaRuntime.auth}${opcuaRuntime.secure_write_ready ? " · 安全写就绪" : ""}${opcuaRuntime.transport === "subscription" ? ` · 订阅 ${opcuaRuntime.subscription_items || 0} 点` : ""}`
       : "未配置";
-    $("#gw-security").textContent = `OPC UA 安全通道：${security}`;
+    const mqttRuntime = state.industrial.mqttRuntime;
+    const mqttSecurity = mqttRuntime && mqttRuntime.state !== "disabled" && mqttRuntime.tls !== undefined
+      ? `${mqttRuntime.tls ? `TLS ${mqttRuntime.tls_server_name || ""}` : "明文"} · ${mqttRuntime.auth || "unknown"} · QoS ${mqttRuntime.qos ?? 0}`
+      : "未配置";
+    $("#gw-security").innerHTML = `OPC UA 安全通道：${esc(security)}<br>MQTT：${esc(mqttSecurity)}`;
     row.innerHTML = adapters.map((adapter) => {
       const count = adapter.points ?? points.filter((point) => point.adapter === adapter.kind).length;
       const runtime = adapter.runtime || {};

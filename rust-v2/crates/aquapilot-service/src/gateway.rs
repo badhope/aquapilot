@@ -5,9 +5,13 @@
 //! implemented; a bare TCP connect is not called an OPC UA connection.
 
 use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]
@@ -15,6 +19,21 @@ pub enum MqttEvent {
     Connected,
     Message { topic: String, payload: Vec<u8> },
 }
+
+#[derive(Debug, Clone)]
+struct MqttSettings {
+    endpoint: String,
+    broker: String,
+    tls: bool,
+    server_name: String,
+    ca_cert_path: Option<PathBuf>,
+    username: Option<String>,
+    password: Option<String>,
+    qos: u8,
+}
+
+trait MqttStream: Read + Write {}
+impl<T: Read + Write> MqttStream for T {}
 
 pub fn check(config_path: &std::path::Path) -> Result<Value, String> {
     let config: Value = serde_json::from_str(
@@ -91,7 +110,7 @@ pub async fn check_async(config_path: &std::path::Path) -> Result<Value, String>
     result["excluded"] = json!([]);
     result["scope"] = json!("all-configured-adapters");
     result["checked_at_unix"] = json!(unix_now());
-    result["note"] = json!("Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe.");
+    result["note"] = json!("Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe; MQTT is a real TLS handshake + authenticated CONNACK.");
     Ok(result)
 }
 
@@ -152,24 +171,30 @@ fn check_mqtt(config: &Value) -> Value {
         .and_then(Value::as_str)
         .unwrap_or("aquapilot-probe");
     let timeout = timeout(config);
-    match mqtt_connect(broker, client_id, timeout) {
-        Ok(()) => json!({
-            "kind": "mqtt",
-            "mode": "real-mqtt-3.1.1",
-            "endpoint": broker,
-            "connected": true,
-            "client_id": client_id,
-            "error": Value::Null,
-        }),
-        Err(error) => json!({
-            "kind": "mqtt",
-            "mode": "real-mqtt-3.1.1",
-            "endpoint": broker,
-            "connected": false,
-            "client_id": client_id,
-            "error": error,
-        }),
-    }
+    let security = mqtt_summary(config);
+    let (connected, error) = match mqtt_connect(config, client_id, timeout) {
+        Ok(()) => (true, Value::Null),
+        Err(error) => (false, json!(error)),
+    };
+    let mode = if security["tls"].as_bool() == Some(true) {
+        "real-mqtt-3.1.1-tls"
+    } else {
+        "real-mqtt-3.1.1"
+    };
+    json!({
+        "kind": "mqtt",
+        "mode": mode,
+        "endpoint": broker,
+        "connected": connected,
+        "client_id": client_id,
+        "tls": security["tls"].clone(),
+        "tls_server_name": security["tls_server_name"].clone(),
+        "tls_ca_configured": security["tls_ca_configured"].clone(),
+        "auth": security["auth"].clone(),
+        "username_configured": security["username_configured"].clone(),
+        "qos": security["qos"].clone(),
+        "error": error,
+    })
 }
 
 fn check_opcua(config: &Value) -> Value {
@@ -340,17 +365,210 @@ pub fn modbus_write(
     Ok(())
 }
 
-fn mqtt_connect(broker: &str, client_id: &str, timeout: Duration) -> Result<(), String> {
-    let mut stream = connect(broker, timeout)?;
-    mqtt_send_connect(&mut stream, client_id, 30)?;
-    mqtt_read_connack(&mut stream)
+fn mqtt_broker_host(broker: &str) -> String {
+    if let Some(rest) = broker.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or(rest).to_owned();
+    }
+    broker
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(broker)
+        .to_owned()
+}
+
+fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
+    let endpoint = config
+        .get("broker")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "mqtt.broker is required".to_owned())?
+        .to_owned();
+    let (broker, scheme_tls) = if let Some(rest) = endpoint.strip_prefix("mqtts://") {
+        (rest.to_owned(), true)
+    } else if let Some(rest) = endpoint.strip_prefix("mqtt://") {
+        (rest.to_owned(), false)
+    } else {
+        (endpoint.clone(), false)
+    };
+    if broker.is_empty() {
+        return Err("mqtt.broker has an empty host".to_owned());
+    }
+    let tls_flag = config.get("tls").and_then(Value::as_bool);
+    if scheme_tls && tls_flag == Some(false) {
+        return Err("mqtts:// requires mqtt.tls=true".to_owned());
+    }
+    let tls = scheme_tls || tls_flag.unwrap_or(false);
+    let ca_cert_path = match config.get("ca_cert_path") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let path = value
+                .as_str()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "mqtt.ca_cert_path must be a non-empty path".to_owned())?;
+            Some(PathBuf::from(path))
+        }
+    };
+    if !tls && ca_cert_path.is_some() {
+        return Err("mqtt.ca_cert_path requires mqtt.tls=true".to_owned());
+    }
+    let host = mqtt_broker_host(&broker);
+    let server_name = config
+        .get("server_name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(&host)
+        .to_owned();
+    if !tls
+        && config
+            .get("server_name")
+            .map(|value| !value.is_null())
+            .unwrap_or(false)
+    {
+        return Err("mqtt.server_name requires mqtt.tls=true".to_owned());
+    }
+    let username = config
+        .get("username")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let password = config
+        .get("password")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let credentials = match (username, password) {
+        (None, None) => (None, None),
+        (Some(username), Some(password)) => (Some(username), Some(password)),
+        (Some(_), None) => {
+            return Err("mqtt.username is configured without mqtt.password".to_owned())
+        }
+        (None, Some(_)) => {
+            return Err("mqtt.password is configured without mqtt.username".to_owned())
+        }
+    };
+    let qos = config.get("qos").and_then(Value::as_u64).unwrap_or(1);
+    if qos > 1 {
+        return Err("mqtt.qos supports 0 or 1".to_owned());
+    }
+    Ok(MqttSettings {
+        endpoint,
+        broker,
+        tls,
+        server_name,
+        ca_cert_path,
+        username: credentials.0,
+        password: credentials.1,
+        qos: qos as u8,
+    })
+}
+
+/// Public, non-secret MQTT transport/auth summary for CLI/API/UI surfaces.
+pub fn mqtt_summary(config: &Value) -> Value {
+    match mqtt_settings(config) {
+        Ok(settings) => json!({
+            "endpoint": settings.endpoint,
+            "tls": settings.tls,
+            "tls_server_name": if settings.tls { json!(settings.server_name) } else { Value::Null },
+            "tls_ca_configured": settings.ca_cert_path.is_some(),
+            "auth": if settings.username.is_some() { "username" } else { "anonymous" },
+            "username_configured": settings.username.is_some(),
+            "qos": settings.qos,
+        }),
+        Err(error) => json!({
+            "endpoint": config.get("broker").and_then(Value::as_str).unwrap_or(""),
+            "tls": config.get("tls").and_then(Value::as_bool).unwrap_or(false),
+            "auth": "unknown",
+            "qos": config.get("qos").and_then(Value::as_u64).unwrap_or(0),
+            "error": error,
+        }),
+    }
+}
+
+fn mqtt_server_name(settings: &MqttSettings) -> Result<ServerName<'static>, String> {
+    if let Ok(ip) = settings.server_name.parse::<IpAddr>() {
+        return Ok(ServerName::from(ip));
+    }
+    ServerName::try_from(settings.server_name.clone()).map_err(|error| {
+        format!(
+            "invalid mqtt.server_name {:?}: {error}",
+            settings.server_name
+        )
+    })
+}
+
+fn mqtt_stream(
+    settings: &MqttSettings,
+    connect_timeout: Duration,
+    read_timeout: Duration,
+) -> Result<Box<dyn MqttStream>, String> {
+    let tcp = connect(&settings.broker, connect_timeout)?;
+    if !settings.tls {
+        tcp.set_read_timeout(Some(read_timeout))
+            .map_err(|error| error.to_string())?;
+        return Ok(Box::new(tcp));
+    }
+
+    let mut roots = RootCertStore::empty();
+    if let Some(path) = &settings.ca_cert_path {
+        let der = std::fs::read(path)
+            .map_err(|error| format!("read mqtt.ca_cert_path {}: {error}", path.display()))?;
+        roots
+            .add(CertificateDer::from(der))
+            .map_err(|error| format!("parse mqtt.ca_cert_path {}: {error}", path.display()))?;
+    } else {
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    }
+    let config = ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let server_name = mqtt_server_name(settings)?;
+    let connection = ClientConnection::new(Arc::new(config), server_name)
+        .map_err(|error| format!("init MQTT TLS: {error}"))?;
+    let mut tls = StreamOwned::new(connection, tcp);
+    while tls.conn.is_handshaking() {
+        tls.conn
+            .complete_io(&mut tls.sock)
+            .map_err(|error| format!("MQTT TLS handshake: {error}"))?;
+    }
+    tls.sock
+        .set_read_timeout(Some(read_timeout))
+        .map_err(|error| error.to_string())?;
+    Ok(Box::new(tls))
+}
+
+fn mqtt_push_string(packet: &mut Vec<u8>, value: &str) -> Result<(), String> {
+    if value.len() > u16::MAX as usize {
+        return Err("MQTT string exceeds 65535 bytes".to_owned());
+    }
+    packet.extend_from_slice(&(value.len() as u16).to_be_bytes());
+    packet.extend_from_slice(value.as_bytes());
+    Ok(())
+}
+
+fn mqtt_connect(config: &Value, client_id: &str, timeout: Duration) -> Result<(), String> {
+    let settings = mqtt_settings(config)?;
+    let mut stream = mqtt_stream(&settings, timeout, timeout)?;
+    mqtt_send_connect(&mut *stream, client_id, 30, &settings)?;
+    mqtt_read_connack(&mut *stream)
 }
 
 fn mqtt_send_connect(
-    stream: &mut TcpStream,
+    stream: &mut dyn MqttStream,
     client_id: &str,
     keepalive: u16,
+    settings: &MqttSettings,
 ) -> Result<(), String> {
+    let mut flags = 0x02_u8; // clean session
+    if settings.username.is_some() {
+        flags |= 0x80;
+    }
+    if settings.password.is_some() {
+        flags |= 0x40;
+    }
     let mut packet = vec![
         0x10,
         0, // CONNECT, remaining length placeholder
@@ -361,12 +579,17 @@ fn mqtt_send_connect(
         b'T',
         b'Q', // protocol name
         4,    // MQTT 3.1.1
-        0x02, // clean session
+        flags,
         keepalive.to_be_bytes()[0],
         keepalive.to_be_bytes()[1],
     ];
-    packet.extend_from_slice(&(client_id.len() as u16).to_be_bytes());
-    packet.extend_from_slice(client_id.as_bytes());
+    mqtt_push_string(&mut packet, client_id)?;
+    if let Some(username) = &settings.username {
+        mqtt_push_string(&mut packet, username)?;
+    }
+    if let Some(password) = &settings.password {
+        mqtt_push_string(&mut packet, password)?;
+    }
     let remaining = packet.len() - 2;
     let length = mqtt_length_bytes(remaining)?;
     packet.splice(1..2, length);
@@ -375,17 +598,28 @@ fn mqtt_send_connect(
         .map_err(|error| format!("write MQTT CONNECT: {error}"))
 }
 
-fn mqtt_read_connack(stream: &mut TcpStream) -> Result<(), String> {
+fn mqtt_read_connack(stream: &mut dyn MqttStream) -> Result<(), String> {
     let mut connack = [0_u8; 4];
     stream
         .read_exact(&mut connack)
         .map_err(|error| format!("read MQTT CONNACK: {error}"))?;
-    if connack[0] != 0x20 {
-        return Err(format!("expected CONNACK 0x20, got 0x{:02x}", connack[0]));
+    if connack[0] != 0x20 || connack[1] != 0x02 || connack[2] != 0x00 {
+        return Err(format!(
+            "invalid MQTT CONNACK header 0x{:02x}/{}/{}",
+            connack[0], connack[1], connack[2]
+        ));
     }
     let code = connack[3];
     if code != 0 {
-        return Err(format!("MQTT CONNACK refused with code {code}"));
+        let reason = match code {
+            1 => "unacceptable protocol version",
+            2 => "identifier rejected",
+            3 => "server unavailable",
+            4 => "bad username or password",
+            5 => "not authorized",
+            _ => "unknown refusal",
+        };
+        return Err(format!("MQTT CONNACK refused with code {code} ({reason})"));
     }
     Ok(())
 }
@@ -439,15 +673,14 @@ pub(crate) fn mqtt_topics(config: &Value) -> Vec<String> {
     topics
 }
 
-fn mqtt_subscribe(stream: &mut TcpStream, topics: &[String]) -> Result<(), String> {
+fn mqtt_subscribe(stream: &mut dyn MqttStream, topics: &[String], qos: u8) -> Result<(), String> {
     if topics.is_empty() {
         return Err("mqtt topics/read[].topic is empty; nothing to subscribe".to_owned());
     }
     let mut packet = vec![0x82, 0, 0, 1]; // SUBSCRIBE, packet id 1
     for topic in topics {
-        packet.extend_from_slice(&(topic.len() as u16).to_be_bytes());
-        packet.extend_from_slice(topic.as_bytes());
-        packet.push(0); // QoS 0
+        mqtt_push_string(&mut packet, topic)?;
+        packet.push(qos);
     }
     let remaining = packet.len() - 2;
     let length = mqtt_length_bytes(remaining)?;
@@ -467,16 +700,22 @@ fn mqtt_subscribe(stream: &mut TcpStream, topics: &[String]) -> Result<(), Strin
     stream
         .read_exact(&mut body)
         .map_err(|error| format!("read MQTT SUBACK body: {error}"))?;
-    if body.len() < 2 || body[0..2] != [0, 1] {
-        return Err("MQTT SUBACK packet id mismatch".to_owned());
+    if body.len() != 2 + topics.len() || body[0..2] != [0, 1] {
+        return Err("MQTT SUBACK packet id/length mismatch".to_owned());
     }
-    if body.iter().skip(2).any(|code| *code == 0x80) {
+    let codes = &body[2..];
+    if codes.contains(&0x80) {
         return Err("MQTT broker rejected a subscription".to_owned());
+    }
+    if codes.iter().any(|code| *code != qos) {
+        return Err(format!(
+            "MQTT broker granted QoS {codes:?}, requested QoS {qos}"
+        ));
     }
     Ok(())
 }
 
-fn mqtt_read_remaining_length(stream: &mut TcpStream) -> Result<usize, String> {
+fn mqtt_read_remaining_length(stream: &mut dyn MqttStream) -> Result<usize, String> {
     let mut value = 0_usize;
     let mut multiplier = 1_usize;
     for _ in 0..4 {
@@ -563,7 +802,6 @@ pub fn mqtt_consume<F>(
 where
     F: FnMut(MqttEvent),
 {
-    let broker = config.get("broker").and_then(Value::as_str).unwrap_or("");
     let base_client_id = config
         .get("client_id")
         .and_then(Value::as_str)
@@ -571,14 +809,12 @@ where
     let client_id = format!("{base_client_id}-runtime");
     let timeout = timeout(config);
     let topics = mqtt_topics(config);
-    let mut stream = connect(broker, timeout)?;
-    mqtt_send_connect(&mut stream, &client_id, 30)?;
-    mqtt_read_connack(&mut stream)?;
-    mqtt_subscribe(&mut stream, &topics)?;
+    let settings = mqtt_settings(config)?;
+    let mut stream = mqtt_stream(&settings, timeout, Duration::from_secs(1))?;
+    mqtt_send_connect(&mut *stream, &client_id, 30, &settings)?;
+    mqtt_read_connack(&mut *stream)?;
+    mqtt_subscribe(&mut *stream, &topics, settings.qos)?;
     on_event(MqttEvent::Connected);
-    stream
-        .set_read_timeout(Some(Duration::from_secs(1)))
-        .map_err(|error| error.to_string())?;
     let mut buffer = Vec::new();
     let mut messages = 0_usize;
     let mut last_ping = std::time::Instant::now();
@@ -686,11 +922,20 @@ mod tests {
             assert_eq!(header[0], 0x10);
             let mut body = vec![0_u8; header[1] as usize];
             stream.read_exact(&mut body).expect("body");
+            assert_eq!(body[7], 0xc2, "clean-session + username + password flags");
+            assert!(body.windows(9).any(|window| window == b"aquapilot"));
+            assert!(body.windows(6).any(|window| window == b"secret"));
             stream
                 .write_all(&[0x20, 0x02, 0x00, 0x00])
                 .expect("connack");
         });
-        mqtt_connect(&endpoint, "aquapilot-test", Duration::from_secs(2)).expect("mqtt");
+        let config = json!({
+            "broker": endpoint,
+            "client_id": "aquapilot-test",
+            "username": "aquapilot",
+            "password": "secret"
+        });
+        mqtt_connect(&config, "aquapilot-test", Duration::from_secs(2)).expect("mqtt");
         server.join().expect("server");
     }
 
@@ -708,26 +953,28 @@ mod tests {
             stream
                 .write_all(&[0x20, 0x02, 0x00, 0x00])
                 .expect("connack");
-            let mut subscribe = [0_u8; 2];
+            let mut subscribe = [0_u8; 1];
             stream.read_exact(&mut subscribe).expect("subscribe header");
             assert_eq!(subscribe[0], 0x82);
-            let mut remaining = [0_u8; 1];
-            stream.read_exact(&mut remaining).expect("subscribe length");
-            let mut body = vec![0_u8; remaining[0] as usize];
+            let remaining = mqtt_read_remaining_length(&mut stream).expect("subscribe length");
+            let mut body = vec![0_u8; remaining];
             stream.read_exact(&mut body).expect("subscribe body");
             stream
-                .write_all(&[0x90, 0x03, 0x00, 0x01, 0x00])
+                .write_all(&[0x90, 0x03, 0x00, 0x01, 0x01])
                 .expect("suback");
             let payload = b"{\"value\":42.5}";
             let topic = b"aquapilot/telemetry/effluent/cod";
-            let mut publish = vec![0x30, 0];
-            let remaining = (2 + topic.len() + payload.len()) as u8;
+            let mut publish = vec![0x32, 0];
+            let remaining = (4 + topic.len() + payload.len()) as u8;
             publish[1] = remaining;
             publish.extend_from_slice(&(topic.len() as u16).to_be_bytes());
             publish.extend_from_slice(topic);
+            publish.extend_from_slice(&[0x00, 0x02]);
             publish.extend_from_slice(payload);
             stream.write_all(&publish).expect("publish");
-            std::thread::sleep(Duration::from_millis(500));
+            let mut ack = [0_u8; 4];
+            stream.read_exact(&mut ack).expect("puback");
+            assert_eq!(ack, [0x40, 0x02, 0x00, 0x02]);
         });
         let mut events = Vec::new();
         let config = json!({"broker": endpoint, "client_id": "aquapilot-test", "read":[{"topic":"aquapilot/telemetry/effluent/cod","point_id":"effluent.cod"}]});
@@ -736,6 +983,74 @@ mod tests {
         assert!(
             matches!(events.get(1), Some(MqttEvent::Message { topic, payload }) if topic == "aquapilot/telemetry/effluent/cod" && payload == b"{\"value\":42.5}")
         );
+        server.join().expect("server");
+    }
+
+    #[test]
+    fn mqtt_settings_require_tls_auth_and_qos_boundaries() {
+        let valid = json!({
+            "broker": "mqtts://broker.example.com:8883",
+            "username": "aquapilot",
+            "password": "secret",
+            "qos": 1
+        });
+        let settings = mqtt_settings(&valid).expect("valid settings");
+        assert!(settings.tls);
+        assert_eq!(settings.broker, "broker.example.com:8883");
+        assert_eq!(settings.server_name, "broker.example.com");
+        assert_eq!(settings.username.as_deref(), Some("aquapilot"));
+        assert_eq!(settings.qos, 1);
+
+        assert!(mqtt_settings(
+            &json!({"broker":"127.0.0.1:1883", "tls": true, "ca_cert_path": ""})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"127.0.0.1:1883", "tls": false, "ca_cert_path": "/tmp/ca.der"})
+        )
+        .is_err());
+        assert!(
+            mqtt_settings(&json!({"broker":"127.0.0.1:1883", "username": "aquapilot"})).is_err()
+        );
+        assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "password": "secret"})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "qos": 2})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"mqtts://127.0.0.1:8883", "tls": false})).is_err());
+
+        let summary = mqtt_summary(&valid);
+        assert_eq!(summary["tls"], true);
+        assert_eq!(summary["auth"], "username");
+        assert_eq!(summary["qos"], 1);
+        assert!(!summary.to_string().contains("secret"));
+        let anonymous = mqtt_summary(&json!({"broker":"127.0.0.1:1883"}));
+        assert_eq!(anonymous["tls"], false);
+        assert_eq!(anonymous["auth"], "anonymous");
+        assert_eq!(anonymous["qos"], 1);
+    }
+
+    #[test]
+    fn mqtt_subscribe_fails_closed_when_broker_downgrades_qos() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let endpoint = listener.local_addr().expect("addr").to_string();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            stream
+                .write_all(&[0x20, 0x02, 0x00, 0x00])
+                .expect("connack");
+            let mut header = [0_u8; 1];
+            stream.read_exact(&mut header).expect("subscribe header");
+            assert_eq!(header[0], 0x82);
+            let remaining = mqtt_read_remaining_length(&mut stream).expect("length");
+            let mut body = vec![0_u8; remaining];
+            stream.read_exact(&mut body).expect("body");
+            stream
+                .write_all(&[0x90, 0x03, 0x00, 0x01, 0x00])
+                .expect("suback-qos0");
+        });
+        let mut stream = connect(&endpoint, Duration::from_secs(2)).expect("connect");
+        mqtt_read_connack(&mut stream).expect("connack");
+        let error = mqtt_subscribe(&mut stream, &["aquapilot/telemetry/#".to_owned()], 1)
+            .expect_err("QoS downgrade must be refused");
+        assert!(error.contains("granted QoS"), "{error}");
         server.join().expect("server");
     }
 

@@ -567,7 +567,9 @@ impl IndustrialHub {
                             adapter["runtime"] = mqtt_runtime.clone();
                         }
                     }
-                    if real.config.get("opcua").is_some() {
+                    if real.config.get("opcua").is_some()
+                        && !list.iter().any(|adapter| adapter["kind"] == "opcua")
+                    {
                         let opcua = real.config.get("opcua").unwrap_or(&Value::Null);
                         let mut adapter = json!({
                             "kind": "opcua",
@@ -954,7 +956,7 @@ fn mqtt_runtime_config(config: &Value) -> Value {
     if topics.is_empty() {
         return json!({"state": "disabled", "connected": false, "messages": 0, "bad_payloads": 0, "topics": []});
     }
-    json!({
+    let mut runtime = json!({
         "state": "starting",
         "connected": false,
         "messages": 0,
@@ -964,7 +966,16 @@ fn mqtt_runtime_config(config: &Value) -> Value {
         "last_point_id": Value::Null,
         "last_value": Value::Null,
         "error": Value::Null,
-    })
+    });
+    if let (Some(target), Some(security)) = (
+        runtime.as_object_mut(),
+        gateway::mqtt_summary(config.get("mqtt").unwrap_or(&Value::Null)).as_object(),
+    ) {
+        for (key, value) in security {
+            target.insert(key.clone(), value.clone());
+        }
+    }
+    runtime
 }
 
 fn topic_matches(filter: &str, topic: &str) -> bool {
@@ -1223,24 +1234,28 @@ mod tests {
             stream
                 .write_all(&[0x20, 0x02, 0x00, 0x00])
                 .expect("connack");
-            let mut subscribe = [0_u8; 2];
+            let mut subscribe = [0_u8; 1];
             stream.read_exact(&mut subscribe).expect("subscribe header");
+            assert_eq!(subscribe[0], 0x82);
             let mut remaining = [0_u8; 1];
             stream.read_exact(&mut remaining).expect("subscribe length");
             let mut body = vec![0_u8; remaining[0] as usize];
             stream.read_exact(&mut body).expect("subscribe body");
             stream
-                .write_all(&[0x90, 0x03, 0x00, 0x01, 0x00])
-                .expect("suback");
+                .write_all(&[0x90, 0x03, 0x00, 0x01, 0x01])
+                .expect("suback-qos1");
             let topic = b"aquapilot/telemetry/effluent/cod";
             let payload = b"{\"value\":42.5}";
-            let mut publish = vec![0x30, 0];
-            publish[1] = (2 + topic.len() + payload.len()) as u8;
+            let mut publish = vec![0x32, 0];
+            publish[1] = (4 + topic.len() + payload.len()) as u8;
             publish.extend_from_slice(&(topic.len() as u16).to_be_bytes());
             publish.extend_from_slice(topic);
+            publish.extend_from_slice(&[0x00, 0x02]);
             publish.extend_from_slice(payload);
             stream.write_all(&publish).expect("publish");
-            std::thread::sleep(Duration::from_millis(500));
+            let mut ack = [0_u8; 4];
+            stream.read_exact(&mut ack).expect("puback");
+            assert_eq!(ack, [0x40, 0x02, 0x00, 0x02]);
         });
         let config = json!({"mqtt":{"broker":endpoint,"client_id":"aquapilot-test","read":[{"topic":"aquapilot/telemetry/effluent/cod","point_id":"effluent.cod"}]}});
         let hub = IndustrialHub::with_real_config(store(), config.clone());
