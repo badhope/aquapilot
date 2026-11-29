@@ -5,7 +5,7 @@
 //! ActivateSession and Read. A TCP connect alone is never reported as a
 //! session.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -18,9 +18,10 @@ use opcua::client::{
 };
 use opcua::crypto::SecurityPolicy;
 use opcua::types::{
-    AttributeId, DataValue, ExtensionObject, MessageSecurityMode, MonitoredItemCreateRequest,
-    MonitoringMode, MonitoringParameters, NodeId, NumericRange, ReadValueId, StatusCode,
-    TimestampsToReturn, Variant, WriteValue,
+    AttributeId, BrowseDescription, BrowseDirection, BrowseResultMask, DataValue, ExtensionObject,
+    MessageSecurityMode, MonitoredItemCreateRequest, MonitoringMode, MonitoringParameters, NodeId,
+    NumericRange, ReadValueId, ReferenceDescription, StatusCode, TimestampsToReturn, Variant,
+    WriteValue,
 };
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -763,6 +764,302 @@ fn merge_security(result: &mut Value, security: &Value) {
     }
 }
 
+/// Browse one level/page of hierarchical references, following
+/// continuation points until exhaustion or a safety page limit.
+async fn browse_page(
+    session: &opcua::client::Session,
+    description: &BrowseDescription,
+    max_references: u32,
+    timeout: Duration,
+) -> Result<(Vec<ReferenceDescription>, bool), String> {
+    let results = tokio::time::timeout(
+        timeout,
+        session.browse(std::slice::from_ref(description), max_references, None),
+    )
+    .await
+    .map_err(|_| format!("OPC UA Browse timed out after {timeout:?}"))?
+    .map_err(|error| format!("OPC UA Browse failed: {error}"))?;
+    let first = results
+        .into_iter()
+        .next()
+        .ok_or_else(|| "OPC UA Browse returned no result".to_owned())?;
+    if first.status_code != StatusCode::Good {
+        return Err(format!(
+            "OPC UA Browse {} returned status {}",
+            description.node_id, first.status_code
+        ));
+    }
+    let mut references = first.references.unwrap_or_default();
+    let mut continuation = first.continuation_point;
+    let mut pages = 1usize;
+    while !continuation.is_null() {
+        if pages >= 20 {
+            return Ok((references, true));
+        }
+        let results = tokio::time::timeout(
+            timeout,
+            session.browse_next(false, std::slice::from_ref(&continuation)),
+        )
+        .await
+        .map_err(|_| format!("OPC UA BrowseNext timed out after {timeout:?}"))?
+        .map_err(|error| format!("OPC UA BrowseNext failed: {error}"))?;
+        let page = results
+            .into_iter()
+            .next()
+            .ok_or_else(|| "OPC UA BrowseNext returned no result".to_owned())?;
+        if page.status_code != StatusCode::Good {
+            return Err(format!(
+                "OPC UA BrowseNext {} returned status {}",
+                description.node_id, page.status_code
+            ));
+        }
+        references.extend(page.references.unwrap_or_default());
+        continuation = page.continuation_point;
+        pages += 1;
+    }
+    Ok((references, false))
+}
+
+fn access_level_value(value: &DataValue) -> Option<u8> {
+    if value.status.unwrap_or(StatusCode::Good) != StatusCode::Good {
+        return None;
+    }
+    match value.value.as_ref()? {
+        Variant::Byte(level) => Some(*level),
+        Variant::SByte(level) => u8::try_from(*level).ok(),
+        Variant::UInt16(level) => u8::try_from(*level).ok(),
+        Variant::UInt32(level) => u8::try_from(*level).ok(),
+        _ => None,
+    }
+}
+
+fn access_level_flags(level: u8) -> Vec<&'static str> {
+    let mut flags = Vec::new();
+    if level & 0x01 != 0 {
+        flags.push("CurrentRead");
+    }
+    if level & 0x02 != 0 {
+        flags.push("CurrentWrite");
+    }
+    if level & 0x04 != 0 {
+        flags.push("HistoryRead");
+    }
+    if level & 0x08 != 0 {
+        flags.push("HistoryWrite");
+    }
+    if level & 0x10 != 0 {
+        flags.push("SemanticChange");
+    }
+    if level & 0x20 != 0 {
+        flags.push("StatusWrite");
+    }
+    if level & 0x40 != 0 {
+        flags.push("TimestampWrite");
+    }
+    flags
+}
+
+/// Browse a real OPC UA address space from a configured secure session.
+///
+/// The root row is synthetic (the service does not invent attributes it has
+/// not read); all child rows come from Browse/BrowseNext. Variable rows also
+/// carry AccessLevel/UserAccessLevel metadata so commissioning can distinguish
+/// read-only tags from writable setpoints before mapping them.
+pub async fn browse(
+    config: &Value,
+    root: &str,
+    depth: usize,
+    max_nodes: usize,
+    max_references: u32,
+) -> Result<Value, String> {
+    let root_text = root.trim();
+    if root_text.is_empty() {
+        return Err("browse root node_id is required".to_owned());
+    }
+    if depth > 6 {
+        return Err("browse depth must be 0..6".to_owned());
+    }
+    if !(1..=2000).contains(&max_nodes) {
+        return Err("browse max_nodes must be 1..2000".to_owned());
+    }
+    if max_references == 0 || max_references > 1000 {
+        return Err("browse max_references must be 1..1000".to_owned());
+    }
+    let root_id = NodeId::from_str(root_text)
+        .map_err(|error| format!("invalid browse root node_id {root_text:?}: {error}"))?;
+    let endpoint = endpoint(config)?;
+    let timeout = timeout(config);
+    let connection = connect(config).await?;
+    let session = connection.session.clone();
+
+    let mut nodes = vec![json!({
+        "node_id": root_text,
+        "parent_node_id": Value::Null,
+        "depth": 0,
+        "browse_name": Value::Null,
+        "display_name": Value::Null,
+        "node_class": "Root",
+        "type_definition": Value::Null,
+        "reference_type_id": Value::Null,
+        "is_forward": Value::Null,
+        "access_level": Value::Null,
+        "access_level_flags": [],
+        "user_access_level": Value::Null,
+        "user_access_level_flags": [],
+        "writable": false,
+    })];
+    let mut edges = Vec::new();
+    let mut variable_entries: Vec<(NodeId, usize)> = Vec::new();
+    let mut visited = HashSet::new();
+    visited.insert(format!("{root_id}"));
+    let mut queue = VecDeque::new();
+    if depth > 0 {
+        queue.push_back((root_id.clone(), 0usize, None::<String>));
+    }
+    let mut truncated = false;
+
+    while let Some((parent_id, parent_depth, parent_text)) = queue.pop_front() {
+        if nodes.len() >= max_nodes {
+            truncated = true;
+            break;
+        }
+        let description = BrowseDescription {
+            node_id: parent_id.clone(),
+            browse_direction: BrowseDirection::Forward,
+            reference_type_id: NodeId::from_str("i=33")
+                .map_err(|error| format!("OPC UA HierarchicalReferences id: {error}"))?,
+            include_subtypes: true,
+            node_class_mask: 0,
+            result_mask: BrowseResultMask::All as u32,
+        };
+        let (references, page_truncated) =
+            match browse_page(&session, &description, max_references, timeout).await {
+                Ok(result) => result,
+                Err(error) => {
+                    if parent_depth == 0 {
+                        return Err(error);
+                    }
+                    continue;
+                }
+            };
+        truncated |= page_truncated;
+        for reference in references {
+            let child_id = reference.node_id.node_id;
+            if child_id.is_null() {
+                continue;
+            }
+            let child_text = format!("{child_id}");
+            if !visited.insert(child_text.clone()) {
+                continue;
+            }
+            if nodes.len() >= max_nodes {
+                truncated = true;
+                break;
+            }
+            let next_depth = parent_depth + 1;
+            let index = nodes.len();
+            let node_class = format!("{:?}", reference.node_class);
+            nodes.push(json!({
+                "node_id": child_text,
+                "parent_node_id": parent_text,
+                "depth": next_depth,
+                "browse_name": format!("{}:{}", reference.browse_name.namespace_index, reference.browse_name.name),
+                "display_name": format!("{}", reference.display_name),
+                "node_class": node_class,
+                "type_definition": format!("{}", reference.type_definition.node_id),
+                "reference_type_id": format!("{}", reference.reference_type_id),
+                "is_forward": reference.is_forward,
+                "access_level": Value::Null,
+                "access_level_flags": [],
+                "user_access_level": Value::Null,
+                "user_access_level_flags": [],
+                "writable": false,
+            }));
+            edges.push(json!({
+                "from": parent_id.to_string(),
+                "to": child_text,
+                "reference_type_id": format!("{}", reference.reference_type_id),
+                "is_forward": reference.is_forward,
+            }));
+            if reference.node_class == opcua::types::NodeClass::Variable {
+                variable_entries.push((child_id.clone(), index));
+            }
+            if next_depth < depth {
+                queue.push_back((child_id, next_depth, Some(child_text)));
+            }
+        }
+    }
+
+    let mut metadata_error: Option<String> = None;
+    if !variable_entries.is_empty() {
+        let mut requests = Vec::with_capacity(variable_entries.len() * 2);
+        for (node_id, _) in &variable_entries {
+            requests.push(ReadValueId::new(node_id.clone(), AttributeId::AccessLevel));
+            requests.push(ReadValueId::new(
+                node_id.clone(),
+                AttributeId::UserAccessLevel,
+            ));
+        }
+        match tokio::time::timeout(
+            timeout,
+            session.read(&requests, TimestampsToReturn::Neither, 0.0),
+        )
+        .await
+        {
+            Ok(Ok(values)) if values.len() == requests.len() => {
+                for (offset, (_, index)) in variable_entries.iter().enumerate() {
+                    let access = access_level_value(&values[offset * 2]);
+                    let user = access_level_value(&values[offset * 2 + 1]);
+                    nodes[*index]["access_level"] = access.map_or(Value::Null, |v| json!(v));
+                    nodes[*index]["access_level_flags"] =
+                        json!(access.map(access_level_flags).unwrap_or_default());
+                    nodes[*index]["user_access_level"] = user.map_or(Value::Null, |v| json!(v));
+                    nodes[*index]["user_access_level_flags"] =
+                        json!(user.map(access_level_flags).unwrap_or_default());
+                    nodes[*index]["writable"] =
+                        json!(user.map(|level| level & 0x02 != 0).unwrap_or(false));
+                }
+            }
+            Ok(Ok(values)) => {
+                metadata_error = Some(format!(
+                    "OPC UA attribute read returned {} values for {} requests",
+                    values.len(),
+                    requests.len()
+                ));
+            }
+            Ok(Err(error)) => {
+                metadata_error = Some(format!("OPC UA attribute read failed: {error}"));
+            }
+            Err(_) => {
+                metadata_error = Some(format!("OPC UA attribute read timed out after {timeout:?}"));
+            }
+        }
+    }
+    let _ = session.disconnect().await;
+
+    let security = summary(config);
+    let mut result = json!({
+        "schema": "aquapilot.opcua.browse.v1",
+        "service_version": env!("CARGO_PKG_VERSION"),
+        "mode": "real-opcua-browse",
+        "endpoint": endpoint,
+        "root_node_id": root_text,
+        "depth": depth,
+        "max_nodes": max_nodes,
+        "max_references_per_node": max_references,
+        "nodes": nodes,
+        "edges": edges,
+        "truncated": truncated,
+        "metadata_error": metadata_error,
+        "connected": true,
+        "error": Value::Null,
+        "scope": "hierarchical-references-forward",
+        "note": "Root node is a synthetic row. Child rows come from Browse/BrowseNext; Variable rows include AccessLevel/UserAccessLevel, and writable means UserAccessLevel has CurrentWrite.",
+    });
+    merge_security(&mut result, &security);
+    Ok(result)
+}
+
 async fn check_inner(config: &Value) -> Result<Vec<Value>, String> {
     let mappings = mappings(config)?;
     let timeout = timeout(config);
@@ -1266,5 +1563,66 @@ mod tests {
         .await;
         assert_eq!(result["connected"], false);
         assert_eq!(result["values"], json!([]));
+    }
+
+    #[test]
+    fn access_level_flags_are_explicit() {
+        assert_eq!(access_level_flags(0), Vec::<&str>::new());
+        assert_eq!(
+            access_level_flags(0x03),
+            vec!["CurrentRead", "CurrentWrite"]
+        );
+        assert_eq!(
+            access_level_flags(0x7f),
+            vec![
+                "CurrentRead",
+                "CurrentWrite",
+                "HistoryRead",
+                "HistoryWrite",
+                "SemanticChange",
+                "StatusWrite",
+                "TimestampWrite"
+            ]
+        );
+    }
+
+    #[test]
+    fn access_level_value_rejects_bad_status_and_non_byte() {
+        assert_eq!(
+            access_level_value(&DataValue::value_only(Variant::Byte(3))),
+            Some(3)
+        );
+        assert_eq!(
+            access_level_value(&DataValue::new_now_status(
+                Variant::Byte(3),
+                StatusCode::Bad
+            )),
+            None
+        );
+        assert_eq!(
+            access_level_value(&DataValue::value_only(Variant::Double(3.0))),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn browse_rejects_invalid_limits_before_connecting() {
+        let config = json!({"endpoint":"opc.tcp://127.0.0.1:1"});
+        let error = browse(&config, "i=abc", 1, 200, 100)
+            .await
+            .expect_err("invalid node id");
+        assert!(error.contains("invalid browse root"), "{error}");
+        let error = browse(&config, "i=85", 7, 200, 100)
+            .await
+            .expect_err("invalid depth");
+        assert!(error.contains("depth"), "{error}");
+        let error = browse(&config, "i=85", 1, 0, 100)
+            .await
+            .expect_err("invalid max_nodes");
+        assert!(error.contains("max_nodes"), "{error}");
+        let error = browse(&config, "i=85", 1, 200, 0)
+            .await
+            .expect_err("invalid max_references");
+        assert!(error.contains("max_references"), "{error}");
     }
 }

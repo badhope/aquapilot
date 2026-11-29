@@ -1,0 +1,937 @@
+{
+  "auth": "username",
+  "certificate_configured": true,
+  "connected": true,
+  "depth": 2,
+  "edges": [
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=31915"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=2253"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=23470"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=DO"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=DO_SP"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=KLa"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=Flow"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "ns=2;s=Aerobic"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=2254"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=2255"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=15004"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=2256"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=2267"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=2994"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=12885"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=17634"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=2268"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=2274"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=2295"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=2296"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=11715"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=11492"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=12873"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=12749"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=12886"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=17594"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=32530"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=32637"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=32754"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=12637"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=14443"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=24226"
+    },
+    {
+      "from": "i=2253",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=19372"
+    },
+    {
+      "from": "i=23470",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "i=23476"
+    },
+    {
+      "from": "i=23470",
+      "is_forward": true,
+      "reference_type_id": "i=46",
+      "to": "i=32852"
+    },
+    {
+      "from": "i=23470",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=23479"
+    },
+    {
+      "from": "i=23470",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=23488"
+    },
+    {
+      "from": "ns=2;s=Aerobic",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=DO_Nested"
+    }
+  ],
+  "endpoint": "opc.tcp://127.0.0.1:4842",
+  "error": null,
+  "max_nodes": 60,
+  "max_references_per_node": 100,
+  "metadata_error": null,
+  "mode": "real-opcua-browse",
+  "nodes": [
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": null,
+      "depth": 0,
+      "display_name": null,
+      "is_forward": null,
+      "node_class": "Root",
+      "node_id": "i=85",
+      "parent_node_id": null,
+      "reference_type_id": null,
+      "type_definition": null,
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Locations",
+      "depth": 1,
+      "display_name": "Locations",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=31915",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=61",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Server",
+      "depth": 1,
+      "display_name": "Server",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2253",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=2004",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Aliases",
+      "depth": 1,
+      "display_name": "Aliases",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=23470",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=23456",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:DO",
+      "depth": 1,
+      "display_name": "DO",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=DO",
+      "parent_node_id": null,
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 3,
+      "access_level_flags": [
+        "CurrentRead",
+        "CurrentWrite"
+      ],
+      "browse_name": "0:DO_SP",
+      "depth": 1,
+      "display_name": "DO_SP",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=DO_SP",
+      "parent_node_id": null,
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 3,
+      "user_access_level_flags": [
+        "CurrentRead",
+        "CurrentWrite"
+      ],
+      "writable": true
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:KLa",
+      "depth": 1,
+      "display_name": "KLa",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=KLa",
+      "parent_node_id": null,
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:Flow",
+      "depth": 1,
+      "display_name": "Flow",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=Flow",
+      "parent_node_id": null,
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Aerobic",
+      "depth": 1,
+      "display_name": "Aerobic",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "ns=2;s=Aerobic",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=61",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:ServerArray",
+      "depth": 2,
+      "display_name": "ServerArray",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=2254",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:NamespaceArray",
+      "depth": 2,
+      "display_name": "NamespaceArray",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=2255",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:UrisVersion",
+      "depth": 2,
+      "display_name": "UrisVersion",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=15004",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:ServerStatus",
+      "depth": 2,
+      "display_name": "ServerStatus",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=2256",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=2138",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:ServiceLevel",
+      "depth": 2,
+      "display_name": "ServiceLevel",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=2267",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:Auditing",
+      "depth": 2,
+      "display_name": "Auditing",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=2994",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:EstimatedReturnTime",
+      "depth": 2,
+      "display_name": "EstimatedReturnTime",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=12885",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:LocalTime",
+      "depth": 2,
+      "display_name": "LocalTime",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=17634",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ServerCapabilities",
+      "depth": 2,
+      "display_name": "ServerCapabilities",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2268",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=2013",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ServerDiagnostics",
+      "depth": 2,
+      "display_name": "ServerDiagnostics",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2274",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=2020",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:VendorServerInfo",
+      "depth": 2,
+      "display_name": "VendorServerInfo",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2295",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=2033",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ServerRedundancy",
+      "depth": 2,
+      "display_name": "ServerRedundancy",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2296",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=2034",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Namespaces",
+      "depth": 2,
+      "display_name": "Namespaces",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=11715",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=11645",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:GetMonitoredItems",
+      "depth": 2,
+      "display_name": "GetMonitoredItems",
+      "is_forward": true,
+      "node_class": "Method",
+      "node_id": "i=11492",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=0",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ResendData",
+      "depth": 2,
+      "display_name": "ResendData",
+      "is_forward": true,
+      "node_class": "Method",
+      "node_id": "i=12873",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=0",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:SetSubscriptionDurable",
+      "depth": 2,
+      "display_name": "SetSubscriptionDurable",
+      "is_forward": true,
+      "node_class": "Method",
+      "node_id": "i=12749",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=0",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:RequestServerStateChange",
+      "depth": 2,
+      "display_name": "RequestServerStateChange",
+      "is_forward": true,
+      "node_class": "Method",
+      "node_id": "i=12886",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=0",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Dictionaries",
+      "depth": 2,
+      "display_name": "Dictionaries",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=17594",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=17591",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Quantities",
+      "depth": 2,
+      "display_name": "Quantities",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=32530",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=35",
+      "type_definition": "i=61",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:DefaultHAConfiguration",
+      "depth": 2,
+      "display_name": "DefaultHAConfiguration",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=32637",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=35",
+      "type_definition": "i=2318",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:DefaultHEConfiguration",
+      "depth": 2,
+      "display_name": "DefaultHEConfiguration",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=32754",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=35",
+      "type_definition": "i=32621",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ServerConfiguration",
+      "depth": 2,
+      "display_name": "ServerConfiguration",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=12637",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=12581",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:PublishSubscribe",
+      "depth": 2,
+      "display_name": "PublishSubscribe",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=14443",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=14416",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Resources",
+      "depth": 2,
+      "display_name": "Resources",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=24226",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=61",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:ServerLog",
+      "depth": 2,
+      "display_name": "ServerLog",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=19372",
+      "parent_node_id": "i=2253",
+      "reference_type_id": "i=47",
+      "type_definition": "i=19352",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:FindAlias",
+      "depth": 2,
+      "display_name": "FindAlias",
+      "is_forward": true,
+      "node_class": "Method",
+      "node_id": "i=23476",
+      "parent_node_id": "i=23470",
+      "reference_type_id": "i=47",
+      "type_definition": "i=0",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:LastChange",
+      "depth": 2,
+      "display_name": "LastChange",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "i=32852",
+      "parent_node_id": "i=23470",
+      "reference_type_id": "i=46",
+      "type_definition": "i=68",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:TagVariables",
+      "depth": 2,
+      "display_name": "TagVariables",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=23479",
+      "parent_node_id": "i=23470",
+      "reference_type_id": "i=35",
+      "type_definition": "i=23456",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Topics",
+      "depth": 2,
+      "display_name": "Topics",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=23488",
+      "parent_node_id": "i=23470",
+      "reference_type_id": "i=35",
+      "type_definition": "i=23456",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:DO_Nested",
+      "depth": 2,
+      "display_name": "DO_Nested",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=DO_Nested",
+      "parent_node_id": "ns=2;s=Aerobic",
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    }
+  ],
+  "note": "Root node is a synthetic row. Child rows come from Browse/BrowseNext; Variable rows include AccessLevel/UserAccessLevel, and writable means UserAccessLevel has CurrentWrite.",
+  "root_node_id": "i=85",
+  "schema": "aquapilot.opcua.browse.v1",
+  "scope": "hierarchical-references-forward",
+  "secure_write_ready": true,
+  "security_mode": "SignAndEncrypt",
+  "security_policy": "Basic256Sha256",
+  "service_version": "0.0.30",
+  "truncated": false,
+  "trust_server_certs": false,
+  "verify_server_certs": true
+}

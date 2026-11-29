@@ -68,6 +68,26 @@ enum Command {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Browse a real OPC UA address space and inspect node access levels.
+    GatewayBrowse {
+        /// Path to the gateway JSON config.
+        config: PathBuf,
+        /// Root node to browse, e.g. i=85 (ObjectsFolder) or ns=2;s=DO.
+        #[arg(long, default_value = "i=85")]
+        node: String,
+        /// Maximum reference depth from the root (0..6).
+        #[arg(long, default_value_t = 1)]
+        depth: usize,
+        /// Maximum nodes to return, including the synthetic root row.
+        #[arg(long, default_value_t = 200)]
+        max_nodes: usize,
+        /// Page size for Browse/BrowseNext.
+        #[arg(long, default_value_t = 100)]
+        max_references: u32,
+        /// Optional path for the browse result JSON.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run a minimal MCP stdio server that bridges to the HTTP API.
     Mcp {
         /// Base URL of a running AquaPilot service.
@@ -337,6 +357,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if result["all_connected"].as_bool() != Some(true) {
                 return Err(std::io::Error::other("gateway check failed (fail-closed)").into());
+            }
+        }
+        Command::GatewayBrowse {
+            config,
+            node,
+            depth,
+            max_nodes,
+            max_references,
+            out,
+        } => {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?;
+            let result = runtime.block_on(aquapilot_service::gateway::browse_async(
+                &config,
+                &node,
+                depth,
+                max_nodes,
+                max_references,
+            ))?;
+            let text = serde_json::to_string_pretty(&result)?;
+            println!("{text}");
+            if let Some(out) = out {
+                std::fs::write(out, format!("{text}\n"))?;
+            }
+            if result["nodes"]
+                .as_array()
+                .map(|nodes| nodes.is_empty())
+                .unwrap_or(true)
+            {
+                return Err(std::io::Error::other("OPC UA browse returned no nodes").into());
             }
         }
         Command::Mcp { api, token } => {

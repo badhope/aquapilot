@@ -1,0 +1,2 @@
+exit_code=1
+Error: "OPC UA Browse ns=2;s=NOT_FOUND returned status BadNodeIdInvalid"

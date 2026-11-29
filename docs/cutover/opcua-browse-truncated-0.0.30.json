@@ -1,0 +1,135 @@
+{
+  "auth": "username",
+  "certificate_configured": true,
+  "connected": true,
+  "depth": 2,
+  "edges": [
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=31915"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=2253"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=35",
+      "to": "i=23470"
+    },
+    {
+      "from": "i=85",
+      "is_forward": true,
+      "reference_type_id": "i=47",
+      "to": "ns=2;s=DO"
+    }
+  ],
+  "endpoint": "opc.tcp://127.0.0.1:4842",
+  "error": null,
+  "max_nodes": 5,
+  "max_references_per_node": 50,
+  "metadata_error": null,
+  "mode": "real-opcua-browse",
+  "nodes": [
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": null,
+      "depth": 0,
+      "display_name": null,
+      "is_forward": null,
+      "node_class": "Root",
+      "node_id": "i=85",
+      "parent_node_id": null,
+      "reference_type_id": null,
+      "type_definition": null,
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Locations",
+      "depth": 1,
+      "display_name": "Locations",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=31915",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=61",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Server",
+      "depth": 1,
+      "display_name": "Server",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=2253",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=2004",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": null,
+      "access_level_flags": [],
+      "browse_name": "0:Aliases",
+      "depth": 1,
+      "display_name": "Aliases",
+      "is_forward": true,
+      "node_class": "Object",
+      "node_id": "i=23470",
+      "parent_node_id": null,
+      "reference_type_id": "i=35",
+      "type_definition": "i=23456",
+      "user_access_level": null,
+      "user_access_level_flags": [],
+      "writable": false
+    },
+    {
+      "access_level": 1,
+      "access_level_flags": [
+        "CurrentRead"
+      ],
+      "browse_name": "0:DO",
+      "depth": 1,
+      "display_name": "DO",
+      "is_forward": true,
+      "node_class": "Variable",
+      "node_id": "ns=2;s=DO",
+      "parent_node_id": null,
+      "reference_type_id": "i=47",
+      "type_definition": "i=63",
+      "user_access_level": 1,
+      "user_access_level_flags": [
+        "CurrentRead"
+      ],
+      "writable": false
+    }
+  ],
+  "note": "Root node is a synthetic row. Child rows come from Browse/BrowseNext; Variable rows include AccessLevel/UserAccessLevel, and writable means UserAccessLevel has CurrentWrite.",
+  "root_node_id": "i=85",
+  "schema": "aquapilot.opcua.browse.v1",
+  "scope": "hierarchical-references-forward",
+  "secure_write_ready": true,
+  "security_mode": "SignAndEncrypt",
+  "security_policy": "Basic256Sha256",
+  "service_version": "0.0.30",
+  "truncated": true,
+  "trust_server_certs": false,
+  "verify_server_certs": true
+}

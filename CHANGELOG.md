@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.0.30] — 2026-11-29
+
+### Added
+
+- `gateway-browse`：真实 OPC UA `Browse` / `BrowseNext` 地址空间浏览，支持根节点、深度、节点数上限和分页大小参数；`i=33` HierarchicalReferences 正向递归，`visited` 去重，`continuation_point` 自动续读。
+- 浏览结果输出变量 `AccessLevel` / `UserAccessLevel` 数值、flag 列表和 `writable`；`UserAccessLevel` 含 `CurrentWrite` 才标为可写。
+- 输出 `schema=aquapilot.opcua.browse.v1`，合并非密安全摘要；根节点失败 fail-closed，CLI 退出码 1；节点数达到 `max_nodes` 时 `truncated=true`。
+
+### Verification
+
+- `cargo test --workspace` 123 项通过；fmt/clippy/release build 通过；版本 0.0.30。
+- 本机安全 asyncua 双端：`i=85` 深度 2 返回 39 节点/38 边；DO 与 KLa/Flow 只读、DO_SP `UserAccessLevel=3` 可写、`DO_Nested` 在深度 2 出现；坏节点 `BadNodeIdInvalid` 退出码 1；`max_nodes=5` 截断为 5 节点。
+- 订阅与写回归：`gateway-check` 三节点 2.8/8.0/1000.0；运行时 `transport=subscription`、`notifications=3`、`polls=0`；写 DO_SP 2.8→2.0→2.8，审计 seq 1/2 哈希链完整。证据 `docs/cutover/opcua-browse-objects-0.0.30.json`、`gateway-runtime-opcua-browse-0.0.30.json`、`gateway-write-opcua-browse-1-0.0.30.json`。
+- 现场 PLC/SCADA 验收、生产 CA/证书轮换、节点角色权限、MQTT TLS/认证、24 h soak 与任意有向分支管网未完成；Cutover 仍 NO-GO。
+
 ## [0.0.29] — 2026-11-29
 
 ### Added

@@ -107,6 +107,13 @@
 - 坏节点 `BadNodeIdUnknown` 使订阅检查 fail-closed，证据 `gateway-check-opcua-subscribe-badnode-0.0.29.json`；同一端点改用 `read` 的轮询回退仍通过，证据 `gateway-check-opcua-poll-0.0.29.json`。
 - 仍未做现场 PLC/SCADA 验收、生产 CA/证书轮换、节点 AccessLevel/角色权限、Browse、TransferSubscriptions 迁移与 24 h soak；Cutover 判定不变。
 
+## 4.10 0.0.30 增量（不改变 NO-GO）
+
+- 新增 `gateway-browse`：真实 OPC UA `Browse` / `BrowseNext` 沿 HierarchicalReferences 正向浏览地址空间，支持根节点、深度、节点数与分页上限；变量行带 `AccessLevel` / `UserAccessLevel` 与 `writable` 预检。
+- 本机安全双端证据 `docs/cutover/opcua-browse-objects-0.0.30.json`：`i=85` 深度 2 返回 39 节点/38 边；`DO_SP` 的 `UserAccessLevel=3` 可写，`DO`/`KLa`/`Flow` 只读，`DO_Nested` 在深度 2 出现；`docs/cutover/opcua-browse-badnode-0.0.30.txt` 记录坏节点退出码 1；`opcua-browse-truncated-0.0.30.json` 记录 `max_nodes=5` 的截断。
+- 0.0.29 回归：`gateway-check-opcua-browse-0.0.30.json` 三节点全部 Good；运行时 `transport=subscription`、`notifications=3`、`polls=0`；`gateway-write-opcua-browse-1/2-0.0.30.json` 记录 DO_SP 2.8→2.0→2.8 与审计 seq 1/2。
+- 仍未做现场 PLC/SCADA 验收、生产 CA/证书轮换、节点角色权限、MQTT TLS/认证、24 h soak 与任意有向分支管网；Cutover 判定不变。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

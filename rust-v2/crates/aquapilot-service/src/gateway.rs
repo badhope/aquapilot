@@ -95,6 +95,26 @@ pub async fn check_async(config_path: &std::path::Path) -> Result<Value, String>
     Ok(result)
 }
 
+/// Browse a real OPC UA address space from the `opcua` section of a gateway
+/// config. Unlike the sync check, this requires a secure session and does not
+/// touch Modbus/MQTT.
+pub async fn browse_async(
+    config_path: &std::path::Path,
+    root: &str,
+    depth: usize,
+    max_nodes: usize,
+    max_references: u32,
+) -> Result<Value, String> {
+    let config: Value = serde_json::from_str(
+        &std::fs::read_to_string(config_path).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| format!("invalid gateway config JSON: {error}"))?;
+    let opcua = config
+        .get("opcua")
+        .ok_or_else(|| "gateway config has no opcua section".to_owned())?;
+    crate::opcua::browse(opcua, root, depth, max_nodes, max_references).await
+}
+
 fn check_modbus(config: &Value) -> Value {
     let endpoint = config.get("endpoint").and_then(Value::as_str).unwrap_or("");
     let unit = config.get("unit").and_then(Value::as_u64).unwrap_or(1) as u8;

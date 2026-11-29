@@ -1,4 +1,4 @@
-> 状态注（0.0.29）：服务运行时已接入真实 MQTT 3.1.1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`）；本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.29.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
+> 状态注（0.0.30）：服务运行时已接入真实 MQTT 3.1.1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.30.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
 
 # WP8 工业接口：协议适配层与模拟服务器
 
@@ -231,3 +231,12 @@ WP8 不修改 `apiRoutes.ts`。
   逐字段投影成该视图；WP2/WP3/WP4 调整内部状态时，协议层口径不受冲击；
 - 控制量写入最终落到 `controls` 字段，与 WebSocket 控制消息共用同一套控制边界；
 - 合规报表（WP6）、资产状态（WP7）不经过本包写入路径。
+
+
+## 9. 0.0.30：OPC UA Browse 投运预检
+
+- `aquapilot-v2 gateway-browse <gateway.json> --node i=85 --depth 2 --max-nodes 60 --max-references 100 --out browse.json` 使用配置中的 `opcua` 安全会话，真实发送 `Browse` / `BrowseNext`。
+- 只沿 `HierarchicalReferences`（`i=33`）正向展开，`visited` 去重；每页不足时按 `continuation_point` 续读，最多 20 页。
+- 变量行批量读取 `AccessLevel` / `UserAccessLevel`，`UserAccessLevel` 含 `CurrentWrite` 才标 `writable=true`；根节点失败 fail-closed，子节点失败跳过分支。
+- 本机验收证据 `docs/cutover/opcua-browse-objects-0.0.30.json`：`i=85` 深度 2 返回 39 节点/38 边，`DO_SP` 的 `UserAccessLevel=3` 可写，`DO`/`KLa`/`Flow` 为只读；`opcua-browse-badnode-0.0.30.txt` 记录坏节点退出码 1。
+- 这仍是本机 asyncua 双端，不是现场 PLC/SCADA 验收；生产 CA/证书轮换、节点角色权限与 24 h soak 未完成。
