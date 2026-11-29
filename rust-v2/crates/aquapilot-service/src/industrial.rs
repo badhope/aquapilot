@@ -198,8 +198,20 @@ impl IndustrialHub {
                 crate::opcua::OpcuaEvent::Connected => hub.set_opcua_state(json!({
                     "state": "connected",
                     "connected": true,
+                    "transport": "poll",
                     "error": null,
                     "connected_at_unix": unix_now(),
+                })),
+                crate::opcua::OpcuaEvent::SubscriptionReady {
+                    items,
+                    publishing_interval_ms,
+                } => hub.set_opcua_state(json!({
+                    "state": "connected",
+                    "connected": true,
+                    "transport": "subscription",
+                    "subscription_items": items,
+                    "publishing_interval_ms": publishing_interval_ms,
+                    "error": null,
                 })),
                 crate::opcua::OpcuaEvent::Readings(values) => hub.apply_opcua_values(values),
             })
@@ -250,11 +262,30 @@ impl IndustrialHub {
             }
         }
         let mut runtime = self.opcua_runtime.lock().expect("opcua runtime mutex");
-        let polls = runtime["polls"].as_u64().unwrap_or(0) + 1;
+        let counter = if runtime["transport"] == "subscription" {
+            "notifications"
+        } else {
+            "polls"
+        };
+        let count = runtime[counter].as_u64().unwrap_or(0) + 1;
         let bad_values = runtime["bad_values"].as_u64().unwrap_or(0) + bad;
-        runtime["polls"] = json!(polls);
+        let mut last_values = runtime["last_values"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        for reading in accepted {
+            if let Some(existing) = last_values
+                .iter_mut()
+                .find(|existing| existing["point_id"] == reading["point_id"])
+            {
+                *existing = reading;
+            } else {
+                last_values.push(reading);
+            }
+        }
+        runtime[counter] = json!(count);
         runtime["bad_values"] = json!(bad_values);
-        runtime["last_values"] = json!(accepted);
+        runtime["last_values"] = json!(last_values);
         runtime["last_read_at_unix"] = json!(unix_now());
         runtime["connected"] = json!(true);
         runtime["state"] = json!("connected");
@@ -876,12 +907,33 @@ fn opcua_runtime_config(config: &Value) -> Value {
         .map(crate::opcua::enabled)
         .unwrap_or(false);
     if !enabled {
-        return json!({"state": "disabled", "connected": false, "polls": 0, "bad_values": 0, "last_values": []});
+        return json!({"state": "disabled", "connected": false, "transport": "disabled", "polls": 0, "notifications": 0, "subscription_items": 0, "bad_values": 0, "last_values": []});
     }
+    let opcua = config.get("opcua").unwrap_or(&Value::Null);
+    let subscribe = opcua
+        .get("subscribe")
+        .and_then(Value::as_array)
+        .map(|items| items.len())
+        .unwrap_or(0);
+    let transport = if subscribe > 0 {
+        "subscription"
+    } else {
+        "poll"
+    };
+    let publishing_interval_ms = opcua
+        .get("subscription")
+        .unwrap_or(opcua)
+        .get("publishing_interval_ms")
+        .and_then(Value::as_u64)
+        .unwrap_or(1000);
     let mut runtime = json!({
         "state": "starting",
         "connected": false,
+        "transport": transport,
         "polls": 0,
+        "notifications": 0,
+        "subscription_items": subscribe,
+        "publishing_interval_ms": publishing_interval_ms,
         "bad_values": 0,
         "last_values": [],
         "error": Value::Null,

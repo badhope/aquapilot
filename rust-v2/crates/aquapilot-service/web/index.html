@@ -2640,14 +2640,17 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     const allConnected = state.industrial.allConnected === true;
     $("#gw-mode").textContent = real ? "OPC UA / Modbus / MQTT · REAL" : "OPC UA / Modbus / MQTT · MOCK";
     $("#gw-state").textContent = real ? (allConnected ? "real" : "real/error") : "mock";
-    const security = state.industrial.opcuaRuntime?.security_policy
-      ? `${state.industrial.opcuaRuntime.security_policy} · ${state.industrial.opcuaRuntime.security_mode} · ${state.industrial.opcuaRuntime.auth}${state.industrial.opcuaRuntime.secure_write_ready ? " · 安全写就绪" : ""}`
+    const opcuaRuntime = state.industrial.opcuaRuntime || {};
+    const security = opcuaRuntime.security_policy
+      ? `${opcuaRuntime.security_policy} · ${opcuaRuntime.security_mode} · ${opcuaRuntime.auth}${opcuaRuntime.secure_write_ready ? " · 安全写就绪" : ""}${opcuaRuntime.transport === "subscription" ? ` · 订阅 ${opcuaRuntime.subscription_items || 0} 点` : ""}`
       : "未配置";
     $("#gw-security").textContent = `OPC UA 安全通道：${security}`;
     row.innerHTML = adapters.map((adapter) => {
       const count = adapter.points ?? points.filter((point) => point.adapter === adapter.kind).length;
-      const runtimeCount = adapter.runtime?.messages ?? adapter.runtime?.polls;
-      const stateText = adapter.connected === false ? " · 断开" : (runtimeCount ? ` · ${runtimeCount} ${adapter.kind === "mqtt" ? "msg" : "poll"}` : "");
+      const runtime = adapter.runtime || {};
+      const runtimeCount = runtime.messages ?? (runtime.transport === "subscription" ? runtime.notifications : runtime.polls);
+      const runtimeUnit = adapter.kind === "mqtt" ? "msg" : (runtime.transport === "subscription" ? "notif" : "poll");
+      const stateText = adapter.connected === false ? " · 断开" : (runtimeCount ? ` · ${runtimeCount} ${runtimeUnit}` : "");
       return `<span class="adapter-chip" title="${esc(adapter.endpoint || adapter.error || "")}"><i></i>${esc(adapter.kind)} · ${count}${stateText}</span>`;
     }).join("") || `<span class="adapter-chip">未连接</span>`;
     const mqttLive = state.industrial.mqttRuntime?.state !== "disabled" && state.industrial.mqttRuntime?.state !== undefined;

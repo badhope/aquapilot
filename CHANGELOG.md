@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.0.29] — 2026-11-29
+
+### Added
+
+- OPC UA Subscription：`opcua.subscribe[]` 通过真实 `CreateSubscription` + `CreateMonitoredItems` + `DataChangeCallback` 接收数据变化通知；`client_handle` 从 1 开始，避免 0 被客户端库自动分配。
+- `opcua.subscription` 支持发布周期、生命周期、keep-alive、最大通知数和优先级；订阅优先，`opcua.read` 仅在没有订阅时轮询回退。
+- `opcua_runtime` 增加 `transport/subscription_items/publishing_interval_ms/notifications`；单条通知按 `point_id` 合并 `last_values`，不再整批覆盖。
+- UI 工业网关显示 `订阅 N 点` 与 `notif` 计数。
+
+### Verification
+
+- `cargo test --workspace` 120 项通过；fmt/clippy/release build 通过；版本 0.0.29。
+- 本机安全 asyncua 双端：三节点订阅读出 DO 2.8 / KLa 8.0 / Flow 1000.0；运行时 `transport=subscription`、`notifications=4`、`polls=0`，写 DO_SP 2.8 后 DO 收到变化通知；坏节点 `BadNodeIdUnknown` fail-closed，轮询回退通过。证据 `docs/cutover/gateway-check-opcua-subscribe-0.0.29.json`、`gateway-runtime-opcua-subscription-0.0.29.json`、`gateway-check-opcua-subscribe-badnode-0.0.29.json`、`gateway-check-opcua-poll-0.0.29.json`。
+- 现场设备验收、生产 CA/证书轮换、节点权限、Browse、TransferSubscriptions 与 24 h soak 未完成；Cutover 仍 NO-GO。
+
+## [0.0.28] — 2026-11-29
+
+### Added
+
+- OPC UA 安全策略 `Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss`，消息模式 `Sign / SignAndEncrypt`，用户名认证、客户端证书/私钥与服务端证书校验。
+- `secure_write_ready` 同时要求安全策略、`SignAndEncrypt`、用户名、显式证书、`verify_server_certs=true`、`trust_server_certs=false`；安全写不再依赖 `allow_insecure_write`。
+- UI 显示 OPC UA 安全通道与安全写就绪状态。
+
+### Verification
+
+- `cargo test --workspace` 116 项通过；fmt/clippy/release build 通过；版本 0.0.28。
+- 本机安全 asyncua 双端：DO 2.8 / KLa 8.0 / Flow 1000.0；写 DO_SP 2.0→2.8，审计 #1；错误密码 `BadUserAccessDenied` 且写 502、审计 0 条。证据 `docs/cutover/gateway-check-opcua-secure-0.0.28.json`、`gateway-write-opcua-secure-0.0.28.json`。
+- 现场设备、证书轮换、节点权限、Browse/Subscription、24 h soak 未完成；Cutover 仍 NO-GO。
+
 ## [0.0.27] — 2026-11-29
 
 ### Added

@@ -100,6 +100,13 @@
 - 本机证据 `docs/cutover/gateway-write-opcua-secure-0.0.28.json`：安全通道 + username 下写 DO_SP 2.0→2.8，审计 #1，HTTP 回读 2.8；`gateway-write-opcua-secure-failclosed-0.0.28.json` 记录错误密码导致 `BadUserAccessDenied`、写 502、审计 0 条。
 - 仍是本机双端，不是现场 PLC/SCADA 验收；生产 CA/证书轮换、节点权限、Browse/Subscription、现场设备与 24 h soak 未完成；Cutover 判定不变。
 
+## 4.9 0.0.29 增量（不改变 NO-GO）
+
+- OPC UA 运行时与 `gateway-check` 支持真实 `CreateSubscription` + `CreateMonitoredItems` 数据变化通知：`opcua.subscribe[]` 优先，`opcua.read` 仅在没有订阅时轮询回退。
+- 本机安全双端证据 `docs/cutover/gateway-check-opcua-subscribe-0.0.29.json`：三节点订阅成功，读出 DO 2.8 / KLa 8.0 / Flow 1000.0；`docs/cutover/gateway-runtime-opcua-subscription-0.0.29.json` 记录运行时 `transport=subscription`、`notifications=4`、`polls=0`，写 DO_SP 2.8 后 DO 收到变化通知。
+- 坏节点 `BadNodeIdUnknown` 使订阅检查 fail-closed，证据 `gateway-check-opcua-subscribe-badnode-0.0.29.json`；同一端点改用 `read` 的轮询回退仍通过，证据 `gateway-check-opcua-poll-0.0.29.json`。
+- 仍未做现场 PLC/SCADA 验收、生产 CA/证书轮换、节点 AccessLevel/角色权限、Browse、TransferSubscriptions 迁移与 24 h soak；Cutover 判定不变。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

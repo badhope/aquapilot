@@ -5,23 +5,33 @@
 //! ActivateSession and Read. A TCP connect alone is never reported as a
 //! session.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use opcua::client::transport::TcpConnector;
-use opcua::client::{ClientBuilder, ClientEndpoint, ClientUserToken, SessionEventLoop};
+use opcua::client::{
+    ClientBuilder, ClientEndpoint, ClientUserToken, DataChangeCallback, MonitoredItem,
+    SessionEventLoop,
+};
 use opcua::crypto::SecurityPolicy;
 use opcua::types::{
-    AttributeId, DataValue, MessageSecurityMode, NodeId, NumericRange, ReadValueId, StatusCode,
+    AttributeId, DataValue, ExtensionObject, MessageSecurityMode, MonitoredItemCreateRequest,
+    MonitoringMode, MonitoringParameters, NodeId, NumericRange, ReadValueId, StatusCode,
     TimestampsToReturn, Variant, WriteValue,
 };
 use serde_json::{json, Value};
+use tokio::sync::mpsc;
 
 #[derive(Debug, Clone)]
 pub enum OpcuaEvent {
     Connected,
+    SubscriptionReady {
+        items: usize,
+        publishing_interval_ms: u64,
+    },
     Readings(Vec<Value>),
 }
 
@@ -44,12 +54,34 @@ struct Mapping {
     offset: f64,
 }
 
+#[derive(Debug, Clone)]
+struct SubscriptionItem {
+    mapping: Mapping,
+    sampling_interval_ms: f64,
+    queue_size: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SubscriptionSettings {
+    publishing_interval: Duration,
+    lifetime_count: u32,
+    max_keep_alive_count: u32,
+    max_notifications_per_publish: u32,
+    priority: u8,
+}
+
 pub fn enabled(config: &Value) -> bool {
-    config
+    let read = config
         .get("read")
         .and_then(Value::as_array)
         .map(|reads| !reads.is_empty())
-        .unwrap_or(false)
+        .unwrap_or(false);
+    let subscribe = config
+        .get("subscribe")
+        .and_then(Value::as_array)
+        .map(|items| !items.is_empty())
+        .unwrap_or(false);
+    read || subscribe
 }
 
 fn timeout(config: &Value) -> Duration {
@@ -256,38 +288,138 @@ fn endpoint(config: &Value) -> Result<String, String> {
     Ok(endpoint.to_owned())
 }
 
-fn mappings(config: &Value) -> Result<Vec<Mapping>, String> {
-    let reads = config
-        .get("read")
+fn parse_mapping(entry: &Value, field: &str, index: usize) -> Result<Mapping, String> {
+    let point_id = entry
+        .get("point_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("opcua.{field}[{index}].point_id is required"))?
+        .to_owned();
+    let node_text = entry
+        .get("node_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("opcua.{field}[{index}].node_id is required"))?;
+    let node_id = NodeId::from_str(node_text)
+        .map_err(|error| format!("invalid OPC UA node_id {node_text}: {error}"))?;
+    let scale = entry.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+    let offset = entry.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
+    if !scale.is_finite() || scale == 0.0 || !offset.is_finite() {
+        return Err(format!("invalid scale/offset for {point_id}"));
+    }
+    Ok(Mapping {
+        point_id,
+        node_id,
+        scale,
+        offset,
+    })
+}
+
+fn parse_mappings(config: &Value, field: &str) -> Result<Vec<Mapping>, String> {
+    let entries = config
+        .get(field)
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| parse_mapping(entry, field, index))
+        .collect()
+}
+
+fn mappings(config: &Value) -> Result<Vec<Mapping>, String> {
+    parse_mappings(config, "read")
+}
+
+fn subscription_items(config: &Value) -> Result<Vec<SubscriptionItem>, String> {
+    let entries = config
+        .get("subscribe")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut seen = HashSet::new();
     let mut result = Vec::new();
-    for read in reads {
-        let point_id = read
-            .get("point_id")
-            .and_then(Value::as_str)
-            .ok_or("opcua.read[].point_id is required")?
-            .to_owned();
-        let node_text = read
-            .get("node_id")
-            .and_then(Value::as_str)
-            .ok_or("opcua.read[].node_id is required")?;
-        let node_id = NodeId::from_str(node_text)
-            .map_err(|error| format!("invalid OPC UA node_id {node_text}: {error}"))?;
-        let scale = read.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-        let offset = read.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
-        if !scale.is_finite() || scale == 0.0 || !offset.is_finite() {
-            return Err(format!("invalid scale/offset for {point_id}"));
+    for (index, entry) in entries.iter().enumerate() {
+        let mapping = parse_mapping(entry, "subscribe", index)?;
+        if !seen.insert(mapping.point_id.clone()) {
+            return Err(format!(
+                "duplicate opcua.subscribe point_id {}",
+                mapping.point_id
+            ));
         }
-        result.push(Mapping {
-            point_id,
-            node_id,
-            scale,
-            offset,
+        let sampling_interval_ms = entry
+            .get("sampling_interval_ms")
+            .and_then(Value::as_f64)
+            .unwrap_or(1000.0);
+        if !sampling_interval_ms.is_finite() || !(0.0..=3_600_000.0).contains(&sampling_interval_ms)
+        {
+            return Err(format!(
+                "invalid sampling_interval_ms for {}; expected 0..3600000",
+                mapping.point_id
+            ));
+        }
+        let queue_size = entry
+            .get("queue_size")
+            .and_then(Value::as_u64)
+            .unwrap_or(10);
+        if !(1..=1000).contains(&queue_size) {
+            return Err(format!(
+                "invalid queue_size for {}; expected 1..1000",
+                mapping.point_id
+            ));
+        }
+        result.push(SubscriptionItem {
+            mapping,
+            sampling_interval_ms,
+            queue_size: queue_size as u32,
         });
     }
     Ok(result)
+}
+
+fn subscription_settings(config: &Value) -> Result<SubscriptionSettings, String> {
+    let settings = config.get("subscription").unwrap_or(config);
+    let publishing_interval_ms = settings
+        .get("publishing_interval_ms")
+        .and_then(Value::as_u64)
+        .unwrap_or(1000);
+    if !(100..=3_600_000).contains(&publishing_interval_ms) {
+        return Err("opcua.subscription.publishing_interval_ms must be 100..3600000".to_owned());
+    }
+    let lifetime_count = settings
+        .get("lifetime_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(10_000);
+    if lifetime_count == 0 || lifetime_count > u32::MAX as u64 {
+        return Err("opcua.subscription.lifetime_count must be 1..4294967295".to_owned());
+    }
+    let max_keep_alive_count = settings
+        .get("max_keep_alive_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(10);
+    if max_keep_alive_count == 0 || max_keep_alive_count > u32::MAX as u64 {
+        return Err("opcua.subscription.max_keep_alive_count must be 1..4294967295".to_owned());
+    }
+    let max_notifications_per_publish = settings
+        .get("max_notifications_per_publish")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if max_notifications_per_publish > u32::MAX as u64 {
+        return Err("opcua.subscription.max_notifications_per_publish must fit in u32".to_owned());
+    }
+    let priority = settings
+        .get("priority")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    if priority > u8::MAX as u64 {
+        return Err("opcua.subscription.priority must be 0..255".to_owned());
+    }
+    Ok(SubscriptionSettings {
+        publishing_interval: Duration::from_millis(publishing_interval_ms),
+        lifetime_count: lifetime_count as u32,
+        max_keep_alive_count: max_keep_alive_count as u32,
+        max_notifications_per_publish: max_notifications_per_publish as u32,
+        priority: priority as u8,
+    })
 }
 
 async fn connect(config: &Value) -> Result<Connection, String> {
@@ -420,7 +552,171 @@ async fn read_once(
     Ok(result)
 }
 
-/// One connect/read/disconnect probe for CLI and acceptance checks.
+fn subscription_value(item: &SubscriptionItem, value: DataValue) -> Value {
+    let status = value.status.unwrap_or(StatusCode::Good);
+    let raw = value.value.as_ref().and_then(Variant::as_f64);
+    let (numeric, status_text, quality) = if status == StatusCode::Good {
+        match raw {
+            Some(raw) => {
+                let converted = raw * item.mapping.scale + item.mapping.offset;
+                if converted.is_finite() {
+                    (Some(converted), "Good".to_owned(), "good")
+                } else {
+                    (None, "NonFinite".to_owned(), "bad")
+                }
+            }
+            None => (None, "NonNumeric".to_owned(), "bad"),
+        }
+    } else {
+        (None, format!("{status}"), "bad")
+    };
+    let mut reading = json!({
+        "point_id": item.mapping.point_id,
+        "node_id": format!("{}", item.mapping.node_id),
+        "raw": raw,
+        "value": numeric,
+        "status": status_text,
+        "quality": quality,
+    });
+    if let Some(timestamp) = value.source_timestamp {
+        reading["source_timestamp"] = json!(timestamp.to_rfc3339());
+    }
+    if let Some(timestamp) = value.server_timestamp {
+        reading["server_timestamp"] = json!(timestamp.to_rfc3339());
+    }
+    reading
+}
+
+async fn create_value_subscription(
+    session: &Arc<opcua::client::Session>,
+    items: &[SubscriptionItem],
+    config: &Value,
+    sender: mpsc::UnboundedSender<Value>,
+) -> Result<u32, String> {
+    let settings = subscription_settings(config)?;
+    let timeout = timeout(config);
+    let table = Arc::new(items.to_vec());
+    let callback_table = table.clone();
+    let callback = DataChangeCallback::new(move |value, monitored: &MonitoredItem| {
+        let Some(index) = (monitored.client_handle() as usize).checked_sub(1) else {
+            return;
+        };
+        let Some(item) = callback_table.get(index) else {
+            return;
+        };
+        let _ = sender.send(subscription_value(item, value));
+    });
+    let subscription_id = tokio::time::timeout(
+        timeout,
+        session.create_subscription(
+            settings.publishing_interval,
+            settings.lifetime_count,
+            settings.max_keep_alive_count,
+            settings.max_notifications_per_publish,
+            settings.priority,
+            true,
+            callback,
+        ),
+    )
+    .await
+    .map_err(|_| format!("OPC UA CreateSubscription timed out after {timeout:?}"))?
+    .map_err(|error| format!("OPC UA CreateSubscription failed: {error}"))?;
+
+    let requests: Vec<MonitoredItemCreateRequest> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            MonitoredItemCreateRequest::new(
+                ReadValueId::from(item.mapping.node_id.clone()),
+                MonitoringMode::Reporting,
+                MonitoringParameters {
+                    client_handle: index as u32 + 1,
+                    sampling_interval: item.sampling_interval_ms,
+                    filter: ExtensionObject::null(),
+                    queue_size: item.queue_size,
+                    discard_oldest: true,
+                },
+            )
+        })
+        .collect();
+    let created = tokio::time::timeout(
+        timeout,
+        session.create_monitored_items(subscription_id, TimestampsToReturn::Both, requests),
+    )
+    .await
+    .map_err(|_| format!("OPC UA CreateMonitoredItems timed out after {timeout:?}"))?
+    .map_err(|error| format!("OPC UA CreateMonitoredItems failed: {error}"))?;
+    if created.len() != items.len() {
+        return Err(format!(
+            "OPC UA CreateMonitoredItems returned {} results for {} items",
+            created.len(),
+            items.len()
+        ));
+    }
+    for (item, created) in items.iter().zip(created) {
+        if created.result.status_code != StatusCode::Good {
+            return Err(format!(
+                "OPC UA node {} CreateMonitoredItem returned {}",
+                item.mapping.point_id, created.result.status_code
+            ));
+        }
+    }
+    Ok(subscription_id)
+}
+
+async fn check_subscription(config: &Value) -> Result<Vec<Value>, String> {
+    let items = subscription_items(config)?;
+    let timeout = timeout(config);
+    let connection = connect(config).await?;
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    let subscription_id =
+        create_value_subscription(&connection.session, &items, config, sender).await?;
+    let deadline = tokio::time::Instant::now() + timeout;
+    let mut collected: HashMap<String, Value> = HashMap::new();
+    while collected.len() < items.len() {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let reading = tokio::time::timeout(remaining, receiver.recv())
+            .await
+            .map_err(|_| {
+                format!("OPC UA subscription did not deliver all initial values within {timeout:?}")
+            })?
+            .ok_or_else(|| "OPC UA subscription callback channel closed".to_owned())?;
+        let point_id = reading["point_id"]
+            .as_str()
+            .ok_or_else(|| "OPC UA subscription reading is missing point_id".to_owned())?
+            .to_owned();
+        if reading["status"] != "Good" {
+            return Err(format!(
+                "OPC UA node {point_id} subscription status {}",
+                reading["status"]
+            ));
+        }
+        collected.insert(point_id, reading);
+    }
+    let _ = connection
+        .session
+        .delete_subscription(subscription_id)
+        .await;
+    let _ = connection.session.disconnect().await;
+    Ok(items
+        .iter()
+        .filter_map(|item| collected.remove(&item.mapping.point_id))
+        .collect())
+}
+
+async fn check_any(config: &Value) -> Result<Vec<Value>, String> {
+    let subscriptions = subscription_items(config)?;
+    if !subscriptions.is_empty() {
+        return check_subscription(config).await;
+    }
+    let reads = mappings(config)?;
+    if reads.is_empty() {
+        return Err("opcua.read and opcua.subscribe are both empty".to_owned());
+    }
+    check_inner(config).await
+}
+
+/// One connect/read-or-subscription/disconnect probe for CLI and acceptance checks.
 pub async fn check_config(config: &Value) -> Value {
     let endpoint = config.get("endpoint").and_then(Value::as_str).unwrap_or("");
     let security = summary(config);
@@ -431,12 +727,12 @@ pub async fn check_config(config: &Value) -> Value {
             "endpoint": endpoint,
             "connected": false,
             "values": [],
-            "error": "opcua.read is empty; no nodes to read",
+            "error": "opcua.read and opcua.subscribe are both empty",
         });
         merge_security(&mut result, &security);
         return result;
     }
-    let result = match check_inner(config).await {
+    let result = match check_any(config).await {
         Ok(values) => json!({
             "kind": "opcua",
             "mode": "real-opcua-session",
@@ -476,8 +772,43 @@ async fn check_inner(config: &Value) -> Result<Vec<Value>, String> {
     Ok(values)
 }
 
-/// Run a persistent OPC UA session, read all configured nodes every interval,
-/// and reconnect only when the session fails. `max_polls` is for tests.
+async fn run_subscription<F>(
+    mut connection: Connection,
+    items: Vec<SubscriptionItem>,
+    config: &Value,
+    mut on_event: F,
+) -> Result<(), String>
+where
+    F: FnMut(OpcuaEvent),
+{
+    let settings = subscription_settings(config)?;
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    create_value_subscription(&connection.session, &items, config, sender).await?;
+    on_event(OpcuaEvent::SubscriptionReady {
+        items: items.len(),
+        publishing_interval_ms: settings.publishing_interval.as_millis() as u64,
+    });
+    loop {
+        tokio::select! {
+            reading = receiver.recv() => {
+                match reading {
+                    Some(reading) => on_event(OpcuaEvent::Readings(vec![reading])),
+                    None => return Err("OPC UA subscription callback channel closed".to_owned()),
+                }
+            }
+            status = &mut connection.event_loop => {
+                return Err(match status {
+                    Ok(status) => format!("OPC UA subscription ended: {status}"),
+                    Err(error) => format!("OPC UA subscription event loop failed: {error}"),
+                });
+            }
+        }
+    }
+}
+
+/// Run a persistent OPC UA session. When `opcua.subscribe` is configured it
+/// consumes real subscription notifications; otherwise it polls `opcua.read`
+/// every interval and reconnects only when the session fails.
 pub async fn run<F>(
     config: &Value,
     interval: Duration,
@@ -488,12 +819,18 @@ where
     F: FnMut(OpcuaEvent),
 {
     let mappings = mappings(config)?;
-    if mappings.is_empty() {
-        return Err("opcua.read is empty; runtime polling is disabled".to_owned());
+    let subscriptions = subscription_items(config)?;
+    if mappings.is_empty() && subscriptions.is_empty() {
+        return Err(
+            "opcua.read and opcua.subscribe are both empty; runtime is disabled".to_owned(),
+        );
     }
     let timeout = timeout(config);
     let connection = connect(config).await?;
     on_event(OpcuaEvent::Connected);
+    if !subscriptions.is_empty() {
+        return run_subscription(connection, subscriptions, config, on_event).await;
+    }
     let mut polls = 0_usize;
     loop {
         if let Some(limit) = max_polls {
@@ -682,6 +1019,99 @@ mod tests {
         assert_eq!(mappings.len(), 1);
         assert_eq!(mappings[0].point_id, "aerobic.do");
         assert!(enabled(&config));
+    }
+
+    #[test]
+    fn subscription_items_parse_defaults_and_validate() {
+        let config = json!({
+            "endpoint":"opc.tcp://127.0.0.1:4842",
+            "subscribe":[
+                {"point_id":"aerobic.do","node_id":"ns=2;s=DO","scale":1.0,"sampling_interval_ms":250,"queue_size":5},
+                {"point_id":"aerobic.kla","node_id":"ns=2;s=KLa"}
+            ]
+        });
+        let items = subscription_items(&config).expect("subscribe items");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].sampling_interval_ms, 250.0);
+        assert_eq!(items[0].queue_size, 5);
+        assert_eq!(items[1].sampling_interval_ms, 1000.0);
+        assert_eq!(items[1].queue_size, 10);
+        assert!(enabled(&config));
+        assert!(subscription_items(&json!({
+            "subscribe":[
+                {"point_id":"x","node_id":"ns=2;s=A"},
+                {"point_id":"x","node_id":"ns=2;s=B"}
+            ]
+        }))
+        .is_err());
+        assert!(subscription_items(&json!({
+            "subscribe":[{"point_id":"x","node_id":"ns=2;s=A","sampling_interval_ms":-1}]
+        }))
+        .is_err());
+        assert!(subscription_items(&json!({
+            "subscribe":[{"point_id":"x","node_id":"ns=2;s=A","queue_size":0}]
+        }))
+        .is_err());
+    }
+
+    #[test]
+    fn subscription_settings_parse_and_validate() {
+        let settings = subscription_settings(&json!({
+            "subscription":{
+                "publishing_interval_ms":500,
+                "lifetime_count":20000,
+                "max_keep_alive_count":20,
+                "max_notifications_per_publish":100,
+                "priority":3
+            }
+        }))
+        .expect("settings");
+        assert_eq!(settings.publishing_interval, Duration::from_millis(500));
+        assert_eq!(settings.lifetime_count, 20000);
+        assert_eq!(settings.max_keep_alive_count, 20);
+        assert_eq!(settings.max_notifications_per_publish, 100);
+        assert_eq!(settings.priority, 3);
+        assert!(subscription_settings(&json!({"publishing_interval_ms":0})).is_err());
+        assert!(subscription_settings(&json!({"lifetime_count":0})).is_err());
+        assert!(subscription_settings(&json!({"priority":300})).is_err());
+    }
+
+    #[test]
+    fn subscription_value_keeps_numeric_value_and_status() {
+        let item = SubscriptionItem {
+            mapping: Mapping {
+                point_id: "aerobic.do".to_owned(),
+                node_id: NodeId::from_str("ns=2;s=DO").expect("node"),
+                scale: 1.0,
+                offset: 0.0,
+            },
+            sampling_interval_ms: 1000.0,
+            queue_size: 10,
+        };
+        let value = DataValue::new_now_status(2.8_f64, StatusCode::Good);
+        let reading = subscription_value(&item, value);
+        assert_eq!(reading["point_id"], "aerobic.do");
+        assert!((reading["value"].as_f64().unwrap() - 2.8).abs() < 1e-9);
+        assert_eq!(reading["status"], "Good");
+        assert_eq!(reading["quality"], "good");
+        assert!(reading["source_timestamp"].as_str().is_some());
+
+        let bad = DataValue::new_now_status(2.8_f64, StatusCode::BadNotConnected);
+        let reading = subscription_value(&item, bad);
+        assert!(reading["value"].is_null());
+        assert_eq!(reading["quality"], "bad");
+        assert!(reading["status"].as_str().unwrap().contains("Bad"));
+    }
+
+    #[test]
+    fn subscribe_only_enables_runtime() {
+        let config = json!({
+            "endpoint":"opc.tcp://127.0.0.1:4842",
+            "subscribe":[{"point_id":"aerobic.do","node_id":"ns=2;s=DO"}]
+        });
+        assert!(enabled(&config));
+        assert!(mappings(&config).expect("reads").is_empty());
+        assert_eq!(subscription_items(&config).expect("subscribes").len(), 1);
     }
 
     #[test]

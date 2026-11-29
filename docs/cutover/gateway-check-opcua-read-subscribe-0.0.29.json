@@ -1,0 +1,59 @@
+{
+  "adapters": [
+    {
+      "auth": "username",
+      "certificate_configured": true,
+      "connected": true,
+      "endpoint": "opc.tcp://127.0.0.1:4842",
+      "error": null,
+      "kind": "opcua",
+      "mode": "real-opcua-session",
+      "secure_write_ready": true,
+      "security_mode": "SignAndEncrypt",
+      "security_policy": "Basic256Sha256",
+      "trust_server_certs": false,
+      "values": [
+        {
+          "node_id": "ns=2;s=DO",
+          "point_id": "aerobic.do",
+          "quality": "good",
+          "raw": 2.8,
+          "server_timestamp": "2026-11-29T03:08:01.433Z",
+          "source_timestamp": "2026-11-29T03:08:01.433Z",
+          "status": "Good",
+          "value": 2.8
+        },
+        {
+          "node_id": "ns=2;s=KLa",
+          "point_id": "aerobic.kla",
+          "quality": "good",
+          "raw": 8.0,
+          "server_timestamp": "2026-11-29T02:52:48.877Z",
+          "source_timestamp": "2026-11-29T02:52:48.877Z",
+          "status": "Good",
+          "value": 8.0
+        },
+        {
+          "node_id": "ns=2;s=Flow",
+          "point_id": "influent.flow",
+          "quality": "good",
+          "raw": 1000.0,
+          "server_timestamp": "2026-11-29T02:52:48.877Z",
+          "source_timestamp": "2026-11-29T02:52:48.877Z",
+          "status": "Good",
+          "value": 1000.0
+        }
+      ],
+      "verify_server_certs": true
+    }
+  ],
+  "all_connected": true,
+  "checked_at_unix": 1795921681,
+  "config": "/tmp/gateway-service-029-both.json",
+  "excluded": [],
+  "fail_closed": true,
+  "note": "Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe.",
+  "schema": "aquapilot.gateway.check.v1",
+  "scope": "all-configured-adapters",
+  "service_version": "0.0.29"
+}
