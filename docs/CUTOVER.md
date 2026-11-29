@@ -94,6 +94,12 @@
 - 本机证据 `docs/cutover/gateway-write-opcua-0.0.27.json`：DO_SP 2.0→3.0，审计 #1，CLI 回读 3.0；`gateway-write-opcua-failclosed-0.0.27.json` 记录停 server 后 502、审计仍 #1。
 - 仅支持 `None/None/Anonymous`，写必须显式 `allow_insecure_write=true`；签名/加密/用户名认证仍无。现场设备与 24 h soak 未完成；Cutover 判定不变。
 
+## 4.8 0.0.28 增量（不改变 NO-GO）
+
+- OPC UA 已支持 `Basic256Sha256` 等安全策略、`Sign` / `SignAndEncrypt`、用户名认证、客户端证书与服务端证书校验；严格安全写门要求显式证书、`verify_server_certs=true`、`trust_server_certs=false`，不再依赖 `allow_insecure_write`。
+- 本机证据 `docs/cutover/gateway-write-opcua-secure-0.0.28.json`：安全通道 + username 下写 DO_SP 2.0→2.8，审计 #1，HTTP 回读 2.8；`gateway-write-opcua-secure-failclosed-0.0.28.json` 记录错误密码导致 `BadUserAccessDenied`、写 502、审计 0 条。
+- 仍是本机双端，不是现场 PLC/SCADA 验收；生产 CA/证书轮换、节点权限、Browse/Subscription、现场设备与 24 h soak 未完成；Cutover 判定不变。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

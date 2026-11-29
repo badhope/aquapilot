@@ -540,7 +540,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     </div>
 
     <div class="monitor-card">
-      <div class="monitor-top"><div><h2>工业网关</h2><div class="exp-id" id="gw-mode">OPC UA / Modbus / MQTT · MOCK</div></div><span class="tag" id="gw-state">mock</span></div>
+      <div class="monitor-top"><div><h2>工业网关</h2><div class="exp-id" id="gw-mode">OPC UA / Modbus / MQTT · MOCK</div><div class="exp-id" id="gw-security">OPC UA 安全通道：未配置</div></div><span class="tag" id="gw-state">mock</span></div>
       <div class="adapter-row" id="adapter-row"><span class="adapter-chip">加载中…</span></div>
       <div class="gw-telemetry" id="gw-telemetry"></div>
       <div class="gw-write">
@@ -2640,6 +2640,10 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     const allConnected = state.industrial.allConnected === true;
     $("#gw-mode").textContent = real ? "OPC UA / Modbus / MQTT · REAL" : "OPC UA / Modbus / MQTT · MOCK";
     $("#gw-state").textContent = real ? (allConnected ? "real" : "real/error") : "mock";
+    const security = state.industrial.opcuaRuntime?.security_policy
+      ? `${state.industrial.opcuaRuntime.security_policy} · ${state.industrial.opcuaRuntime.security_mode} · ${state.industrial.opcuaRuntime.auth}${state.industrial.opcuaRuntime.secure_write_ready ? " · 安全写就绪" : ""}`
+      : "未配置";
+    $("#gw-security").textContent = `OPC UA 安全通道：${security}`;
     row.innerHTML = adapters.map((adapter) => {
       const count = adapter.points ?? points.filter((point) => point.adapter === adapter.kind).length;
       const runtimeCount = adapter.runtime?.messages ?? adapter.runtime?.polls;

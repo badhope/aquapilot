@@ -1,0 +1,28 @@
+{
+  "adapters": [
+    {
+      "auth": "username",
+      "certificate_configured": true,
+      "connected": false,
+      "endpoint": "opc.tcp://127.0.0.1:4842",
+      "error": "OPC UA ActivateSession failed: BadUserAccessDenied",
+      "kind": "opcua",
+      "mode": "real-opcua-session",
+      "secure_write_ready": true,
+      "security_mode": "SignAndEncrypt",
+      "security_policy": "Basic256Sha256",
+      "trust_server_certs": false,
+      "values": [],
+      "verify_server_certs": true
+    }
+  ],
+  "all_connected": false,
+  "checked_at_unix": 1795916286,
+  "config": "/tmp/gateway-service-028-opcua-wrong-password.json",
+  "excluded": [],
+  "fail_closed": true,
+  "note": "Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe.",
+  "schema": "aquapilot.gateway.check.v1",
+  "scope": "all-configured-adapters",
+  "service_version": "0.0.28"
+}

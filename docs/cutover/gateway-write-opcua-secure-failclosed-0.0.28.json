@@ -1,0 +1,98 @@
+{
+  "schema": "aquapilot.opcua.secure_write_failclosed.v1",
+  "service_version": "0.0.28",
+  "generated_at_unix": 1795916331,
+  "environment": {
+    "description": "同一 secure 端点与证书，故意使用错误密码；服务运行时不得连接，写请求必须 502 且不落审计。",
+    "service": "127.0.0.1:5214 aquapilot-v2 serve",
+    "database": "/tmp/aquapilot-opcua28-bad2.sqlite"
+  },
+  "config": {
+    "endpoint": "opc.tcp://127.0.0.1:4842",
+    "security_policy": "Basic256Sha256",
+    "security_mode": "SignAndEncrypt",
+    "application_uri": "urn:aquapilot:v2",
+    "pki_dir": "/tmp/aquapilot-opcua28-pki/client-pki",
+    "certificate_path": "own/client.der",
+    "private_key_path": "own/client_key.pem",
+    "trust_server_certs": false,
+    "verify_server_certs": true,
+    "timeout_seconds": 10,
+    "read": [
+      {
+        "point_id": "aerobic.do",
+        "node_id": "ns=2;s=DO"
+      },
+      {
+        "point_id": "aerobic.kla",
+        "node_id": "ns=2;s=KLa"
+      },
+      {
+        "point_id": "influent.flow",
+        "node_id": "ns=2;s=Flow"
+      }
+    ],
+    "write": [
+      {
+        "point_id": "aerobic.do",
+        "node_id": "ns=2;s=DO_SP",
+        "value_type": "double"
+      }
+    ],
+    "allow_insecure_write": null,
+    "auth": "username",
+    "password": "<redacted wrong password>"
+  },
+  "secure_check": {
+    "adapters": [
+      {
+        "auth": "username",
+        "certificate_configured": true,
+        "connected": false,
+        "endpoint": "opc.tcp://127.0.0.1:4842",
+        "error": "OPC UA ActivateSession failed: BadUserAccessDenied",
+        "kind": "opcua",
+        "mode": "real-opcua-session",
+        "secure_write_ready": true,
+        "security_mode": "SignAndEncrypt",
+        "security_policy": "Basic256Sha256",
+        "trust_server_certs": false,
+        "values": [],
+        "verify_server_certs": true
+      }
+    ],
+    "all_connected": false,
+    "checked_at_unix": 1795916286,
+    "config": "/tmp/gateway-service-028-opcua-wrong-password.json",
+    "excluded": [],
+    "fail_closed": true,
+    "note": "Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe.",
+    "schema": "aquapilot.gateway.check.v1",
+    "scope": "all-configured-adapters",
+    "service_version": "0.0.28"
+  },
+  "runtime": {
+    "source": "GET /api/v1/industrial/adapters",
+    "all_connected": false,
+    "opcua_state": "error",
+    "error": "OPC UA ActivateSession failed: BadUserAccessDenied",
+    "security_write_ready_config_gate": true
+  },
+  "write": {
+    "http_status": 502,
+    "response": {
+      "type": "urn:aquapilot:problem:GATEWAY_WRITE_FAILED",
+      "title": "Real OPC UA write failed",
+      "status": 502,
+      "detail": "OPC UA ActivateSession failed: BadUserAccessDenied",
+      "instance": "urn:aquapilot:request",
+      "code": "GATEWAY_WRITE_FAILED"
+    }
+  },
+  "audit": {
+    "source": "GET /api/v1/industrial/audit?limit=2",
+    "count": 0,
+    "records": []
+  },
+  "conclusion": "错误用户名/密码无法建立 ActivateSession；写请求返回 502 GATEWAY_WRITE_FAILED，审计保持 0 条，点位镜像未被修改。"
+}

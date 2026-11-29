@@ -538,17 +538,24 @@ impl IndustrialHub {
                     }
                     if real.config.get("opcua").is_some() {
                         let opcua = real.config.get("opcua").unwrap_or(&Value::Null);
-                        list.push(json!({
+                        let mut adapter = json!({
                             "kind": "opcua",
                             "mode": "real-opcua-session",
                             "endpoint": opcua.get("endpoint").and_then(Value::as_str).unwrap_or(""),
-                            "security_policy": "None",
-                            "security_mode": "None",
                             "connected": opcua_runtime["connected"].as_bool() == Some(true),
                             "points": points.iter().filter(|point| point.adapter == "opcua").count(),
                             "runtime": opcua_runtime.clone(),
                             "error": opcua_runtime["error"].clone(),
-                        }));
+                        });
+                        if let (Some(target), Some(security)) = (
+                            adapter.as_object_mut(),
+                            crate::opcua::summary(opcua).as_object(),
+                        ) {
+                            for (key, value) in security {
+                                target.insert(key.clone(), value.clone());
+                            }
+                        }
+                        list.push(adapter);
                     }
                 }
                 merged
@@ -556,13 +563,24 @@ impl IndustrialHub {
                 let mut list = Vec::new();
                 for kind in ["opcua", "modbus", "mqtt"] {
                     if let Some(config) = real.config.get(kind) {
-                        list.push(json!({
+                        let mut adapter = json!({
                             "kind": kind,
                             "endpoint": config.get("endpoint").or_else(|| config.get("broker")).and_then(Value::as_str).unwrap_or(""),
                             "state": "configured",
                             "simulated": false,
                             "points": points.iter().filter(|point| point.adapter == kind).count(),
-                        }));
+                        });
+                        if kind == "opcua" {
+                            if let (Some(target), Some(security)) = (
+                                adapter.as_object_mut(),
+                                crate::opcua::summary(config).as_object(),
+                            ) {
+                                for (key, value) in security {
+                                    target.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
+                        list.push(adapter);
                     }
                 }
                 Value::Array(list)
@@ -590,7 +608,7 @@ impl IndustrialHub {
                 "last_check": check,
                 "mqtt_runtime": mqtt_runtime,
                 "opcua_runtime": opcua_runtime,
-                "note": "Real gateway: polling is fail-closed; MQTT and OPC UA telemetry are consumed by service runtime sessions. Only configured endpoints are contacted. Writes require a modbus.write mapping.",
+                "note": "Real gateway: polling is fail-closed; MQTT and OPC UA telemetry are consumed by service runtime sessions. Only configured endpoints are contacted. Writes require an opcua.write or modbus.write mapping; OPC UA writes additionally require secure+authenticated transport or an explicit local allow_insecure_write flag.",
             });
         }
         let adapters = ["opcua", "modbus", "mqtt"].map(|kind| {
@@ -860,16 +878,23 @@ fn opcua_runtime_config(config: &Value) -> Value {
     if !enabled {
         return json!({"state": "disabled", "connected": false, "polls": 0, "bad_values": 0, "last_values": []});
     }
-    json!({
+    let mut runtime = json!({
         "state": "starting",
         "connected": false,
         "polls": 0,
         "bad_values": 0,
         "last_values": [],
         "error": Value::Null,
-        "security_policy": "None",
-        "security_mode": "None",
-    })
+    });
+    if let (Some(target), Some(security)) = (
+        runtime.as_object_mut(),
+        crate::opcua::summary(config.get("opcua").unwrap_or(&Value::Null)).as_object(),
+    ) {
+        for (key, value) in security {
+            target.insert(key.clone(), value.clone());
+        }
+    }
+    runtime
 }
 
 fn mqtt_runtime_config(config: &Value) -> Value {

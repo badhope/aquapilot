@@ -11,10 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use opcua::client::transport::TcpConnector;
-use opcua::client::{ClientBuilder, ClientEndpoint, SessionEventLoop};
+use opcua::client::{ClientBuilder, ClientEndpoint, ClientUserToken, SessionEventLoop};
+use opcua::crypto::SecurityPolicy;
 use opcua::types::{
-    AttributeId, DataValue, NodeId, NumericRange, ReadValueId, StatusCode, TimestampsToReturn,
-    Variant, WriteValue,
+    AttributeId, DataValue, MessageSecurityMode, NodeId, NumericRange, ReadValueId, StatusCode,
+    TimestampsToReturn, Variant, WriteValue,
 };
 use serde_json::{json, Value};
 
@@ -75,6 +76,174 @@ fn pki_dir(config: &Value) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/tmp/aquapilot-opcua-pki"))
 }
 
+#[derive(Debug, Clone)]
+struct SecurityProfile {
+    policy: String,
+    mode: String,
+    auth: String,
+    username: Option<String>,
+    password: Option<String>,
+    certificate_path: Option<PathBuf>,
+    private_key_path: Option<PathBuf>,
+    trust_server_certs: bool,
+    verify_server_certs: bool,
+    create_sample_keypair: bool,
+}
+
+impl SecurityProfile {
+    fn secure_write_ready(&self) -> bool {
+        self.policy != "None"
+            && self.mode == "SignAndEncrypt"
+            && self.username.is_some()
+            && self.certificate_path.is_some()
+            && self.verify_server_certs
+            && !self.trust_server_certs
+    }
+}
+
+fn security_profile(config: &Value) -> Result<SecurityProfile, String> {
+    let policy_text = config
+        .get("security_policy")
+        .and_then(Value::as_str)
+        .unwrap_or("None")
+        .trim();
+    let policy = SecurityPolicy::from_str(policy_text)
+        .map_err(|_| format!("invalid opcua.security_policy {policy_text}"))?;
+    if policy == SecurityPolicy::Unknown {
+        return Err(format!("unsupported opcua.security_policy {policy_text}"));
+    }
+    let policy = policy.to_str().to_owned();
+    let default_mode = if policy == "None" {
+        "None"
+    } else {
+        "SignAndEncrypt"
+    };
+    let mode_text = config
+        .get("security_mode")
+        .and_then(Value::as_str)
+        .unwrap_or(default_mode)
+        .trim();
+    let mode = match mode_text.to_ascii_lowercase().as_str() {
+        "none" => MessageSecurityMode::None,
+        "sign" => MessageSecurityMode::Sign,
+        "signandencrypt" | "sign_and_encrypt" => MessageSecurityMode::SignAndEncrypt,
+        _ => {
+            return Err(format!(
+                "invalid opcua.security_mode {mode_text}; use None, Sign or SignAndEncrypt"
+            ))
+        }
+    };
+    let mode = match mode {
+        MessageSecurityMode::None => "None",
+        MessageSecurityMode::Sign => "Sign",
+        MessageSecurityMode::SignAndEncrypt => "SignAndEncrypt",
+        _ => return Err(format!("invalid opcua.security_mode {mode_text}")),
+    }
+    .to_owned();
+    if policy == "None" && mode != "None" {
+        return Err("opcua.security_policy None requires security_mode None".to_owned());
+    }
+    if policy != "None" && mode == "None" {
+        return Err(format!(
+            "opcua.security_policy {policy} requires security_mode Sign or SignAndEncrypt"
+        ));
+    }
+
+    let username = config
+        .get("username")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+    let password = if username.is_some() {
+        config
+            .get("password")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned)
+            .or_else(|| std::env::var("AQUAPILOT_OPCUA_PASSWORD").ok())
+            .filter(|value| !value.is_empty())
+    } else {
+        None
+    };
+    if username.is_some() && password.is_none() {
+        return Err(
+            "opcua.username is set but no non-empty opcua.password or AQUAPILOT_OPCUA_PASSWORD"
+                .to_owned(),
+        );
+    }
+    let auth = if username.is_some() {
+        "username"
+    } else {
+        "anonymous"
+    }
+    .to_owned();
+
+    let certificate_path = config
+        .get("certificate_path")
+        .and_then(Value::as_str)
+        .map(PathBuf::from);
+    let private_key_path = config
+        .get("private_key_path")
+        .and_then(Value::as_str)
+        .map(PathBuf::from);
+    if certificate_path.is_some() != private_key_path.is_some() {
+        return Err(
+            "opcua.certificate_path and opcua.private_key_path must be configured together"
+                .to_owned(),
+        );
+    }
+    let trust_server_certs = config
+        .get("trust_server_certs")
+        .and_then(Value::as_bool)
+        .unwrap_or(policy == "None");
+    let verify_server_certs = config
+        .get("verify_server_certs")
+        .and_then(Value::as_bool)
+        .unwrap_or(policy != "None");
+    let create_sample_keypair = config
+        .get("create_sample_keypair")
+        .and_then(Value::as_bool)
+        .unwrap_or(certificate_path.is_none());
+
+    Ok(SecurityProfile {
+        policy,
+        mode,
+        auth,
+        username,
+        password,
+        certificate_path,
+        private_key_path,
+        trust_server_certs,
+        verify_server_certs,
+        create_sample_keypair,
+    })
+}
+
+fn security_summary(profile: &SecurityProfile) -> Value {
+    json!({
+        "security_policy": profile.policy,
+        "security_mode": profile.mode,
+        "auth": profile.auth,
+        "certificate_configured": profile.certificate_path.is_some(),
+        "trust_server_certs": profile.trust_server_certs,
+        "verify_server_certs": profile.verify_server_certs,
+        "secure_write_ready": profile.secure_write_ready(),
+    })
+}
+
+/// Public, non-secret security summary for CLI/API/UI surfaces.
+pub fn summary(config: &Value) -> Value {
+    match security_profile(config) {
+        Ok(profile) => security_summary(&profile),
+        Err(error) => json!({
+            "security_policy": config.get("security_policy").and_then(Value::as_str).unwrap_or("None"),
+            "security_mode": config.get("security_mode").and_then(Value::as_str).unwrap_or("None"),
+            "auth": "unknown",
+            "error": error,
+        }),
+    }
+}
+
 fn endpoint(config: &Value) -> Result<String, String> {
     let endpoint = config
         .get("endpoint")
@@ -125,15 +294,39 @@ async fn connect(config: &Value) -> Result<Connection, String> {
     let endpoint = endpoint(config)?;
     let timeout = timeout(config);
     let pki = pki_dir(config);
-    let mut client = ClientBuilder::new()
+    let profile = security_profile(config)?;
+    let mut endpoint_config = ClientEndpoint::new(endpoint.clone());
+    endpoint_config.security_policy = profile.policy.clone();
+    endpoint_config.security_mode = profile.mode.clone();
+    let mut builder = ClientBuilder::new()
         .application_name("AquaPilot V2")
-        .application_uri(format!("urn:aquapilot:v2:{}", std::process::id()))
+        .application_uri(
+            config
+                .get("application_uri")
+                .and_then(Value::as_str)
+                .unwrap_or("urn:aquapilot:v2")
+                .to_owned(),
+        )
         .pki_dir(pki)
-        .create_sample_keypair(true)
-        .trust_server_certs(true)
-        .verify_server_certs(false)
-        .session_retry_limit(0)
-        .endpoint("configured", ClientEndpoint::new(endpoint.clone()))
+        .create_sample_keypair(profile.create_sample_keypair)
+        .trust_server_certs(profile.trust_server_certs)
+        .verify_server_certs(profile.verify_server_certs)
+        .session_retry_limit(0);
+    if let Some(certificate_path) = &profile.certificate_path {
+        builder = builder.certificate_path(certificate_path);
+    }
+    if let Some(private_key_path) = &profile.private_key_path {
+        builder = builder.private_key_path(private_key_path);
+    }
+    if let (Some(username), Some(password)) = (&profile.username, &profile.password) {
+        builder = builder.user_token(
+            "configured-user",
+            ClientUserToken::user_pass(username.clone(), password.clone()),
+        );
+        endpoint_config.user_token_id = "configured-user".to_owned();
+    }
+    let mut client = builder
+        .endpoint("configured", endpoint_config)
         .default_endpoint("configured")
         .client()
         .map_err(|errors| format!("OPC UA client config: {errors:?}"))?;
@@ -148,9 +341,23 @@ async fn connect(config: &Value) -> Result<Connection, String> {
             })?
             .map_err(|error| format!("OPC UA SecureChannel/session failed: {error}"))?;
     let event_loop = event_loop.spawn();
-    let connected = tokio::time::timeout(timeout, session.wait_for_connection())
-        .await
-        .map_err(|_| format!("OPC UA ActivateSession timed out after {:?}", timeout))?;
+    let connected = match tokio::time::timeout(timeout, session.wait_for_connection()).await {
+        Ok(value) => value,
+        Err(_) if event_loop.is_finished() => {
+            let status = event_loop.await;
+            return Err(match status {
+                Ok(status) => format!("OPC UA ActivateSession failed: {status}"),
+                Err(error) => format!("OPC UA session event loop failed: {error}"),
+            });
+        }
+        Err(_) => {
+            event_loop.abort();
+            return Err(format!(
+                "OPC UA ActivateSession timed out after {:?}",
+                timeout
+            ));
+        }
+    };
     if !connected {
         event_loop.abort();
         return Err("OPC UA session did not activate".to_owned());
@@ -216,25 +423,24 @@ async fn read_once(
 /// One connect/read/disconnect probe for CLI and acceptance checks.
 pub async fn check_config(config: &Value) -> Value {
     let endpoint = config.get("endpoint").and_then(Value::as_str).unwrap_or("");
+    let security = summary(config);
     if !enabled(config) {
-        return json!({
+        let mut result = json!({
             "kind": "opcua",
             "mode": "real-opcua-session",
             "endpoint": endpoint,
-            "security_policy": "None",
-            "security_mode": "None",
             "connected": false,
             "values": [],
             "error": "opcua.read is empty; no nodes to read",
         });
+        merge_security(&mut result, &security);
+        return result;
     }
-    match check_inner(config).await {
+    let result = match check_inner(config).await {
         Ok(values) => json!({
             "kind": "opcua",
             "mode": "real-opcua-session",
             "endpoint": endpoint,
-            "security_policy": "None",
-            "security_mode": "None",
             "connected": true,
             "values": values,
             "error": Value::Null,
@@ -243,12 +449,21 @@ pub async fn check_config(config: &Value) -> Value {
             "kind": "opcua",
             "mode": "real-opcua-session",
             "endpoint": endpoint,
-            "security_policy": "None",
-            "security_mode": "None",
             "connected": false,
             "values": [],
             "error": error,
         }),
+    };
+    let mut result = result;
+    merge_security(&mut result, &security);
+    result
+}
+
+fn merge_security(result: &mut Value, security: &Value) {
+    if let (Some(target), Some(source)) = (result.as_object_mut(), security.as_object()) {
+        for (key, value) in source {
+            target.insert(key.clone(), value.clone());
+        }
     }
 }
 
@@ -408,11 +623,18 @@ fn encode_write_value(mapping: &WriteMapping, value: f64) -> Result<(f64, Varian
 /// this function: a failed write is returned to the caller and the audit chain
 /// is untouched by the industrial hub until the status is Good.
 pub async fn write_once(config: &Value, point_id: &str, value: f64) -> Result<Value, String> {
-    if config.get("allow_insecure_write").and_then(Value::as_bool) != Some(true) {
-        return Err(
-            "OPC UA writes require allow_insecure_write=true while the client only supports None/Anonymous security"
-                .to_owned(),
-        );
+    let profile = security_profile(config)?;
+    if !profile.secure_write_ready()
+        && config.get("allow_insecure_write").and_then(Value::as_bool) != Some(true)
+    {
+        return Err(format!(
+            "OPC UA write refused: policy {} / mode {} / auth {} / cert {} / verify {} is not a verified encrypted+authenticated write path; configure security_policy + security_mode=SignAndEncrypt + username/password + certificate_path/private_key_path + verify_server_certs=true (trust_server_certs=false), or set allow_insecure_write=true only for local acceptance",
+            profile.policy,
+            profile.mode,
+            profile.auth,
+            profile.certificate_path.is_some(),
+            profile.verify_server_certs
+        ));
     }
     let mappings = write_mappings(config)?;
     let mapping = mappings
@@ -505,6 +727,104 @@ mod tests {
             .await
             .expect_err("insecure write must be refused");
         assert!(error.contains("allow_insecure_write=true"));
+    }
+
+    #[test]
+    fn security_profile_requires_policy_and_mode_consistency() {
+        let none = security_profile(&json!({"security_policy":"None"})).expect("none");
+        assert_eq!(none.policy, "None");
+        assert_eq!(none.mode, "None");
+        assert_eq!(none.auth, "anonymous");
+        assert!(!none.secure_write_ready());
+
+        let secure = security_profile(&json!({
+            "security_policy":"Basic256Sha256",
+            "security_mode":"SignAndEncrypt",
+            "username":"operator",
+            "password":"secret",
+            "certificate_path":"/tmp/client.der",
+            "private_key_path":"/tmp/client.key",
+            "trust_server_certs":false,
+            "verify_server_certs":true
+        }))
+        .expect("secure");
+        assert_eq!(secure.policy, "Basic256Sha256");
+        assert_eq!(secure.mode, "SignAndEncrypt");
+        assert_eq!(secure.auth, "username");
+        assert!(secure.secure_write_ready());
+        assert!(secure.verify_server_certs);
+        assert!(!secure.trust_server_certs);
+        let sample = security_profile(&json!({
+            "security_policy":"Basic256Sha256",
+            "security_mode":"SignAndEncrypt",
+            "username":"operator",
+            "password":"secret"
+        }))
+        .expect("sample");
+        assert!(!sample.secure_write_ready());
+        let relaxed = security_profile(&json!({
+            "security_policy":"Basic256Sha256",
+            "security_mode":"SignAndEncrypt",
+            "username":"operator",
+            "password":"secret",
+            "certificate_path":"/tmp/client.der",
+            "private_key_path":"/tmp/client.key",
+            "trust_server_certs":true,
+            "verify_server_certs":false
+        }))
+        .expect("relaxed");
+        assert!(!relaxed.secure_write_ready());
+        let signed = security_profile(&json!({
+            "security_policy":"Basic256Sha256",
+            "security_mode":"Sign",
+            "username":"operator",
+            "password":"secret",
+            "certificate_path":"/tmp/client.der",
+            "private_key_path":"/tmp/client.key",
+            "trust_server_certs":false,
+            "verify_server_certs":true
+        }))
+        .expect("signed");
+        assert!(!signed.secure_write_ready());
+
+        assert!(security_profile(&json!({
+            "security_policy":"None","security_mode":"Sign"
+        }))
+        .is_err());
+        assert!(security_profile(&json!({
+            "security_policy":"Basic256Sha256","security_mode":"None"
+        }))
+        .is_err());
+        assert!(security_profile(&json!({
+            "security_policy":"Basic256Sha256","username":"operator"
+        }))
+        .is_err());
+        assert!(security_profile(&json!({
+            "security_policy":"Basic256Sha256","certificate_path":"/tmp/client.der"
+        }))
+        .is_err());
+    }
+
+    #[test]
+    fn secure_profile_is_visible_without_secrets() {
+        let summary = summary(&json!({
+            "security_policy":"Basic256Sha256",
+            "security_mode":"SignAndEncrypt",
+            "username":"operator",
+            "password":"secret",
+            "certificate_path":"/tmp/client.der",
+            "private_key_path":"/tmp/client.key",
+            "trust_server_certs":false,
+            "verify_server_certs":true
+        }));
+        assert_eq!(summary["security_policy"], "Basic256Sha256");
+        assert_eq!(summary["security_mode"], "SignAndEncrypt");
+        assert_eq!(summary["auth"], "username");
+        assert_eq!(summary["certificate_configured"], true);
+        assert_eq!(summary["secure_write_ready"], true);
+        let text = summary.to_string();
+        assert!(!text.contains("secret"));
+        assert!(!text.contains("operator"));
     }
 
     #[tokio::test]

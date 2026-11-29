@@ -1,0 +1,182 @@
+{
+  "schema": "aquapilot.opcua.secure_write.v1",
+  "service_version": "0.0.28",
+  "generated_at_unix": 1795916331,
+  "environment": {
+    "description": "本机真实 OPC UA 双端：asyncua SecureChannel + Basic256Sha256/SignAndEncrypt + 用户名认证；Rust async-opcua 客户端。不是现场 PLC/SCADA 验收。",
+    "server": "127.0.0.1:4842 (asyncua 2.1.0, Users admin <configured user>, Basic256Sha256_SignAndEncrypt)",
+    "service": "127.0.0.1:5213 aquapilot-v2 serve",
+    "database": "/tmp/aquapilot-opcua28-final2.sqlite",
+    "certificates": "/tmp/aquapilot-opcua28-pki（server/client 2048-bit RSA，client SAN URI urn:aquapilot:v2）"
+  },
+  "config": {
+    "endpoint": "opc.tcp://127.0.0.1:4842",
+    "security_policy": "Basic256Sha256",
+    "security_mode": "SignAndEncrypt",
+    "auth": "username",
+    "application_uri": "urn:aquapilot:v2",
+    "pki_dir": "/tmp/aquapilot-opcua28-pki/client-pki",
+    "certificate_path": "own/client.der",
+    "private_key_path": "own/client_key.pem",
+    "trust_server_certs": false,
+    "verify_server_certs": true,
+    "create_sample_keypair": false,
+    "timeout_seconds": 60,
+    "read": [
+      {
+        "point_id": "aerobic.do",
+        "node_id": "ns=2;s=DO"
+      },
+      {
+        "point_id": "aerobic.kla",
+        "node_id": "ns=2;s=KLa"
+      },
+      {
+        "point_id": "influent.flow",
+        "node_id": "ns=2;s=Flow"
+      }
+    ],
+    "write": [
+      {
+        "point_id": "aerobic.do",
+        "node_id": "ns=2;s=DO_SP",
+        "value_type": "double"
+      }
+    ],
+    "allow_insecure_write": false
+  },
+  "secure_check": {
+    "adapters": [
+      {
+        "auth": "username",
+        "certificate_configured": true,
+        "connected": true,
+        "endpoint": "opc.tcp://127.0.0.1:4842",
+        "error": null,
+        "kind": "opcua",
+        "mode": "real-opcua-session",
+        "secure_write_ready": true,
+        "security_mode": "SignAndEncrypt",
+        "security_policy": "Basic256Sha256",
+        "trust_server_certs": false,
+        "values": [
+          {
+            "node_id": "ns=2;s=DO",
+            "point_id": "aerobic.do",
+            "raw": 2.8,
+            "status": "Good",
+            "value": 2.8
+          },
+          {
+            "node_id": "ns=2;s=KLa",
+            "point_id": "aerobic.kla",
+            "raw": 8.0,
+            "status": "Good",
+            "value": 8.0
+          },
+          {
+            "node_id": "ns=2;s=Flow",
+            "point_id": "influent.flow",
+            "raw": 1000.0,
+            "status": "Good",
+            "value": 1000.0
+          }
+        ],
+        "verify_server_certs": true
+      }
+    ],
+    "all_connected": true,
+    "checked_at_unix": 1795916276,
+    "config": "/tmp/gateway-service-028-opcua-secure-verify.json",
+    "excluded": [],
+    "fail_closed": true,
+    "note": "Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe.",
+    "schema": "aquapilot.gateway.check.v1",
+    "scope": "all-configured-adapters",
+    "service_version": "0.0.28"
+  },
+  "write": {
+    "http_status": 201,
+    "request": {
+      "point_id": "aerobic.do",
+      "value": 2.8,
+      "client_id": "secure-op",
+      "reason": "0.0.28 Basic256Sha256 SignAndEncrypt username write acceptance"
+    },
+    "response": {
+      "audit": {
+        "action": "industrial.write",
+        "actor": "local-dev",
+        "created_at": 1795916250,
+        "hash": "2affe1d0508898d45cf1e155fc4616ca7466e40231b4826480b2d5a04011f9c7",
+        "new_value": 2.8,
+        "previous_hash": "genesis",
+        "previous_value": 2.0,
+        "reason": "0.0.28 Basic256Sha256 SignAndEncrypt username write acceptance",
+        "seq": 1,
+        "target": "aerobic.do"
+      },
+      "field_write": {
+        "detail": {
+          "node_id": "ns=2;s=DO_SP",
+          "point_id": "aerobic.do",
+          "raw": 2.8,
+          "status": "Good",
+          "value": 2.8,
+          "value_type": "double"
+        },
+        "protocol": "opcua"
+      },
+      "point": {
+        "adapter": "opcua",
+        "id": "aerobic.do",
+        "kind": "setpoint",
+        "label": "好氧 DO 设定",
+        "max": 10.0,
+        "min": 0.0,
+        "quality": "good",
+        "unit": "mg/L",
+        "value": 2.8,
+        "writable": true
+      },
+      "previous_value": 2.0
+    }
+  },
+  "readback": {
+    "source": "GET /api/v1/industrial/points",
+    "point_id": "aerobic.do",
+    "value": 2.8
+  },
+  "audit": {
+    "source": "GET /api/v1/industrial/audit?limit=2",
+    "count": 1,
+    "records": [
+      {
+        "action": "industrial.write",
+        "actor": "local-dev",
+        "created_at": 1795916250,
+        "hash": "2affe1d0508898d45cf1e155fc4616ca7466e40231b4826480b2d5a04011f9c7",
+        "new_value": 2.8,
+        "previous_hash": "genesis",
+        "previous_value": 2.0,
+        "reason": "0.0.28 Basic256Sha256 SignAndEncrypt username write acceptance",
+        "seq": 1,
+        "target": "aerobic.do"
+      }
+    ]
+  },
+  "ui": {
+    "screenshot": "docs/screenshots/v2-ui-opcua-secure.png",
+    "service_version_badge": "v0.0.28",
+    "security_line": "OPC UA 安全通道：Basic256Sha256 · SignAndEncrypt · username · 安全写就绪",
+    "audit_line": "#1 aerobic.do 2.000 → 2.800 · 2affe1d0508898d4…"
+  },
+  "security_properties": {
+    "secure_channel": "Basic256Sha256 / SignAndEncrypt",
+    "authentication": "UsernameIdentityToken (<configured user>)",
+    "server_certificate": "pre-trusted client-pki/trusted/CN=localhost [44215583715dea340e4435cded2745154dfd5d9e].der；verify_server_certs=true，trust_server_certs=false",
+    "write_gate": "secure_write_ready=true；未设置 allow_insecure_write",
+    "reason": "策略、SignAndEncrypt、用户名、显式客户端证书、服务器证书校验全部满足"
+  },
+  "conclusion": "0.0.28 的 OPC UA 安全通道 + 用户名认证在本机真实协议双端完成读取与写回；写 2.0→2.8 落到 ns=2;s=DO_SP，状态 Good，审计 #1 追加，HTTP 回读 2.8。"
+}
