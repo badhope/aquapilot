@@ -1,0 +1,32 @@
+AquaPilot 0.0.32 MQTT mTLS broker observations
+Broker: Python ssl MQTT 3.1.1 test broker, 127.0.0.1:8883
+Server cert: CN=localhost, SAN DNS:localhost, IP:127.0.0.1, issued by AquaPilot MQTT Server CA 0.0.32
+Client trust: server-ca.der only
+Client cert: CN=aquapilot-client-0.0.32, issued by AquaPilot MQTT Client CA 0.0.32
+Broker trust: client-ca.pem only, verify_mode=CERT_REQUIRED
+
+Connection [1] service runtime:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.32
+  CONNECT flags=0xc2
+  SUBSCRIBE pid=1 topics=[('aquapilot/telemetry/effluent/cod', 1), ('aquapilot/telemetry/effluent/nh4', 1), ('aquapilot/telemetry/effluent/tp', 1)]
+  SUBACK granted=[1, 1, 1]
+  PUBACK pid=10
+  PUBACK pid=11
+  PUBACK pid=12
+Connection [2] service startup gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.32
+  CONNECT flags=0xc2
+  EOF after CONNACK (check probe does not subscribe)
+Connection [3] explicit mTLS + username gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.32
+  CONNECT flags=0xc2
+  EOF after CONNACK
+Connection [4] certificate-only gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.32
+  CONNECT flags=0x02
+  EOF after CONNACK
+
+Negative observations:
+  no client certificate -> TLS alert CertificateRequired; gateway-check exit 1
+  client cert issued by server CA (not client CA) -> TLS alert UnknownCA; gateway-check exit 1
+  client cert with mismatched private key -> local KeyMismatch before CONNECT; broker sees SSLEOF; gateway-check exit 1

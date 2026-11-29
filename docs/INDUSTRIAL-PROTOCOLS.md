@@ -1,4 +1,4 @@
-> 状态注（0.0.31）：服务运行时已接入真实 MQTT 3.1.1 TLS + 用户名/密码 + QoS 1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.31.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
+> 状态注（0.0.32）：服务运行时已接入真实 MQTT 3.1.1 TLS/mTLS + 用户名/密码 + QoS 1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.32.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
 
 # WP8 工业接口：协议适配层与模拟服务器
 
@@ -248,3 +248,12 @@ WP8 不修改 `apiRoutes.ts`。
 - `qos` 只允许 0/1、默认 1；SUBACK 授予 QoS 必须逐个等于请求值，降级即 fail-closed；入站 QoS 1 PUBLISH 回 PUBACK，QoS 2 拒绝。
 - 本机验收证据 `docs/cutover/gateway-check-mqtt-tls-0.0.31.json`、`gateway-runtime-mqtt-tls-0.0.31.json`：TLS 1.3、三主题 QoS 1、消息 3 条、点位 42.5/0.68/0.12；负向见 `gateway-check-mqtt-badpass-0.0.31.json`、`gateway-check-mqtt-scheme-mismatch-0.0.31.json`、`gateway-check-mqtt-no-ca-0.0.31.json`。
 - 仍未做 mTLS、CRL/OCSP、证书轮换、MQTT 5/QoS 2/retained/will、broker ACL 与现场 broker 验收；Cutover 仍 NO-GO。
+
+## 11. 0.0.32：MQTT mTLS 客户端证书
+
+- `client_cert_path` 与 `client_key_path` 必须成对，且只允许 `tls=true`；证书为 PEM 链、私钥为未加密 PEM（PKCS#8 / RSA / EC），空路径、缺文件、缺私钥都在连接前失败。
+- `rustls` 客户端配置按证书有无分支到 `with_client_auth_cert()` 或 `with_no_client_auth()`；根证书与 `server_name` 校验不分叉，没有跳过校验。
+- `mqtt_summary` 只报告 `mtls`、`client_cert_configured`、`client_key_configured`，`gateway-check` 报告 `mtls` 与 `client_cert_configured`；都不输出路径或密钥。有证书时 `mode=real-mqtt-3.1.1-mtls`。
+- 本机证据：`gateway-check-mtls-0.0.32.json`（mTLS + username）、`gateway-check-mtls-certonly-0.0.32.json`（仅证书）、`gateway-runtime-mtls-0.0.32.json`（三主题 3 条消息）；broker 观测 `mqtt-mtls-broker-observations-0.0.32.txt`。
+- 负向：无证书 `CertificateRequired`、错 CA `UnknownCA`、证书/私钥不成对、私钥缺失、证书与私钥不匹配（`KeyMismatch`）、`mqtts` 配 `tls=false` 均 fail-closed。
+- 仍未做证书热加载、CRL/OCSP、轮换、加密私钥、MQTT 5/QoS 2/retained/will、broker ACL 与现场 broker 验收；Cutover 仍 NO-GO。

@@ -121,6 +121,14 @@
 - 负向：错误密码 `CONNACK code 5`；`mqtts://` 配 `tls=false` 连接前失败；无 CA `UnknownIssuer`。OPC UA 订阅与安全写回归通过，写审计 seq 1/2 哈希链完整。
 - 仍未做现场 broker/PLC 验收、mTLS/CRL/OCSP/证书轮换、MQTT 5/QoS 2/retained/will、broker ACL 与 24 h soak；Cutover 判定不变。
 
+## 4.12 0.0.32 增量（不改变 NO-GO）
+
+- MQTT 在 0.0.31 的服务端 TLS + 用户名/密码 + QoS 1 之上加入 mTLS：`client_cert_path` 与未加密 `client_key_path` 必须成对，且只允许在 `tls=true` 时配置；broker 在 TLS 握手阶段验客户端证书，验不过直接断开。
+- 本机证据 `docs/cutover/gateway-check-mtls-0.0.32.json`：`mode=real-mqtt-3.1.1-mtls`、`mtls=true`、`auth=username`、`qos=1`；`gateway-check-mtls-certonly-0.0.32.json`：无用户名/密码、仅证书认证，`auth=anonymous`；运行时 `gateway-runtime-mtls-0.0.32.json` 三主题 `messages=3`，COD/NH4/TP 为 42.5/0.68/0.12。
+- broker 观测 `docs/cutover/mqtt-mtls-broker-observations-0.0.32.txt`：TLS 1.3、客户端证书 `CN=aquapilot-client-0.0.32`、`CONNECT flags=0xc2`（证书 + 用户名/密码）与 `0x02`（仅证书）、SUBACK 授予 QoS 1、PUBACK `10/11/12`。
+- 负向：无客户端证书 `CertificateRequired`；错 CA 签发客户端证书 `UnknownCA`；证书/私钥只配一个、私钥文件缺失、证书与私钥不匹配（`KeyMismatch`）、`mqtts` 配 `tls=false` 均在连接前失败。
+- 仍未做证书热加载/CRL/OCSP/轮换、加密私钥、MQTT 5/QoS 2/retained/will、broker ACL、现场 broker 验收与 24 h soak；Cutover 判定不变。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

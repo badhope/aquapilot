@@ -4,13 +4,13 @@
 //! is intentionally reported as unsupported until a real session handshake is
 //! implemented; a bare TCP connect is not called an OPC UA connection.
 
-use std::io::{Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
 
@@ -27,6 +27,8 @@ struct MqttSettings {
     tls: bool,
     server_name: String,
     ca_cert_path: Option<PathBuf>,
+    client_cert_path: Option<PathBuf>,
+    client_key_path: Option<PathBuf>,
     username: Option<String>,
     password: Option<String>,
     qos: u8,
@@ -110,7 +112,7 @@ pub async fn check_async(config_path: &std::path::Path) -> Result<Value, String>
     result["excluded"] = json!([]);
     result["scope"] = json!("all-configured-adapters");
     result["checked_at_unix"] = json!(unix_now());
-    result["note"] = json!("Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe; MQTT is a real TLS handshake + authenticated CONNACK.");
+    result["note"] = json!("Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe; MQTT is a real TLS or mTLS handshake + authenticated CONNACK.");
     Ok(result)
 }
 
@@ -176,7 +178,9 @@ fn check_mqtt(config: &Value) -> Value {
         Ok(()) => (true, Value::Null),
         Err(error) => (false, json!(error)),
     };
-    let mode = if security["tls"].as_bool() == Some(true) {
+    let mode = if security["mtls"].as_bool() == Some(true) {
+        "real-mqtt-3.1.1-mtls"
+    } else if security["tls"].as_bool() == Some(true) {
         "real-mqtt-3.1.1-tls"
     } else {
         "real-mqtt-3.1.1"
@@ -190,6 +194,8 @@ fn check_mqtt(config: &Value) -> Value {
         "tls": security["tls"].clone(),
         "tls_server_name": security["tls_server_name"].clone(),
         "tls_ca_configured": security["tls_ca_configured"].clone(),
+        "mtls": security["mtls"].clone(),
+        "client_cert_configured": security["client_cert_configured"].clone(),
         "auth": security["auth"].clone(),
         "username_configured": security["username_configured"].clone(),
         "qos": security["qos"].clone(),
@@ -376,6 +382,20 @@ fn mqtt_broker_host(broker: &str) -> String {
         .to_owned()
 }
 
+fn mqtt_optional_path(config: &Value, key: &str) -> Result<Option<PathBuf>, String> {
+    match config.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let path = value
+                .as_str()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| format!("mqtt.{key} must be a non-empty path"))?;
+            Ok(Some(PathBuf::from(path)))
+        }
+    }
+}
+
 fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     let endpoint = config
         .get("broker")
@@ -399,19 +419,28 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
         return Err("mqtts:// requires mqtt.tls=true".to_owned());
     }
     let tls = scheme_tls || tls_flag.unwrap_or(false);
-    let ca_cert_path = match config.get("ca_cert_path") {
-        None | Some(Value::Null) => None,
-        Some(value) => {
-            let path = value
-                .as_str()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| "mqtt.ca_cert_path must be a non-empty path".to_owned())?;
-            Some(PathBuf::from(path))
-        }
-    };
+    let ca_cert_path = mqtt_optional_path(config, "ca_cert_path")?;
     if !tls && ca_cert_path.is_some() {
         return Err("mqtt.ca_cert_path requires mqtt.tls=true".to_owned());
+    }
+    let client_cert_path = mqtt_optional_path(config, "client_cert_path")?;
+    let client_key_path = mqtt_optional_path(config, "client_key_path")?;
+    match (&client_cert_path, &client_key_path) {
+        (None, None) => {}
+        (Some(_), Some(_)) => {}
+        (Some(_), None) => {
+            return Err(
+                "mqtt.client_cert_path is configured without mqtt.client_key_path".to_owned(),
+            )
+        }
+        (None, Some(_)) => {
+            return Err(
+                "mqtt.client_key_path is configured without mqtt.client_cert_path".to_owned(),
+            )
+        }
+    }
+    if !tls && (client_cert_path.is_some() || client_key_path.is_some()) {
+        return Err("mqtt client certificate requires mqtt.tls=true".to_owned());
     }
     let host = mqtt_broker_host(&broker);
     let server_name = config
@@ -460,6 +489,8 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
         tls,
         server_name,
         ca_cert_path,
+        client_cert_path,
+        client_key_path,
         username: credentials.0,
         password: credentials.1,
         qos: qos as u8,
@@ -474,6 +505,9 @@ pub fn mqtt_summary(config: &Value) -> Value {
             "tls": settings.tls,
             "tls_server_name": if settings.tls { json!(settings.server_name) } else { Value::Null },
             "tls_ca_configured": settings.ca_cert_path.is_some(),
+            "mtls": settings.client_cert_path.is_some(),
+            "client_cert_configured": settings.client_cert_path.is_some(),
+            "client_key_configured": settings.client_key_path.is_some(),
             "auth": if settings.username.is_some() { "username" } else { "anonymous" },
             "username_configured": settings.username.is_some(),
             "qos": settings.qos,
@@ -481,6 +515,7 @@ pub fn mqtt_summary(config: &Value) -> Value {
         Err(error) => json!({
             "endpoint": config.get("broker").and_then(Value::as_str).unwrap_or(""),
             "tls": config.get("tls").and_then(Value::as_bool).unwrap_or(false),
+            "mtls": false,
             "auth": "unknown",
             "qos": config.get("qos").and_then(Value::as_u64).unwrap_or(0),
             "error": error,
@@ -500,11 +535,56 @@ fn mqtt_server_name(settings: &MqttSettings) -> Result<ServerName<'static>, Stri
     })
 }
 
+fn mqtt_client_auth(
+    settings: &MqttSettings,
+) -> Result<Option<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)>, String> {
+    let (Some(cert_path), Some(key_path)) = (&settings.client_cert_path, &settings.client_key_path)
+    else {
+        return Ok(None);
+    };
+    let cert_file = std::fs::File::open(cert_path).map_err(|error| {
+        format!(
+            "read mqtt.client_cert_path {}: {error}",
+            cert_path.display()
+        )
+    })?;
+    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut BufReader::new(cert_file))
+        .collect::<Result<_, _>>()
+        .map_err(|error| {
+            format!(
+                "parse mqtt.client_cert_path {}: {error}",
+                cert_path.display()
+            )
+        })?;
+    if certs.is_empty() {
+        return Err(format!(
+            "mqtt.client_cert_path {} has no CERTIFICATE blocks",
+            cert_path.display()
+        ));
+    }
+    let key_file = std::fs::File::open(key_path)
+        .map_err(|error| format!("read mqtt.client_key_path {}: {error}", key_path.display()))?;
+    let key = rustls_pemfile::private_key(&mut BufReader::new(key_file))
+        .map_err(|error| format!("parse mqtt.client_key_path {}: {error}", key_path.display()))?
+        .ok_or_else(|| {
+            format!(
+                "mqtt.client_key_path {} has no private key block",
+                key_path.display()
+            )
+        })?;
+    Ok(Some((certs, key)))
+}
+
 fn mqtt_stream(
     settings: &MqttSettings,
     connect_timeout: Duration,
     read_timeout: Duration,
 ) -> Result<Box<dyn MqttStream>, String> {
+    let client_auth = if settings.tls {
+        mqtt_client_auth(settings)?
+    } else {
+        None
+    };
     let tcp = connect(&settings.broker, connect_timeout)?;
     if !settings.tls {
         tcp.set_read_timeout(Some(read_timeout))
@@ -522,9 +602,13 @@ fn mqtt_stream(
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
-    let config = ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let builder = ClientConfig::builder().with_root_certificates(roots);
+    let config = match client_auth {
+        Some((certs, key)) => builder
+            .with_client_auth_cert(certs, key)
+            .map_err(|error| format!("configure MQTT client certificate: {error}"))?,
+        None => builder.with_no_client_auth(),
+    };
     let server_name = mqtt_server_name(settings)?;
     let connection = ClientConnection::new(Arc::new(config), server_name)
         .map_err(|error| format!("init MQTT TLS: {error}"))?;
@@ -1016,13 +1100,48 @@ mod tests {
         assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "qos": 2})).is_err());
         assert!(mqtt_settings(&json!({"broker":"mqtts://127.0.0.1:8883", "tls": false})).is_err());
 
+        let mtls = json!({
+            "broker": "mqtts://broker.example.com:8883",
+            "client_cert_path": "/tmp/aquapilot-client.pem",
+            "client_key_path": "/tmp/aquapilot-client.key"
+        });
+        let mtls_settings = mqtt_settings(&mtls).expect("mtls settings");
+        assert_eq!(
+            mtls_settings.client_cert_path.as_deref(),
+            Some(std::path::Path::new("/tmp/aquapilot-client.pem"))
+        );
+        assert_eq!(
+            mtls_settings.client_key_path.as_deref(),
+            Some(std::path::Path::new("/tmp/aquapilot-client.key"))
+        );
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "client_cert_path": "/tmp/client.pem"})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "client_key_path": "/tmp/client.key"})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"127.0.0.1:1883", "client_cert_path": "/tmp/client.pem", "client_key_path": "/tmp/client.key"})
+        )
+        .is_err());
+
         let summary = mqtt_summary(&valid);
         assert_eq!(summary["tls"], true);
+        assert_eq!(summary["mtls"], false);
         assert_eq!(summary["auth"], "username");
         assert_eq!(summary["qos"], 1);
         assert!(!summary.to_string().contains("secret"));
+        let mtls_summary = mqtt_summary(&mtls);
+        assert_eq!(mtls_summary["tls"], true);
+        assert_eq!(mtls_summary["mtls"], true);
+        assert_eq!(mtls_summary["client_cert_configured"], true);
+        assert_eq!(mtls_summary["client_key_configured"], true);
+        assert_eq!(mtls_summary["auth"], "anonymous");
         let anonymous = mqtt_summary(&json!({"broker":"127.0.0.1:1883"}));
         assert_eq!(anonymous["tls"], false);
+        assert_eq!(anonymous["mtls"], false);
         assert_eq!(anonymous["auth"], "anonymous");
         assert_eq!(anonymous["qos"], 1);
     }
