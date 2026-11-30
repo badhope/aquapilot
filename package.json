@@ -37,7 +37,7 @@
     "soak": "tsx scripts/soak.ts"
   },
   "dependencies": {
-    "@xyflow/react": "13.0.2",
+    "@xyflow/react": "13.0.3",
     "csv-parse": "7.0.3",
     "csv-stringify": "6.9.0",
     "echarts": "6.1.0",
