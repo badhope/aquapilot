@@ -1,0 +1,114 @@
+{
+  "schema": "aquapilot.gateway.runtime.mqtt_pinned.v1",
+  "service_version": "0.0.33",
+  "config": "/tmp/gateway-service-033-pinned.json",
+  "service": "127.0.0.1:5220",
+  "database": "/tmp/aquapilot-mtls33.sqlite",
+  "all_connected": true,
+  "mqtt_adapter": {
+    "auth": "username",
+    "client_cert_configured": true,
+    "client_id": "aquapilot-check-033",
+    "connected": true,
+    "endpoint": "mqtts://127.0.0.1:8883",
+    "error": null,
+    "kind": "mqtt",
+    "mode": "real-mqtt-3.1.1-mtls",
+    "mtls": true,
+    "points": 3,
+    "qos": 1,
+    "runtime": {
+      "auth": "username",
+      "bad_payloads": 0,
+      "client_cert_configured": true,
+      "client_key_configured": true,
+      "connected": true,
+      "connected_at_unix": 1796037683,
+      "endpoint": "mqtts://127.0.0.1:8883",
+      "error": null,
+      "last_message_at_unix": 1796037683,
+      "last_point_id": "effluent.tp",
+      "last_topic": "aquapilot/telemetry/effluent/tp",
+      "last_value": 0.12,
+      "messages": 3,
+      "mtls": true,
+      "qos": 1,
+      "state": "connected",
+      "tls": true,
+      "tls_ca_configured": true,
+      "tls_server_cert_pinned": true,
+      "tls_server_cert_pins": 2,
+      "tls_server_name": "localhost",
+      "topics": [
+        "aquapilot/telemetry/effluent/cod",
+        "aquapilot/telemetry/effluent/nh4",
+        "aquapilot/telemetry/effluent/tp"
+      ],
+      "username_configured": true
+    },
+    "tls": true,
+    "tls_ca_configured": true,
+    "tls_server_cert_pinned": true,
+    "tls_server_cert_pins": 2,
+    "tls_server_name": "localhost",
+    "username_configured": true
+  },
+  "mqtt_points": [
+    {
+      "adapter": "mqtt",
+      "id": "effluent.cod",
+      "kind": "measurement",
+      "label": "\u51fa\u6c34 COD",
+      "max": 1000.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 42.5,
+      "writable": false
+    },
+    {
+      "adapter": "mqtt",
+      "id": "effluent.nh4",
+      "kind": "measurement",
+      "label": "\u51fa\u6c34 NH4-N",
+      "max": 100.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 0.68,
+      "writable": false
+    },
+    {
+      "adapter": "mqtt",
+      "id": "effluent.tp",
+      "kind": "measurement",
+      "label": "\u51fa\u6c34 TP",
+      "max": 50.0,
+      "min": 0.0,
+      "quality": "good",
+      "unit": "mg/L",
+      "value": 0.12,
+      "writable": false
+    }
+  ],
+  "broker": {
+    "endpoint": "mqtts://127.0.0.1:8883",
+    "tls_version": "TLSv1.3",
+    "cipher": "TLS_AES_256_GCM_SHA384",
+    "client_cert_subject": "CN=aquapilot-client-0.0.33",
+    "server_cert_sha256": "fca25a911073be76f99a03597d354418ebdfc9c1c64e0b4b1704246ddcef70be",
+    "configured_pins": 2,
+    "connect_flags": "0xc2 (clean session + username + password)",
+    "subscribe_qos": 1,
+    "granted_qos": [
+      1,
+      1,
+      1
+    ],
+    "puback_packet_ids": [
+      10,
+      11,
+      12
+    ]
+  }
+}

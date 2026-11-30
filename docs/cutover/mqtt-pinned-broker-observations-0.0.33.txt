@@ -1,0 +1,33 @@
+AquaPilot 0.0.33 MQTT certificate pinning broker observations
+Broker: Python ssl MQTT 3.1.1 test broker, 127.0.0.1:8883
+Server cert: CN=localhost, SAN DNS:localhost, IP:127.0.0.1, issued by AquaPilot MQTT Server CA 0.0.33
+Server certificate SHA-256: fca25a911073be76f99a03597d354418ebdfc9c1c64e0b4b1704246ddcef70be
+Client cert: CN=aquapilot-client-0.0.33, issued by AquaPilot MQTT Client CA 0.0.33
+Broker trust: client-ca.pem only, verify_mode=CERT_REQUIRED
+
+Connection [1] positive pinned gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.33
+  CONNECT flags=0xc2
+  EOF after CONNACK (check probe does not subscribe)
+Connection [2] wrong-pin gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.33
+  EOF before MQTT CONNECT: client rejected the certificate pin after TLS handshake
+Connection [3] service runtime:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.33
+  CONNECT flags=0xc2
+  SUBSCRIBE pid=1 topics=[('aquapilot/telemetry/effluent/cod', 1), ('aquapilot/telemetry/effluent/nh4', 1), ('aquapilot/telemetry/effluent/tp', 1)]
+  SUBACK granted=[1, 1, 1]
+  PUBACK pid=10
+  PUBACK pid=11
+  PUBACK pid=12
+Connection [4] service startup gateway check:
+  TLS TLSv1.3 TLS_AES_256_GCM_SHA384 client_cert commonName=aquapilot-client-0.0.33
+  CONNECT flags=0xc2
+  EOF after CONNACK
+
+Negative observations:
+  wrong pin (all-zero 64 hex) -> certificate pin mismatch after TLS handshake; gateway-check exit 1
+  malformed pin -> mqtt.server_cert_sha256 must contain 64 hex characters; gateway-check exit 1
+  pin with plain MQTT -> mqtt.server_cert_sha256 requires mqtt.tls=true; gateway-check exit 1
+  more than 4 pins -> mqtt.server_cert_sha256 supports at most 4 pins; gateway-check exit 1
+  empty pin array -> mqtt.server_cert_sha256 array must not be empty; gateway-check exit 1

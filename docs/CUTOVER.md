@@ -129,6 +129,14 @@
 - 负向：无客户端证书 `CertificateRequired`；错 CA 签发客户端证书 `UnknownCA`；证书/私钥只配一个、私钥文件缺失、证书与私钥不匹配（`KeyMismatch`）、`mqtts` 配 `tls=false` 均在连接前失败。
 - 仍未做证书热加载/CRL/OCSP/轮换、加密私钥、MQTT 5/QoS 2/retained/will、broker ACL、现场 broker 验收与 24 h soak；Cutover 判定不变。
 
+## 4.13 0.0.33 增量（不改变 NO-GO）
+
+- MQTT 在 mTLS 之上加入服务端叶子证书 SHA-256 固定；`server_cert_sha256` 支持单个指纹或最多 4 枚数组，任一命中即通过，用于轮换重叠。pin 只允许 `tls=true` 时配置，且在 TLS 握手后、MQTT CONNECT 前校验，不匹配时凭据不会发出。
+- 本机证据 `docs/cutover/gateway-check-mqtt-pinned-0.0.33.json`：`tls_server_cert_pinned=true`、`tls_server_cert_pins=2`、`mode=real-mqtt-3.1.1-mtls`；pin 数组含一枚全零错误 pin 和一枚正确 pin，证明“任一匹配”。运行时 `gateway-runtime-mqtt-pinned-0.0.33.json`：三主题 `messages=3`、`bad_payloads=0`，COD/NH4/TP 为 42.5/0.68/0.12。
+- broker 观测 `docs/cutover/mqtt-pinned-broker-observations-0.0.33.txt`：正常连接 `TLSv1.3 / TLS_AES_256_GCM_SHA384`、客户端证书 `CN=aquapilot-client-0.0.33`、`CONNECT flags=0xc2`、SUBACK QoS 1、PUBACK `10/11/12`；错误 pin 连接在 TLS 握手后、MQTT CONNECT 前断开。
+- 负向：错误 pin、非十六进制 pin、明文 MQTT 配 pin、5 枚 pin、空数组全部 exit 1，证据在 `docs/cutover/gateway-check-mqtt-pin-*.0.0.33.json`。
+- 仍未做 pin 热加载、证书轮换自动化、CRL/OCSP、SPKI pin、加密私钥、MQTT 5/QoS 2/retained/will、broker ACL 与现场 broker/生产 CA 验收；Cutover 仍 NO-GO。
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：

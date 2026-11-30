@@ -13,6 +13,7 @@ use std::time::Duration;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone)]
 pub enum MqttEvent {
@@ -29,6 +30,7 @@ struct MqttSettings {
     ca_cert_path: Option<PathBuf>,
     client_cert_path: Option<PathBuf>,
     client_key_path: Option<PathBuf>,
+    server_cert_pins: Vec<[u8; 32]>,
     username: Option<String>,
     password: Option<String>,
     qos: u8,
@@ -196,6 +198,8 @@ fn check_mqtt(config: &Value) -> Value {
         "tls_ca_configured": security["tls_ca_configured"].clone(),
         "mtls": security["mtls"].clone(),
         "client_cert_configured": security["client_cert_configured"].clone(),
+        "tls_server_cert_pinned": security["tls_server_cert_pinned"].clone(),
+        "tls_server_cert_pins": security["tls_server_cert_pins"].clone(),
         "auth": security["auth"].clone(),
         "username_configured": security["username_configured"].clone(),
         "qos": security["qos"].clone(),
@@ -396,6 +400,50 @@ fn mqtt_optional_path(config: &Value, key: &str) -> Result<Option<PathBuf>, Stri
     }
 }
 
+fn mqtt_pin_bytes(value: &str) -> Result<[u8; 32], String> {
+    let compact: String = value
+        .chars()
+        .filter(|character| !matches!(character, ':' | ' ' | '\t' | '\n' | '\r'))
+        .collect();
+    if compact.len() != 64 || !compact.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("mqtt.server_cert_sha256 must contain 64 hex characters".to_owned());
+    }
+    let mut pin = [0_u8; 32];
+    for (index, slot) in pin.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&compact[index * 2..index * 2 + 2], 16)
+            .map_err(|error| format!("parse mqtt.server_cert_sha256: {error}"))?;
+    }
+    Ok(pin)
+}
+
+fn mqtt_server_cert_pins(config: &Value) -> Result<Vec<[u8; 32]>, String> {
+    let Some(value) = config.get("server_cert_sha256") else {
+        return Ok(Vec::new());
+    };
+    match value {
+        Value::Null => Ok(Vec::new()),
+        Value::String(value) => Ok(vec![mqtt_pin_bytes(value)?]),
+        Value::Array(values) => {
+            if values.is_empty() {
+                return Err("mqtt.server_cert_sha256 array must not be empty".to_owned());
+            }
+            if values.len() > 4 {
+                return Err("mqtt.server_cert_sha256 supports at most 4 pins".to_owned());
+            }
+            values
+                .iter()
+                .map(|value| {
+                    let value = value.as_str().ok_or_else(|| {
+                        "mqtt.server_cert_sha256 array values must be strings".to_owned()
+                    })?;
+                    mqtt_pin_bytes(value)
+                })
+                .collect()
+        }
+        _ => Err("mqtt.server_cert_sha256 must be a hex string or non-empty array".to_owned()),
+    }
+}
+
 fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     let endpoint = config
         .get("broker")
@@ -441,6 +489,10 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     }
     if !tls && (client_cert_path.is_some() || client_key_path.is_some()) {
         return Err("mqtt client certificate requires mqtt.tls=true".to_owned());
+    }
+    let server_cert_pins = mqtt_server_cert_pins(config)?;
+    if !tls && !server_cert_pins.is_empty() {
+        return Err("mqtt.server_cert_sha256 requires mqtt.tls=true".to_owned());
     }
     let host = mqtt_broker_host(&broker);
     let server_name = config
@@ -491,6 +543,7 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
         ca_cert_path,
         client_cert_path,
         client_key_path,
+        server_cert_pins,
         username: credentials.0,
         password: credentials.1,
         qos: qos as u8,
@@ -508,6 +561,8 @@ pub fn mqtt_summary(config: &Value) -> Value {
             "mtls": settings.client_cert_path.is_some(),
             "client_cert_configured": settings.client_cert_path.is_some(),
             "client_key_configured": settings.client_key_path.is_some(),
+            "tls_server_cert_pinned": !settings.server_cert_pins.is_empty(),
+            "tls_server_cert_pins": settings.server_cert_pins.len(),
             "auth": if settings.username.is_some() { "username" } else { "anonymous" },
             "username_configured": settings.username.is_some(),
             "qos": settings.qos,
@@ -516,6 +571,8 @@ pub fn mqtt_summary(config: &Value) -> Value {
             "endpoint": config.get("broker").and_then(Value::as_str).unwrap_or(""),
             "tls": config.get("tls").and_then(Value::as_bool).unwrap_or(false),
             "mtls": false,
+            "tls_server_cert_pinned": false,
+            "tls_server_cert_pins": 0,
             "auth": "unknown",
             "qos": config.get("qos").and_then(Value::as_u64).unwrap_or(0),
             "error": error,
@@ -617,6 +674,24 @@ fn mqtt_stream(
         tls.conn
             .complete_io(&mut tls.sock)
             .map_err(|error| format!("MQTT TLS handshake: {error}"))?;
+    }
+    if !settings.server_cert_pins.is_empty() {
+        let cert = tls
+            .conn
+            .peer_certificates()
+            .and_then(|certs| certs.first())
+            .ok_or_else(|| "MQTT TLS handshake returned no server certificate".to_owned())?;
+        let digest = Sha256::digest(cert.as_ref());
+        if !settings
+            .server_cert_pins
+            .iter()
+            .any(|pin| pin.as_slice() == digest.as_slice())
+        {
+            return Err(format!(
+                "MQTT TLS server certificate pin mismatch: got {}",
+                hex::encode(digest)
+            ));
+        }
     }
     tls.sock
         .set_read_timeout(Some(read_timeout))
@@ -1127,6 +1202,40 @@ mod tests {
         )
         .is_err());
 
+        let pinned = json!({
+            "broker": "mqtts://broker.example.com:8883",
+            "server_cert_sha256": "ab".repeat(32)
+        });
+        let pinned_settings = mqtt_settings(&pinned).expect("pinned settings");
+        assert_eq!(pinned_settings.server_cert_pins.len(), 1);
+        let two_pins = json!({
+            "broker": "mqtts://broker.example.com:8883",
+            "server_cert_sha256": ["ab".repeat(32), "cd".repeat(32)]
+        });
+        let two_pin_settings = mqtt_settings(&two_pins).expect("two pins");
+        assert_eq!(two_pin_settings.server_cert_pins.len(), 2);
+        let five_pins = vec!["ab".repeat(32); 5];
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "server_cert_sha256": five_pins})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "server_cert_sha256": "xyz"})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "server_cert_sha256": []})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"mqtts://broker.example.com:8883", "server_cert_sha256": [1]})
+        )
+        .is_err());
+        assert!(mqtt_settings(
+            &json!({"broker":"127.0.0.1:1883", "server_cert_sha256": "ab".repeat(32)})
+        )
+        .is_err());
+
         let summary = mqtt_summary(&valid);
         assert_eq!(summary["tls"], true);
         assert_eq!(summary["mtls"], false);
@@ -1139,7 +1248,12 @@ mod tests {
         assert_eq!(mtls_summary["client_cert_configured"], true);
         assert_eq!(mtls_summary["client_key_configured"], true);
         assert_eq!(mtls_summary["auth"], "anonymous");
+        let pinned_summary = mqtt_summary(&pinned);
+        assert_eq!(pinned_summary["tls_server_cert_pinned"], true);
+        assert_eq!(pinned_summary["tls_server_cert_pins"], 1);
         let anonymous = mqtt_summary(&json!({"broker":"127.0.0.1:1883"}));
+        assert_eq!(anonymous["tls_server_cert_pinned"], false);
+        assert_eq!(anonymous["tls_server_cert_pins"], 0);
         assert_eq!(anonymous["tls"], false);
         assert_eq!(anonymous["mtls"], false);
         assert_eq!(anonymous["auth"], "anonymous");

@@ -2645,7 +2645,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       ? `${opcuaRuntime.security_policy} · ${opcuaRuntime.security_mode} · ${opcuaRuntime.auth}${opcuaRuntime.secure_write_ready ? " · 安全写就绪" : ""}${opcuaRuntime.transport === "subscription" ? ` · 订阅 ${opcuaRuntime.subscription_items || 0} 点` : ""}`
       : "未配置";
     const mqttRuntime = state.industrial.mqttRuntime;
-    const mqttTls = mqttRuntime?.tls ? `TLS${mqttRuntime.mtls ? " · mTLS" : ` ${mqttRuntime.tls_server_name || ""}`}` : "明文";
+    const mqttTls = mqttRuntime?.tls ? `TLS${mqttRuntime.mtls ? " · mTLS" : ` ${mqttRuntime.tls_server_name || ""}`}${mqttRuntime.tls_server_cert_pinned ? " · pin" : ""}` : "明文";
     const mqttSecurity = mqttRuntime && mqttRuntime.state !== "disabled" && mqttRuntime.tls !== undefined
       ? `${mqttTls} · ${mqttRuntime.auth || "unknown"} · QoS ${mqttRuntime.qos ?? 0}`
       : "未配置";

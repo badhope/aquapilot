@@ -1,0 +1,200 @@
+AquaPilot 0.0.33 quality gate 2026-11-30T11:24:54Z
+$ cargo fmt --all --check
+fmt: PASS
+$ cargo clippy --workspace --all-targets -- -D warnings
+    Checking aquapilot-service v0.0.33 (/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/crates/aquapilot-service)
+    Checking aquapilot-cli v0.0.33 (/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/crates/aquapilot-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.88s
+clippy: PASS
+$ cargo test --workspace
+   Compiling aquapilot-cli v0.0.33 (/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/crates/aquapilot-cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.44s
+     Running unittests src/main.rs (target/debug/build/aquapilot-cli/565790c232799c38/out/aquapilot_v2-565790c232799c38)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aquapilot-domain/ac50ad4270cf18fd/out/aquapilot_domain-ac50ad4270cf18fd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/aquapilot-engine/5ae70a10ce53c32d/out/aquapilot_engine-5ae70a10ce53c32d)
+
+running 8 tests
+test sim::tests::config_rejects_large_dt ... ok
+test sim::tests::flow_imbalance_is_rejected ... ok
+test sim::tests::recycle_from_non_clarifier_is_rejected ... ok
+test sim::tests::single_aerobic_reactor_nitrifies_for_24h ... ok
+test sim::tests::three_stage_series_runs_and_keeps_order ... ok
+test sim::tests::bsm1_calibrated_plant_matches_table6_within_twenty_percent ... ok
+test sim::tests::bsm1_official_plant_runs_for_thirty_days ... ok
+test sim::tests::bsm1_like_plant_runs_for_thirty_days ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running unittests src/lib.rs (target/debug/build/aquapilot-model/70efb309f850d1da/out/aquapilot_model-70efb309f850d1da)
+
+running 43 tests
+test adm1::tests::cancellation_stops_before_the_whole_run_finishes ... ok
+test adm1::tests::rejects_zero_or_negative_time_step ... ok
+test adm1::tests::default_stoichiometry_closes_cod_and_nitrogen ... ok
+test adm1_sludge::tests::cancellation_reaches_the_digester ... ok
+test asm2d::tests::aerobic_growth_consumes_substrate_and_oxygen ... ok
+test asm2d::tests::anoxic_growth_denitrifies_without_oxygen ... ok
+test asm2d::tests::autotrophic_growth_produces_nitrate ... ok
+test asm2d::tests::explicit_values_roundtrip ... ok
+test asm2d::tests::precipitation_consumes_phosphate_and_metal_hydroxide ... ok
+test asm2d::tests::pao_storage_releases_phosphate_and_consumes_acetate ... ok
+test asm2d::tests::rates_are_finite_for_typical_state ... ok
+test asm2d_adm1_loop::tests::cancellation_is_checked_between_iterations ... ok
+test asm2d_parallel::tests::stepwise_parallel_matches_batch_after_one_day ... ok
+test asm2d_adm1_loop::tests::loop_returns_the_sludge_side_streams ... ok
+test asm2d_parallel::tests::two_parallel_trains_aggregate_flow_and_ledgers ... ok
+test asm2d_plant::tests::a2o_flow_compilation_matches_train ... ok
+test asm2d_plant::tests::a2o_plant_runs_one_day_without_non_finite_state ... ok
+test asm2d_plant::tests::anaerobic_zone_releases_phosphate ... ok
+test asm2d_plant::tests::mass_ledgers_are_finite_and_report_residual ... ok
+test asm2d_plant::tests::pac_configuration_rejects_invalid_reactor_and_dose ... ok
+test asm2d_plant::tests::a2o_fixture_closes_three_ledgers ... ok
+test asm2d_plant::tests::tertiary_configuration_rejects_invalid_fraction ... ok
+test asm2d_plant::tests::pac_fixture_reduces_phosphate_and_keeps_ledger_closed ... ok
+test asm2d_plant::tests::tertiary_filter_polishes_pac_effluent_and_keeps_ledger_closed ... ok
+test asm2d_sludge::tests::interface_preserves_cod_n_and_p ... ok
+test asm2d_sludge::tests::reverse_mapping_preserves_cod_n_and_p ... ok
+test settler::tests::feed_layer_must_not_be_boundary_layer ... ok
+test settler::tests::flow_imbalance_is_rejected ... ok
+test settler::tests::layer_mass_balance_closes_over_one_hour ... ok
+test settler::tests::settling_velocity_is_positive_and_decreases_with_solids ... ok
+test tests::aerobic_growth_consumes_substrate_and_oxygen ... ok
+test tests::aggregates_roundtrip_preserves_cod_and_nitrogen ... ok
+test tests::anoxic_growth_denitrifies_without_oxygen ... ok
+test tests::autotrophic_growth_consumes_ammonia_and_oxygen ... ok
+test tests::autotrophic_growth_produces_nitrate ... ok
+test tests::decay_splits_into_inert_products_and_slow_substrate ... ok
+test tests::explicit_values_roundtrip ... ok
+test tests::hydrolysis_releases_particulate_organic_nitrogen ... ok
+test tests::rates_are_finite_for_typical_state ... ok
+test tests::zero_biomass_has_zero_growth ... ok
+test asm2d_sludge::tests::coupled_line_closes_ledgers ... ok
+test adm1::tests::tutorial_cstr_closes_cod_and_nitrogen ... ok
+test adm1_sludge::tests::sludge_line_closes_cod_n_and_p ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.81s
+
+     Running unittests src/lib.rs (target/debug/build/aquapilot-service/becf52b478359338/out/aquapilot_service-becf52b478359338)
+
+running 73 tests
+test analysis::tests::asm1_does_not_score_unmodelled_phosphorus ... ok
+test analysis::tests::failed_limit_creates_alarm_and_lowers_grade ... ok
+test analysis::tests::daily_and_weekly_buckets_are_deterministic ... ok
+test analysis::tests::negative_concentration_is_not_a_pass ... ok
+test analysis::tests::mass_balance_alarm_explains_residual_and_actions ... ok
+test analysis::tests::process_models_are_not_given_an_effluent_grade ... ok
+test analysis::tests::scorecard_marks_short_term_open_balance_without_hiding_it ... ok
+test analysis::tests::inventory_is_derived_from_reactor_state_and_volume ... ok
+test ai::tests::remote_openai_compatible_answer_is_used ... ok
+test api::tests::content_type_parameters_are_accepted_and_json_suffix_is_not ... ok
+test api::tests::bearer_roles_rate_limit_and_audit_access_are_enforced ... ok
+test api::tests::industrial_write_is_validated_and_audited ... ok
+test api::tests::create_replay_conflict_and_validation ... ok
+test api::tests::oversized_body_is_problem_json ... ok
+test api::tests::detail_analysis_daily_weekly_and_report_routes ... ok
+test api::tests::openapi_and_health_are_stable ... ok
+test api::tests::legacy_read_projection_is_explicitly_not_live ... ok
+test api::tests::topology_validation_compiles_three_stage ... ok
+test gateway::tests::modbus_read_uses_real_function_three_frames ... ok
+test gateway::tests::mqtt_connect_waits_for_connack ... ok
+test api::tests::queue_full_and_cancel_queued ... ok
+test gateway::tests::mqtt_settings_require_tls_auth_and_qos_boundaries ... ok
+test gateway::tests::mqtt_subscribe_fails_closed_when_broker_downgrades_qos ... ok
+test gateway::tests::mqtt_topic_filter_matches_wildcards ... ok
+test gateway::tests::opcua_is_never_reported_as_connected ... ok
+test gateway::tests::timeout_is_clamped ... ok
+test industrial::tests::adapters_are_not_all_connected_until_mqtt_runtime_is_live ... ok
+test industrial::tests::adapters_require_opcua_session_when_configured ... ok
+test industrial::tests::conflicting_write_mappings_fail_closed ... ok
+test industrial::tests::mqtt_payload_with_bad_topic_mapping_is_counted_not_written ... ok
+test api::tests::web_console_and_presets_are_served ... ok
+test industrial::tests::poll_once_reads_real_modbus_value ... ok
+test industrial::tests::real_modbus_write_is_forwarded_before_audit ... ok
+test industrial::tests::unmapped_real_write_fails_closed_without_audit ... ok
+test industrial::tests::unreachable_real_write_keeps_value_and_audit_clean ... ok
+test opcua::tests::access_level_flags_are_explicit ... ok
+test opcua::tests::access_level_value_rejects_bad_status_and_non_byte ... ok
+test opcua::tests::browse_rejects_invalid_limits_before_connecting ... ok
+test opcua::tests::empty_read_is_not_connected ... ok
+test opcua::tests::empty_read_is_not_enabled ... ok
+test opcua::tests::endpoint_requires_opc_tcp_scheme ... ok
+test api::tests::study_create_detail_report_replay_and_conflict ... ok
+test opcua::tests::node_id_and_mapping_parse ... ok
+test opcua::tests::secure_profile_is_visible_without_secrets ... ok
+test opcua::tests::opcua_write_requires_insecure_opt_in ... ok
+test opcua::tests::security_profile_requires_policy_and_mode_consistency ... ok
+test opcua::tests::subscribe_only_enables_runtime ... ok
+test opcua::tests::subscription_settings_parse_and_validate ... ok
+test opcua::tests::subscription_value_keeps_numeric_value_and_status ... ok
+test opcua::tests::subscription_items_parse_defaults_and_validate ... ok
+test opcua::tests::write_mapping_and_value_encoding_are_checked ... ok
+test runner::validation_tests::accepts_default_request ... ok
+test runner::validation_tests::long_models_return_cancelled_not_a_partial_result ... ok
+test runner::validation_tests::rejects_invalid_sludge_days ... ok
+test runner::validation_tests::rejects_unbounded_integration_and_sampling ... ok
+test runner::validation_tests::rejects_unbounded_iterations_and_relaxation ... ok
+test runner::validation_tests::rejects_zero_or_negative_sludge_dt ... ok
+test security::tests::rate_limit_is_per_subject_and_has_retry_after ... ok
+test security::tests::roles_are_enforced_and_missing_token_is_401 ... ok
+test store::tests::audit_records_form_a_hash_chain ... ok
+test runner::validation_tests::parallel_model_runs_stepwise_and_aggregates ... ok
+test store::tests::create_and_get_roundtrip ... ok
+test store::tests::idempotent_replay_and_conflict ... ok
+test store::tests::queue_full_is_explicit ... ok
+test store::tests::queued_cancel_and_claim ... ok
+test store::tests::recover_requeues_interrupted_file_backed_work ... ok
+test store::tests::recover_requeues_running_and_honors_cancel ... ok
+test store::tests::backup_is_a_consistent_sqlite_snapshot ... ok
+test study::tests::merge_patch_is_recursive_and_null_deletes ... ok
+test study::tests::rejects_duplicate_variant_names_and_bad_metric ... ok
+test study::tests::expands_variants_and_applies_controls ... ok
+test gateway::tests::mqtt_consume_subscribes_and_forwards_publish ... ok
+test industrial::tests::runtime_mqtt_message_updates_measurement_point ... ok
+
+test result: ok. 73 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/worker.rs (target/debug/build/aquapilot-service/a6a1887d5fee99f9/out/worker-a6a1887d5fee99f9)
+
+running 1 test
+test worker_executes_a_queued_experiment ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests aquapilot_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aquapilot_engine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aquapilot_model
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests aquapilot_service
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ cargo build --release --workspace
+   Compiling aquapilot-service v0.0.33 (/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/crates/aquapilot-service)
+   Compiling aquapilot-cli v0.0.33 (/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/crates/aquapilot-cli)
+    Finished `release` profile [optimized] target(s) in 32.93s

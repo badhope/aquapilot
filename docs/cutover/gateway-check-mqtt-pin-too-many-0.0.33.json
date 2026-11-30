@@ -1,0 +1,31 @@
+{
+  "adapters": [
+    {
+      "auth": "unknown",
+      "client_cert_configured": null,
+      "client_id": "aquapilot-check-033",
+      "connected": false,
+      "endpoint": "mqtts://127.0.0.1:8883",
+      "error": "mqtt.server_cert_sha256 supports at most 4 pins",
+      "kind": "mqtt",
+      "mode": "real-mqtt-3.1.1-tls",
+      "mtls": false,
+      "qos": 1,
+      "tls": true,
+      "tls_ca_configured": null,
+      "tls_server_cert_pinned": false,
+      "tls_server_cert_pins": 0,
+      "tls_server_name": null,
+      "username_configured": null
+    }
+  ],
+  "all_connected": false,
+  "checked_at_unix": 1796037692,
+  "config": "/tmp/gateway-service-033-fivepins.json",
+  "excluded": [],
+  "fail_closed": true,
+  "note": "Only completed protocol handshakes are reported as connected. OPC UA is a real SecureChannel/Session/Read probe; MQTT is a real TLS or mTLS handshake + authenticated CONNACK.",
+  "schema": "aquapilot.gateway.check.v1",
+  "scope": "all-configured-adapters",
+  "service_version": "0.0.33"
+}
