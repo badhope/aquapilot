@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::middleware;
@@ -13,6 +14,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::stream::{self, Stream};
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -25,7 +27,7 @@ use crate::legacy;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
 use crate::store::{to_api_error, CancelOutcome, ExperimentRecord, Store, StudyChildSpec};
-use crate::study::{study_detail, study_report, study_status, StudyRequest};
+use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
 use aquapilot_domain::PlantTopology;
 use aquapilot_engine::{CompiledPlant, EngineError};
@@ -97,12 +99,21 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/studies/{id}/report.md", get(get_study_report))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))
-        .layer(middleware::map_response(map_body_limit_error))
+        .layer(middleware::map_response(map_http_errors))
         .with_state(state)
 }
 
-async fn map_body_limit_error(response: Response) -> Response {
-    if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+async fn map_http_errors(response: Response) -> Response {
+    let status = response.status();
+    let content_type = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    if content_type.starts_with("application/problem+json") {
+        return response;
+    }
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
         return ApiError::new(
             StatusCode::PAYLOAD_TOO_LARGE,
             "PAYLOAD_TOO_LARGE",
@@ -111,7 +122,7 @@ async fn map_body_limit_error(response: Response) -> Response {
         )
         .into_response();
     }
-    if response.status() == StatusCode::METHOD_NOT_ALLOWED {
+    if status == StatusCode::METHOD_NOT_ALLOWED {
         let allow = response.headers().get(header::ALLOW).cloned();
         let mut problem = ApiError::new(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -125,15 +136,96 @@ async fn map_body_limit_error(response: Response) -> Response {
         }
         return problem;
     }
+    if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
+        return ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "UNSUPPORTED_MEDIA_TYPE",
+            "Unsupported media type",
+            "Content-Type must be application/json",
+        )
+        .into_response();
+    }
+    if status == StatusCode::BAD_REQUEST && content_type.starts_with("text/plain") {
+        return ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "MALFORMED_JSON",
+            "Malformed JSON",
+            "request body is not valid JSON",
+        )
+        .into_response();
+    }
+    if status == StatusCode::UNPROCESSABLE_ENTITY && content_type.starts_with("text/plain") {
+        return ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_REQUEST_BODY",
+            "Request body does not match schema",
+            "request body is valid JSON but does not match the route schema",
+        )
+        .into_response();
+    }
     response
 }
 
+fn parse_request_json<T: DeserializeOwned>(body: &[u8], label: &str) -> Result<T, ApiError> {
+    serde_json::from_slice(body).map_err(|error| {
+        if matches!(error.classify(), serde_json::error::Category::Data) {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_REQUEST_BODY",
+                "Request body does not match schema",
+                format!("{label}: {error}"),
+            )
+        } else {
+            ApiError::new(
+                StatusCode::BAD_REQUEST,
+                "MALFORMED_JSON",
+                "Malformed JSON",
+                format!("{label}: {error}"),
+            )
+        }
+    })
+}
+
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
-    let active = state.store.active_count().unwrap_or(0);
+    let (active, storage_error) = match state.store.active_count() {
+        Ok(active) => (active, Value::Null),
+        Err(error) => (0, json!(error.to_string())),
+    };
+    let mut watchdog = state.watchdog.snapshot();
+    let watchdog_healthy = watchdog.get("healthy").and_then(Value::as_bool);
+    let watchdog_age = watchdog
+        .get("checked_at")
+        .and_then(Value::as_u64)
+        .map(|checked| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|now| now.as_secs().saturating_sub(checked))
+                .unwrap_or(0)
+        });
+    // A live watchdog checks every five seconds. A snapshot that stopped
+    // advancing means the watchdog thread itself is gone; do not keep
+    // reporting the last "healthy" value forever.
+    // No checked_at means the watchdog has never produced evidence. Do not
+    // treat missing evidence as fresh; a brand-new service may briefly report
+    // degraded until the first five-second check completes.
+    let watchdog_fresh = watchdog_age.map(|age| age <= 30).unwrap_or(false);
+    if let Some(object) = watchdog.as_object_mut() {
+        object.insert("fresh".to_owned(), json!(watchdog_fresh));
+        if !watchdog_fresh {
+            object.insert(
+                "warning".to_owned(),
+                json!(match watchdog_age {
+                    Some(age) => format!("watchdog has not checked for {age} s"),
+                    None => "watchdog has not checked yet".to_owned(),
+                }),
+            );
+        }
+    }
+    let healthy = storage_error.is_null() && watchdog_healthy == Some(true) && watchdog_fresh;
     let uptime = state.started.elapsed();
     Json(json!({
-        "ok": true,
-        "status": "ok",
+        "ok": healthy,
+        "status": if healthy { "ok" } else { "degraded" },
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_seconds": uptime.as_secs_f64(),
         "uptimeSeconds": uptime.as_secs(),
@@ -144,10 +236,11 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "simulationMinutes": 0,
         "queue": {
             "active": active,
-            "capacity": state.store.capacity()
+            "capacity": state.store.capacity(),
+            "error": storage_error
         },
         "persistence": "sqlite",
-        "watchdog": state.watchdog.snapshot(),
+        "watchdog": watchdog,
         "auth": { "enabled": state.security.enabled(), "mode": if state.security.enabled() { "bearer+rbac" } else { "local-dev" } },
     }))
 }
@@ -185,13 +278,65 @@ struct AuditQuery {
     limit: Option<usize>,
 }
 
+fn parse_cursor(raw: &str) -> Result<(i64, String), ApiError> {
+    let (created, id) = raw.split_once(':').ok_or_else(|| {
+        ApiError::bad_request(
+            "INVALID_CURSOR",
+            "cursor must be a pagination token returned by the previous page",
+        )
+    })?;
+    let created = created.parse::<i64>().map_err(|_| {
+        ApiError::bad_request(
+            "INVALID_CURSOR",
+            "cursor must be a pagination token returned by the previous page",
+        )
+    })?;
+    if id.is_empty()
+        || id.len() > 128
+        || id
+            .chars()
+            .any(|character| !(character.is_ascii_alphanumeric() || matches!(character, '-' | '_')))
+    {
+        return Err(ApiError::bad_request(
+            "INVALID_CURSOR",
+            "cursor must be a pagination token returned by the previous page",
+        ));
+    }
+    Ok((created, id.to_owned()))
+}
+
+fn parse_query<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
+    query
+        .map(|Query(value)| value)
+        .map_err(|_| ApiError::bad_request("INVALID_QUERY", "query parameters are invalid"))
+}
+
+fn bounded_limit(value: Option<usize>, maximum: usize) -> Result<usize, ApiError> {
+    match value {
+        None => Ok(20),
+        Some(0) => Err(ApiError::bad_request(
+            "INVALID_LIMIT",
+            format!("limit must be between 1 and {maximum}"),
+        )),
+        Some(value) if value > maximum => Err(ApiError::bad_request(
+            "INVALID_LIMIT",
+            format!("limit must be between 1 and {maximum}"),
+        )),
+        Some(value) => Ok(value),
+    }
+}
+
 async fn industrial_write(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(request): Json<WriteRequest>,
+    body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
+    check_json_content_type(&headers)?;
+    // Authorize before deserializing a failed request body: an unauthenticated
+    // caller must not learn schema details or force topology/schema work.
     let auth = state.security.authorize(&headers, Role::Operator)?;
-    state.security.check_rate(&auth.subject)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: WriteRequest = parse_request_json(&body, "industrial write")?;
     let value = state.industrial.write(request, &auth.subject).await?;
     Ok((StatusCode::CREATED, Json(value)))
 }
@@ -199,10 +344,11 @@ async fn industrial_write(
 async fn industrial_audit(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(query): Query<AuditQuery>,
+    query: Result<Query<AuditQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
     state.security.authorize(&headers, Role::Admin)?;
-    let limit = query.limit.unwrap_or(20).clamp(1, 200);
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 200)?;
     Ok(Json(json!({ "records": state.industrial.audit(limit)? })))
 }
 
@@ -211,6 +357,7 @@ async fn watchdog_status(State(state): State<AppState>) -> Json<Value> {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct AiExplainRequest {
     experiment_id: String,
     #[serde(default)]
@@ -224,13 +371,44 @@ async fn ai_status(State(state): State<AppState>) -> Json<Value> {
 async fn ai_explain(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(request): Json<AiExplainRequest>,
+    body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
     let auth = state.security.authorize(&headers, Role::Viewer)?;
-    state.security.check_rate(&auth.subject)?;
-    let value = state
-        .ai
-        .explain(&request.experiment_id, &request.question, &auth.subject)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: AiExplainRequest = parse_request_json(&body, "ai explain request")?;
+    let mut errors = Vec::new();
+    if request.experiment_id.trim().is_empty() {
+        errors.push(FieldError {
+            field: "experiment_id".to_owned(),
+            code: "REQUIRED".to_owned(),
+            detail: "experiment_id must not be empty".to_owned(),
+        });
+    }
+    if request.question.chars().count() > 500 {
+        errors.push(FieldError {
+            field: "question".to_owned(),
+            code: "LENGTH".to_owned(),
+            detail: "question must be at most 500 characters".to_owned(),
+        });
+    }
+    if !errors.is_empty() {
+        return Err(ApiError::invalid_request(errors));
+    }
+    let ai = state.ai.clone();
+    let experiment_id = request.experiment_id.trim().to_owned();
+    let question = request.question.clone();
+    let actor = auth.subject.clone();
+    // `ureq` is blocking. Keep a slow remote model or a hanging TCP connect off
+    // the Tokio worker threads so health checks and queue reads stay responsive.
+    let value = tokio::task::spawn_blocking(move || ai.explain(&experiment_id, &question, &actor))
+        .await
+        .map_err(|error| {
+            ApiError::internal(
+                "AI_TASK_FAILED",
+                format!("AI explanation task failed: {error}"),
+            )
+        })??;
     Ok(Json(value))
 }
 
@@ -313,7 +491,15 @@ async fn presets() -> Json<Value> {
     }))
 }
 
-async fn validate_topology(Json(topology): Json<PlantTopology>) -> Result<Json<Value>, ApiError> {
+async fn validate_topology(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Viewer)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let topology: PlantTopology = parse_request_json(&body, "topology")?;
     let compiled = CompiledPlant::compile(&topology).map_err(topology_error)?;
     Ok(Json(json!({
         "valid": true,
@@ -346,15 +532,8 @@ async fn create_experiment(
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
     let auth = state.security.authorize(&headers, Role::Operator)?;
-    state.security.check_rate(&auth.subject)?;
-    let request: ExperimentRequest = serde_json::from_slice(&body).map_err(|error| {
-        let mut api_error = ApiError::bad_request(
-            "MALFORMED_JSON",
-            format!("request body is not valid JSON: {error}"),
-        );
-        api_error.status = StatusCode::BAD_REQUEST;
-        api_error
-    })?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: ExperimentRequest = parse_request_json(&body, "experiment request")?;
     request.validate().map_err(ApiError::invalid_request)?;
 
     let key = headers
@@ -416,8 +595,9 @@ struct ListQuery {
 
 async fn list_experiments(
     State(state): State<AppState>,
-    Query(query): Query<ListQuery>,
+    query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
+    let query = parse_query(query)?;
     if let Some(status) = query.status.as_deref() {
         if !matches!(
             status,
@@ -429,23 +609,15 @@ async fn list_experiments(
             ));
         }
     }
-    let limit = query.limit.unwrap_or(20).clamp(1, 100);
-    let offset = query
-        .cursor
-        .as_deref()
-        .map(|cursor| {
-            cursor.parse::<usize>().map_err(|_| {
-                ApiError::bad_request(
-                    "INVALID_CURSOR",
-                    "cursor must be an opaque pagination token",
-                )
-            })
-        })
-        .transpose()?
-        .unwrap_or(0);
+    let limit = bounded_limit(query.limit, 100)?;
+    let cursor = query.cursor.as_deref().map(parse_cursor).transpose()?;
     let (records, next) = state
         .store
-        .list(query.status.as_deref(), limit, offset)
+        .list_keyset(
+            query.status.as_deref(),
+            limit,
+            cursor.as_ref().map(|(created, id)| (*created, id.as_str())),
+        )
         .map_err(to_api_error)?;
     Ok(Json(json!({
         "items": records.iter().map(|record| experiment_view(record, false, false)).collect::<Vec<_>>(),
@@ -470,7 +642,8 @@ async fn cancel_experiment(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
     match state.store.cancel(&id).map_err(to_api_error)? {
         CancelOutcome::NotFound => Err(ApiError::not_found(format!(
             "experiment {id} does not exist"
@@ -546,13 +719,20 @@ async fn get_samples_csv(
         .map_err(to_api_error)?
         .ok_or_else(|| ApiError::not_found(format!("experiment {id} does not exist")))?;
     ensure_succeeded(&record)?;
-    let samples: Vec<Sample> = record
-        .samples_json
-        .as_deref()
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|error| ApiError::internal("SAMPLE_DECODE_ERROR", error.to_string()))?
-        .unwrap_or_default();
+    let samples_json = record.samples_json.as_deref().ok_or_else(|| {
+        ApiError::internal(
+            "SAMPLES_MISSING",
+            "experiment is marked succeeded but has no stored samples",
+        )
+    })?;
+    let samples: Vec<Sample> = serde_json::from_str(samples_json)
+        .map_err(|error| ApiError::internal("SAMPLE_DECODE_ERROR", error.to_string()))?;
+    if samples.is_empty() {
+        return Err(ApiError::internal(
+            "SAMPLES_EMPTY",
+            "experiment is marked succeeded but its samples array is empty",
+        ));
+    }
     let csv = samples_csv(&samples);
     let mut response = (StatusCode::OK, csv).into_response();
     response.headers_mut().insert(
@@ -592,7 +772,10 @@ async fn get_period_csv(state: AppState, id: String, daily: bool) -> Result<Resp
         .ok_or_else(|| ApiError::not_found(format!("experiment {id} does not exist")))?;
     ensure_succeeded(&record)?;
     let analysis = analyze(&record).ok_or_else(|| {
-        ApiError::internal("ANALYSIS_DECODE_ERROR", "stored result is not decodable")
+        ApiError::internal(
+            "ANALYSIS_DECODE_ERROR",
+            "stored result or samples are missing, empty, corrupt, or not a result object",
+        )
     })?;
     let csv = if daily {
         daily_csv(&analysis)
@@ -626,6 +809,20 @@ async fn get_report_markdown(
         .map_err(to_api_error)?
         .ok_or_else(|| ApiError::not_found(format!("experiment {id} does not exist")))?;
     ensure_succeeded(&record)?;
+    let result_json = record.result_json.as_deref().ok_or_else(|| {
+        ApiError::internal(
+            "RESULT_MISSING",
+            "experiment is marked succeeded but has no stored result",
+        )
+    })?;
+    let result: Value = serde_json::from_str(result_json)
+        .map_err(|error| ApiError::internal("RESULT_DECODE_ERROR", error.to_string()))?;
+    if !result.is_object() {
+        return Err(ApiError::internal(
+            "RESULT_DECODE_ERROR",
+            "stored result is JSON but not a result object",
+        ));
+    }
     let report = report_markdown(&record);
     let mut response = (StatusCode::OK, report).into_response();
     response.headers_mut().insert(
@@ -643,7 +840,7 @@ async fn get_report_markdown(
 }
 
 async fn not_found() -> ApiError {
-    ApiError::not_found("the requested API route does not exist")
+    ApiError::not_found_with_code("ROUTE_NOT_FOUND", "the requested API route does not exist")
         .with_instance("urn:aquapilot:route")
 }
 
@@ -706,10 +903,11 @@ async fn legacy_topology(
 async fn legacy_history(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(query): Query<ListQuery>,
+    query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
     state.security.authorize(&headers, Role::Viewer)?;
-    let limit = query.limit.unwrap_or(20).clamp(1, 100);
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
     Ok(Json(legacy::history(&state.store, limit)?))
 }
 
@@ -731,13 +929,8 @@ async fn create_study(
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
     let auth = state.security.authorize(&headers, Role::Operator)?;
-    state.security.check_rate(&auth.subject)?;
-    let request: StudyRequest = serde_json::from_slice(&body).map_err(|error| {
-        ApiError::bad_request(
-            "MALFORMED_JSON",
-            format!("study request body is not valid JSON: {error}"),
-        )
-    })?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: StudyRequest = parse_request_json(&body, "study request")?;
     let idempotency = parse_idempotency_key(&headers)?;
     let key_hash = idempotency
         .as_deref()
@@ -790,18 +983,28 @@ async fn create_study(
 
 async fn list_studies(
     State(state): State<AppState>,
-    Query(query): Query<ListQuery>,
+    query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let limit = query.limit.unwrap_or(20).clamp(1, 100);
-    let records = state.store.list_studies(limit).map_err(to_api_error)?;
+    let query = parse_query(query)?;
+    if let Some(status) = query.status.as_deref() {
+        if !matches!(
+            status,
+            "queued" | "running" | "succeeded" | "partial" | "failed" | "cancelled" | "empty"
+        ) {
+            return Err(ApiError::bad_request(
+                "INVALID_STATUS_FILTER",
+                "status must be one of queued, running, succeeded, partial, failed, cancelled, empty",
+            ));
+        }
+    }
+    let limit = bounded_limit(query.limit, 100)?;
+    let records = state
+        .store
+        .list_studies_filtered(query.status.as_deref(), limit)
+        .map_err(to_api_error)?;
     let mut items = Vec::new();
     for record in records {
         let children = state.store.study_children(&record).map_err(to_api_error)?;
-        if let Some(status) = query.status.as_deref() {
-            if study_status(&children) != status {
-                continue;
-            }
-        }
         items.push(study_detail(&record, &children));
     }
     Ok(Json(json!({"items": items})))
@@ -826,7 +1029,7 @@ async fn cancel_study(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let auth = state.security.authorize(&headers, Role::Operator)?;
-    state.security.check_rate(&auth.subject)?;
+    state.security.check_rate(&auth.rate_subject)?;
     let record = state
         .store
         .get_study(&id)
@@ -895,7 +1098,11 @@ fn parse_idempotency_key(headers: &HeaderMap) -> Result<Option<String>, ApiError
 }
 
 fn not_found_error(kind: &str, id: &str) -> ApiError {
-    ApiError::not_found(format!("no {kind} exists with id {id}"))
+    let code = match kind {
+        "study" => "STUDY_NOT_FOUND",
+        _ => "EXPERIMENT_NOT_FOUND",
+    };
+    ApiError::not_found_with_code(code, format!("no {kind} exists with id {id}"))
 }
 
 fn experiment_view(record: &ExperimentRecord, include_result: bool, include_spec: bool) -> Value {
@@ -951,6 +1158,14 @@ fn experiment_view(record: &ExperimentRecord, include_result: bool, include_spec
     value
 }
 
+fn period_cell(value: f64, precision: usize) -> String {
+    if value.is_finite() {
+        format!("{value:.precision$}")
+    } else {
+        "—".to_owned()
+    }
+}
+
 fn period_markdown(periods: &[crate::analysis::PeriodSummary]) -> String {
     if periods.is_empty() {
         return "No samples in this period range.\n".to_owned();
@@ -960,16 +1175,16 @@ fn period_markdown(periods: &[crate::analysis::PeriodSummary]) -> String {
     );
     for period in periods {
         text.push_str(&format!(
-            "| {} | {} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.3} | {:.1} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             period.period,
             period.sample_count,
-            period.cod_mean,
-            period.ss_mean,
-            period.nh4_n_mean,
-            period.tn_mean,
-            period.tp_mean,
-            period.do_min,
-            period.flow_mean
+            period_cell(period.cod_mean, 3),
+            period_cell(period.ss_mean, 3),
+            period_cell(period.nh4_n_mean, 3),
+            period_cell(period.tn_mean, 3),
+            period_cell(period.tp_mean, 3),
+            period_cell(period.do_min, 3),
+            period_cell(period.flow_mean, 1)
         ));
     }
     text
@@ -990,7 +1205,8 @@ fn report_markdown(record: &ExperimentRecord) -> String {
     let mut report = String::new();
     report.push_str(&format!(
         "# Experiment `{}` — {}\n\n",
-        record.id, record.name
+        record.id,
+        markdown_text(&record.name)
     ));
     report.push_str(&format!("- Model: `{}`\n", record.model));
     report.push_str(&format!("- Status: `{}`\n", record.status));
@@ -1036,10 +1252,14 @@ fn report_markdown(record: &ExperimentRecord) -> String {
             analysis.scorecard.total
         ));
         if let Some(closed) = analysis.scorecard.mass_balance_closed {
+            let residual = analysis
+                .scorecard
+                .max_balance_residual_pct
+                .map(|value| format!("{value:.2}%"))
+                .unwrap_or_else(|| "not provided".to_owned());
             report.push_str(&format!(
-                "- Mass balance closed: `{}`; max residual: {:.2}%\n",
-                closed,
-                analysis.scorecard.max_balance_residual_pct.unwrap_or(0.0)
+                "- Mass balance closed: `{}`; max residual: {}\n",
+                closed, residual
             ));
         }
         report.push_str(&format!("- Applicability: `{}`\n", analysis.applicability));
@@ -1092,6 +1312,10 @@ fn report_markdown(record: &ExperimentRecord) -> String {
             analysis.data_quality.duplicate_minutes,
             analysis.data_quality.missing_optional_fields.join(", ")
         ));
+    } else {
+        report.push_str(
+            "\n## Scorecard\n\nAnalysis unavailable: stored result or samples are missing/corrupt.\n",
+        );
     }
     report.push_str("\n## Reproduction\n\n");
     report.push_str(
@@ -1136,9 +1360,20 @@ fn openapi_document() -> Value {
                     "summary": "Write a setpoint through a configured real OPC UA/Modbus mapping or the mock adapter, then append audit",
                     "requestBody": {"required": true, "content": {"application/json": {"schema": {
                         "type": "object", "required": ["point_id", "value"],
-                        "properties": {"point_id": {"type": "string"}, "value": {"type": "number"}, "client_id": {"type": "string"}, "reason": {"type": "string"}}
+                        "properties": {"point_id": {"type": "string", "minLength": 1}, "value": {"type": "number"}, "client_id": {"type": "string", "maxLength": 64}, "reason": {"type": "string", "maxLength": 400}}
                     }}}},
-                    "responses": {"201": {"description": "Point updated and audit appended"}, "404": {"description": "Unknown point"}, "409": {"description": "Read-only point"}, "422": {"description": "Value outside range"}}
+                    "responses": {
+                        "201": {"description": "Point updated and audit appended"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Unknown point"},
+                        "409": {"description": "Read-only point"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Value outside range or unknown field"},
+                        "500": {"description": "Audit failure; code states whether the physical write was applied"}
+                    }
                 }
             },
             "/api/v1/industrial/audit": {"get": {"summary": "Hash-chained write audit", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}], "responses": {"200": {"description": "Newest audit records first"}}}},
@@ -1151,7 +1386,18 @@ fn openapi_document() -> Value {
                         "type": "object", "required": ["experiment_id"],
                         "properties": {"experiment_id": {"type": "string", "format": "uuid"}, "question": {"type": "string", "maxLength": 500}}
                     }}}},
-                    "responses": {"200": {"description": "Answer plus scorecard, alarms and audit"}, "404": {"description": "Experiment not found"}, "409": {"description": "Result not ready"}}
+                    "responses": {
+                        "200": {"description": "Answer plus scorecard, alarms and audit"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Experiment not found"},
+                        "409": {"description": "Result not ready"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Unknown field or question too long"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
                 }
             },
             "/api/v1/topologies/validate": {
@@ -1163,6 +1409,11 @@ fn openapi_document() -> Value {
                     },
                     "responses": {
                         "200": {"description": "Topology compiles"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token when auth is enabled"},
+                        "403": {"description": "Insufficient role when auth is enabled"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
                         "422": {"description": "Topology is structurally or hydraulically invalid"}
                     }
                 }
@@ -1185,8 +1436,11 @@ fn openapi_document() -> Value {
                         "202": {"description": "Queued"},
                         "200": {"description": "Idempotent replay"},
                         "400": {"description": "Malformed JSON or invalid idempotency key"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
                         "409": {"description": "Idempotency key reused with a different body"},
                         "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
                         "422": {"description": "Validation failed"},
                         "429": {"description": "Queue full; Retry-After is set"}
                     }
@@ -1196,7 +1450,7 @@ fn openapi_document() -> Value {
                     "parameters": [
                         {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["queued", "running", "succeeded", "failed", "cancelled"]}},
                         {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}},
-                        {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}}
+                        {"name": "cursor", "in": "query", "required": false, "description": "Opaque keyset token from the previous page's next_cursor", "schema": {"type": "string"}}
                     ],
                     "responses": {"200": {"description": "Experiment page"}}
                 }
@@ -1212,7 +1466,14 @@ fn openapi_document() -> Value {
                 "post": {
                     "summary": "Cancel or request cancellation",
                     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
-                    "responses": {"202": {"description": "Cancelled or cancellation requested"}, "404": {"description": "Not found"}, "409": {"description": "Already terminal"}}
+                    "responses": {
+                        "202": {"description": "Cancelled or cancellation requested"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Not found"},
+                        "409": {"description": "Already terminal"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
                 }
             },
             "/api/v1/experiments/{id}/events": {
@@ -1258,7 +1519,12 @@ fn openapi_document() -> Value {
                     "responses": {
                         "202": {"description": "Study and children queued; Location points to the study"},
                         "200": {"description": "Idempotent replay"},
+                        "400": {"description": "Malformed JSON or invalid idempotency key"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
                         "409": {"description": "Idempotency key reused with a different body"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
                         "422": {"description": "Validation failed"},
                         "429": {"description": "Not enough queue capacity for the whole study"}
                     }
@@ -1266,7 +1532,7 @@ fn openapi_document() -> Value {
                 "get": {
                     "summary": "List studies",
                     "parameters": [
-                        {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["queued", "running", "succeeded", "partial", "failed", "cancelled"]}},
+                        {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["queued", "running", "succeeded", "partial", "failed", "cancelled", "empty"]}},
                         {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
                     ],
                     "responses": {"200": {"description": "Study summaries"}}
@@ -1283,7 +1549,13 @@ fn openapi_document() -> Value {
                 "post": {
                     "summary": "Cancel queued children and request cancellation for running children",
                     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
-                    "responses": {"200": {"description": "Cancellation counts and current study detail"}, "404": {"description": "Not found"}}
+                    "responses": {
+                        "200": {"description": "Cancellation counts and current study detail"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Not found"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
                 }
             },
             "/api/v1/studies/{id}/report.md": {
@@ -1312,7 +1584,11 @@ fn openapi_document() -> Value {
                                 "config": {"type": "object", "description": "Omit to use the bundled default for asm1/asm2d/asm2d-parallel/adm1/sludge-line"},
                                 "duration_min": {"type": "number", "minimum": 1, "maximum": 525600, "default": 1440},
                                 "dt_min": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1},
-                                "sample_every_min": {"type": "number", "exclusiveMinimum": 0, "default": 60}
+                                "sample_every_min": {"type": "number", "exclusiveMinimum": 0, "default": 60},
+                                "sludge_days": {"type": "number", "exclusiveMinimum": 0, "maximum": 3650, "default": 30},
+                                "sludge_dt_days": {"type": "number", "exclusiveMinimum": 0, "default": 0.002},
+                                "max_iterations": {"type": "integer", "minimum": 0, "maximum": 64, "default": 0},
+                                "relaxation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0}
                             }
                         },
                         "variants": {
@@ -1585,6 +1861,9 @@ mod tests {
         assert_eq!(snapshot["compatibility"]["experimentId"], id);
         assert_eq!(snapshot["effluent"]["cod"], 30.0);
         assert_eq!(snapshot["energy"]["totalKw"], Value::Null);
+        let margins = snapshot["margins"].as_array().expect("margins");
+        assert!(margins.iter().any(|margin| margin["key"] == "nh"));
+        assert!(margins.iter().any(|margin| margin["key"] == "cod"));
 
         let topology = router
             .clone()
@@ -1998,6 +2277,9 @@ mod tests {
         assert!(html.contains("FREEFORM TOPOLOGY"));
         assert!(html.contains("/api/v1/topologies/validate"));
         assert!(html.contains("/api/v1/presets"));
+        assert!(html.contains("setInterval(loadIndustrial, 10000)"));
+        assert!(html.contains("function stopWatch"));
+        assert!(html.contains("selected.id !== previousPoint"));
 
         let presets = router
             .oneshot(
@@ -2083,6 +2365,10 @@ mod tests {
             .await
             .expect("health response");
         assert_eq!(health.status(), StatusCode::OK);
+        let health = body_json(health).await;
+        assert_eq!(health["ok"], false);
+        assert_eq!(health["status"], "degraded");
+        assert_eq!(health["watchdog"]["fresh"], false);
 
         let method = router
             .oneshot(
@@ -2106,6 +2392,143 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn json_extractor_failures_are_problem_json_and_study_status_is_validated() {
+        let store = Store::in_memory(2).expect("store");
+        let router = build_router(store);
+
+        let malformed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/industrial/write")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{"))
+                    .expect("malformed request"),
+            )
+            .await
+            .expect("malformed response");
+        assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            malformed
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .expect("content type"),
+            "application/problem+json"
+        );
+        assert_eq!(body_json(malformed).await["code"], "MALFORMED_JSON");
+
+        let missing_type = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/industrial/write")
+                    .body(Body::from(r#"{"point_id":"influent.flow","value":1500}"#))
+                    .expect("missing content type"),
+            )
+            .await
+            .expect("missing content type response");
+        assert_eq!(missing_type.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(
+            body_json(missing_type).await["code"],
+            "UNSUPPORTED_MEDIA_TYPE"
+        );
+
+        let topology = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/topologies/validate")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{"))
+                    .expect("bad topology"),
+            )
+            .await
+            .expect("topology response");
+        assert_eq!(topology.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body_json(topology).await["code"], "MALFORMED_JSON");
+
+        let invalid_status = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/studies?status=bogus")
+                    .body(Body::empty())
+                    .expect("study status"),
+            )
+            .await
+            .expect("study status response");
+        assert_eq!(invalid_status.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body_json(invalid_status).await["code"],
+            "INVALID_STATUS_FILTER"
+        );
+
+        let bad_ai = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/explain")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"experiment_id":"","question":"x"}"#))
+                    .expect("bad ai request"),
+            )
+            .await
+            .expect("bad ai response");
+        assert_eq!(bad_ai.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body_json(bad_ai).await["code"], "VALIDATION_FAILED");
+
+        let invalid_query = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/studies?limit=abc")
+                    .body(Body::empty())
+                    .expect("invalid query"),
+            )
+            .await
+            .expect("invalid query response");
+        assert_eq!(invalid_query.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body_json(invalid_query).await["code"], "INVALID_QUERY");
+
+        let unknown_field = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/experiments")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"name":"typo","model":"asm1","config":{},"duration_minutes":60}"#,
+                    ))
+                    .expect("unknown field"),
+            )
+            .await
+            .expect("unknown field response");
+        assert_eq!(unknown_field.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let unknown_body = body_json(unknown_field).await;
+        assert_eq!(unknown_body["code"], "INVALID_REQUEST_BODY");
+        assert!(unknown_body["detail"]
+            .as_str()
+            .expect("detail")
+            .contains("unknown field"));
+
+        let valid_status = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/studies?status=running")
+                    .body(Body::empty())
+                    .expect("valid study status"),
+            )
+            .await
+            .expect("valid study status response");
+        assert_eq!(valid_status.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn industrial_write_is_validated_and_audited() {
         let store = Store::in_memory(2).expect("store");
         let router = build_router(store);
@@ -2122,6 +2545,24 @@ mod tests {
         assert_eq!(points.status(), StatusCode::OK);
         let document = body_json(points).await;
         assert_eq!(document["points"].as_array().expect("points").len(), 10);
+
+        let missing_value = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/industrial/write")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"point_id":"influent.flow"}"#))
+                    .expect("missing value"),
+            )
+            .await
+            .expect("missing value response");
+        assert_eq!(missing_value.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            body_json(missing_value).await["code"],
+            "INVALID_REQUEST_BODY"
+        );
 
         let write = router
             .clone()
@@ -2209,7 +2650,7 @@ mod tests {
         let mut authorized = request(minimal_body("with-auth"));
         authorized.headers_mut().insert(
             header::AUTHORIZATION,
-            HeaderValue::from_static("Bearer ops"),
+            HeaderValue::from_static("bEaReR ops"),
         );
         let created = router.clone().oneshot(authorized).await.expect("create");
         assert_eq!(created.status(), StatusCode::ACCEPTED);
@@ -2234,6 +2675,28 @@ mod tests {
             .await
             .expect("audit anon");
         assert_eq!(no_token.status(), StatusCode::UNAUTHORIZED);
+
+        // A malformed body must not be deserialized before the token check:
+        // an anonymous caller gets 401, not a schema error.
+        for path in ["/api/v1/industrial/write", "/api/v1/topologies/validate"] {
+            let malformed_anon = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(path)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from("{"))
+                        .expect("malformed anon"),
+                )
+                .await
+                .expect("malformed anon response");
+            assert_eq!(
+                malformed_anon.status(),
+                StatusCode::UNAUTHORIZED,
+                "{path} parsed the body before checking auth"
+            );
+        }
 
         let ops_audit = router
             .clone()

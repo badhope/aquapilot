@@ -58,14 +58,23 @@ impl Watchdog {
                 "warning": format!("queue watch failed: {error}"),
             }),
         };
-        *self.status.lock().expect("watchdog mutex") = next;
+        *self
+            .status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = next;
     }
 
     pub fn snapshot(&self) -> Value {
-        self.status.lock().expect("watchdog mutex").clone()
+        self.status
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub fn spawn(&self) {
+        // Produce the first evidence synchronously before returning, so a
+        // health probe right after startup does not race the new thread.
+        self.check();
         let watchdog = self.clone();
         thread::Builder::new()
             .name("aquapilot-watchdog".to_owned())

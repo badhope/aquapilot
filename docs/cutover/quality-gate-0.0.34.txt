@@ -1,0 +1,81 @@
+AquaPilot V2 0.0.34 全模块 bug 审计质量门
+日期：2026-12-01
+基线：0.0.33 6b5c81388134067692889ccb046e2788ade3ec2e
+源码：rust-v2/
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出）
+日志：/tmp/aquapilot-fmt-034-final.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS
+日志：/tmp/aquapilot-clippy-034-gate.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：99 passed
+  aquapilot-service tests/worker.rs：1 passed
+  合计：151 passed，0 failed
+日志：/tmp/aquapilot-test-034-gate.log
+
+4. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：25,951,464 bytes
+时间：2026-12-01 01:04:50 +0800
+日志：/tmp/aquapilot-release-034-gate.log
+
+5. 运行实例
+审计实例：127.0.0.1:5221，DB /tmp/aquapilot-audit34.sqlite
+  health：version=0.0.34，ok=true，status=ok
+auth 实例：127.0.0.1:5222，DB /tmp/aquapilot-auth34.sqlite
+  AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin
+  health：version=0.0.34，ok=true，status=ok
+
+6. API 动态探针
+GET /api/v1/studies?status=bogus -> 400 INVALID_STATUS_FILTER
+GET /api/v1/experiments?cursor=0 -> 400 INVALID_CURSOR
+GET /api/v1/experiments?limit=0 -> 400 INVALID_LIMIT
+GET /api/v1/studies?limit=0 -> 400 INVALID_LIMIT
+GET /api/v1/industrial/audit?limit=0 -> 400 INVALID_LIMIT（1..200）
+GET /api/history/snapshots?limit=0 -> 400 INVALID_LIMIT
+未知路由 -> 404 ROUTE_NOT_FOUND
+不存在 study -> 404 STUDY_NOT_FOUND
+不存在 experiment -> 404 EXPERIMENT_NOT_FOUND
+POST /api/v1/studies（asm1-single，60 min，1 variant） -> 202
+  最终 status=succeeded，children=1，variants=1，ranking=1，best 非空
+  研究报告 200，包含 Variants/Ranking
+
+7. 并发与启动副作用
+同 DB 第二实例：exit 1，lock 被占用
+端口 5221 被占用时用新 DB 启动：exit 1，Address already in use
+  目标 /tmp/aquapilot-portfail34.sqlite 未创建，证明未先 recover/改 DB
+
+8. 鉴权顺序
+无 token + malformed industrial -> 401 UNAUTHORIZED
+viewer + malformed industrial -> 403 ROLE_FORBIDDEN
+operator + malformed industrial -> 400 MALFORMED_JSON
+无 token + malformed topology -> 401 UNAUTHORIZED
+viewer + malformed topology -> 400 MALFORMED_JSON
+
+9. 数据真实性
+旧实验 2eabbaf0-bca5-4502-b5da-b7820e3ee224
+  samples.csv 200，有数据
+  report.md 200，标题 audit-0.0.34-final
+UI 指标：COD 138.95、NH4-N 13.39、TN 25.87、TP 5.705、SS 108.39、PO4-P 0.85
+评分 D，0/6 达标，7 个告警 + “另有 3 条，见 Markdown 报告”
+三本账 573.84 / 375.14 / 1957.58%
+浏览器点击“下载报告”成功：experiment-2eabbaf0...-report.md，11,481 bytes
+
+10. MCP
+tools/list：11 个工具
+aquapilot_list_experiments limit=0 -> isError=true，提示 1..100
+aquapilot_list_experiments limit=2 -> 200 数据
+
+结论：0.0.34 质量门 PASS；Cutover 仍 NO-GO，本次审计不冒充整厂 parity 或 24 h soak。

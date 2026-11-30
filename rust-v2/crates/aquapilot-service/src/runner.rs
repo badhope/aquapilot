@@ -51,23 +51,24 @@ impl ModelKind {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExperimentRequest {
     pub name: String,
     pub model: ModelKind,
     /// Model-specific configuration. For `asm2d-adm1-loop` this is an
     /// `Asm2dAdm1LoopConfig` object (`plant`, `sludge`, ...).
     pub config: Value,
-    #[serde(default = "default_duration_min")]
+    #[serde(default = "default_duration_min", alias = "durationMin")]
     pub duration_min: f64,
-    #[serde(default = "default_dt_min")]
+    #[serde(default = "default_dt_min", alias = "dtMin")]
     pub dt_min: f64,
-    #[serde(default = "default_sample_every_min")]
+    #[serde(default = "default_sample_every_min", alias = "sampleEveryMin")]
     pub sample_every_min: f64,
-    #[serde(default = "default_sludge_days")]
+    #[serde(default = "default_sludge_days", alias = "sludgeDays")]
     pub sludge_days: f64,
-    #[serde(default = "default_sludge_dt_days")]
+    #[serde(default = "default_sludge_dt_days", alias = "sludgeDtDays")]
     pub sludge_dt_days: f64,
-    #[serde(default)]
+    #[serde(default, alias = "maxIterations")]
     pub max_iterations: usize,
     #[serde(default)]
     pub relaxation: f64,
@@ -100,11 +101,11 @@ impl ExperimentRequest {
     pub fn validate(&self) -> Result<(), Vec<FieldError>> {
         let mut errors = Vec::new();
         let name = self.name.trim();
-        if name.is_empty() || name.chars().count() > 128 {
+        if name.is_empty() || name.chars().count() > 128 || name.chars().any(char::is_control) {
             errors.push(field(
                 "name",
                 "LENGTH",
-                "name must contain 1 to 128 non-whitespace characters",
+                "name must contain 1 to 128 characters without control characters",
             ));
         }
         if !self.duration_min.is_finite() || !(1.0..=525_600.0).contains(&self.duration_min) {
@@ -417,6 +418,7 @@ fn run_asm2d_parallel(
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LoopConfigInput {
     plant: Asm2dPlantConfig,
     #[serde(default)]
@@ -651,18 +653,18 @@ pub fn samples_csv(samples: &[Sample]) -> String {
     for sample in samples {
         text.push_str(&format!(
             "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            sample.minute,
-            sample.flow_m3_h,
-            sample.cod,
+            csv_number(sample.minute),
+            csv_number(sample.flow_m3_h),
+            csv_number(sample.cod),
             option_number(sample.bod),
-            sample.ss,
-            sample.nh4_n,
-            sample.tn,
-            sample.tp,
+            csv_number(sample.ss),
+            csv_number(sample.nh4_n),
+            csv_number(sample.tn),
+            csv_number(sample.tp),
             option_number(sample.po4_p),
             option_number(sample.ph),
             option_number(sample.temperature_c),
-            sample.do_mg_l,
+            csv_number(sample.do_mg_l),
             option_number(sample.mlss),
             option_number(sample.srt_d),
             option_number(sample.energy_kw),
@@ -673,13 +675,22 @@ pub fn samples_csv(samples: &[Sample]) -> String {
     text
 }
 
+fn csv_number(value: f64) -> String {
+    if value.is_finite() {
+        value.to_string()
+    } else {
+        String::new()
+    }
+}
+
 fn option_number(value: Option<f64>) -> String {
-    value.map_or_else(String::new, |number| number.to_string())
+    value.map_or_else(String::new, csv_number)
 }
 
 #[cfg(test)]
 mod validation_tests {
     use super::*;
+    use serde_json::json;
 
     fn valid_request() -> ExperimentRequest {
         let config: Value =
@@ -697,6 +708,34 @@ mod validation_tests {
             max_iterations: 0,
             relaxation: 0.0,
         }
+    }
+
+    #[test]
+    fn camel_case_aliases_are_accepted_and_unknown_fields_are_rejected() {
+        let value = json!({
+            "name": "alias",
+            "model": "asm2d",
+            "config": {},
+            "durationMin": 60.0,
+            "dtMin": 0.5,
+            "sampleEveryMin": 10.0,
+            "sludgeDays": 12.0,
+            "sludgeDtDays": 0.004,
+            "maxIterations": 3
+        });
+        let request: ExperimentRequest =
+            serde_json::from_value(value.clone()).expect("camel aliases");
+        assert_eq!(request.duration_min, 60.0);
+        assert_eq!(request.dt_min, 0.5);
+        assert_eq!(request.sample_every_min, 10.0);
+        assert_eq!(request.sludge_days, 12.0);
+        assert_eq!(request.sludge_dt_days, 0.004);
+        assert_eq!(request.max_iterations, 3);
+
+        let mut typo = value;
+        typo["duration_minutes"] = json!(60.0);
+        let error = serde_json::from_value::<ExperimentRequest>(typo).expect_err("unknown field");
+        assert!(error.to_string().contains("unknown field"), "{error}");
     }
 
     #[test]

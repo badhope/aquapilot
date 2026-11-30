@@ -415,8 +415,9 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   <div class="top-status">
     <div class="status-chip" title="服务健康"><span class="dot" id="svc-dot"></span><span id="svc-label">连接中</span></div>
     <div class="status-chip"><span class="mono" id="queue-chip">队列 0 / 32</span></div>
-    <div class="status-chip"><span class="mono" id="svc-version">v0.0.17</span></div>
+    <div class="status-chip"><span class="mono" id="svc-version">v—</span></div>
   </div>
+  <button class="top-link" id="set-token" title="服务端启用鉴权时，设置 Bearer Token">Token</button>
   <button class="top-link" id="open-api">API 契约 ↗</button>
 </header>
 
@@ -585,10 +586,13 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":">","\"":"&quot;","'":"&#39;"}[ch]));
   const num = (value, fallback = 0) => {
+    if (value === null || value === undefined || value === "") return fallback;
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
   };
-  const fmt = (value, digits = 2) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : "—";
+  const finiteNumber = (value) =>
+    value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+  const fmt = (value, digits = 2) => finiteNumber(value) ? Number(value).toFixed(digits) : "—";
   const nowName = () => {
     const d = new Date();
     const p = (n) => String(n).padStart(2, "0");
@@ -615,6 +619,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     sludgeDtDays: 0.002,
     selected: { type: "reactor", index: 0 },
     activeId: null,
+    detailSeq: 0,
     exp: null,
     samples: [],
     chartMetric: "cod",
@@ -743,8 +748,39 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     setTimeout(() => node.remove(), type === "error" ? 7000 : 4200);
   }
 
+  function authHeaders(extra = {}) {
+    const token = sessionStorage.getItem("aquapilot-token") || "";
+    return { ...extra, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  }
+
+  async function downloadWithAuth(path, filename) {
+    const response = await fetch(path, { headers: authHeaders() });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`下载失败 ${response.status}: ${text.slice(0, 180)}`);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename || "download";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+  }
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-download]");
+    if (!button) return;
+    event.preventDefault();
+    downloadWithAuth(button.dataset.download, button.dataset.filename)
+      .catch((error) => toast(error.message, "error"));
+  });
+
   async function api(path, options = {}) {
-    const response = await fetch(path, { headers: { "Content-Type": "application/json", ...(options.headers || {}) }, ...options });
+    const headers = authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) });
+    const response = await fetch(path, { ...options, headers });
     const text = await response.text();
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch (_) { body = text; }
@@ -2112,7 +2148,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       const idempotency = `ui-${crypto.randomUUID ? crypto.randomUUID() : Date.now()}`;
       const response = await fetch("/api/v1/experiments", {
         method: "POST",
-        headers: {"Content-Type": "application/json", "Idempotency-Key": idempotency},
+        headers: authHeaders({"Content-Type": "application/json", "Idempotency-Key": idempotency}),
         body: JSON.stringify(body),
       });
       const text = await response.text();
@@ -2137,8 +2173,12 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     }
   }
 
-  function watch(id) {
+  function stopWatch() {
     if (state.source) { state.source.close(); state.source = null; }
+  }
+
+  function watch(id) {
+    stopWatch();
     const source = new EventSource(`/api/v1/experiments/${id}/events`);
     state.source = source;
     source.addEventListener("experiment", (event) => {
@@ -2154,7 +2194,19 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
         }
       } catch (_) { /* keep stream alive */ }
     });
-    source.addEventListener("error", () => {
+    source.addEventListener("error", (event) => {
+      if (state.source !== source) return;
+      if (event.data) {
+        try {
+          const payload = JSON.parse(event.data);
+          toast(`进度流错误：${payload.detail || payload.code || "unknown"}`, "error");
+        } catch (_) {
+          toast("进度流错误", "error");
+        }
+        source.close();
+        state.source = null;
+        return;
+      }
       if (state.exp && ["succeeded", "failed", "cancelled"].includes(state.exp.status)) {
         source.close();
         state.source = null;
@@ -2163,26 +2215,38 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   }
 
   async function loadDetail(id, refreshSamples = false) {
+    const seq = ++state.detailSeq;
+    if (state.activeId !== id) stopWatch();
     try {
       const detail = await api(`/api/v1/experiments/${id}`);
+      if (seq !== state.detailSeq) return;
+      if (state.activeId !== id) state.samples = [];
       state.activeId = id;
       state.exp = detail;
       renderTelemetry();
-      if (detail.status === "succeeded" && (refreshSamples || !state.samples.length)) await loadSamples(id);
+      if (["succeeded", "failed", "cancelled"].includes(detail.status)) {
+        stopWatch();
+        if (detail.status === "succeeded" && (refreshSamples || !state.samples.length)) await loadSamples(id);
+      } else {
+        watch(id);
+      }
     } catch (error) {
+      if (seq !== state.detailSeq) return;
       toast(error.message, "error");
     }
   }
 
   async function loadSamples(id) {
     try {
-      const text = await fetch(`/api/v1/experiments/${id}/samples.csv`).then((r) => {
+      const text = await fetch(`/api/v1/experiments/${id}/samples.csv`, { headers: authHeaders() }).then((r) => {
         if (!r.ok) throw new Error(`samples ${r.status}`);
         return r.text();
       });
+      if (state.activeId !== id) return;
       state.samples = parseCsv(text);
       renderChart();
     } catch (error) {
+      if (state.activeId !== id) return;
       state.samples = [];
       renderChart();
       toast(`采样加载失败：${error.message}`, "warn");
@@ -2226,7 +2290,8 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   function renderScorecard(analysis) {
     const el = $("#scorecard");
     if (!analysis || !analysis.scorecard) {
-      el.innerHTML = `<div class="score-label">出水评分</div><div class="score-meta">等待实验</div>`;
+      const message = state.exp?.status === "succeeded" ? "分析不可用（结果或采样损坏）" : "等待实验";
+      el.innerHTML = `<div class="score-label">出水评分</div><div class="score-meta">${message}</div>`;
       return;
     }
     const score = analysis.scorecard;
@@ -2245,8 +2310,8 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
           return explain
             ? `<details class="alarm-item ${esc(alarm.severity)}"><summary><span class="tag">${esc(alarm.code)}</span> · ${esc(alarm.message)}</summary>${explain}</details>`
             : `<div class="alarm-item ${esc(alarm.severity)}">${esc(alarm.code)} · ${esc(alarm.message)}</div>`;
-        }).join("")}</div>`
-        : `<div class="score-ok">无告警；出水指标在已检查限值内。</div>`}
+        }).join("")}${alarms.length > 4 ? `<div class="score-meta">另有 ${alarms.length - 4} 条，见 Markdown 报告。</div>` : ""}</div>`
+        : `<div class="score-ok">${score.grade === "N/A" ? "过程模型不做出水合规评分；数据质量与过程告警见上。" : "无告警；出水指标在已检查限值内。"}</div>`}
     `;
   }
 
@@ -2266,16 +2331,18 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     $("#refresh-exp").disabled = !exp;
     const result = exp?.result;
     const effluent = effluentOf(result);
+    const viewedModel = exp?.model || state.model;
+    const viewedDuration = exp?.spec?.duration_min ?? state.durationMin;
     const metrics = [
       ["COD", effluent.cod, "mg/L", 50],
       ["NH₄-N", effluent.nh4_n, "mg/L", 5],
       ["TN", effluent.tn, "mg/L", 15],
-      ...(state.model === "asm1" ? [] : [["TP", effluent.tp, "mg/L", 0.5]]),
+      ...(viewedModel === "asm1" ? [] : [["TP", effluent.tp, "mg/L", 0.5]]),
       ["SS", effluent.ss, "mg/L", 10],
-      ...(state.model === "asm1" ? [] : [["PO₄-P", effluent.po4_p, "mg/L", 0.5]]),
+      ...(viewedModel === "asm1" ? [] : [["PO₄-P", effluent.po4_p, "mg/L", 0.5]]),
     ];
     $("#metric-grid").innerHTML = metrics.map(([key, value, unit, limit]) => {
-      const has = Number.isFinite(Number(value));
+      const has = finiteNumber(value);
       const good = has && Number(value) <= limit;
       return `<div class="metric ${has ? (good ? "good" : "warn") : ""}"><div class="k">${key}</div><div class="v">${has ? fmt(value, key === "TP" ? 3 : 2) : "—"}<span class="u">${unit}</span></div></div>`;
     }).join("");
@@ -2283,26 +2350,28 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     const balance = balanceOf(result);
     if (balance && typeof balance === "object") {
       const rows = Object.entries(balance).filter(([, value]) => value && typeof value === "object").slice(0, 4).map(([key, value]) => {
-        const residual = Number(value.residual ?? value.residual_fraction);
+        const residualValue = value.residual ?? value.residual_fraction;
+        const residual = finiteNumber(residualValue) ? Number(residualValue) : NaN;
         const pct = Number.isFinite(residual) ? (Math.abs(residual) * 100).toFixed(2) : "—";
         return `<div class="balance-row"><span>${esc(key.toUpperCase())}</span><span class="mono">${pct}%</span><span class="bar"><i style="width:${Math.min(100, Number.isFinite(residual) ? Math.abs(residual) * 100 : 0)}%"></i></span></div>`;
       }).join("");
       $("#balance").innerHTML = rows || `<div class="balance-row"><span>三本账</span><span class="mono">已记录</span></div>`;
-      $("#balance-hint").textContent = state.durationMin >= 43200
+      $("#balance-hint").textContent = viewedDuration >= 43200
         ? "三本账按 30 d 闭环验收；这里显示各边界库存的相对残差。"
         : "短时实验的三本账会随初始场/库存变化；30 d 闭环才是验收口径，当前残差不要当作失败。";
     } else {
       $("#balance").innerHTML = `<div class="balance-row"><span>三本账</span><span class="mono faint">等待结果</span></div>`;
-      $("#balance-hint").textContent = (state.model === "asm2d" || state.model === "asm2d-adm1-loop")
+      $("#balance-hint").textContent = (viewedModel === "asm2d" || viewedModel === "asm2d-adm1-loop")
         ? "ASM2d 整厂与回流闭环在实验结束后输出 COD/N/P 边界残差；30 d 才按闭环验收。"
         : "当前模型没有整厂三本账；ASM2d 整厂与回流闭环会输出 COD/N/P 边界残差。";
     }
     const links = [];
     if (exp && status === "succeeded") {
-      links.push(`<a class="btn" href="/api/v1/experiments/${encodeURIComponent(exp.id)}/samples.csv">采样 CSV</a>`);
-      links.push(`<a class="btn" href="/api/v1/experiments/${encodeURIComponent(exp.id)}/daily.csv">日汇总</a>`);
-      links.push(`<a class="btn" href="/api/v1/experiments/${encodeURIComponent(exp.id)}/weekly.csv">周汇总</a>`);
-      links.push(`<a class="btn" href="/api/v1/experiments/${encodeURIComponent(exp.id)}/report.md" target="_blank" rel="noopener">打开报告</a>`);
+      const base = `/api/v1/experiments/${encodeURIComponent(exp.id)}`;
+      links.push(`<button class="btn" data-download="${base}/samples.csv" data-filename="experiment-${esc(exp.id)}-samples.csv">采样 CSV</button>`);
+      links.push(`<button class="btn" data-download="${base}/daily.csv" data-filename="experiment-${esc(exp.id)}-daily.csv">日汇总</button>`);
+      links.push(`<button class="btn" data-download="${base}/weekly.csv" data-filename="experiment-${esc(exp.id)}-weekly.csv">周汇总</button>`);
+      links.push(`<button class="btn" data-download="${base}/report.md" data-filename="experiment-${esc(exp.id)}-report.md">下载报告</button>`);
     }
     $("#download-links").innerHTML = links.join("");
     renderChart();
@@ -2362,8 +2431,11 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   async function pollHealth() {
     try {
       const health = await api("/api/health");
-      $("#svc-dot").className = "dot";
-      $("#svc-label").textContent = "服务正常";
+      const degraded = health.ok === false;
+      $("#svc-dot").className = degraded ? "dot bad" : "dot";
+      $("#svc-label").textContent = degraded ? "服务降级" : "服务正常";
+      const healthReason = health.queue?.error || health.watchdog?.warning || health.watchdog?.error || "";
+      $("#svc-label").title = degraded && healthReason ? String(healthReason) : "";
       $("#svc-version").textContent = health.version ? `v${health.version}` : "v—";
       const q = health.queue || {};
       $("#queue-chip").textContent = `队列 ${q.active ?? 0} / ${q.capacity ?? 32}`;
@@ -2568,7 +2640,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     $("#cancel-exp").addEventListener("click", async () => {
       if (!state.activeId) return;
       try {
-        const response = await fetch(`/api/v1/experiments/${encodeURIComponent(state.activeId)}/cancel`, {method: "POST"});
+        const response = await fetch(`/api/v1/experiments/${encodeURIComponent(state.activeId)}/cancel`, {method: "POST", headers: authHeaders()});
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.detail || payload.code || response.statusText);
         state.exp = {...(state.exp || {}), ...payload};
@@ -2579,6 +2651,18 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
+    $("#set-token").addEventListener("click", () => {
+      const current = sessionStorage.getItem("aquapilot-token") || "";
+      const token = window.prompt("Bearer Token（服务端启用鉴权时填写；留空清除）", current);
+      if (token === null) return;
+      if (token.trim()) {
+        sessionStorage.setItem("aquapilot-token", token.trim());
+        toast("Bearer Token 已保存到本会话。");
+      } else {
+        sessionStorage.removeItem("aquapilot-token");
+        toast("Bearer Token 已清除。");
+      }
+    });
     $("#open-api").addEventListener("click", () => window.open("/api/openapi.json", "_blank", "noopener"));
     $("#inspector").addEventListener("input", (event) => {
       const target = event.target.closest("[data-bind]");
@@ -2673,16 +2757,22 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     $("#gw-telemetry").innerHTML = telemetry.map((item) => `<div class="gw-metric"><span>${esc(item.label)}</span><b class="${item.quality === "good" ? "" : "bad"}">${fmt(item.value, 3)} <small>${esc(item.unit)}</small></b></div>`).join("") || `<div class="gw-metric"><span>遥测</span><b>等待消息</b></div>`;
     const select = $("#gw-point");
     const writable = (state.industrial.points || []).filter((point) => point.writable);
+    const previousPoint = state.industrial.selectedPoint;
+    const keep = writable.some((point) => point.id === previousPoint) ? previousPoint : writable[0]?.id;
     select.innerHTML = writable.map((point) => `<option value="${esc(point.id)}">${esc(point.label)} · ${esc(point.unit)}</option>`).join("");
+    if (keep) select.value = keep;
     const selected = writable.find((point) => point.id === select.value) || writable[0];
     if (selected) {
-      $("#gw-value").value = selected.value;
+      if (selected.id !== previousPoint) $("#gw-value").value = selected.value;
       $("#gw-value").placeholder = `${selected.min}–${selected.max}`;
     }
+    state.industrial.selectedPoint = selected?.id || null;
     const last = state.industrial.last;
-    $("#audit-line").textContent = last
-      ? `#${last.seq} ${last.target} ${fmt(last.previous_value, 3)} → ${fmt(last.new_value, 3)} · ${last.hash.slice(0, 16)}…`
-      : "尚未写入；审计链存在 SQLite。";
+    $("#audit-line").textContent = state.industrial.auditError
+      ? `审计不可见：${state.industrial.auditError}`
+      : last
+        ? `#${last.seq} ${last.target} ${fmt(last.previous_value, 3)} → ${fmt(last.new_value, 3)} · ${last.hash.slice(0, 16)}…`
+        : "尚未写入；审计链存在 SQLite。";
   }
 
   async function loadIndustrial() {
@@ -2690,11 +2780,12 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       const [points, adapters, audit] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
-        api("/api/v1/industrial/audit?limit=1").catch(() => ({records: []})),
+        api("/api/v1/industrial/audit?limit=1").catch((error) => ({__error: error.message})),
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
-      if (audit.records?.[0]) state.industrial.last = audit.records[0];
+      state.industrial.auditError = audit.__error || "";
+      state.industrial.last = audit.records?.[0] || state.industrial.last;
       state.industrial.real = adapters.real === true;
       state.industrial.allConnected = adapters.all_connected === true;
       state.industrial.mqttRuntime = adapters.mqtt_runtime || null;
@@ -2708,8 +2799,9 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
 
   async function writeIndustrial() {
     const point_id = $("#gw-point").value;
-    const value = Number($("#gw-value").value);
-    if (!point_id || !Number.isFinite(value)) { toast("选择设定点并填写有限数值。", "warn"); return; }
+    const raw = $("#gw-value").value.trim();
+    const value = Number(raw);
+    if (!point_id || !raw || !Number.isFinite(value)) { toast("选择设定点并填写有限数值。", "warn"); return; }
     const button = $("#gw-write");
     button.disabled = true;
     try {
@@ -2718,11 +2810,13 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
         body: JSON.stringify({point_id, value, client_id: "ui-operator", reason: $("#gw-reason").value}),
       });
       state.industrial.last = result.audit;
+      const applied = finiteNumber(result.applied_value) ? Number(result.applied_value) : value;
       const point = (state.industrial.points || []).find((item) => item.id === point_id);
-      if (point) point.value = value;
+      if (point) point.value = applied;
       renderIndustrial();
       const route = result.field_write?.protocol ? ` · ${result.field_write.protocol === "opcua" ? "OPC UA" : "Modbus"}` : "";
-      toast(`已写入 ${point_id} = ${fmt(value, 3)}${route}，审计 #${result.audit.seq}`);
+      const quantized = Math.abs(applied - value) > 1e-9 ? `（寄存器量化，请求 ${fmt(value, 6)}）` : "";
+      toast(`已写入 ${point_id} = ${fmt(applied, 3)}${route}${quantized}，审计 #${result.audit.seq}`);
     } catch (error) {
       toast(`写入失败：${error.message}`, "error");
     } finally { button.disabled = false; }
@@ -2741,7 +2835,9 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
         body: JSON.stringify({experiment_id: state.exp.id, question: "这组结果最该先处理什么？"}),
       });
       box.textContent = result.answer;
-      $("#ai-provider").textContent = `${result.provider} · ${result.model} · audit #${result.audit.seq}`;
+      const degraded = result.degraded === true;
+      $("#ai-provider").textContent = `${result.provider} · ${result.model}${degraded ? " · 本地证据降级" : ""} · audit #${result.audit.seq}`;
+      $("#ai-provider").title = degraded && result.provider_error ? String(result.provider_error) : "";
     } catch (error) {
       box.textContent = `解读失败：${error.message}`;
     } finally { button.disabled = false; }
@@ -2771,6 +2867,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     refreshQueue();
     setInterval(pollHealth, 8000);
     setInterval(refreshQueue, 12000);
+    setInterval(loadIndustrial, 10000);
   }
 
   init();

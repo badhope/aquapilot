@@ -59,11 +59,11 @@ pub fn snapshot(store: &Store) -> Result<Value, ApiError> {
                 .iter()
                 .map(|limit| {
                     let key = match limit.get("metric").and_then(Value::as_str).unwrap_or("") {
-                        "COD" => "cod",
-                        "SS" => "ss",
-                        "NH4-N" => "nh",
-                        "TN" => "tn",
-                        "TP" => "tp",
+                        "cod" => "cod",
+                        "ss" => "ss",
+                        "nh4_n" => "nh",
+                        "tn" => "tn",
+                        "tp" => "tp",
                         other => other,
                     };
                     let value = limit.get("value").and_then(Value::as_f64);
@@ -110,6 +110,11 @@ pub fn snapshot(store: &Store) -> Result<Value, ApiError> {
         .get("grade")
         .and_then(Value::as_str)
         .unwrap_or("unknown");
+    let analysis_available = analysis.is_some();
+    let mut missing = vec!["energy", "srtDays", "fmRatio"];
+    if !analysis_available {
+        missing.push("analysis");
+    }
     let plants = config.get("trains").and_then(Value::as_array);
     let plant = json!({
         "name": config.get("name").and_then(Value::as_str).unwrap_or(&record.name),
@@ -120,7 +125,11 @@ pub fn snapshot(store: &Store) -> Result<Value, ApiError> {
     let clarifier = clarifiers(&result);
     let finished_at = record.updated_at;
     Ok(json!({
-        "timeMin": result.get("time_min").cloned().unwrap_or(json!(0.0)),
+        "timeMin": result
+            .get("time_min")
+            .or_else(|| result.pointer("/asm2d/time_min"))
+            .cloned()
+            .unwrap_or(Value::Null),
         "influent": influent,
         "effluent": effluent,
         "controls": controls,
@@ -138,7 +147,12 @@ pub fn snapshot(store: &Store) -> Result<Value, ApiError> {
         "alarmAttribution": {},
         "health": {"score": score, "grade": grade, "parts": []},
         "scorecard": scorecard,
-        "massBalance": result.get("mass_balance").cloned().unwrap_or(Value::Null),
+        "massBalance": result
+            .get("mass_balance")
+            .or_else(|| result.get("whole_balance"))
+            .or_else(|| result.pointer("/asm2d/mass_balance"))
+            .cloned()
+            .unwrap_or(Value::Null),
         "modelMode": record.model,
         "simulatedAt": crate::study::iso8601(finished_at),
         "speed": 1,
@@ -152,8 +166,13 @@ pub fn snapshot(store: &Store) -> Result<Value, ApiError> {
             "experimentId": record.id,
             "mode": "derived-read-only",
             "liveTick": false,
-            "missing": ["energy", "srtDays", "fmRatio"],
-            "note": "energy, SRT and F/M are not stored by the V2 engine; they are null rather than fabricated. Use the V2 experiment report for the complete analysis."
+            "missing": missing,
+            "analysisAvailable": analysis_available,
+            "note": if analysis_available {
+                "energy, SRT and F/M are not stored by the V2 engine; they are null rather than fabricated. Use the V2 experiment report for the complete analysis."
+            } else {
+                "The latest succeeded record has no decodable samples/result analysis; score, margins and alarms are unavailable, not zero. Use the V2 report endpoint or inspect the stored record."
+            }
         }
     }))
 }
@@ -182,19 +201,10 @@ pub fn topology(store: &Store) -> Result<Value, ApiError> {
 }
 
 pub fn metrics(store: &Store, version: &str, uptime_seconds: u64) -> String {
-    let active = store
-        .list(None, 100, 0)
-        .map(|(records, _)| {
-            records
-                .iter()
-                .filter(|record| matches!(record.status.as_str(), "queued" | "running"))
-                .count()
-        })
-        .unwrap_or(0);
-    let studies = store
-        .list_studies(100)
-        .map(|items| items.len())
-        .unwrap_or(0);
+    let (active, studies, store_healthy) = match (store.active_count(), store.study_count()) {
+        (Ok(active), Ok(studies)) => (active, studies, true),
+        _ => (0, 0, false),
+    };
     format!(
         "# HELP aquapilot_v2_info AquaPilot V2 build information
 # TYPE aquapilot_v2_info gauge
@@ -211,9 +221,13 @@ aquapilot_studies {studies}
 # HELP aquapilot_uptime_seconds Process uptime
 # TYPE aquapilot_uptime_seconds counter
 aquapilot_uptime_seconds {uptime_seconds}
+# HELP aquapilot_store_healthy Whether queue/store counters were read successfully
+# TYPE aquapilot_store_healthy gauge
+aquapilot_store_healthy {}
 # NOTE per-route HTTP counters are not exposed by the V2 service; scrape the process supervisor for transport metrics.
 ",
-        store.capacity()
+        store.capacity(),
+        if store_healthy { 1 } else { 0 }
     )
 }
 
@@ -241,9 +255,38 @@ fn influent(config: &Value) -> Value {
             "ph": Value::Null,
         });
     }
-    let state = config.get("influent").and_then(|value| value.get("state"));
+    if let Some(trains) = config.get("trains").and_then(Value::as_array) {
+        let flow = trains
+            .iter()
+            .filter_map(|train| train.pointer("/influent/flow_m3_h").and_then(Value::as_f64))
+            .sum::<f64>();
+        let state = trains
+            .first()
+            .and_then(|train| train.get("influent"))
+            .and_then(|value| value.get("state"));
+        return json!({
+            "flow": flow,
+            "cod": Value::Null,
+            "bod": Value::Null,
+            "nh": state.and_then(|value| value.get("snh4")).cloned().unwrap_or(Value::Null),
+            "tn": Value::Null,
+            "tp": state.and_then(|value| value.get("spo4")).cloned().unwrap_or(Value::Null),
+            "ss": Value::Null,
+            "temperature": Value::Null,
+            "alkalinity": state.and_then(|value| value.get("salk")).cloned().unwrap_or(Value::Null),
+            "ph": Value::Null,
+        });
+    }
+    let state = config
+        .get("influent")
+        .or_else(|| config.pointer("/plant/influent"))
+        .and_then(|value| value.get("state"));
     json!({
-        "flow": config.pointer("/influent/flow_m3_h").cloned().unwrap_or(Value::Null),
+        "flow": config
+            .pointer("/influent/flow_m3_h")
+            .or_else(|| config.pointer("/plant/influent/flow_m3_h"))
+            .cloned()
+            .unwrap_or(Value::Null),
         "cod": Value::Null,
         "bod": Value::Null,
         "nh": state.and_then(|value| value.get("snh4")).cloned().unwrap_or(Value::Null),
@@ -257,7 +300,11 @@ fn influent(config: &Value) -> Value {
 }
 
 fn effluent(result: &Value) -> Value {
-    let value = result.get("effluent").cloned().unwrap_or(Value::Null);
+    let value = result
+        .get("effluent")
+        .or_else(|| result.pointer("/asm2d/effluent"))
+        .cloned()
+        .unwrap_or(Value::Null);
     json!({
         "flow": value.get("flow_m3_h").cloned().unwrap_or(Value::Null),
         "cod": value.get("cod").cloned().unwrap_or(Value::Null),
@@ -275,6 +322,7 @@ fn controls(config: &Value) -> Value {
     let reactors = config
         .get("reactors")
         .or_else(|| config.pointer("/plant/reactors"))
+        .or_else(|| config.pointer("/trains/0/reactors"))
         .and_then(Value::as_array);
     let do_setpoint = reactors
         .and_then(|items| {
@@ -290,6 +338,19 @@ fn controls(config: &Value) -> Value {
         .and_then(Value::as_f64)
         .or_else(|| {
             config
+                .get("trains")
+                .and_then(Value::as_array)
+                .map(|trains| {
+                    trains
+                        .iter()
+                        .filter_map(|train| {
+                            train.pointer("/influent/flow_m3_h").and_then(Value::as_f64)
+                        })
+                        .sum::<f64>()
+                })
+        })
+        .or_else(|| {
+            config
                 .get("units")
                 .and_then(Value::as_array)
                 .and_then(|units| {
@@ -302,6 +363,7 @@ fn controls(config: &Value) -> Value {
         .unwrap_or(0.0);
     let internal = config
         .get("internal_recycles")
+        .or_else(|| config.pointer("/trains/0/internal_recycles"))
         .and_then(Value::as_array)
         .and_then(|items| items.first())
         .and_then(|item| item.get("flow_m3_h").and_then(Value::as_f64))
@@ -320,6 +382,7 @@ fn controls(config: &Value) -> Value {
         });
     let ras = config
         .pointer("/clarifier/ras_flow_m3_h")
+        .or_else(|| config.pointer("/trains/0/clarifier/ras_flow_m3_h"))
         .and_then(Value::as_f64)
         .or_else(|| {
             config
@@ -334,6 +397,7 @@ fn controls(config: &Value) -> Value {
         });
     let was = config
         .pointer("/clarifier/was_flow_m3_h")
+        .or_else(|| config.pointer("/trains/0/clarifier/was_flow_m3_h"))
         .and_then(Value::as_f64)
         .or_else(|| {
             config
@@ -348,6 +412,8 @@ fn controls(config: &Value) -> Value {
         });
     let pac = config
         .pointer("/pac/dose_mg_l")
+        .or_else(|| config.pointer("/plant/pac/dose_mg_l"))
+        .or_else(|| config.pointer("/trains/0/pac/dose_mg_l"))
         .cloned()
         .unwrap_or(Value::Null);
     json!({
@@ -361,37 +427,70 @@ fn controls(config: &Value) -> Value {
     })
 }
 
+fn tank_view(reactor: &Value, prefix: &str) -> Value {
+    let id = reactor
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("reactor");
+    json!({
+        "id": format!("{prefix}{id}"),
+        "name": reactor.get("name").cloned().unwrap_or(Value::Null),
+        "kind": reactor.get("kind").cloned().unwrap_or(Value::Null),
+        "volumeM3": reactor.get("volume_m3").cloned().unwrap_or(Value::Null),
+        "flowM3h": reactor.get("flow_in_m3_h").cloned().unwrap_or(Value::Null),
+        "mlss": reactor.get("mlss").cloned().unwrap_or(Value::Null),
+        "do": reactor.get("do").cloned().unwrap_or(Value::Null),
+        "cod": reactor.get("cod").cloned().unwrap_or(Value::Null),
+        "nh": reactor.get("nh4_n").cloned().unwrap_or(Value::Null),
+    })
+}
+
 fn tanks(config: &Value, result: &Value) -> Value {
-    if let Some(reactors) = result.get("reactors").and_then(Value::as_array) {
+    let _ = config;
+    if let Some(trains) = result.get("trains").and_then(Value::as_array) {
+        let mut all = Vec::new();
+        for (index, train) in trains.iter().enumerate() {
+            if let Some(reactors) = train.get("reactors").and_then(Value::as_array) {
+                all.extend(
+                    reactors
+                        .iter()
+                        .map(|reactor| tank_view(reactor, &format!("t{}-", index + 1))),
+                );
+            }
+        }
+        return Value::Array(all);
+    }
+    let reactors = result
+        .get("reactors")
+        .or_else(|| result.pointer("/asm2d/reactors"))
+        .and_then(Value::as_array);
+    if let Some(reactors) = reactors {
         return Value::Array(
             reactors
                 .iter()
-                .map(|reactor| {
-                    json!({
-                        "id": reactor.get("id").cloned().unwrap_or(Value::Null),
-                        "name": reactor.get("name").cloned().unwrap_or(Value::Null),
-                        "kind": reactor.get("kind").cloned().unwrap_or(Value::Null),
-                        "volumeM3": reactor.get("volume_m3").cloned().unwrap_or(Value::Null),
-                        "flowM3h": reactor.get("flow_in_m3_h").cloned().unwrap_or(Value::Null),
-                        "mlss": reactor.get("mlss").cloned().unwrap_or(Value::Null),
-                        "do": reactor.get("do").cloned().unwrap_or(Value::Null),
-                        "cod": reactor.get("cod").cloned().unwrap_or(Value::Null),
-                        "nh": reactor.get("nh4_n").cloned().unwrap_or(Value::Null),
-                    })
-                })
+                .map(|reactor| tank_view(reactor, ""))
                 .collect(),
         );
     }
-    let _ = config;
     json!([])
 }
 
 fn clarifiers(result: &Value) -> Value {
-    let Some(first) = result
+    let first = result
         .get("clarifiers")
+        .or_else(|| result.pointer("/asm2d/clarifiers"))
         .and_then(Value::as_array)
         .and_then(|items| items.first())
-    else {
+        .or_else(|| {
+            result
+                .get("trains")
+                .and_then(Value::as_array)
+                .and_then(|trains| trains.first())
+                .and_then(|train| train.get("clarifiers"))
+                .and_then(Value::as_array)
+                .and_then(|items| items.first())
+        });
+    let Some(first) = first else {
         return Value::Null;
     };
     json!({
@@ -427,7 +526,11 @@ pub fn history(store: &Store, limit: usize) -> Result<Value, ApiError> {
                 "id": record.id,
                 "name": record.name,
                 "model": record.model,
-                "timeMin": result.get("time_min").cloned().unwrap_or(Value::Null),
+                "timeMin": result
+                    .get("time_min")
+                    .or_else(|| result.pointer("/asm2d/time_min"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
                 "simulatedAt": crate::study::iso8601(record.updated_at),
                 "effluent": effluent(&result),
                 "score": score,

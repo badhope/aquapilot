@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::analysis::{analyze, Alarm};
+use crate::analysis::{analyze, Alarm, DataQuality};
 use crate::error::ApiError;
 use crate::store::Store;
 
@@ -100,16 +100,37 @@ impl AiProvider {
             .ok_or_else(|| {
                 ApiError::not_found(format!("experiment {experiment_id} does not exist"))
             })?;
+        if record.status != "succeeded" {
+            return Err(ApiError::conflict(
+                "AI_RESULT_NOT_READY",
+                format!(
+                    "experiment {experiment_id} is {}; wait for a succeeded result",
+                    record.status
+                ),
+            ));
+        }
         let analysis = analyze(&record).ok_or_else(|| {
             ApiError::conflict(
                 "AI_RESULT_NOT_READY",
                 "experiment has no decodable result to explain",
             )
         })?;
-        let local_answer = build_answer(&analysis.scorecard, &analysis.alarms, question);
+        let local_answer = build_answer(
+            &analysis.scorecard,
+            &analysis.alarms,
+            &analysis.data_quality,
+            question,
+        );
         let mut remote_error = None;
         let answer = if let Some(remote) = &self.remote {
-            match call_remote(remote, &analysis.scorecard, &analysis.alarms, question) {
+            match call_remote(
+                remote,
+                &self.model,
+                &analysis.scorecard,
+                &analysis.alarms,
+                &analysis.data_quality,
+                question,
+            ) {
                 Ok(answer) => answer,
                 Err(error) => {
                     remote_error = Some(error);
@@ -146,19 +167,22 @@ impl AiProvider {
 
 fn call_remote(
     remote: &RemoteConfig,
+    model: &str,
     score: &crate::analysis::Scorecard,
     alarms: &[Alarm],
+    quality: &DataQuality,
     question: &str,
 ) -> Result<String, String> {
     let evidence = json!({
         "scorecard": score,
         "alarms": alarms.iter().take(8).collect::<Vec<_>>(),
+        "data_quality": quality,
         "question": question,
     });
     let system = "你是污水处理厂的运行分析助手。只依据给出的评分卡与告警证据回答，不编造未给出的指标、BOD、能耗或设备状态。先给结论，再给证据、可能原因和下一步；中文，简洁。";
     let user = format!("实验证据（JSON）：\n{}", evidence);
     let body = json!({
-        "model": std::env::var("AQUAPILOT_AI_MODEL").unwrap_or_else(|_| "gpt-4o-mini".to_owned()),
+        "model": model,
         "temperature": 0.2,
         "messages": [
             {"role":"system","content":system},
@@ -191,16 +215,34 @@ fn call_remote(
     Ok(content.to_owned())
 }
 
-fn build_answer(score: &crate::analysis::Scorecard, alarms: &[Alarm], question: &str) -> String {
+fn build_answer(
+    score: &crate::analysis::Scorecard,
+    alarms: &[Alarm],
+    quality: &DataQuality,
+    question: &str,
+) -> String {
+    let balance = score
+        .max_balance_residual_pct
+        .map_or_else(|| "未计算".to_owned(), |value| format!("{value:.2}%"));
     let mut lines = vec![format!(
-        "评分 {}，{}/{} 项达标；最大三本账残差 {:.2}%。",
-        score.grade,
-        score.passed,
-        score.total,
-        score.max_balance_residual_pct.unwrap_or(0.0)
+        "评分 {}，{}/{} 项达标；最大三本账残差 {}。",
+        score.grade, score.passed, score.total, balance
     )];
+    if quality.finite_sample_count < quality.sample_count {
+        lines.push(format!(
+            "数据缺口：{}/{} 个采样点含非有限值；评分只使用可解码结果，不能把缺失点当作 0。",
+            quality.sample_count - quality.finite_sample_count,
+            quality.sample_count
+        ));
+    }
+    if !quality.missing_optional_fields.is_empty() {
+        lines.push(format!(
+            "未提供的字段：{}；这些指标不参与评分，也不能从现有结果推断。",
+            quality.missing_optional_fields.join("、")
+        ));
+    }
     if alarms.is_empty() {
-        lines.push("没有出水或账本告警。".to_owned());
+        lines.push("已检查的出水限值与账本没有触发告警。".to_owned());
     } else {
         lines.push(format!("共 {} 条告警：", alarms.len()));
         for alarm in alarms.iter().take(4) {
@@ -230,6 +272,25 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+    #[test]
+    fn queued_experiment_cannot_be_explained() {
+        let store = Store::in_memory(2).expect("store");
+        store
+            .create("exp-queued", "queued-ai", "asm2d", "{}", None, "hash")
+            .expect("create");
+        let provider = AiProvider {
+            id: "local-evidence".to_owned(),
+            model: "rules-v1".to_owned(),
+            remote: None,
+            store,
+        };
+        let error = provider
+            .explain("exp-queued", "why?", "tester")
+            .expect_err("queued experiment");
+        assert_eq!(error.status, axum::http::StatusCode::CONFLICT);
+        assert_eq!(error.code, "AI_RESULT_NOT_READY");
+    }
+
     #[test]
     fn remote_openai_compatible_answer_is_used() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
@@ -277,8 +338,20 @@ mod tests {
             .create("exp-ai", "remote-ai", "asm2d", "{}", None, "hash")
             .expect("create");
         store.claim_next().expect("claim").expect("queued");
+        let samples = serde_json::json!([{
+            "minute": 60.0,
+            "flow_m3_h": 100.0,
+            "cod": 10.0,
+            "ss": 2.0,
+            "nh4_n": 1.0,
+            "tn": 3.0,
+            "tp": 0.1,
+            "po4_p": 0.05,
+            "do_mg_l": 2.0
+        }])
+        .to_string();
         store
-            .finish_success("exp-ai", r#"{"reactors":[]}"#, "[]")
+            .finish_success("exp-ai", r#"{"reactors":[]}"#, &samples)
             .expect("finish");
         let provider = AiProvider {
             id: "remote-openai-compatible".to_owned(),

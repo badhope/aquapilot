@@ -3,6 +3,16 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **0.0.34 值班补充**
+>
+> - 同一个 SQLite 库只允许一个 `serve`。第二个实例会 exit 1，并提示 `${db_path}.lock` 被占用；锁随进程死亡自动释放，不要手动删除正在使用的锁文件。符号链接到同一库也会争用同一把锁。
+> - `/api/health` 的 `watchdog.fresh=false` 或 `watchdog.healthy` 不为 true 时 `ok=false/status=degraded`：先看 `watchdog.warning`/`queue.error`，不要只看 HTTP 200。
+> - 备份用 CLI `aquapilot-v2 backup`，它只读源库、写同目录临时文件后原子 rename；不要用会迁移 schema 的旧方式直接打开外部库。
+> - auth 开启后，浏览器页面右上角 Token 按钮写入 `sessionStorage`；CSV/报告下载已带 Bearer。SSE 与读 GET 仍按公开设计，客户端不要假设它们能带自定义 header。
+> - succeeded 但 samples/result 缺失/空数组/非对象 result 的实验，CSV/report 会返回 500；这是数据损坏信号，不是空结果。先查 DB 记录和 worker 日志。
+> - 启动时端口占用会先失败、不会打开/恢复 DB；如果看到端口错误，先查占用进程，不要反复用新 DB 试启动。
+> - API `limit=0` 现在直接 400；分页 cursor 是 `created_at:id` 键集，不是旧数字 offset。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

@@ -20,8 +20,12 @@ impl McpServer {
         Self {
             api: api.trim_end_matches('/').to_owned(),
             token,
+            // The service may legitimately spend up to 120 s in a remote AI
+            // provider. A 30 s MCP timeout would abort a healthy explanation
+            // and make the tool look broken. Keep a bounded ceiling that covers
+            // the server-side maximum plus request overhead.
             agent: ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(30))
+                .timeout(Duration::from_secs(130))
                 .build(),
         }
     }
@@ -90,10 +94,34 @@ impl McpServer {
             .unwrap_or_else(|| json!({}));
         let tool_result = match name {
             "aquapilot_list_experiments" => {
-                let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(20);
-                let status = args.get("status").and_then(Value::as_str).unwrap_or("");
+                let limit = match args.get("limit") {
+                    None | Some(Value::Null) => 20,
+                    Some(value) => {
+                        let limit = value.as_u64().ok_or_else(|| {
+                            "arguments.limit must be an integer from 1 to 100".to_owned()
+                        })?;
+                        if !(1..=100).contains(&limit) {
+                            return Err(
+                                "arguments.limit must be an integer from 1 to 100".to_owned()
+                            );
+                        }
+                        limit
+                    }
+                };
+                let status = match args.get("status") {
+                    None | Some(Value::Null) => "",
+                    Some(value) => value
+                        .as_str()
+                        .ok_or_else(|| "arguments.status must be a string".to_owned())?,
+                };
                 let mut path = format!("/api/v1/experiments?limit={limit}");
                 if !status.is_empty() {
+                    if !matches!(
+                        status,
+                        "queued" | "running" | "succeeded" | "failed" | "cancelled"
+                    ) {
+                        return Err(format!("arguments.status is invalid: {status}"));
+                    }
                     path.push_str("&status=");
                     path.push_str(status);
                 }
@@ -107,26 +135,41 @@ impl McpServer {
                 let id = required_id(&args, "experiment_id")?;
                 self.get_text(&format!("/api/v1/experiments/{id}/report.md"))
             }
+            "aquapilot_cancel_experiment" => {
+                let id = required_id(&args, "experiment_id")?;
+                self.request(
+                    "POST",
+                    &format!("/api/v1/experiments/{id}/cancel"),
+                    None,
+                    None,
+                )
+            }
             "aquapilot_run_experiment" => {
                 let request = args
                     .get("request")
                     .cloned()
                     .ok_or_else(|| "arguments.request is required".to_owned())?;
-                let key = args
-                    .get("idempotency_key")
-                    .and_then(Value::as_str)
-                    .filter(|value| !value.is_empty())
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| format!("mcp-{}", uuid_like()));
+                let key = match args.get("idempotency_key") {
+                    None | Some(Value::Null) => format!("mcp-{}", uuid_like()),
+                    Some(value) => value
+                        .as_str()
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_owned)
+                        .ok_or_else(|| {
+                            "arguments.idempotency_key must be a non-empty string".to_owned()
+                        })?,
+                };
                 self.post("/api/v1/experiments", &key, &request)
             }
             "aquapilot_explain_experiment" => {
                 let id = required_id(&args, "experiment_id")?;
-                let question = args
-                    .get("question")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned();
+                let question = match args.get("question") {
+                    None | Some(Value::Null) => String::new(),
+                    Some(value) => value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| "arguments.question must be a string".to_owned())?,
+                };
                 self.post(
                     "/api/v1/ai/explain",
                     &format!("mcp-ai-{}", uuid_like()),
@@ -136,6 +179,71 @@ impl McpServer {
             "aquapilot_get_study" => {
                 let id = required_id(&args, "study_id")?;
                 self.get(&format!("/api/v1/studies/{id}"))
+            }
+            "aquapilot_list_studies" => {
+                let limit = match args.get("limit") {
+                    None | Some(Value::Null) => 20,
+                    Some(value) => {
+                        let limit = value.as_u64().ok_or_else(|| {
+                            "arguments.limit must be an integer from 1 to 100".to_owned()
+                        })?;
+                        if !(1..=100).contains(&limit) {
+                            return Err(
+                                "arguments.limit must be an integer from 1 to 100".to_owned()
+                            );
+                        }
+                        limit
+                    }
+                };
+                let status = match args.get("status") {
+                    None | Some(Value::Null) => "",
+                    Some(value) => value
+                        .as_str()
+                        .ok_or_else(|| "arguments.status must be a string".to_owned())?,
+                };
+                let mut path = format!("/api/v1/studies?limit={limit}");
+                if !status.is_empty() {
+                    if !matches!(
+                        status,
+                        "queued"
+                            | "running"
+                            | "succeeded"
+                            | "partial"
+                            | "failed"
+                            | "cancelled"
+                            | "empty"
+                    ) {
+                        return Err(format!("arguments.status is invalid: {status}"));
+                    }
+                    path.push_str("&status=");
+                    path.push_str(status);
+                }
+                self.get(&path)
+            }
+            "aquapilot_create_study" => {
+                let request = args
+                    .get("request")
+                    .cloned()
+                    .ok_or_else(|| "arguments.request is required".to_owned())?;
+                let key = match args.get("idempotency_key") {
+                    None | Some(Value::Null) => format!("mcp-study-{}", uuid_like()),
+                    Some(value) => value
+                        .as_str()
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_owned)
+                        .ok_or_else(|| {
+                            "arguments.idempotency_key must be a non-empty string".to_owned()
+                        })?,
+                };
+                self.post("/api/v1/studies", &key, &request)
+            }
+            "aquapilot_cancel_study" => {
+                let id = required_id(&args, "study_id")?;
+                self.request("POST", &format!("/api/v1/studies/{id}/cancel"), None, None)
+            }
+            "aquapilot_get_study_report" => {
+                let id = required_id(&args, "study_id")?;
+                self.get_text(&format!("/api/v1/studies/{id}/report.md"))
             }
             other => Err(format!("unknown tool: {other}")),
         };
@@ -214,11 +322,22 @@ impl McpServer {
 }
 
 fn required_id(args: &Value, field: &str) -> Result<String, String> {
-    args.get(field)
+    let id = args
+        .get(field)
         .and_then(Value::as_str)
-        .filter(|value| !value.trim().is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| format!("arguments.{field} is required"))
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("arguments.{field} is required"))?;
+    if id.len() > 128
+        || !id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+    {
+        return Err(format!(
+            "arguments.{field} must be at most 128 characters and contain only letters, digits, '-' or '_'"
+        ));
+    }
+    Ok(id.to_owned())
 }
 
 fn pretty(value: &Value) -> String {
@@ -252,6 +371,11 @@ fn tools() -> Vec<Value> {
             "inputSchema":{"type":"object","properties":{"experiment_id":{"type":"string"}},"required":["experiment_id"]}
         }),
         json!({
+            "name":"aquapilot_cancel_experiment",
+            "description":"Cancel a queued experiment or request cancellation for a running experiment.",
+            "inputSchema":{"type":"object","properties":{"experiment_id":{"type":"string"}},"required":["experiment_id"]}
+        }),
+        json!({
             "name":"aquapilot_run_experiment",
             "description":"Submit an experiment to the persistent queue. The request object uses the same schema as POST /api/v1/experiments.",
             "inputSchema":{"type":"object","properties":{"request":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["request"]}
@@ -264,6 +388,26 @@ fn tools() -> Vec<Value> {
         json!({
             "name":"aquapilot_get_study",
             "description":"Get a batch study by id, including child experiments and aggregate status.",
+            "inputSchema":{"type":"object","properties":{"study_id":{"type":"string"}},"required":["study_id"]}
+        }),
+        json!({
+            "name":"aquapilot_list_studies",
+            "description":"List batch studies, optionally filtered by aggregate status.",
+            "inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100},"status":{"type":"string","enum":["queued","running","succeeded","partial","failed","cancelled","empty"]}}}
+        }),
+        json!({
+            "name":"aquapilot_create_study",
+            "description":"Queue a reproducible batch study. The request object uses the same schema as POST /api/v1/studies.",
+            "inputSchema":{"type":"object","properties":{"request":{"type":"object"},"idempotency_key":{"type":"string"}},"required":["request"]}
+        }),
+        json!({
+            "name":"aquapilot_cancel_study",
+            "description":"Cancel queued children and request cancellation for running children in a study.",
+            "inputSchema":{"type":"object","properties":{"study_id":{"type":"string"}},"required":["study_id"]}
+        }),
+        json!({
+            "name":"aquapilot_get_study_report",
+            "description":"Get the Markdown report for a batch study.",
             "inputSchema":{"type":"object","properties":{"study_id":{"type":"string"}},"required":["study_id"]}
         }),
     ]

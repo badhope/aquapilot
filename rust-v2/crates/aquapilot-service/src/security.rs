@@ -43,7 +43,10 @@ impl Role {
 
 #[derive(Debug, Clone)]
 pub struct AuthContext {
+    /// Audit subject shown to operators (role only, no token material).
     pub subject: String,
+    /// Rate-limit key: stable per token, so two operator tokens do not share a bucket.
+    pub rate_subject: String,
     pub role: Role,
 }
 
@@ -109,6 +112,7 @@ impl Security {
         if !self.enabled() {
             return Ok(AuthContext {
                 subject: "local-dev".to_owned(),
+                rate_subject: "local-dev".to_owned(),
                 role: Role::Admin,
             });
         }
@@ -116,11 +120,13 @@ impl Security {
             .get(header::AUTHORIZATION)
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| unauthorized("missing bearer token"))?;
-        let token = header
-            .strip_prefix("Bearer ")
-            .or_else(|| header.strip_prefix("bearer "))
-            .ok_or_else(|| unauthorized("Authorization must be Bearer <token>"))?
-            .trim();
+        let (scheme, token) = header
+            .split_once(' ')
+            .ok_or_else(|| unauthorized("Authorization must be Bearer <token>"))?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return Err(unauthorized("Authorization must be Bearer <token>"));
+        }
+        let token = token.trim();
         if token.is_empty() {
             return Err(unauthorized("empty bearer token"));
         }
@@ -143,8 +149,10 @@ impl Security {
             error.instance = "urn:aquapilot:auth".to_owned();
             return Err(error);
         }
+        let fingerprint = hash_token(token);
         Ok(AuthContext {
-            subject: format!("token:{}", role.as_str()),
+            subject: format!("token:{}#{}", role.as_str(), &fingerprint[..8]),
+            rate_subject: format!("token:{}", &fingerprint[..12]),
             role,
         })
     }
@@ -154,7 +162,10 @@ impl Security {
         if self.rate_limit_per_minute == 0 {
             return Ok(());
         }
-        let mut windows = self.windows.lock().expect("rate limiter mutex");
+        let mut windows = self
+            .windows
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let now = Instant::now();
         let window = windows.entry(subject.to_owned()).or_insert(RateWindow {
             started: now,
@@ -260,6 +271,23 @@ mod tests {
                 .role,
             Role::Admin
         );
+    }
+
+    #[test]
+    fn operator_tokens_do_not_share_one_rate_bucket() {
+        let security =
+            Security::with_tokens(&[("ops-a", Role::Operator), ("ops-b", Role::Operator)], 2);
+        let a = security
+            .authorize(&bearer("ops-a"), Role::Operator)
+            .expect("ops-a");
+        let b = security
+            .authorize(&bearer("ops-b"), Role::Operator)
+            .expect("ops-b");
+        assert_ne!(a.rate_subject, b.rate_subject);
+        security.check_rate(&a.rate_subject).expect("a1");
+        security.check_rate(&a.rate_subject).expect("a2");
+        assert!(security.check_rate(&a.rate_subject).is_err());
+        security.check_rate(&b.rate_subject).expect("b1");
     }
 
     #[test]

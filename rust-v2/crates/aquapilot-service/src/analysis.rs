@@ -6,7 +6,7 @@
 //! from the stored samples or the stored mass-balance object.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::runner::Sample;
 use crate::store::ExperimentRecord;
@@ -131,13 +131,17 @@ pub fn analyze(record: &ExperimentRecord) -> Option<ExperimentAnalysis> {
     let result: Value = record
         .result_json
         .as_deref()
-        .and_then(|json| serde_json::from_str(json).ok())
-        .unwrap_or(Value::Null);
+        .and_then(|json| serde_json::from_str(json).ok())?;
+    if !result.is_object() {
+        return None;
+    }
     let samples: Vec<Sample> = record
         .samples_json
         .as_deref()
-        .and_then(|json| serde_json::from_str(json).ok())
-        .unwrap_or_default();
+        .and_then(|json| serde_json::from_str(json).ok())?;
+    if samples.is_empty() {
+        return None;
+    }
     Some(analyze_parts(&record.model, &result, &samples))
 }
 
@@ -241,20 +245,22 @@ pub fn analyze_parts(model: &str, result: &Value, samples: &[Sample]) -> Experim
     if let Some(balance) = &balance {
         if let Some(closed) = balance.closed {
             if !closed {
-                let max_residual = balance.max_residual_pct.unwrap_or(0.0);
+                let max_residual = balance.max_residual_pct;
+                let residual_text = max_residual
+                    .map(|value| format!("{value:.2}%"))
+                    .unwrap_or_else(|| "未提供".to_owned());
                 alarms.push(Alarm {
                     code: "MASS_BALANCE_OPEN".to_owned(),
                     severity: "medium".to_owned(),
                     scope: "plant".to_owned(),
                     message: format!(
-                        "plant COD/N/P mass balance is not closed (max residual {:.2}%)",
-                        max_residual
+                        "plant COD/N/P mass balance is not closed (max residual {residual_text})"
                     ),
                     metric: Some("mass_balance".to_owned()),
-                    value: balance.max_residual_pct,
+                    value: max_residual,
                     limit: Some(5.0),
                     evidence: vec![format!(
-                        "全厂 COD/N/P 账本中最大绝对残差 {max_residual:.2}%；闭合阈值 5.00%。"
+                        "全厂 COD/N/P 账本报告 closed=false；最大绝对残差 {residual_text}；闭合阈值 5.00%。"
                     )],
                     possible_causes: vec![
                         "拓扑边界不完整：缺少二沉池、污泥线或弃流路径".to_owned(),
@@ -382,7 +388,7 @@ pub fn analyze_parts(model: &str, result: &Value, samples: &[Sample]) -> Experim
             "Process-only model: no effluent compliance score; data quality and process alarms still apply."
                 .to_owned()
         } else {
-            "Effluent score = passed limits / checked limits. Missing indicators are excluded, not treated as passed."
+            "Effluent score = passed limits / checked limits. Missing indicators stay visible, are not treated as passed, and reduce the score; inspect data_quality before using the grade."
                 .to_owned()
         },
     };
@@ -404,7 +410,44 @@ pub fn analyze_parts(model: &str, result: &Value, samples: &[Sample]) -> Experim
 }
 
 fn inventory(result: &Value) -> Option<Inventory> {
-    let reactors = result.get("reactors")?.as_array()?;
+    let (reactors, time_min) =
+        if let Some(reactors) = result.get("reactors").and_then(Value::as_array) {
+            (
+                reactors.clone(),
+                result
+                    .get("time_min")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+            )
+        } else if let Some(asm2d) = result.get("asm2d") {
+            (
+                asm2d.get("reactors").and_then(Value::as_array)?.clone(),
+                asm2d.get("time_min").and_then(Value::as_f64).unwrap_or(0.0),
+            )
+        } else {
+            let trains = result.get("trains").and_then(Value::as_array)?;
+            let mut combined = Vec::new();
+            for (index, train) in trains.iter().enumerate() {
+                if let Some(reactors) = train.get("reactors").and_then(Value::as_array) {
+                    for reactor in reactors {
+                        let mut reactor = reactor.clone();
+                        let id = reactor
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("reactor");
+                        reactor["id"] = json!(format!("t{}-{id}", index + 1));
+                        combined.push(reactor);
+                    }
+                }
+            }
+            (
+                combined,
+                result
+                    .get("time_min")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+            )
+        };
     if reactors.is_empty() {
         return None;
     }
@@ -466,7 +509,7 @@ fn inventory(result: &Value) -> Option<Inventory> {
         });
     }
     Some(Inventory {
-        time_min: result.get("time_min").and_then(Value::as_f64).unwrap_or(0.0),
+        time_min,
         total_cod_kg: total_cod,
         total_nitrogen_kg: total_n,
         total_phosphorus_kg: total_p,
@@ -670,9 +713,19 @@ fn aggregate(samples: &[Sample], period_min: f64, prefix: &str) -> Vec<PeriodSum
     buckets
         .into_iter()
         .map(|(index, rows)| {
-            let count = rows.len() as f64;
             let mean = |value: fn(&Sample) -> f64| {
-                rows.iter().map(|sample| value(sample)).sum::<f64>() / count
+                // NaN/Inf samples are counted by data_quality; they must not
+                // poison a period mean for every other finite sample.
+                let values: Vec<f64> = rows
+                    .iter()
+                    .map(|sample| value(sample))
+                    .filter(|v| v.is_finite())
+                    .collect();
+                if values.is_empty() {
+                    f64::NAN
+                } else {
+                    values.iter().sum::<f64>() / values.len() as f64
+                }
             };
             let mean_opt = |value: fn(&Sample) -> Option<f64>| {
                 let values: Vec<f64> = rows
@@ -701,8 +754,9 @@ fn aggregate(samples: &[Sample], period_min: f64, prefix: &str) -> Vec<PeriodSum
                 do_min: rows
                     .iter()
                     .map(|sample| sample.do_mg_l)
+                    .filter(|value| value.is_finite())
                     .reduce(f64::min)
-                    .unwrap_or(0.0),
+                    .unwrap_or(f64::NAN),
                 do_mean: mean(|sample| sample.do_mg_l),
                 flow_mean: mean(|sample| sample.flow_m3_h),
                 energy_kw_mean: mean_opt(|sample| sample.energy_kw),
@@ -719,6 +773,14 @@ pub fn weekly_csv(analysis: &ExperimentAnalysis) -> String {
     period_csv(&analysis.weekly)
 }
 
+fn period_number(value: f64) -> String {
+    if value.is_finite() {
+        value.to_string()
+    } else {
+        String::new()
+    }
+}
+
 fn period_csv(periods: &[PeriodSummary]) -> String {
     let mut text = String::from(
         "period,start_minute,end_minute,samples,cod_mean,ss_mean,nh4_n_mean,tn_mean,tp_mean,po4_p_mean,do_min,do_mean,flow_mean,energy_kw_mean\n",
@@ -730,20 +792,18 @@ fn period_csv(periods: &[PeriodSummary]) -> String {
             period.start_minute,
             period.end_minute,
             period.sample_count,
-            period.cod_mean,
-            period.ss_mean,
-            period.nh4_n_mean,
-            period.tn_mean,
-            period.tp_mean,
-            period
-                .po4_p_mean
-                .map_or_else(String::new, |value| value.to_string()),
-            period.do_min,
-            period.do_mean,
-            period.flow_mean,
+            period_number(period.cod_mean),
+            period_number(period.ss_mean),
+            period_number(period.nh4_n_mean),
+            period_number(period.tn_mean),
+            period_number(period.tp_mean),
+            period.po4_p_mean.map_or_else(String::new, period_number),
+            period_number(period.do_min),
+            period_number(period.do_mean),
+            period_number(period.flow_mean),
             period
                 .energy_kw_mean
-                .map_or_else(String::new, |value| value.to_string()),
+                .map_or_else(String::new, period_number),
         ));
     }
     text
@@ -773,6 +833,37 @@ mod tests {
             score: None,
             blanket_depth_m: None,
         }
+    }
+
+    fn record(result_json: Option<&str>, samples_json: Option<&str>) -> ExperimentRecord {
+        ExperimentRecord {
+            id: "exp".to_owned(),
+            name: "analysis".to_owned(),
+            status: "succeeded".to_owned(),
+            model: "asm2d".to_owned(),
+            progress: 1.0,
+            cancel_requested: false,
+            created_at: 0,
+            updated_at: 0,
+            request_json: "{}".to_owned(),
+            error: None,
+            result_json: result_json.map(str::to_owned),
+            samples_json: samples_json.map(str::to_owned),
+            idempotency_key_hash: None,
+            request_hash: None,
+        }
+    }
+
+    #[test]
+    fn analyze_fails_closed_for_missing_or_non_object_result_or_samples() {
+        let one_sample = serde_json::to_string(&[sample(60.0)]).expect("sample json");
+        assert!(analyze(&record(None, Some(&one_sample))).is_none());
+        assert!(analyze(&record(Some("null"), Some(&one_sample))).is_none());
+        assert!(analyze(&record(Some("[]"), Some(&one_sample))).is_none());
+        assert!(analyze(&record(Some("{}"), None)).is_none());
+        assert!(analyze(&record(Some("{}"), Some("[]"))).is_none());
+        assert!(analyze(&record(Some("{}"), Some("not json"))).is_none());
+        assert!(analyze(&record(Some("{}"), Some(&one_sample))).is_some());
     }
 
     #[test]
@@ -850,6 +941,28 @@ mod tests {
         assert_eq!(analysis.daily[0].period, "day-1");
         assert!(daily_csv(&analysis).contains("day-1"));
         assert!(weekly_csv(&analysis).contains("week-1"));
+    }
+
+    #[test]
+    fn period_means_ignore_non_finite_samples() {
+        let mut bad = sample(60.0);
+        bad.cod = f64::NAN;
+        bad.ss = f64::INFINITY;
+        let analysis = analyze_parts("asm2d", &serde_json::Value::Null, &[bad, sample(90.0)]);
+        assert!(analysis.daily[0].cod_mean.is_finite());
+        assert!(analysis.daily[0].ss_mean.is_finite());
+        assert!((analysis.daily[0].cod_mean - 32.0).abs() < 1.0e-9);
+        assert!((analysis.daily[0].ss_mean - 1.0).abs() < 1.0e-9);
+        let csv = daily_csv(&analysis);
+        assert!(!csv.contains("NaN"));
+        assert!(!csv.contains("inf"));
+
+        let mut only_bad = sample(60.0);
+        only_bad.cod = f64::NAN;
+        let analysis = analyze_parts("asm2d", &serde_json::Value::Null, &[only_bad]);
+        assert!(!analysis.daily[0].cod_mean.is_finite());
+        let csv = daily_csv(&analysis);
+        assert!(!csv.contains("NaN"));
     }
 
     #[test]

@@ -20,6 +20,7 @@ const MAX_VARIANTS: usize = 12;
 const MAX_REPLICATES: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StudyRequest {
     pub name: String,
     pub base: StudyBase,
@@ -68,6 +69,7 @@ pub struct StudyVariant {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct StudyControls {
     #[serde(default, alias = "doSetpoint")]
     pub do_setpoint: Option<f64>,
@@ -82,6 +84,7 @@ pub struct StudyControls {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StudyObjective {
     pub metric: String,
     #[serde(default = "default_direction")]
@@ -128,11 +131,11 @@ impl StudyRequest {
     pub fn expand(&self, ids: &[String]) -> Result<ExpandedStudy, Vec<FieldError>> {
         let mut errors = Vec::new();
         let name = self.name.trim();
-        if name.is_empty() || name.chars().count() > 128 {
+        if name.is_empty() || name.chars().count() > 128 || name.chars().any(char::is_control) {
             errors.push(field(
                 "name",
                 "LENGTH",
-                "study name must contain 1 to 128 non-whitespace characters",
+                "study name must contain 1 to 128 characters without control characters",
             ));
         }
         if !(1..=MAX_REPLICATES).contains(&self.replicates) {
@@ -210,11 +213,15 @@ impl StudyRequest {
         let mut seen = BTreeMap::new();
         for (index, variant) in self.variants.iter().enumerate() {
             let variant_name = variant.name.trim();
-            if variant_name.is_empty() || variant_name.chars().count() > 64 {
+            if variant_name.is_empty()
+                || variant_name.chars().count() > 64
+                || variant_name.chars().any(char::is_control)
+                || variant_name.contains(" / ")
+            {
                 errors.push(field(
                     format!("variants[{index}].name"),
                     "LENGTH",
-                    "variant name must contain 1 to 64 non-whitespace characters",
+                    "variant name must contain 1 to 64 characters, without control characters or ' / '",
                 ));
             }
             if seen.insert(variant_name.to_owned(), index).is_some() {
@@ -278,7 +285,14 @@ impl StudyRequest {
                         )]);
                     }
                 }
-                let child_name = format!("{} / {} / r{}", name, variant.name.trim(), replicate);
+                let suffix = format!(" / {} / r{}", variant.name.trim(), replicate);
+                // Study and variant limits are independent, but the derived
+                // child experiment name has its own 128-character limit. Trim
+                // only the study-name prefix so the variant and replicate markers
+                // stay parseable by `variant_of_name`.
+                let max_prefix = 128usize.saturating_sub(suffix.chars().count());
+                let prefix: String = name.chars().take(max_prefix).collect();
+                let child_name = format!("{prefix}{suffix}");
                 let child = ExperimentRequest {
                     name: child_name,
                     model: self.base.model,
@@ -354,9 +368,17 @@ fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
         return apply_controls(plant, controls);
     }
     if let Some(trains) = config.get_mut("trains").and_then(Value::as_array_mut) {
-        let mut applied = false;
+        if trains.is_empty() {
+            return false;
+        }
+        // All trains share the same control recipe. If one train cannot apply
+        // it, the study must fail rather than silently controlling only part of
+        // the plant.
+        let mut applied = true;
         for train in trains {
-            applied |= apply_controls(train, controls);
+            if !apply_controls(train, controls) {
+                applied = false;
+            }
         }
         return applied;
     }
@@ -373,8 +395,7 @@ fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
                         .find(|unit| unit.get("type").and_then(Value::as_str) == Some("influent"))
                 })
                 .and_then(|unit| unit.get("flow_m3_h").and_then(Value::as_f64))
-        })
-        .unwrap_or(1000.0);
+        });
     if let Some(do_setpoint) = controls.do_setpoint {
         let mut applied = false;
         if let Some(reactors) = config.get_mut("reactors").and_then(Value::as_array_mut) {
@@ -409,6 +430,9 @@ fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
         }
     }
     if let Some(ratio) = controls.internal_recirc {
+        let Some(flow) = flow else {
+            return false;
+        };
         if let Some(recycles) = config
             .get_mut("internal_recycles")
             .and_then(Value::as_array_mut)
@@ -438,6 +462,9 @@ fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
         }
     }
     if let Some(ratio) = controls.ras_ratio {
+        let Some(flow) = flow else {
+            return false;
+        };
         if let Some(clarifier) = config.get_mut("clarifier").and_then(Value::as_object_mut) {
             clarifier.insert("ras_flow_m3_h".to_owned(), json!(ratio * flow));
         } else if let Some(connections) =
@@ -458,6 +485,9 @@ fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
         }
     }
     if let Some(ratio) = controls.was_ratio {
+        let Some(flow) = flow else {
+            return false;
+        };
         if let Some(clarifier) = config.get_mut("clarifier").and_then(Value::as_object_mut) {
             clarifier.insert("was_flow_m3_h".to_owned(), json!(ratio * flow));
         } else if let Some(connections) =
@@ -570,7 +600,6 @@ fn metric_path(metric: &str) -> Option<&'static str> {
         "effluent.nh4_n" => "/effluent/nh4_n",
         "effluent.tn" => "/effluent/tn",
         "effluent.tp" => "/effluent/tp",
-        "effluent.bod" => "/effluent/bod",
         _ => return None,
     })
 }
@@ -605,12 +634,13 @@ pub fn study_detail(record: &StudyRecord, children: &[ExperimentRecord]) -> Valu
         for view in &mut child_views {
             let variant = view["name"]
                 .as_str()
-                .and_then(|name| name.split(" / ").nth(1))
-                .unwrap_or("base");
+                .map(variant_of_name)
+                .unwrap_or_else(|| "base".to_owned());
+            let variant = variant.as_str();
             let index = variants
                 .iter()
                 .position(|candidate| {
-                    candidate.get("name").and_then(Value::as_str) == Some(variant)
+                    candidate.get("name").and_then(Value::as_str).map(str::trim) == Some(variant)
                 })
                 .map(|index| index as i64)
                 .unwrap_or(-1);
@@ -625,6 +655,19 @@ pub fn study_detail(record: &StudyRecord, children: &[ExperimentRecord]) -> Valu
         .unwrap_or_default();
     let ranking = rank_variants(&variants, &objectives);
     let pareto = pareto_variants(&variants, &objectives);
+    let best = if objectives.is_empty() {
+        Value::Null
+    } else {
+        ranking
+            .first()
+            .filter(|variant| {
+                objectives
+                    .iter()
+                    .all(|objective| objective_value(variant, objective).is_some())
+            })
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
     let total = children.len();
     let completed = children
         .iter()
@@ -664,8 +707,9 @@ pub fn study_detail(record: &StudyRecord, children: &[ExperimentRecord]) -> Valu
             "variants": variants,
             "objectives": objectives,
             "ranking": ranking,
+            "rankingNote": "Ranked lexicographically by objectives in order; use Pareto for trade-offs.",
             "pareto": pareto,
-            "best": ranking.first().cloned(),
+            "best": best,
         },
         "links": {
             "self": format!("/api/v1/studies/{}", record.id),
@@ -761,6 +805,7 @@ fn aggregate_variants(children: &[ExperimentRecord], request: &Value) -> Vec<Val
             let values: Vec<f64> = group
                 .iter()
                 .filter_map(|child| child_metric(child, metric))
+                .filter(|value| value.is_finite())
                 .collect();
             if !values.is_empty() {
                 means.insert(
@@ -785,8 +830,17 @@ fn aggregate_variants(children: &[ExperimentRecord], request: &Value) -> Vec<Val
     result
 }
 
+fn variant_of_name(name: &str) -> String {
+    let Some((left, _)) = name.rsplit_once(" / ") else {
+        return "base".to_owned();
+    };
+    left.rsplit_once(" / ")
+        .map(|(_, variant)| variant.to_owned())
+        .unwrap_or_else(|| "base".to_owned())
+}
+
 fn variant_of(child: &ExperimentRecord) -> String {
-    child.name.split(" / ").nth(1).unwrap_or("base").to_owned()
+    variant_of_name(&child.name)
 }
 
 fn status_counts(statuses: &[String]) -> Value {
@@ -841,29 +895,53 @@ fn objective_value(variant: &Value, objective: &Value) -> Option<f64> {
         "effluent.nh4_n" => "effluent_nh4_n",
         "effluent.tn" => "effluent_tn",
         "effluent.tp" => "effluent_tp",
-        "effluent.bod" => "effluent_bod",
         _ => return None,
     };
-    variant.pointer(&format!("/metrics/{key}/mean"))?.as_f64()
+    let mean = variant.pointer(&format!("/metrics/{key}/mean"))?.as_f64()?;
+    // A partial replicate set can look better than it is: one successful run
+    // out of three must not outrank a variant whose three runs all produced
+    // the objective metric. Treat incomplete coverage as missing.
+    let n = variant.pointer(&format!("/metrics/{key}/n"))?.as_u64()?;
+    let replicates = variant.get("replicates")?.as_u64()?;
+    if n < replicates || !mean.is_finite() {
+        return None;
+    }
+    Some(mean)
 }
 
 fn rank_variants(variants: &[Value], objectives: &[Value]) -> Vec<Value> {
-    let Some(first) = objectives.first() else {
+    if objectives.is_empty() {
         return variants.to_vec();
-    };
-    let direction = first
-        .get("direction")
-        .and_then(Value::as_str)
-        .unwrap_or("min");
+    }
+    let has_any_metric = variants.iter().any(|variant| {
+        objectives
+            .iter()
+            .any(|objective| objective_value(variant, objective).is_some())
+    });
+    if !has_any_metric {
+        return Vec::new();
+    }
     let mut ranked = variants.to_vec();
     ranked.sort_by(|a, b| {
-        let a = objective_value(a, first).unwrap_or(f64::INFINITY);
-        let b = objective_value(b, first).unwrap_or(f64::INFINITY);
-        if direction == "max" {
-            b.total_cmp(&a)
-        } else {
-            a.total_cmp(&b)
+        for objective in objectives {
+            let direction = objective
+                .get("direction")
+                .and_then(Value::as_str)
+                .unwrap_or("min");
+            let a = objective_value(a, objective);
+            let b = objective_value(b, objective);
+            let ordering = match (a, b) {
+                (Some(a), Some(b)) if direction == "max" => b.total_cmp(&a),
+                (Some(a), Some(b)) => a.total_cmp(&b),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => std::cmp::Ordering::Equal,
+            };
+            if ordering != std::cmp::Ordering::Equal {
+                return ordering;
+            }
         }
+        std::cmp::Ordering::Equal
     });
     ranked
 }
@@ -921,6 +999,31 @@ fn pareto_variants(variants: &[Value], objectives: &[Value]) -> Vec<Value> {
     frontier
 }
 
+pub(crate) fn markdown_text(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '`' => escaped.push_str("\\`"),
+            '|' => escaped.push_str("\\|"),
+            '*' => escaped.push_str("\\*"),
+            '_' => escaped.push_str("\\_"),
+            '[' => escaped.push_str("\\["),
+            ']' => escaped.push_str("\\]"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '&' => escaped.push_str("&amp;"),
+            '\n' | '\r' => escaped.push(' '),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
+fn markdown_cell(value: &str) -> String {
+    markdown_text(value)
+}
+
 pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> String {
     let detail = study_detail(record, children);
     let variants = detail
@@ -940,7 +1043,7 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
         .unwrap_or_default();
     let mut text = format!(
         "# Study: {}\n\n- ID: `{}`\n- Status: **{}**\n- Children: {} (completed {}, failed {}, cancelled {})\n\n",
-        record.name,
+        markdown_text(&record.name),
         record.id,
         detail["status"].as_str().unwrap_or("unknown"),
         children.len(),
@@ -954,12 +1057,13 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
             variant
                 .pointer(&format!("/metrics/{name}/mean"))
                 .and_then(Value::as_f64)
+                .filter(|value| value.is_finite())
                 .map(|value| format!("{value:.2}"))
                 .unwrap_or_else(|| "-".to_owned())
         };
         text.push_str(&format!(
             "| {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
-            variant["variant"].as_str().unwrap_or("?"),
+            markdown_cell(variant["variant"].as_str().unwrap_or("?")),
             variant["replicates"].as_u64().unwrap_or(0),
             metric("effluent_cod"),
             metric("effluent_ss"),
@@ -970,15 +1074,17 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
             metric("max_balance_residual_pct"),
         ));
     }
-    text.push_str("\n## Ranking\n\n");
+    text.push_str("\n## Ranking\n\n> Lexicographic by objectives in order; the Pareto frontier below is the multi-objective view.\n\n");
     if ranking.is_empty() {
-        text.push_str("No metrics are available yet.\n");
+        text.push_str(
+            "No variant has complete objective coverage yet; inspect the child statuses and n columns above.\n",
+        );
     } else {
         for (index, variant) in ranking.iter().enumerate() {
             text.push_str(&format!(
                 "{}. {} — candidate\n",
                 index + 1,
-                variant["variant"].as_str().unwrap_or("?")
+                markdown_cell(variant["variant"].as_str().unwrap_or("?"))
             ));
         }
     }
@@ -989,7 +1095,7 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
         for variant in &pareto {
             text.push_str(&format!(
                 "- {}\n",
-                variant["variant"].as_str().unwrap_or("?")
+                markdown_text(variant["variant"].as_str().unwrap_or("?"))
             ));
         }
     }
@@ -997,7 +1103,9 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
     for child in children {
         text.push_str(&format!(
             "- `{}` {} — {}\n",
-            child.id, child.name, child.status
+            child.id,
+            markdown_cell(&child.name),
+            child.status
         ));
     }
     text.push_str("\n> A study is an offline experiment batch. It does not certify a plant or replace a live control loop.\n");
@@ -1007,6 +1115,12 @@ pub fn study_report(record: &StudyRecord, children: &[ExperimentRecord]) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn variant_name_is_parsed_from_the_right_when_study_name_contains_slashes() {
+        assert_eq!(variant_of_name("plant A / train B / do-2 / r1"), "do-2");
+        assert_eq!(variant_of_name("plain"), "base");
+    }
 
     fn request() -> StudyRequest {
         serde_json::from_value(json!({
@@ -1054,6 +1168,28 @@ mod tests {
         let errors = request.expand(&ids).expect_err("must reject");
         assert!(errors.iter().any(|error| error.code == "DUPLICATE"));
         assert!(errors.iter().any(|error| error.code == "UNKNOWN"));
+    }
+
+    #[test]
+    fn ranking_requires_complete_replicate_coverage() {
+        let objectives = json!([{"metric":"effluent.cod","direction":"min"}]);
+        let complete = json!({
+            "variant":"complete","replicates":3,
+            "metrics":{"effluent_cod":{"mean":30.0,"n":3}}
+        });
+        let partial = json!({
+            "variant":"partial","replicates":3,
+            "metrics":{"effluent_cod":{"mean":10.0,"n":1}}
+        });
+        assert!(objective_value(&partial, &objectives[0]).is_none());
+        let objective_list = objectives.as_array().expect("objectives");
+        let ranking = rank_variants(&[partial.clone(), complete.clone()], objective_list);
+        assert_eq!(ranking[0]["variant"], "complete");
+        assert_eq!(
+            rank_variants(&[partial], objective_list).len(),
+            0,
+            "an incomplete variant must not be ranked as a winner"
+        );
     }
 
     #[test]

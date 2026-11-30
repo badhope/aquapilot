@@ -1,5 +1,18 @@
 # V2 可视化编排台
 
+> **0.0.34 审计增量（2026-12-01）**：UI 修复了 auth 开启后的真实可用性问题与“缺失值伪装 0”问题。
+>
+> - 创建实验、取消实验、CSV/报告下载都带 `Authorization: Bearer`；下载从 `<a href>` 改为 `fetch` + Blob，auth 开启后不再 401。
+> - `Number(null)=0` 的误判已修：`finiteNumber` 区分 null/undefined/空串；缺失指标显示“—”，不参与评分/不判绿；三本账 residual 缺失显示“未提供”。
+> - 切换查看不同实验时清空旧 `samples`，不会把上一个实验曲线挂到新实验。
+> - health `ok=false` 显示“服务降级”，tooltip 优先显示 `queue.error`，否则 `watchdog.warning`。
+> - succeeded 但 analysis 不可用时评分卡显示“分析不可用（结果或采样损坏）”，不显示“等待实验”。
+> - AI 远端失败追加“本地证据降级”；Modbus 写显示后端 `applied_value`，量化差异提示“寄存器量化”。
+> - 告警卡只展示前 4 条时显示“另有 N 条，见 Markdown 报告”。
+> - 静态首屏版本占位从写死的 `v0.0.17` 改为 `v—`，health 返回后再显示真实版本；`num()` 对 null/undefined/空串使用 fallback，不再 `Number(null)=0`。
+> - 已用浏览器实机复验：`v0.0.34`、服务正常、队列 0/32、实验指标、7 告警 + “另有 3 条”、三本账、鉴权下载按钮均正常；截图见 `docs/screenshots/v2-ui-audit-0.0.34.png`。
+> - 已知限制：SSE `EventSource` 无法带 Authorization；读 GET 仍公开；UI 仍无 studies 面板。详见 `docs/V2-0.0.34.md` 未决风险。
+
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。
 
 ![V2 工艺编排台](screenshots/v2-ui-editor.png)

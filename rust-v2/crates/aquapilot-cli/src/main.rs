@@ -395,7 +395,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             mcp::McpServer::new(api, token).run()?;
         }
         Command::Backup { db, out, force } => {
-            let store = aquapilot_service::Store::open(&db, 1)?;
+            if !db.exists() {
+                return Err(std::io::Error::other(format!(
+                    "source database {} does not exist",
+                    db.display()
+                ))
+                .into());
+            }
+            let source = std::fs::canonicalize(&db)?;
+            let destination =
+                if out.exists() {
+                    std::fs::canonicalize(&out)?
+                } else {
+                    let parent = out
+                        .parent()
+                        .map(std::path::Path::to_path_buf)
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    std::fs::canonicalize(parent)?.join(out.file_name().ok_or_else(|| {
+                        std::io::Error::other("backup destination has no file name")
+                    })?)
+                };
+            if source == destination {
+                return Err(std::io::Error::other(
+                    "backup destination must not be the source database",
+                )
+                .into());
+            }
+            // Backup is a read operation. Open read-only so a backup of an old
+            // or foreign database cannot apply schema migrations to the source.
+            let store = aquapilot_service::Store::open_read_only(&db)?;
             store.backup_to(&out, force)?;
             println!("backup written to {}", out.display());
         }

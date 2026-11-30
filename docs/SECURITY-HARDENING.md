@@ -1,5 +1,7 @@
 # Security hardening log
 
+> **版本说明（2026-12-01）**：本文记录的是 0.9.0 旧 TypeScript/Node 服务的修复，不是 V2 Rust 0.0.34 的完整安全审计。V2 的鉴权、限流、工业写审计、MQTT 证书固定与实例锁见 `docs/V2-0.0.34.md`、`docs/V2-INDUSTRIAL.md`、`docs/V2-0.0.33.md`。V2 0.0.34 还统一了鉴权先于 body 解析（无 token 先 401，不再先 400/415）、Bearer scheme 大小写不敏感、两个 operator token 独立限流桶、`serve` 先 bind 端口再打开数据库、OPC UA 安全字段类型 fail-closed。V2 默认单机 auth 关闭；开启后读 GET 仍公开、SSE 无法带 Bearer，这是明确记录的未决风险，不要用本文的旧断言替代。
+
 Findings closed in the 0.9.0 cycle, with the reproduction that proved each one and
 the test that keeps it closed. Every entry was verified against a running server or
 a negative control (the test fails on the pre-fix code); nothing here is a

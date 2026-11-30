@@ -1,5 +1,16 @@
 # V2 工业网关、鉴权与 AI 解读
 
+> **0.0.34 审计增量（2026-12-01）**：工业层新增/收紧的行为以本节和 `docs/V2-0.0.34.md` 为准。
+>
+> - MQTT：`qos` 只接受整数 0/1；`tls` 必须是 bool；broker 必须是 `host[:port]`（无路径/空白）；无端口按 TLS 8883、明文 1883；PUBLISH topic 拒绝空名/`+`/`#`/NUL；同 topic 多 mapping 的 payload 必须带 `point_id`；SUBACK 长度先校验再分配；QoS1 先处理消息再 PUBACK；断线/坏 payload 把对应点位标 `bad`。
+> - MQTT 证书固定：0.0.33 的 `server_cert_sha256` 仍只允许 `tls=true`，pin 为服务端叶子证书 DER 的 SHA-256，支持 1–4 枚轮换重叠；TLS 握手后、MQTT CONNECT 前校验。
+> - Modbus：read 必须显式 `register`、非空 `point_id`、`count` 1..125、窗口不越界；读写响应严格校验事务号/协议号/unit/长度/byte count/回显；3 字节异常帧按 FC 0x83/0x86 + exception code 报错。
+> - OPC UA：订阅 Bad 状态（value=null/quality=bad）会把对应点标 `bad` 并保留最后有限值；证书/私钥路径必须非空且成对；只配密码不配用户名 fail-closed；`security_policy`/`security_mode`/用户名/密码/布尔安全字段类型错误不再静默回退默认值，mapping/subscription 数值字段严格解析。
+> - 数值边界：Modbus read `scale=0`、MQTT mapping `scale=0` 均拒绝；MQTT `value_path`/`path` 支持前导 `/`，空路径回退到 value/body。
+> - 写入：`value` 必填；`client_id` 是可选的调用方关联元数据，不再被静默丢弃，会写入审计 `reason`（`; client_id=...`），但**身份仍是 Bearer actor**，请求体不能冒充身份。`reason` ≤400 字符、`client_id` ≤64 字符且不含控制字符。
+> - 工业写物理已成功但审计失败：返回 500 `AUDIT_WRITE_FAILED_PHYSICAL_APPLIED`，镜像保留实际写入值，detail 明确“不要盲目重试”；仅 mock/未物理写才回滚镜像。
+> - `industrial_write`、`topologies/validate`、`ai/explain` 现在先鉴权/限流，再解析 body；无 token 先 401。
+
 > 版本 0.0.17（历史）。本文描述的是 0.0.17 的**模拟适配层**：服务不连接真实 PLC、不打开 OPC UA/Modbus/MQTT 现场端口；它提供与网关一致的点位、写入、审计和健康形状，供 UI、审计链和后续适配器复用。AI 解读是本地证据提供者，不调用外部大模型。
 > 当前能力已推进到 0.0.30：真实 MQTT 订阅、真实 Modbus TCP、真实 OPC UA 安全会话/读/写/订阅/地址空间 Browse + 用户名认证 + 显式映射安全写回；以 `docs/V2-0.0.30.md` 和 `docs/CUTOVER.md` 为准。本文的“模拟适配层”边界仅作 0.0.17 历史记录。
 

@@ -50,3 +50,7 @@ reports/
 
 # Live soak progress snapshot (final summary is tracked)
 docs/soak-24h-progress.json
+
+# AquaPilot single-instance lock beside a SQLite database
+*.sqlite.lock
+*.db.lock

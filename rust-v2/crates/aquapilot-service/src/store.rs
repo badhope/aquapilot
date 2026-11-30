@@ -6,7 +6,7 @@
 //! request body; raw idempotency tokens are never persisted.
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -27,6 +27,8 @@ pub enum StoreError {
     BackupExists,
     #[error("backup path is not valid UTF-8")]
     InvalidBackupPath,
+    #[error("stored data is corrupt: {0}")]
+    Corrupt(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -114,12 +116,36 @@ pub struct Store {
 }
 
 impl Store {
+    /// Recover the SQLite connection even if a previous holder panicked. The
+    /// panic unwinds the transaction and drops the guard, so the connection
+    /// remains usable; dying on a poisoned mutex would take the whole queue
+    /// down for one bad experiment.
+    fn locked(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|poisoned| {
+            tracing::error!("store mutex was poisoned; recovering SQLite connection");
+            poisoned.into_inner()
+        })
+    }
+
     pub fn open(path: impl AsRef<Path>, capacity: usize) -> Result<Self, StoreError> {
         if capacity == 0 {
             return Err(StoreError::QueueFull);
         }
         let conn = Connection::open(path)?;
         Self::from_connection(conn, capacity)
+    }
+
+    /// Open an existing database without applying migrations or creating any
+    /// schema. Used by the backup command so a backup never mutates its source.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+            capacity: 1,
+        })
     }
 
     pub fn in_memory(capacity: usize) -> Result<Self, StoreError> {
@@ -206,7 +232,7 @@ impl Store {
         new_value: Option<f64>,
         reason: &str,
     ) -> Result<AuditRecord, StoreError> {
-        let mut conn = self.conn.lock().expect("store mutex poisoned");
+        let mut conn = self.locked();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let seq: i64 = tx.query_row(
             "SELECT COALESCE(MAX(seq), 0) + 1 FROM audit_log",
@@ -262,7 +288,7 @@ impl Store {
     /// Age in seconds of the least-recently-updated running experiment. `None`
     /// means the worker is idle.
     pub fn oldest_running_age_seconds(&self) -> Result<Option<u64>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let oldest: Option<i64> = conn.query_row(
             "SELECT MIN(updated_at) FROM experiments WHERE status = 'running'",
             [],
@@ -272,7 +298,7 @@ impl Store {
     }
 
     pub fn list_audit(&self, limit: usize) -> Result<Vec<AuditRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let mut statement = conn.prepare(
             "SELECT seq, created_at, action, actor, target, previous_value, new_value, reason, previous_hash, hash
              FROM audit_log ORDER BY seq DESC LIMIT ?1",
@@ -298,7 +324,7 @@ impl Store {
     /// Requeue experiments that were running when the process stopped. A
     /// cancel requested before the crash is honored instead of requeued.
     pub fn recover(&self) -> Result<(), StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         conn.execute(
             "UPDATE experiments
@@ -324,7 +350,7 @@ impl Store {
         idempotency_key_hash: Option<&str>,
         request_hash: &str,
     ) -> Result<CreateOutcome, StoreError> {
-        let mut conn = self.conn.lock().expect("store mutex poisoned");
+        let mut conn = self.locked();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if let Some(key_hash) = idempotency_key_hash {
             if let Some(existing) = find_by_idempotency(&tx, key_hash)? {
@@ -378,7 +404,7 @@ impl Store {
         idempotency_key_hash: Option<&str>,
         request_hash: &str,
     ) -> Result<StudyOutcome, StoreError> {
-        let mut conn = self.conn.lock().expect("store mutex poisoned");
+        let mut conn = self.locked();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if let Some(key_hash) = idempotency_key_hash {
             if let Some(existing) = find_study_by_idempotency(&tx, key_hash)? {
@@ -452,12 +478,87 @@ impl Store {
     }
 
     pub fn get_study(&self, id: &str) -> Result<Option<StudyRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         study_in_conn(&conn, id)
     }
 
+    /// Keyset page ordered by `(created_at DESC, id DESC)`. Unlike an offset
+    /// cursor, inserting a new experiment between pages cannot shift the page
+    /// boundary and hide an older row.
+    pub fn list_keyset(
+        &self,
+        status: Option<&str>,
+        limit: usize,
+        cursor: Option<(i64, &str)>,
+    ) -> Result<(Vec<ExperimentRecord>, Option<String>), StoreError> {
+        let conn = self.locked();
+        let limit = limit.clamp(1, 100) as i64;
+        let mut statement = if cursor.is_some() {
+            if let Some(_status) = status {
+                conn.prepare(
+                    "SELECT id, name, model, status, progress, cancel_requested, created_at,
+                            updated_at, request_json, error, result_json, samples_json,
+                            idempotency_key_hash, request_hash
+                     FROM experiments
+                     WHERE status = ?1
+                       AND (created_at < ?2 OR (created_at = ?2 AND id < ?3))
+                     ORDER BY created_at DESC, id DESC LIMIT ?4",
+                )?
+            } else {
+                conn.prepare(
+                    "SELECT id, name, model, status, progress, cancel_requested, created_at,
+                            updated_at, request_json, error, result_json, samples_json,
+                            idempotency_key_hash, request_hash
+                     FROM experiments
+                     WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
+                     ORDER BY created_at DESC, id DESC LIMIT ?3",
+                )?
+            }
+        } else if let Some(_status) = status {
+            conn.prepare(
+                "SELECT id, name, model, status, progress, cancel_requested, created_at,
+                        updated_at, request_json, error, result_json, samples_json,
+                        idempotency_key_hash, request_hash
+                 FROM experiments WHERE status = ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )?
+        } else {
+            conn.prepare(
+                "SELECT id, name, model, status, progress, cancel_requested, created_at,
+                        updated_at, request_json, error, result_json, samples_json,
+                        idempotency_key_hash, request_hash
+                 FROM experiments
+                 ORDER BY created_at DESC, id DESC LIMIT ?1",
+            )?
+        };
+        let rows = match (status, cursor) {
+            (Some(status), Some((created, id))) => statement
+                .query_map(params![status, created, id, limit + 1], row_to_record)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (None, Some((created, id))) => statement
+                .query_map(params![created, id, limit + 1], row_to_record)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (Some(status), None) => statement
+                .query_map(params![status, limit + 1], row_to_record)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (None, None) => statement
+                .query_map(params![limit + 1], row_to_record)?
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        let has_more = rows.len() > limit as usize;
+        let records: Vec<_> = rows.into_iter().take(limit as usize).collect();
+        let next = if has_more {
+            records
+                .last()
+                .map(|record| format!("{}:{}", record.created_at, record.id))
+        } else {
+            None
+        };
+        Ok((records, next))
+    }
+
     pub fn list_studies(&self, limit: usize) -> Result<Vec<StudyRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let limit = limit.clamp(1, 100) as i64;
         let mut statement = conn.prepare(
             "SELECT id, name, spec_json, child_ids_json, created_at, updated_at,
@@ -469,11 +570,41 @@ impl Store {
             .map_err(StoreError::from)
     }
 
+    pub fn list_studies_filtered(
+        &self,
+        status: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<StudyRecord>, StoreError> {
+        let conn = self.locked();
+        let limit = limit.clamp(1, 100);
+        let mut statement = conn.prepare(
+            "SELECT id, name, spec_json, child_ids_json, created_at, updated_at,
+                    idempotency_key_hash, request_hash
+             FROM studies ORDER BY created_at DESC, id DESC",
+        )?;
+        let rows = statement.query_map([], row_to_study)?;
+        let mut records = Vec::new();
+        for row in rows {
+            let record = row?;
+            if let Some(status) = status {
+                let children = study_children_in_conn(&conn, &record)?;
+                if crate::study::study_status(&children) != status {
+                    continue;
+                }
+            }
+            records.push(record);
+            if records.len() >= limit {
+                break;
+            }
+        }
+        Ok(records)
+    }
+
     pub fn study_children(
         &self,
         record: &StudyRecord,
     ) -> Result<Vec<ExperimentRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         study_children_in_conn(&conn, record)
     }
 
@@ -482,25 +613,52 @@ impl Store {
     /// writes only if they need a byte-for-byte frozen file, not for this
     /// transactional snapshot.
     pub fn backup_to(&self, destination: &Path, overwrite: bool) -> Result<(), StoreError> {
-        if destination.exists() {
-            if !overwrite {
-                return Err(StoreError::BackupExists);
-            }
-            std::fs::remove_file(destination).map_err(|error| {
+        if destination.exists() && !overwrite {
+            return Err(StoreError::BackupExists);
+        }
+        // Write to a sibling temp file first so a failed VACUUM never destroys
+        // the previous backup. The rename at the end is atomic on the same
+        // filesystem; the store lock is held only while the snapshot is made.
+        let parent = destination.parent().unwrap_or_else(|| Path::new("."));
+        let file_name = destination
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or(StoreError::InvalidBackupPath)?;
+        let temp = parent.join(format!(
+            ".{file_name}.aquapilot-backup-{}-{}.tmp",
+            std::process::id(),
+            unix_now()
+        ));
+        if temp.exists() {
+            std::fs::remove_file(&temp).map_err(|error| {
                 StoreError::Sqlite(rusqlite::Error::InvalidPath(error.to_string().into()))
             })?;
         }
-        let path = destination
+        let path = temp
             .to_str()
             .ok_or(StoreError::InvalidBackupPath)?
             .replace('\'', "''");
-        let conn = self.conn.lock().expect("store mutex poisoned");
-        conn.execute_batch(&format!("VACUUM INTO '{}';", path))?;
-        Ok(())
+        let result = (|| -> Result<(), StoreError> {
+            {
+                let conn = self.locked();
+                conn.execute_batch(&format!("VACUUM INTO '{}';", path))?;
+            }
+            if destination.exists() && !overwrite {
+                return Err(StoreError::BackupExists);
+            }
+            std::fs::rename(&temp, destination).map_err(|error| {
+                StoreError::Sqlite(rusqlite::Error::InvalidPath(error.to_string().into()))
+            })?;
+            Ok(())
+        })();
+        if result.is_err() && temp.exists() {
+            let _ = std::fs::remove_file(&temp);
+        }
+        result
     }
 
     pub fn get(&self, id: &str) -> Result<Option<ExperimentRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         get_in_conn(&conn, id)
     }
 
@@ -510,7 +668,7 @@ impl Store {
         limit: usize,
         offset: usize,
     ) -> Result<(Vec<ExperimentRecord>, Option<String>), StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let limit = limit.clamp(1, 100) as i64;
         let mut stmt = if let Some(_status) = status {
             conn.prepare(
@@ -547,7 +705,7 @@ impl Store {
     }
 
     pub fn claim_next(&self) -> Result<Option<ExperimentRecord>, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         let candidate: Option<String> = conn
             .query_row(
@@ -572,7 +730,7 @@ impl Store {
     }
 
     pub fn set_progress(&self, id: &str, progress: f64) -> Result<(), StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         conn.execute(
             "UPDATE experiments SET progress = ?1, updated_at = ?2
              WHERE id = ?3 AND status = 'running'",
@@ -590,7 +748,7 @@ impl Store {
         result_json: &str,
         samples_json: &str,
     ) -> Result<bool, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         let changed = conn.execute(
             "UPDATE experiments
@@ -603,7 +761,7 @@ impl Store {
     }
 
     pub fn finish_failure(&self, id: &str, error: &str) -> Result<(), StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         conn.execute(
             "UPDATE experiments
@@ -615,7 +773,7 @@ impl Store {
     }
 
     pub fn finish_cancelled(&self, id: &str) -> Result<(), StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         conn.execute(
             "UPDATE experiments
@@ -627,7 +785,7 @@ impl Store {
     }
 
     pub fn cancel(&self, id: &str) -> Result<CancelOutcome, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let now = now_unix();
         // One conditional UPDATE closes the read-then-write race between a
         // queued experiment being claimed by the worker and a cancel request.
@@ -667,7 +825,7 @@ impl Store {
     }
 
     pub fn is_cancel_requested(&self, id: &str) -> Result<bool, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let value: Option<i64> = conn
             .query_row(
                 "SELECT cancel_requested FROM experiments WHERE id = ?1",
@@ -678,8 +836,14 @@ impl Store {
         Ok(value.unwrap_or(0) != 0)
     }
 
+    pub fn study_count(&self) -> Result<usize, StoreError> {
+        let conn = self.locked();
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM studies", [], |row| row.get(0))?;
+        Ok(count as usize)
+    }
+
     pub fn active_count(&self) -> Result<usize, StoreError> {
-        let conn = self.conn.lock().expect("store mutex poisoned");
+        let conn = self.locked();
         let count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM experiments WHERE status IN ('queued', 'running')",
             [],
@@ -751,12 +915,38 @@ fn study_children_in_conn(
     conn: &Connection,
     record: &StudyRecord,
 ) -> Result<Vec<ExperimentRecord>, StoreError> {
-    let ids: Vec<String> = serde_json::from_str(&record.child_ids_json).unwrap_or_default();
+    // A study that references a child row which no longer exists is corrupt.
+    // Returning an empty/partial list here would quietly turn data loss into
+    // "empty" or "partial" study status and a plausible-looking report.
+    let spec: serde_json::Value = serde_json::from_str(&record.spec_json)
+        .map_err(|error| StoreError::Corrupt(format!("study spec_json: {error}")))?;
+    if !spec.is_object() {
+        return Err(StoreError::Corrupt(format!(
+            "study {} spec_json is not an object",
+            record.id
+        )));
+    }
+    let ids: Vec<String> = serde_json::from_str(&record.child_ids_json)
+        .map_err(|error| StoreError::Corrupt(format!("study child_ids_json: {error}")))?;
+    if ids.is_empty() {
+        return Err(StoreError::Corrupt(format!(
+            "study {} has no child experiments",
+            record.id
+        )));
+    }
     let mut children = Vec::with_capacity(ids.len());
+    let mut seen = std::collections::HashSet::new();
     for id in ids {
-        if let Some(child) = get_in_conn(conn, &id)? {
-            children.push(child);
+        if !seen.insert(id.clone()) {
+            return Err(StoreError::Corrupt(format!(
+                "study {} lists child {id} more than once",
+                record.id
+            )));
         }
+        let child = get_in_conn(conn, &id)?.ok_or_else(|| {
+            StoreError::Corrupt(format!("study {} references missing child {id}", record.id))
+        })?;
+        children.push(child);
     }
     Ok(children)
 }
@@ -836,6 +1026,10 @@ pub fn to_api_error(error: StoreError) -> ApiError {
         StoreError::BackupExists | StoreError::InvalidBackupPath => {
             ApiError::internal("BACKUP_ERROR", "backup path is invalid")
         }
+        StoreError::Corrupt(detail) => {
+            tracing::error!(detail = %detail, "stored data failed integrity check");
+            ApiError::internal("STORE_CORRUPT", "stored data failed integrity check")
+        }
     }
 }
 
@@ -875,6 +1069,162 @@ mod tests {
         let loaded = store.get("exp-1").expect("get").expect("record");
         assert_eq!(loaded.status, "queued");
         assert_eq!(loaded.name, "run-1");
+    }
+
+    #[test]
+    fn study_children_fail_closed_when_spec_or_children_are_corrupt() {
+        let store = Store::in_memory(4).expect("store");
+        store
+            .create_study(
+                "study-corrupt",
+                "corrupt",
+                "{}",
+                &[StudyChildSpec {
+                    id: "child".to_owned(),
+                    name: "child".to_owned(),
+                    model: "asm1".to_owned(),
+                    request_json: "{}".to_owned(),
+                }],
+                None,
+                "hash",
+            )
+            .expect("study");
+        {
+            let conn = store.locked();
+            conn.execute(
+                "UPDATE studies SET spec_json = 'not json' WHERE id = 'study-corrupt'",
+                [],
+            )
+            .expect("corrupt spec");
+        }
+        let record = store
+            .get_study("study-corrupt")
+            .expect("get")
+            .expect("record");
+        assert!(matches!(
+            store.study_children(&record),
+            Err(StoreError::Corrupt(_))
+        ));
+
+        {
+            let conn = store.locked();
+            conn.execute(
+                "UPDATE studies SET spec_json = '{}', child_ids_json = '[]' WHERE id = 'study-corrupt'",
+                [],
+            )
+            .expect("empty children");
+        }
+        let record = store
+            .get_study("study-corrupt")
+            .expect("get")
+            .expect("record");
+        assert!(matches!(
+            store.study_children(&record),
+            Err(StoreError::Corrupt(_))
+        ));
+
+        {
+            let conn = store.locked();
+            conn.execute(
+                "UPDATE studies SET child_ids_json = '[\"missing\"]' WHERE id = 'study-corrupt'",
+                [],
+            )
+            .expect("missing child");
+        }
+        let record = store
+            .get_study("study-corrupt")
+            .expect("get")
+            .expect("record");
+        assert!(matches!(
+            store.study_children(&record),
+            Err(StoreError::Corrupt(_))
+        ));
+    }
+
+    #[test]
+    fn study_status_filter_scans_past_the_latest_page() {
+        let store = Store::in_memory(10).expect("store");
+        let child = |id: &str| StudyChildSpec {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            model: "asm1".to_owned(),
+            request_json: "{}".to_owned(),
+        };
+        store
+            .create_study(
+                "study-a-old",
+                "old",
+                "{}",
+                &[child("old-child")],
+                None,
+                "hash-old",
+            )
+            .expect("old study");
+        let old = store.claim_next().expect("claim").expect("old child");
+        store
+            .finish_success(&old.id, "{}", "[]")
+            .expect("finish old");
+        store
+            .create_study(
+                "study-b-new",
+                "new",
+                "{}",
+                &[child("new-child")],
+                None,
+                "hash-new",
+            )
+            .expect("new study");
+
+        assert_eq!(store.list_studies(1).expect("latest").len(), 1);
+        assert_eq!(
+            store
+                .list_studies(1)
+                .expect("latest")
+                .first()
+                .map(|record| record.id.as_str()),
+            Some("study-b-new")
+        );
+        let succeeded = store
+            .list_studies_filtered(Some("succeeded"), 1)
+            .expect("succeeded");
+        assert_eq!(
+            succeeded.first().map(|record| record.id.as_str()),
+            Some("study-a-old")
+        );
+        let queued = store
+            .list_studies_filtered(Some("queued"), 1)
+            .expect("queued");
+        assert_eq!(
+            queued.first().map(|record| record.id.as_str()),
+            Some("study-b-new")
+        );
+    }
+
+    #[test]
+    fn keyset_pagination_does_not_skip_when_new_rows_arrive() {
+        let store = Store::in_memory(4).expect("store");
+        for id in ["a", "b", "c"] {
+            store
+                .create(id, id, "asm1", "{}", None, "hash")
+                .expect("create");
+        }
+        let (first, cursor) = store.list_keyset(None, 2, None).expect("first page");
+        assert_eq!(first.len(), 2);
+        let cursor = cursor.expect("second page exists");
+        let (created, id) = cursor.split_once(':').expect("cursor shape");
+        // Insert a newer row between pages. Offset pagination would shift and
+        // repeat one of the first-page rows; keyset must not.
+        store
+            .create("d-new", "d-new", "asm1", "{}", None, "hash2")
+            .expect("create");
+        let (second, next) = store
+            .list_keyset(None, 2, Some((created.parse().expect("created"), id)))
+            .expect("second page");
+        assert_eq!(second.len(), 1);
+        assert!(next.is_none());
+        assert!(!second
+            .iter()
+            .any(|record| first.iter().any(|first| first.id == record.id)));
     }
 
     #[test]
@@ -947,22 +1297,54 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("dir");
         let source = dir.join("source.sqlite");
         let backup = dir.join("backup.sqlite");
-        let store = Store::open(&source, 2).expect("open");
-        store
-            .create("exp-1", "run-1", "asm1", "body", None, "hash-1")
-            .expect("create");
-        assert!(store.backup_to(&backup, false).is_ok());
+        {
+            let store = Store::open(&source, 2).expect("open");
+            store
+                .create("exp-1", "run-1", "asm1", "body", None, "hash-1")
+                .expect("create");
+        }
+        let read_only = Store::open_read_only(&source).expect("read-only open");
+        assert!(read_only.backup_to(&backup, false).is_ok());
         let restored = Store::open(&backup, 1).expect("open backup");
         let record = restored
             .get("exp-1")
             .expect("get")
             .expect("record in backup");
         assert_eq!(record.name, "run-1");
-        assert!(store.backup_to(&backup, false).is_err());
-        assert!(store.backup_to(&backup, true).is_ok());
+        assert!(read_only.backup_to(&backup, false).is_err());
+        assert!(read_only.backup_to(&backup, true).is_ok());
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(dir.join(format!("source.sqlite{suffix}")));
             let _ = std::fs::remove_file(dir.join(format!("backup.sqlite{suffix}")));
+        }
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn read_only_backup_does_not_create_service_schema() {
+        let dir = std::env::temp_dir().join(format!("aquapilot-store-ro-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let source = dir.join("foreign.sqlite");
+        let backup = dir.join("foreign-backup.sqlite");
+        {
+            let conn = Connection::open(&source).expect("open foreign");
+            conn.execute_batch("CREATE TABLE sentinel (id INTEGER PRIMARY KEY);")
+                .expect("create sentinel");
+        }
+        let read_only = Store::open_read_only(&source).expect("read-only open");
+        read_only.backup_to(&backup, false).expect("backup");
+        let conn = Connection::open(&source).expect("reopen foreign");
+        let tables: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .expect("prepare")
+            .query_map([], |row| row.get(0))
+            .expect("query")
+            .collect::<Result<_, _>>()
+            .expect("tables");
+        assert_eq!(tables, vec!["sentinel".to_owned()]);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(dir.join(format!("foreign.sqlite{suffix}")));
+            let _ = std::fs::remove_file(dir.join(format!("foreign-backup.sqlite{suffix}")));
         }
         let _ = std::fs::remove_dir(&dir);
     }

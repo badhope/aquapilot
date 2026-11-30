@@ -16,7 +16,20 @@ pub fn spawn_worker(store: Store) -> thread::JoinHandle<()> {
 fn worker_loop(store: Store) {
     loop {
         match store.claim_next() {
-            Ok(Some(record)) => execute(&store, record),
+            Ok(Some(record)) => {
+                let id = record.id.clone();
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    execute(&store, record)
+                }));
+                if outcome.is_err() {
+                    tracing::error!(experiment = %id, "experiment worker panicked");
+                    persist_failure(
+                        &store,
+                        &id,
+                        "experiment worker panicked; inspect the service log and retry",
+                    );
+                }
+            }
             Ok(None) => thread::sleep(Duration::from_millis(200)),
             Err(error) => {
                 tracing::error!(error = %error, "failed to claim experiment");
@@ -31,7 +44,7 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
     let request: ExperimentRequest = match serde_json::from_str(&record.request_json) {
         Ok(request) => request,
         Err(error) => {
-            let _ = store.finish_failure(&id, &format!("stored request is invalid: {error}"));
+            persist_failure(store, &id, &format!("stored request is invalid: {error}"));
             return;
         }
     };
@@ -45,16 +58,14 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
             let result_json = match serde_json::to_string(&result.snapshot) {
                 Ok(json) => json,
                 Err(error) => {
-                    let _ =
-                        store.finish_failure(&id, &format!("result serialization failed: {error}"));
+                    persist_failure(store, &id, &format!("result serialization failed: {error}"));
                     return;
                 }
             };
             let samples_json = match serde_json::to_string(&result.samples) {
                 Ok(json) => json,
                 Err(error) => {
-                    let _ =
-                        store.finish_failure(&id, &format!("sample serialization failed: {error}"));
+                    persist_failure(store, &id, &format!("sample serialization failed: {error}"));
                     return;
                 }
             };
@@ -62,15 +73,38 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
                 let _ = store.finish_cancelled(&id);
                 tracing::info!(experiment = %id, "experiment cancelled at end of run");
             } else {
-                match store.finish_success(&id, &result_json, &samples_json) {
-                    Ok(true) => tracing::info!(experiment = %id, "experiment succeeded"),
-                    Ok(false) => {
-                        let _ = store.finish_cancelled(&id);
-                        tracing::info!(experiment = %id, "experiment cancelled at commit");
+                let mut committed = false;
+                let mut last_error = None;
+                for attempt in 0..3 {
+                    match store.finish_success(&id, &result_json, &samples_json) {
+                        Ok(true) => {
+                            committed = true;
+                            tracing::info!(experiment = %id, "experiment succeeded");
+                            break;
+                        }
+                        Ok(false) => {
+                            let _ = store.finish_cancelled(&id);
+                            tracing::info!(experiment = %id, "experiment cancelled at commit");
+                            break;
+                        }
+                        Err(error) => {
+                            last_error = Some(error);
+                            if attempt < 2 {
+                                thread::sleep(Duration::from_millis(200 * (attempt + 1) as u64));
+                            }
+                        }
                     }
-                    Err(error) => {
-                        tracing::error!(experiment = %id, error = %error, "failed to persist result");
-                    }
+                }
+                if let Some(error) = last_error.filter(|_| !committed) {
+                    tracing::error!(experiment = %id, error = %error, "failed to persist result");
+                    // Leaving a `running` row forever is worse than a truthful
+                    // failure: the result is already known but could not be
+                    // committed. Try to close the row so the queue advances.
+                    persist_failure(
+                        store,
+                        &id,
+                        &format!("result produced but could not be persisted: {error}"),
+                    );
                 }
             }
         }
@@ -83,9 +117,23 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
                 let _ = store.finish_cancelled(&id);
                 tracing::info!(experiment = %id, "experiment cancelled after model error");
             } else {
-                let _ = store.finish_failure(&id, &error.to_string());
+                persist_failure(store, &id, &error.to_string());
                 tracing::warn!(experiment = %id, error = %error, "experiment failed");
             }
         }
     }
+}
+
+/// Close a failed experiment even if SQLite is briefly busy or in WAL
+/// recovery. Leaving the row `running` forever would stall the queue.
+fn persist_failure(store: &Store, id: &str, error: &str) {
+    for attempt in 0..3 {
+        if store.finish_failure(id, error).is_ok() {
+            return;
+        }
+        if attempt < 2 {
+            thread::sleep(Duration::from_millis(200 * (attempt + 1) as u64));
+        }
+    }
+    tracing::error!(experiment = %id, "could not persist failure state after retries");
 }

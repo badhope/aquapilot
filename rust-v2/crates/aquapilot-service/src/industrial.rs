@@ -49,14 +49,47 @@ pub struct Point {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WriteRequest {
     pub point_id: String,
-    #[serde(default)]
     pub value: f64,
     #[serde(default)]
     pub client_id: String,
     #[serde(default)]
     pub reason: String,
+}
+
+fn mark_adapter_points_bad(points: &mut [Point], adapter: &str) {
+    for point in points.iter_mut().filter(|point| point.adapter == adapter) {
+        point.quality = "bad".to_owned();
+    }
+}
+
+fn apply_point_reading(point: &mut Point, value: f64, adapter_ok: bool) -> bool {
+    let finite = value.is_finite();
+    let in_range = finite && value >= point.min && value <= point.max;
+    // A NaN/Inf reading is not a measurement. Keep the last known numeric
+    // value and mark it bad instead of poisoning the point image with a
+    // non-serializable number.
+    if finite {
+        point.value = value;
+    }
+    point.quality = if adapter_ok && in_range {
+        "good".to_owned()
+    } else {
+        "bad".to_owned()
+    };
+    in_range
+}
+
+fn mqtt_mapping_number(mapping: &Value, key: &str, default: f64) -> Result<f64, String> {
+    match mapping.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| format!("mqtt mapping {key} must be a finite number")),
+    }
 }
 
 impl IndustrialHub {
@@ -140,6 +173,11 @@ impl IndustrialHub {
             return;
         };
         if real.error.is_some() {
+            return;
+        }
+        if real.config.get("modbus").is_none() {
+            self.spawn_mqtt_consumer();
+            self.spawn_opcua_consumer();
             return;
         }
         if tokio::runtime::Handle::try_current().is_err() {
@@ -228,13 +266,26 @@ impl IndustrialHub {
     }
 
     fn set_opcua_state(&self, patch: Value) {
-        let mut runtime = self.opcua_runtime.lock().expect("opcua runtime mutex");
-        if let (Some(target), Some(source)) = (runtime.as_object_mut(), patch.as_object()) {
-            for (key, value) in source {
-                target.insert(key.clone(), value.clone());
+        let disconnected = patch.get("connected") == Some(&Value::Bool(false));
+        {
+            let mut runtime = self
+                .opcua_runtime
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let (Some(target), Some(source)) = (runtime.as_object_mut(), patch.as_object()) {
+                for (key, value) in source {
+                    target.insert(key.clone(), value.clone());
+                }
+            } else {
+                *runtime = patch;
             }
-        } else {
-            *runtime = patch;
+        }
+        if disconnected {
+            let mut points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            mark_adapter_points_bad(&mut points, "opcua");
         }
     }
 
@@ -242,26 +293,48 @@ impl IndustrialHub {
         let mut accepted = Vec::new();
         let mut bad = 0_u64;
         {
-            let mut points = self.points.lock().expect("industrial points mutex");
+            let mut points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             for value in values {
                 let Some(point_id) = value["point_id"].as_str() else {
                     bad += 1;
                     continue;
                 };
-                let Some(reading) = value["value"].as_f64() else {
-                    bad += 1;
-                    continue;
-                };
+                let reading = value["value"].as_f64();
                 if let Some(point) = points.iter_mut().find(|point| point.id == point_id) {
-                    point.value = reading;
-                    point.quality = "good".to_owned();
-                    accepted.push(json!({"point_id": point_id, "value": reading}));
+                    if let Some(reading) = reading {
+                        let good = apply_point_reading(point, reading, true);
+                        if !good {
+                            bad += 1;
+                        }
+                        accepted.push(json!({
+                            "point_id": point_id,
+                            "value": reading,
+                            "quality": if good { "good" } else { "bad" },
+                        }));
+                    } else {
+                        // A subscription item with Bad status has no numeric
+                        // value. Keep the last finite image but do not leave it
+                        // labelled good.
+                        point.quality = "bad".to_owned();
+                        bad += 1;
+                        accepted.push(json!({
+                            "point_id": point_id,
+                            "value": null,
+                            "quality": "bad",
+                        }));
+                    }
                 } else {
                     bad += 1;
                 }
             }
         }
-        let mut runtime = self.opcua_runtime.lock().expect("opcua runtime mutex");
+        let mut runtime = self
+            .opcua_runtime
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let counter = if runtime["transport"] == "subscription" {
             "notifications"
         } else {
@@ -289,12 +362,13 @@ impl IndustrialHub {
         runtime["last_read_at_unix"] = json!(unix_now());
         runtime["connected"] = json!(true);
         runtime["state"] = json!("connected");
+        runtime["error"] = Value::Null;
     }
 
     pub fn opcua_runtime(&self) -> Value {
         self.opcua_runtime
             .lock()
-            .expect("opcua runtime mutex")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -308,7 +382,8 @@ impl IndustrialHub {
         let Some(mqtt) = real.config.get("mqtt").cloned() else {
             return;
         };
-        if mqtt_runtime_config(&real.config)["state"] == "disabled" {
+        let runtime_state = mqtt_runtime_config(&real.config)["state"].clone();
+        if runtime_state == "disabled" || runtime_state == "error" {
             return;
         }
         if tokio::runtime::Handle::try_current().is_err() {
@@ -344,55 +419,109 @@ impl IndustrialHub {
     }
 
     fn set_mqtt_state(&self, patch: Value) {
-        let mut runtime = self.mqtt_runtime.lock().expect("mqtt runtime mutex");
-        if let (Some(target), Some(source)) = (runtime.as_object_mut(), patch.as_object()) {
-            for (key, value) in source {
-                target.insert(key.clone(), value.clone());
+        let disconnected = patch.get("connected") == Some(&Value::Bool(false));
+        {
+            let mut runtime = self
+                .mqtt_runtime
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let (Some(target), Some(source)) = (runtime.as_object_mut(), patch.as_object()) {
+                for (key, value) in source {
+                    target.insert(key.clone(), value.clone());
+                }
+            } else {
+                *runtime = patch;
             }
-        } else {
-            *runtime = patch;
+        }
+        if disconnected {
+            let mut points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            mark_adapter_points_bad(&mut points, "mqtt");
         }
     }
 
     fn apply_mqtt_message(&self, mqtt: &Value, topic: &str, payload: &[u8]) {
         match self.decode_mqtt_reading(mqtt, topic, payload) {
             Ok((point_id, value)) => {
-                let updated = {
-                    let mut points = self.points.lock().expect("industrial points mutex");
+                let (updated, in_range) = {
+                    let mut points = self
+                        .points
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     if let Some(point) = points.iter_mut().find(|point| point.id == point_id) {
-                        point.value = value;
-                        point.quality = "good".to_owned();
-                        true
+                        let in_range = apply_point_reading(point, value, true);
+                        (true, in_range)
                     } else {
-                        false
+                        (false, false)
                     }
                 };
                 if updated {
                     self.set_mqtt_state(json!({
                         "state": "connected",
                         "connected": true,
+                        "error": null,
                         "last_topic": topic,
                         "last_point_id": point_id,
                         "last_value": value,
                         "last_message_at_unix": unix_now(),
                     }));
-                    let mut runtime = self.mqtt_runtime.lock().expect("mqtt runtime mutex");
+                    let mut runtime = self
+                        .mqtt_runtime
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     let messages = runtime["messages"].as_u64().unwrap_or(0) + 1;
                     runtime["messages"] = json!(messages);
+                    if !in_range {
+                        runtime["bad_values"] =
+                            json!(runtime["bad_values"].as_u64().unwrap_or(0) + 1);
+                        runtime["last_error"] = json!("decoded value is outside the point range");
+                        runtime["last_error_topic"] = json!(topic);
+                        runtime["last_error_at_unix"] = json!(unix_now());
+                    }
                 } else {
                     self.mqtt_bad_payload(
+                        mqtt,
                         topic,
                         format!("point {point_id} is not in the adapter image"),
                     );
                 }
             }
-            Err(error) => self.mqtt_bad_payload(topic, error),
+            Err(error) => self.mqtt_bad_payload(mqtt, topic, error),
         }
     }
 
-    fn mqtt_bad_payload(&self, topic: &str, error: String) {
+    fn mqtt_bad_payload(&self, mqtt: &Value, topic: &str, error: String) {
         tracing::warn!("MQTT payload rejected on {topic}: {error}");
-        let mut runtime = self.mqtt_runtime.lock().expect("mqtt runtime mutex");
+        let mapped_points: Vec<String> = mqtt
+            .get("read")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|read| {
+                let read_topic = read["topic"].as_str().map(str::trim).unwrap_or("");
+                read_topic == topic || topic_matches(read_topic, topic)
+            })
+            .filter_map(|read| read["point_id"].as_str().map(str::trim))
+            .map(str::to_owned)
+            .collect();
+        if !mapped_points.is_empty() {
+            let mut points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for point in points
+                .iter_mut()
+                .filter(|point| mapped_points.iter().any(|id| id == &point.id))
+            {
+                point.quality = "bad".to_owned();
+            }
+        }
+        let mut runtime = self
+            .mqtt_runtime
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         runtime["bad_payloads"] = json!(runtime["bad_payloads"].as_u64().unwrap_or(0) + 1);
         runtime["last_error"] = json!(error);
         runtime["last_error_topic"] = json!(topic);
@@ -412,36 +541,45 @@ impl IndustrialHub {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let mapping = body
-            .get("point_id")
-            .and_then(Value::as_str)
-            .and_then(|id| reads.iter().find(|read| read["point_id"] == id))
-            .or_else(|| {
-                reads
-                    .iter()
-                    .find(|read| read["topic"].as_str() == Some(topic))
+        let topic_mappings: Vec<&Value> = reads
+            .iter()
+            .filter(|read| {
+                let read_topic = read["topic"].as_str().map(str::trim).unwrap_or("");
+                read_topic == topic || topic_matches(read_topic, topic)
             })
-            .or_else(|| {
-                reads
-                    .iter()
-                    .find(|read| topic_matches(read["topic"].as_str().unwrap_or(""), topic))
-            });
-        let Some(mapping) = mapping else {
-            return Err(format!("no mqtt.read mapping for topic {topic}"));
+            .collect();
+        let body_point_id = body.get("point_id").and_then(Value::as_str).map(str::trim);
+        let mapping = match body_point_id {
+            Some(point_id) => topic_mappings
+                .iter()
+                .copied()
+                .find(|mapping| mapping["point_id"].as_str().map(str::trim) == Some(point_id))
+                .ok_or_else(|| format!("point_id {point_id} is not authorized on topic {topic}"))?,
+            None if topic_mappings.len() == 1 => topic_mappings[0],
+            None => {
+                return Err(format!(
+                    "topic {topic} maps {} points; payload must include point_id",
+                    topic_mappings.len()
+                ))
+            }
         };
-        let point_id = body
-            .get("point_id")
-            .and_then(Value::as_str)
-            .or_else(|| mapping["point_id"].as_str())
+        let point_id = mapping["point_id"]
+            .as_str()
             .ok_or("mapping has no point_id")?
+            .trim()
             .to_owned();
         let path = mapping
             .get("value_path")
             .or_else(|| mapping.get("path"))
-            .and_then(Value::as_str);
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|path| !path.is_empty());
         let raw = match path {
             Some(path) => body
-                .pointer(&format!("/{}", path.replace('.', "/")))
+                .pointer(&format!(
+                    "/{}",
+                    path.trim_start_matches('/').replace('.', "/")
+                ))
                 .and_then(Value::as_f64),
             None => body
                 .get("value")
@@ -454,8 +592,11 @@ impl IndustrialHub {
                 path.map(|path| format!(" at {path}")).unwrap_or_default()
             )
         })?;
-        let scale = mapping.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-        let offset = mapping.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
+        let scale = mqtt_mapping_number(mapping, "scale", 1.0)?;
+        if scale == 0.0 {
+            return Err("MQTT mapping scale must be non-zero".to_owned());
+        }
+        let offset = mqtt_mapping_number(mapping, "offset", 0.0)?;
         let value = raw * scale + offset;
         if !value.is_finite() {
             return Err("decoded MQTT value is not finite".to_owned());
@@ -466,7 +607,7 @@ impl IndustrialHub {
     pub fn mqtt_runtime(&self) -> Value {
         self.mqtt_runtime
             .lock()
-            .expect("mqtt runtime mutex")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
@@ -485,7 +626,7 @@ impl IndustrialHub {
                 error.clone(),
             ));
         }
-        let check = gateway::check_config_excluding(&real.config, &real.source, &["opcua"]);
+        let check = gateway::check_config_excluding(&real.config, &real.source, &["opcua", "mqtt"]);
         let failed: Vec<&str> = check["adapters"]
             .as_array()
             .into_iter()
@@ -493,7 +634,10 @@ impl IndustrialHub {
             .filter(|adapter| adapter["connected"].as_bool() != Some(true))
             .filter_map(|adapter| adapter["kind"].as_str())
             .collect();
-        let mut points = self.points.lock().expect("industrial points mutex");
+        let mut points = self
+            .points
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for adapter in check["adapters"].as_array().into_iter().flatten() {
             let adapter_kind = adapter["kind"].as_str().unwrap_or("");
             let adapter_ok = adapter["connected"].as_bool() == Some(true);
@@ -505,8 +649,7 @@ impl IndustrialHub {
                     continue;
                 };
                 if let Some(point) = points.iter_mut().find(|point| point.id == id) {
-                    point.value = reading;
-                    point.quality = if adapter_ok { "good" } else { "bad" }.to_owned();
+                    apply_point_reading(point, reading, adapter_ok);
                 }
             }
             if !adapter_ok {
@@ -524,19 +667,25 @@ impl IndustrialHub {
             }
         }
         drop(points);
-        *self.last_check.lock().expect("industrial check mutex") = Some(check.clone());
+        *self
+            .last_check
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(check.clone());
         Ok(check)
     }
 
     pub fn last_check(&self) -> Option<Value> {
         self.last_check
             .lock()
-            .expect("industrial check mutex")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
     }
 
     pub fn points(&self) -> Vec<Point> {
-        self.points.lock().expect("industrial points mutex").clone()
+        self.points
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub fn adapters(&self) -> Value {
@@ -566,6 +715,30 @@ impl IndustrialHub {
                                 json!(mqtt_runtime["connected"].as_bool() == Some(true));
                             adapter["runtime"] = mqtt_runtime.clone();
                         }
+                    }
+                    if real.config.get("mqtt").is_some()
+                        && mqtt_runtime["state"] != "disabled"
+                        && !list.iter().any(|adapter| adapter["kind"] == "mqtt")
+                    {
+                        let mqtt = real.config.get("mqtt").unwrap_or(&Value::Null);
+                        let mut adapter = json!({
+                            "kind": "mqtt",
+                            "mode": "real-mqtt-runtime",
+                            "endpoint": mqtt.get("broker").and_then(Value::as_str).unwrap_or(""),
+                            "connected": mqtt_runtime["connected"].as_bool() == Some(true),
+                            "points": points.iter().filter(|point| point.adapter == "mqtt").count(),
+                            "runtime": mqtt_runtime.clone(),
+                            "error": mqtt_runtime["error"].clone(),
+                        });
+                        if let (Some(target), Some(security)) = (
+                            adapter.as_object_mut(),
+                            crate::gateway::mqtt_summary(mqtt).as_object(),
+                        ) {
+                            for (key, value) in security {
+                                target.insert(key.clone(), value.clone());
+                            }
+                        }
+                        list.push(adapter);
                     }
                     if real.config.get("opcua").is_some()
                         && !list.iter().any(|adapter| adapter["kind"] == "opcua")
@@ -603,7 +776,25 @@ impl IndustrialHub {
                             "simulated": false,
                             "points": points.iter().filter(|point| point.adapter == kind).count(),
                         });
+                        if kind == "mqtt" {
+                            adapter["connected"] =
+                                json!(mqtt_runtime["connected"].as_bool() == Some(true));
+                            adapter["runtime"] = mqtt_runtime.clone();
+                            adapter["error"] = mqtt_runtime["error"].clone();
+                            if let (Some(target), Some(security)) = (
+                                adapter.as_object_mut(),
+                                crate::gateway::mqtt_summary(config).as_object(),
+                            ) {
+                                for (key, value) in security {
+                                    target.insert(key.clone(), value.clone());
+                                }
+                            }
+                        }
                         if kind == "opcua" {
+                            adapter["connected"] =
+                                json!(opcua_runtime["connected"].as_bool() == Some(true));
+                            adapter["runtime"] = opcua_runtime.clone();
+                            adapter["error"] = opcua_runtime["error"].clone();
                             if let (Some(target), Some(security)) = (
                                 adapter.as_object_mut(),
                                 crate::opcua::summary(config).as_object(),
@@ -618,26 +809,37 @@ impl IndustrialHub {
                 }
                 Value::Array(list)
             };
-            let protocol_connected = check
-                .as_ref()
-                .and_then(|value| value["adapters"].as_array())
-                .map(|adapters| {
-                    adapters
-                        .iter()
-                        .all(|adapter| adapter["connected"].as_bool() == Some(true))
-                })
-                .unwrap_or(true);
             let mqtt_required = mqtt_runtime["state"] != "disabled";
             let mqtt_connected =
                 !mqtt_required || mqtt_runtime["connected"].as_bool() == Some(true);
             let opcua_required = opcua_runtime["state"] != "disabled";
             let opcua_connected =
                 !opcua_required || opcua_runtime["connected"].as_bool() == Some(true);
+            let config_error = real.error.is_some();
+            let sync_required = real.config.get("modbus").is_some();
+            let any_active = real.config.get("modbus").is_some() || mqtt_required || opcua_required;
+            let protocol_connected = if config_error {
+                false
+            } else if sync_required {
+                check
+                    .as_ref()
+                    .and_then(|value| value["adapters"].as_array())
+                    .map(|adapters| {
+                        !adapters.is_empty()
+                            && adapters
+                                .iter()
+                                .all(|adapter| adapter["connected"].as_bool() == Some(true))
+                    })
+                    .unwrap_or(false)
+            } else {
+                true
+            };
             return json!({
                 "adapters": adapters,
                 "real": true,
                 "source": real.source,
-                "all_connected": protocol_connected && mqtt_connected && opcua_connected,
+                "config_error": config_error,
+                "all_connected": any_active && !config_error && protocol_connected && mqtt_connected && opcua_connected,
                 "last_check": check,
                 "mqtt_runtime": mqtt_runtime,
                 "opcua_runtime": opcua_runtime,
@@ -678,11 +880,32 @@ impl IndustrialHub {
                 "value must be a finite number",
             ));
         }
+        let client_id = request.client_id.trim();
+        if client_id.chars().count() > 64 || client_id.chars().any(char::is_control) {
+            return Err(ApiError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_CLIENT_ID",
+                "Invalid client id",
+                "client_id must be at most 64 characters without control characters",
+            ));
+        }
+        if request.reason.chars().count() > 400 || request.reason.chars().any(char::is_control) {
+            return Err(ApiError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_REASON",
+                "Invalid write reason",
+                "reason must be at most 400 characters without control characters",
+            ));
+        }
+        let requested_point_id = request.point_id.trim().to_owned();
         let (point_id, min, max, writable) = {
-            let points = self.points.lock().expect("industrial points mutex");
+            let points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let point = points
                 .iter()
-                .find(|point| point.id == request.point_id)
+                .find(|point| point.id == requested_point_id)
                 .ok_or_else(|| {
                     ApiError::new(
                         axum::http::StatusCode::NOT_FOUND,
@@ -719,42 +942,95 @@ impl IndustrialHub {
         } else {
             Value::Null
         };
+        // A Modbus register stores a quantized integer. Mirror and audit the
+        // value that was actually encoded, not the floating-point request.
+        let applied_value = field_write
+            .get("applied_value")
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite())
+            .unwrap_or(request.value);
         let (updated, old_value) = {
-            let mut points = self.points.lock().expect("industrial points mutex");
-            let point = points
-                .iter_mut()
-                .find(|point| point.id == point_id)
-                .expect("validated point must still exist");
+            let mut points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(point) = points.iter_mut().find(|point| point.id == point_id) else {
+                return Err(ApiError::internal(
+                    "POINT_DISAPPEARED",
+                    format!(
+                        "point {point_id} disappeared from the adapter image after the field write; verify the field state before retrying"
+                    ),
+                ));
+            };
             let old_value = point.value;
-            point.value = request.value;
+            point.value = applied_value;
             (point.clone(), old_value)
         };
-        let reason = if request.reason.trim().is_empty() {
+        let mut reason = if request.reason.trim().is_empty() {
             "operator write".to_owned()
         } else {
             request.reason.trim().to_owned()
         };
-        let record = self
-            .store
-            .append_audit(
-                "industrial.write",
-                actor,
-                &point_id,
-                Some(old_value),
-                Some(request.value),
-                &reason,
-            )
-            .map_err(|error| {
-                ApiError::new(
+        // `client_id` is caller-supplied correlation metadata, not an identity:
+        // keep the authenticated actor as the audit subject and record client_id
+        // in the reason instead of silently dropping the field.
+        if !client_id.is_empty() {
+            reason.push_str(&format!("; client_id={client_id}"));
+        }
+        let record = match self.store.append_audit(
+            "industrial.write",
+            actor,
+            &point_id,
+            Some(old_value),
+            Some(applied_value),
+            &reason,
+        ) {
+            Ok(record) => record,
+            Err(error) => {
+                let physical_applied = !field_write.is_null();
+                let mut points = self
+                    .points
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(point) = points.iter_mut().find(|point| point.id == point_id) {
+                    if point.value == applied_value && !physical_applied {
+                        point.value = old_value;
+                    }
+                }
+                tracing::error!(
+                    point = %point_id,
+                    physical_applied,
+                    error = %error,
+                    "write audit failed; mirror handling reflects physical write"
+                );
+                let detail = if physical_applied {
+                    format!(
+                        "{error}; physical field write already applied; mirror keeps the written value; do not blindly retry"
+                    )
+                } else {
+                    error.to_string()
+                };
+                return Err(ApiError::new(
                     axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-                    "AUDIT_WRITE_FAILED",
-                    "Write audit failed",
-                    error.to_string(),
-                )
-            })?;
+                    if physical_applied {
+                        "AUDIT_WRITE_FAILED_PHYSICAL_APPLIED"
+                    } else {
+                        "AUDIT_WRITE_FAILED"
+                    },
+                    if physical_applied {
+                        "Physical write applied but audit failed"
+                    } else {
+                        "Write audit failed"
+                    },
+                    detail,
+                ));
+            }
+        };
         Ok(json!({
             "point": updated,
             "previous_value": old_value,
+            "requested_value": request.value,
+            "applied_value": applied_value,
             "field_write": field_write,
             "audit": record,
         }))
@@ -782,7 +1058,7 @@ impl IndustrialHub {
             .map(|writes| {
                 writes
                     .iter()
-                    .any(|write| write["point_id"].as_str() == Some(point_id))
+                    .any(|write| write["point_id"].as_str().map(str::trim) == Some(point_id))
             })
             .unwrap_or(false);
         let modbus_mapped = real
@@ -793,7 +1069,7 @@ impl IndustrialHub {
             .map(|writes| {
                 writes
                     .iter()
-                    .any(|write| write["point_id"].as_str() == Some(point_id))
+                    .any(|write| write["point_id"].as_str().map(str::trim) == Some(point_id))
             })
             .unwrap_or(false);
         if opcua_mapped && modbus_mapped {
@@ -818,7 +1094,7 @@ impl IndustrialHub {
                         error,
                     )
                 })?;
-            return Ok(json!({"protocol": "opcua", "detail": detail}));
+            return Ok(json!({"protocol": "opcua", "detail": detail, "applied_value": value}));
         }
         if !modbus_mapped {
             return Err(ApiError::conflict(
@@ -843,17 +1119,86 @@ impl IndustrialHub {
             })?;
         let mapping = writes
             .iter()
-            .find(|mapping| mapping.get("point_id").and_then(Value::as_str) == Some(point_id))
+            .find(|mapping| {
+                mapping
+                    .get("point_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    == Some(point_id)
+            })
             .ok_or_else(|| {
                 ApiError::conflict(
                     "POINT_NOT_MAPPED",
                     format!("{point_id} has no modbus.write mapping"),
                 )
             })?;
-        let register = mapping.get("register").and_then(Value::as_u64).unwrap_or(0) as u16;
-        let scale = mapping.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-        let offset = mapping.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
-        if scale == 0.0 || !scale.is_finite() || !offset.is_finite() {
+        let register = mapping
+            .get("register")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| {
+                ApiError::new(
+                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    "GATEWAY_WRITE_MAPPING",
+                    "Invalid modbus.write mapping",
+                    format!("{point_id} mapping must declare register 0..65535"),
+                )
+            })?;
+        if register > u16::MAX as u64 {
+            return Err(ApiError::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "GATEWAY_WRITE_MAPPING",
+                "Invalid modbus.write mapping",
+                format!("{point_id} register {register} is outside 0..65535"),
+            ));
+        }
+        let unit_raw = match modbus.get("unit") {
+            None | Some(Value::Null) => 1,
+            Some(value) => value.as_u64().ok_or_else(|| {
+                ApiError::new(
+                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    "GATEWAY_WRITE_MAPPING",
+                    "Invalid modbus.unit",
+                    "modbus.unit must be the integer 0..255",
+                )
+            })?,
+        };
+        if unit_raw > u8::MAX as u64 {
+            return Err(ApiError::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "GATEWAY_WRITE_MAPPING",
+                "Invalid modbus.unit",
+                format!("modbus.unit {unit_raw} is outside 0..255"),
+            ));
+        }
+        let scale = match mapping.get("scale") {
+            None | Some(Value::Null) => 1.0,
+            Some(value) => value
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| {
+                    ApiError::new(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        "GATEWAY_WRITE_MAPPING",
+                        "Invalid modbus.write scale",
+                        "scale must be a finite number",
+                    )
+                })?,
+        };
+        let offset = match mapping.get("offset") {
+            None | Some(Value::Null) => 0.0,
+            Some(value) => value
+                .as_f64()
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| {
+                    ApiError::new(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        "GATEWAY_WRITE_MAPPING",
+                        "Invalid modbus.write offset",
+                        "offset must be a finite number",
+                    )
+                })?,
+        };
+        if scale == 0.0 {
             return Err(ApiError::new(
                 axum::http::StatusCode::SERVICE_UNAVAILABLE,
                 "GATEWAY_WRITE_MAPPING",
@@ -870,25 +1215,53 @@ impl IndustrialHub {
                 format!("raw={raw} from value={value}"),
             ));
         }
-        let endpoint = modbus.get("endpoint").and_then(Value::as_str).unwrap_or("");
-        let unit = modbus.get("unit").and_then(Value::as_u64).unwrap_or(1) as u8;
-        let timeout = Duration::from_millis(
-            (modbus
-                .get("timeout_seconds")
-                .and_then(Value::as_f64)
-                .unwrap_or(2.0)
-                * 1000.0)
-                .clamp(200.0, 30_000.0) as u64,
-        );
-        gateway::modbus_write(endpoint, unit, timeout, register, raw as u16).map_err(|error| {
-            ApiError::new(
-                axum::http::StatusCode::BAD_GATEWAY,
-                "GATEWAY_WRITE_FAILED",
-                "Real Modbus write failed",
-                error,
-            )
-        })?;
-        Ok(json!({"protocol": "modbus", "register": register, "raw": raw}))
+        let endpoint = modbus
+            .get("endpoint")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if endpoint.is_empty() {
+            return Err(ApiError::new(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "GATEWAY_WRITE_MAPPING",
+                "Invalid modbus.endpoint",
+                "modbus.endpoint must not be empty",
+            ));
+        }
+        let unit = unit_raw as u8;
+        let timeout_seconds = match modbus.get("timeout_seconds") {
+            None | Some(Value::Null) => 2.0,
+            Some(value) => value
+                .as_f64()
+                .filter(|value| value.is_finite() && *value > 0.0)
+                .ok_or_else(|| {
+                    ApiError::new(
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                        "GATEWAY_WRITE_MAPPING",
+                        "Invalid modbus.timeout_seconds",
+                        "timeout_seconds must be a finite positive number",
+                    )
+                })?,
+        };
+        let timeout =
+            Duration::from_millis((timeout_seconds * 1000.0).clamp(200.0, 30_000.0) as u64);
+        gateway::modbus_write(endpoint, unit, timeout, register as u16, raw as u16).map_err(
+            |error| {
+                ApiError::new(
+                    axum::http::StatusCode::BAD_GATEWAY,
+                    "GATEWAY_WRITE_FAILED",
+                    "Real Modbus write failed",
+                    error,
+                )
+            },
+        )?;
+        let applied_value = raw * scale + offset;
+        Ok(json!({
+            "protocol": "modbus",
+            "register": register,
+            "raw": raw,
+            "applied_value": applied_value
+        }))
     }
 
     pub fn audit(&self, limit: usize) -> Result<Vec<AuditRecord>, ApiError> {
@@ -952,15 +1325,30 @@ fn opcua_runtime_config(config: &Value) -> Value {
 }
 
 fn mqtt_runtime_config(config: &Value) -> Value {
-    let topics = gateway::mqtt_topics(config.get("mqtt").unwrap_or(&Value::Null));
+    let Some(mqtt) = config.get("mqtt") else {
+        return json!({"state": "disabled", "connected": false, "messages": 0, "bad_payloads": 0, "bad_values": 0, "topics": []});
+    };
+    if mqtt.get("enabled").and_then(Value::as_bool) == Some(false) {
+        return json!({"state": "disabled", "connected": false, "messages": 0, "bad_payloads": 0, "bad_values": 0, "topics": []});
+    }
+    let topics = gateway::mqtt_topics(mqtt);
     if topics.is_empty() {
-        return json!({"state": "disabled", "connected": false, "messages": 0, "bad_payloads": 0, "topics": []});
+        return json!({
+            "state": "error",
+            "connected": false,
+            "messages": 0,
+            "bad_payloads": 0,
+            "bad_values": 0,
+            "topics": [],
+            "error": "mqtt topics/read[].topic is empty; nothing to subscribe"
+        });
     }
     let mut runtime = json!({
         "state": "starting",
         "connected": false,
         "messages": 0,
         "bad_payloads": 0,
+        "bad_values": 0,
         "topics": topics,
         "last_topic": Value::Null,
         "last_point_id": Value::Null,
@@ -1301,12 +1689,189 @@ mod tests {
     }
 
     #[test]
+    fn mqtt_single_level_wildcard_does_not_match_deeper_topics() {
+        assert!(topic_matches("telemetry/+", "telemetry/cod"));
+        assert!(!topic_matches("telemetry/+", "telemetry/cod/extra"));
+        assert!(!topic_matches("telemetry/cod", "telemetry/cod/extra"));
+        assert!(topic_matches("telemetry/#", "telemetry/cod/extra"));
+    }
+
+    #[test]
+    fn mqtt_point_id_cannot_cross_topic() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"mqtt":{"broker":"127.0.0.1:1","read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}}),
+        );
+        hub.apply_mqtt_message(
+            &json!({"read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}),
+            "telemetry/cod",
+            b"{\"point_id\":\"effluent.tp\",\"value\":9.0}",
+        );
+        assert_eq!(hub.mqtt_runtime()["bad_payloads"], 1);
+        let cod = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.cod")
+            .expect("cod");
+        assert_eq!(cod.value, 32.5);
+        let tp = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.tp")
+            .expect("tp");
+        assert_eq!(tp.value, 0.15);
+    }
+
+    #[test]
+    fn mqtt_multi_point_topic_routes_by_point_id() {
+        let config = json!({"read":[
+            {"topic":" telemetry/effluent ","point_id":"effluent.cod"},
+            {"topic":" telemetry/effluent ","point_id":"effluent.tp"}
+        ]});
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"mqtt":{"broker":"127.0.0.1:1","read":config["read"].clone()}}),
+        );
+        hub.apply_mqtt_message(&config, "telemetry/effluent", b"{\"value\":0.99}");
+        assert_eq!(hub.mqtt_runtime()["bad_payloads"], 1);
+        hub.apply_mqtt_message(
+            &config,
+            "telemetry/effluent",
+            b"{\"point_id\":\" effluent.tp \",\"value\":0.22}",
+        );
+        let tp = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.tp")
+            .expect("tp");
+        assert_eq!(tp.value, 0.22);
+        assert_eq!(tp.quality, "good");
+    }
+
+    #[test]
+    fn mqtt_out_of_range_value_is_marked_bad() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"mqtt":{"broker":"127.0.0.1:1","read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}}),
+        );
+        hub.apply_mqtt_message(
+            &json!({"read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}),
+            "telemetry/cod",
+            b"{\"value\":9999.0}",
+        );
+        let cod = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.cod")
+            .expect("cod");
+        assert_eq!(cod.value, 9999.0);
+        assert_eq!(cod.quality, "bad");
+        assert_eq!(hub.mqtt_runtime()["bad_values"], 1);
+        assert_eq!(hub.mqtt_runtime()["messages"], 1);
+    }
+
+    #[test]
+    fn disconnect_marks_live_points_bad_instead_of_leaving_stale_good() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"mqtt":{"broker":"127.0.0.1:1","read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}}),
+        );
+        hub.apply_mqtt_message(
+            &json!({"read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}),
+            "telemetry/cod",
+            b"{\"value\":33.0}",
+        );
+        let cod = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.cod")
+            .expect("cod");
+        assert_eq!(cod.quality, "good");
+        hub.set_mqtt_state(json!({"state":"error","connected":false,"error":"broker lost"}));
+        let cod = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "effluent.cod")
+            .expect("cod");
+        assert_eq!(cod.quality, "bad");
+    }
+
+    #[test]
+    fn opcua_bad_subscription_marks_point_bad_without_erasing_last_value() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"opcua":{"endpoint":"opc.tcp://127.0.0.1:4841","read":[{"point_id":"aerobic.do","node_id":"ns=2;s=DO"}]}}),
+        );
+        hub.apply_opcua_values(vec![json!({"point_id":"aerobic.do","value":2.5})]);
+        let do_point = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "aerobic.do")
+            .expect("do point");
+        assert_eq!(do_point.value, 2.5);
+        assert_eq!(do_point.quality, "good");
+
+        // A Bad subscription status arrives with value=null. The last finite
+        // image may stay for context, but its quality must not stay good.
+        hub.apply_opcua_values(vec![json!({
+            "point_id":"aerobic.do",
+            "value":null,
+            "quality":"bad",
+            "status":"BadCommunicationError"
+        })]);
+        let do_point = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "aerobic.do")
+            .expect("do point");
+        assert_eq!(do_point.value, 2.5);
+        assert_eq!(do_point.quality, "bad");
+        assert_eq!(hub.opcua_runtime()["bad_values"], 1);
+        assert_eq!(hub.opcua_runtime()["last_values"][0]["quality"], "bad");
+    }
+
+    #[test]
+    fn adapters_are_not_healthy_before_a_check_or_after_a_config_error() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"read":[]}}),
+        );
+        let adapters = hub.adapters();
+        assert_eq!(adapters["all_connected"], false);
+
+        let hub = IndustrialHub::with_real(
+            store(),
+            Some(RealGateway {
+                config: Value::Null,
+                source: "broken.json".to_owned(),
+                error: Some("config parse failed".to_owned()),
+                interval: Duration::from_secs(2),
+            }),
+        );
+        let adapters = hub.adapters();
+        assert_eq!(adapters["config_error"], true);
+        assert_eq!(adapters["all_connected"], false);
+    }
+
+    #[test]
+    fn empty_or_disabled_gateway_config_is_not_healthy() {
+        let hub = IndustrialHub::with_real_config(store(), json!({}));
+        assert_eq!(hub.adapters()["all_connected"], false);
+        let hub = IndustrialHub::with_real_config(store(), json!({"mqtt":{"enabled":false}}));
+        assert_eq!(hub.adapters()["all_connected"], false);
+        let hub = IndustrialHub::with_real_config(store(), json!({"opcua":{"enabled":false}}));
+        assert_eq!(hub.adapters()["all_connected"], false);
+    }
+
+    #[test]
     fn adapters_are_not_all_connected_until_mqtt_runtime_is_live() {
         let hub = IndustrialHub::with_real_config(
             store(),
             json!({"mqtt":{"broker":"127.0.0.1:1","read":[{"topic":"telemetry/cod","point_id":"effluent.cod"}]}}),
         );
-        *hub.last_check.lock().expect("check") = Some(json!({
+        *hub.last_check
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(json!({
             "adapters":[{"kind":"mqtt","connected":true}],
             "all_connected": true
         }));
@@ -1321,7 +1886,10 @@ mod tests {
             store(),
             json!({"opcua":{"endpoint":"opc.tcp://127.0.0.1:4841","read":[{"point_id":"aerobic.do","node_id":"ns=2;s=DO"}]}}),
         );
-        *hub.last_check.lock().expect("check") = Some(json!({"adapters":[],"all_connected":false}));
+        *hub.last_check
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(json!({"adapters":[],"all_connected":false}));
         assert_eq!(hub.adapters()["all_connected"], false);
         hub.set_opcua_state(json!({"state":"connected","connected":true,"polls":1}));
         assert_eq!(hub.adapters()["all_connected"], true);
@@ -1378,6 +1946,34 @@ mod tests {
             .expect_err("unmapped write");
         assert_eq!(error.code, "NO_WRITE_MAPPING");
         assert_eq!(hub.audit(5).expect("audit").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn modbus_write_without_register_fails_closed() {
+        let hub = IndustrialHub::with_real_config(
+            store(),
+            json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"timeout_seconds":0.2,"write":[{"point_id":"influent.flow","scale":15}]}}),
+        );
+        let error = hub
+            .write(
+                WriteRequest {
+                    point_id: " influent.flow ".to_owned(),
+                    value: 1500.0,
+                    client_id: "test".to_owned(),
+                    reason: "missing register".to_owned(),
+                },
+                "tester",
+            )
+            .await
+            .expect_err("missing register");
+        assert_eq!(error.code, "GATEWAY_WRITE_MAPPING");
+        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        let point = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "influent.flow")
+            .expect("point");
+        assert_eq!(point.value, 1000.0);
     }
 
     #[tokio::test]

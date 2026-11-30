@@ -59,7 +59,7 @@ pub fn check_config_excluding(config: &Value, source: &str, skip: &[&str]) -> Va
         }
     }
     if let Some(mqtt) = config.get("mqtt") {
-        if !skip.contains(&"mqtt") {
+        if !skip.contains(&"mqtt") && mqtt.get("enabled").and_then(Value::as_bool) != Some(false) {
             adapters.push(check_mqtt(mqtt));
         }
     }
@@ -140,7 +140,34 @@ pub async fn browse_async(
 
 fn check_modbus(config: &Value) -> Value {
     let endpoint = config.get("endpoint").and_then(Value::as_str).unwrap_or("");
-    let unit = config.get("unit").and_then(Value::as_u64).unwrap_or(1) as u8;
+    let unit_raw = match config.get("unit") {
+        None | Some(Value::Null) => 1,
+        Some(value) => match value.as_u64() {
+            Some(value) => value,
+            None => {
+                return json!({
+                    "kind": "modbus",
+                    "mode": "real-tcp",
+                    "endpoint": endpoint,
+                    "connected": false,
+                    "unit": Value::Null,
+                    "values": [],
+                    "error": "modbus.unit must be an integer 0..255",
+                })
+            }
+        },
+    };
+    let Ok(unit) = u8::try_from(unit_raw) else {
+        return json!({
+            "kind": "modbus",
+            "mode": "real-tcp",
+            "endpoint": endpoint,
+            "connected": false,
+            "unit": Value::Null,
+            "values": [],
+            "error": format!("modbus.unit {unit_raw} is outside 0..255"),
+        });
+    };
     let timeout = timeout(config);
     let reads = config
         .get("read")
@@ -170,10 +197,23 @@ fn check_modbus(config: &Value) -> Value {
 
 fn check_mqtt(config: &Value) -> Value {
     let broker = config.get("broker").and_then(Value::as_str).unwrap_or("");
-    let client_id = config
-        .get("client_id")
-        .and_then(Value::as_str)
-        .unwrap_or("aquapilot-probe");
+    let client_id = match config.get("client_id") {
+        None | Some(Value::Null) => "aquapilot-probe",
+        Some(value) => match value.as_str() {
+            Some(value) => value,
+            None => {
+                return json!({
+                    "kind": "mqtt",
+                    "mode": "real-mqtt-3.1.1",
+                    "endpoint": broker,
+                    "connected": false,
+                    "client_id": Value::Null,
+                    "values": [],
+                    "error": "mqtt.client_id must be a string",
+                })
+            }
+        },
+    };
     let timeout = timeout(config);
     let security = mqtt_summary(config);
     let (connected, error) = match mqtt_connect(config, client_id, timeout) {
@@ -229,20 +269,48 @@ fn timeout(config: &Value) -> Duration {
 }
 
 fn connect(endpoint: &str, timeout: Duration) -> Result<TcpStream, String> {
-    let address = endpoint
+    let addresses: Vec<_> = endpoint
         .to_socket_addrs()
         .map_err(|error| format!("resolve {endpoint}: {error}"))?
-        .next()
-        .ok_or_else(|| format!("no address for {endpoint}"))?;
-    let stream = TcpStream::connect_timeout(&address, timeout)
-        .map_err(|error| format!("connect {endpoint}: {error}"))?;
-    stream
-        .set_read_timeout(Some(timeout))
-        .map_err(|error| error.to_string())?;
-    stream
-        .set_write_timeout(Some(timeout))
-        .map_err(|error| error.to_string())?;
-    Ok(stream)
+        .collect();
+    if addresses.is_empty() {
+        return Err(format!("no address for {endpoint}"));
+    }
+    let mut last_error = None;
+    for address in addresses {
+        match TcpStream::connect_timeout(&address, timeout) {
+            Ok(stream) => {
+                stream
+                    .set_read_timeout(Some(timeout))
+                    .map_err(|error| error.to_string())?;
+                stream
+                    .set_write_timeout(Some(timeout))
+                    .map_err(|error| error.to_string())?;
+                return Ok(stream);
+            }
+            Err(error) => last_error = Some(format!("connect {endpoint} at {address}: {error}")),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| format!("connect {endpoint}: no usable address")))
+}
+
+fn modbus_read_u64(read: &Value, key: &str, index: usize, default: u64) -> Result<u64, String> {
+    match read.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .ok_or_else(|| format!("modbus.read[{index}] {key} must be an integer")),
+    }
+}
+
+fn modbus_read_f64(read: &Value, key: &str, index: usize, default: f64) -> Result<f64, String> {
+    match read.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| format!("modbus.read[{index}] {key} must be a finite number")),
+    }
 }
 
 fn modbus_read(
@@ -254,21 +322,88 @@ fn modbus_read(
     if reads.is_empty() {
         return Err("modbus.read is empty; nothing to verify".to_owned());
     }
+    for (index, read) in reads.iter().enumerate() {
+        let register = read
+            .get("register")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("modbus.read[{index}] must declare register 0..65535"))?;
+        if register > u16::MAX as u64 {
+            return Err(format!(
+                "modbus.read[{index}] register {register} is outside 0..65535"
+            ));
+        }
+        if read
+            .get("point_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|point| !point.is_empty())
+            .is_none()
+        {
+            return Err(format!(
+                "modbus.read[{index}] must declare a non-empty point_id"
+            ));
+        }
+        let count = modbus_read_u64(read, "count", index, 1)?;
+        if !(1..=125).contains(&count) {
+            return Err(format!(
+                "modbus.read[{index}] count {count} is outside 1..125"
+            ));
+        }
+        if register as usize + count as usize > 65_536 {
+            return Err(format!(
+                "modbus.read[{index}] register window {}..{} exceeds 0..65535",
+                register,
+                register + count - 1
+            ));
+        }
+        let scale = modbus_read_f64(read, "scale", index, 1.0)?;
+        let offset = modbus_read_f64(read, "offset", index, 0.0)?;
+        if scale == 0.0 || !scale.is_finite() || !offset.is_finite() {
+            return Err(format!(
+                "modbus.read[{index}] scale must be finite and non-zero; offset must be finite"
+            ));
+        }
+    }
     let mut stream = connect(endpoint, timeout)?;
     let mut values = Vec::new();
     for (index, read) in reads.iter().enumerate() {
-        let register = read.get("register").and_then(Value::as_u64).unwrap_or(0) as u16;
-        let count = read
-            .get("count")
+        let register = read
+            .get("register")
             .and_then(Value::as_u64)
-            .unwrap_or(1)
-            .clamp(1, 125) as u16;
+            .ok_or_else(|| format!("modbus.read[{index}] must declare register 0..65535"))?;
+        if register > u16::MAX as u64 {
+            return Err(format!(
+                "modbus.read[{index}] register {register} is outside 0..65535"
+            ));
+        }
+        let register = register as u16;
+        let count = modbus_read_u64(read, "count", index, 1)?;
+        if !(1..=125).contains(&count) {
+            return Err(format!(
+                "modbus.read[{index}] count {count} is outside 1..125"
+            ));
+        }
+        if register as usize + count as usize > 65_536 {
+            return Err(format!(
+                "modbus.read[{index}] register window {}..{} exceeds 0..65535",
+                register,
+                register as usize + count as usize - 1
+            ));
+        }
+        let count = count as u16;
         let point = read
             .get("point_id")
             .and_then(Value::as_str)
-            .unwrap_or("register");
-        let scale = read.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-        let offset = read.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
+            .map(str::trim)
+            .filter(|point| !point.is_empty())
+            .ok_or_else(|| format!("modbus.read[{index}] must declare a non-empty point_id"))?;
+        let scale = modbus_read_f64(read, "scale", index, 1.0)?;
+        let offset = modbus_read_f64(read, "offset", index, 0.0)?;
+        if scale == 0.0 || !scale.is_finite() || !offset.is_finite() {
+            return Err(format!(
+                "modbus.read[{index}] scale must be finite and non-zero; offset must be finite"
+            ));
+        }
         let transaction = (index + 1) as u16;
         let request = [
             transaction.to_be_bytes()[0],
@@ -291,7 +426,40 @@ fn modbus_read(
         stream
             .read_exact(&mut header)
             .map_err(|error| format!("read modbus header: {error}"))?;
+        let response_transaction = u16::from_be_bytes([header[0], header[1]]);
+        let protocol = u16::from_be_bytes([header[2], header[3]]);
+        let response_unit = header[6];
+        if response_transaction != transaction || protocol != 0 || response_unit != unit {
+            return Err(format!(
+                "modbus read response transaction/unit mismatch: transaction {response_transaction}, unit {response_unit}"
+            ));
+        }
         let length = u16::from_be_bytes([header[4], header[5]]) as usize;
+        if length == 3 {
+            // Exception response: unit + 0x83 + exception code.
+            let mut exception = [0_u8; 2];
+            stream
+                .read_exact(&mut exception)
+                .map_err(|error| format!("read modbus exception body: {error}"))?;
+            if exception[0] != 0x83 {
+                return Err(format!(
+                    "modbus read returned a 3-byte non-exception frame: function 0x{:02x}",
+                    exception[0]
+                ));
+            }
+            return Err(format!(
+                "modbus read exception: function 0x83, code 0x{:02x}",
+                exception[1]
+            ));
+        }
+        // FC03 response: unit + function + byte-count + 2*count bytes. Reject
+        // an oversized or truncated frame before allocating or reading it.
+        let expected = 3 + count as usize * 2;
+        if length != expected {
+            return Err(format!(
+                "modbus read response length {length} does not match expected {expected}"
+            ));
+        }
         let mut body = vec![0_u8; length.saturating_sub(1)];
         stream
             .read_exact(&mut body)
@@ -303,18 +471,25 @@ fn modbus_read(
             ));
         }
         let byte_count = *body.get(1).ok_or("modbus response has no byte count")? as usize;
+        if byte_count != count as usize * 2 {
+            return Err(format!(
+                "modbus response byte count {byte_count} does not match requested {} registers",
+                count
+            ));
+        }
         let registers = body
             .get(2..2 + byte_count)
             .ok_or("modbus response byte count exceeds payload")?;
-        if registers.len() < count as usize * 2 {
-            return Err("modbus response has fewer registers than requested".to_owned());
-        }
         let raw = u16::from_be_bytes([registers[0], registers[1]]);
+        let value = raw as f64 * scale + offset;
+        if !value.is_finite() {
+            return Err(format!("modbus.read[{index}] decoded value is not finite"));
+        }
         values.push(json!({
             "point_id": point,
             "register": register,
             "raw": raw,
-            "value": raw as f64 * scale + offset,
+            "value": value,
         }));
     }
     Ok(values)
@@ -350,7 +525,38 @@ pub fn modbus_write(
     stream
         .read_exact(&mut header)
         .map_err(|error| format!("read modbus header: {error}"))?;
+    let response_transaction = u16::from_be_bytes([header[0], header[1]]);
+    let protocol = u16::from_be_bytes([header[2], header[3]]);
+    let response_unit = header[6];
+    if response_transaction != transaction || protocol != 0 || response_unit != unit {
+        return Err(format!(
+            "modbus write response transaction/unit mismatch: transaction {response_transaction}, unit {response_unit}"
+        ));
+    }
     let length = u16::from_be_bytes([header[4], header[5]]) as usize;
+    if length == 3 {
+        // Exception response: unit + 0x86 + exception code.
+        let mut exception = [0_u8; 2];
+        stream
+            .read_exact(&mut exception)
+            .map_err(|error| format!("read modbus exception body: {error}"))?;
+        if exception[0] != 0x86 {
+            return Err(format!(
+                "modbus write returned a 3-byte non-exception frame: function 0x{:02x}",
+                exception[0]
+            ));
+        }
+        return Err(format!(
+            "modbus write exception: function 0x86, code 0x{:02x}",
+            exception[1]
+        ));
+    }
+    // FC06 response echoes unit + function + register + value.
+    if length != 6 {
+        return Err(format!(
+            "modbus write response length {length} does not match expected 6"
+        ));
+    }
     let mut body = vec![0_u8; length.saturating_sub(1)];
     stream
         .read_exact(&mut body)
@@ -444,6 +650,31 @@ fn mqtt_server_cert_pins(config: &Value) -> Result<Vec<[u8; 32]>, String> {
     }
 }
 
+fn into_nonempty(value: String) -> Option<String> {
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn mqtt_default_port(broker: String, tls: bool) -> String {
+    let default_port = if tls { 8883 } else { 1883 };
+    let has_port = if broker.starts_with('[') {
+        broker
+            .rfind(']')
+            .map(|end| broker[end + 1..].starts_with(':'))
+            .unwrap_or(false)
+    } else {
+        broker.matches(':').count() == 1
+    };
+    if has_port {
+        broker
+    } else {
+        format!("{broker}:{default_port}")
+    }
+}
+
 fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     let endpoint = config
         .get("broker")
@@ -462,11 +693,22 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     if broker.is_empty() {
         return Err("mqtt.broker has an empty host".to_owned());
     }
-    let tls_flag = config.get("tls").and_then(Value::as_bool);
+    if broker.contains('/') || broker.chars().any(char::is_whitespace) {
+        return Err("mqtt.broker must be host[:port] (or mqtt(s)://host[:port]) without a path or whitespace".to_owned());
+    }
+    let tls_flag = match config.get("tls") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_bool()
+                .ok_or_else(|| "mqtt.tls must be a boolean".to_owned())?,
+        ),
+    };
     if scheme_tls && tls_flag == Some(false) {
         return Err("mqtts:// requires mqtt.tls=true".to_owned());
     }
     let tls = scheme_tls || tls_flag.unwrap_or(false);
+    let broker = mqtt_default_port(broker, tls);
     let ca_cert_path = mqtt_optional_path(config, "ca_cert_path")?;
     if !tls && ca_cert_path.is_some() {
         return Err("mqtt.ca_cert_path requires mqtt.tls=true".to_owned());
@@ -495,13 +737,15 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
         return Err("mqtt.server_cert_sha256 requires mqtt.tls=true".to_owned());
     }
     let host = mqtt_broker_host(&broker);
-    let server_name = config
-        .get("server_name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(&host)
-        .to_owned();
+    let server_name = match config.get("server_name") {
+        None | Some(Value::Null) => host.clone(),
+        Some(value) => value
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "mqtt.server_name must be a non-empty string".to_owned())?
+            .to_owned(),
+    };
     if !tls
         && config
             .get("server_name")
@@ -510,17 +754,27 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
     {
         return Err("mqtt.server_name requires mqtt.tls=true".to_owned());
     }
-    let username = config
-        .get("username")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
-    let password = config
-        .get("password")
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
+    let username = match config.get("username") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let username = value
+                .as_str()
+                .ok_or_else(|| "mqtt.username must be a string".to_owned())?
+                .trim()
+                .to_owned();
+            into_nonempty(username)
+        }
+    };
+    let password = match config.get("password") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let password = value
+                .as_str()
+                .ok_or_else(|| "mqtt.password must be a string".to_owned())?
+                .to_owned();
+            into_nonempty(password)
+        }
+    };
     let credentials = match (username, password) {
         (None, None) => (None, None),
         (Some(username), Some(password)) => (Some(username), Some(password)),
@@ -531,10 +785,13 @@ fn mqtt_settings(config: &Value) -> Result<MqttSettings, String> {
             return Err("mqtt.password is configured without mqtt.username".to_owned())
         }
     };
-    let qos = config.get("qos").and_then(Value::as_u64).unwrap_or(1);
-    if qos > 1 {
-        return Err("mqtt.qos supports 0 or 1".to_owned());
-    }
+    let qos = match config.get("qos") {
+        None | Some(Value::Null) => 1,
+        Some(value) => value
+            .as_u64()
+            .filter(|value| *value <= 1)
+            .ok_or_else(|| "mqtt.qos must be the integer 0 or 1".to_owned())?,
+    };
     Ok(MqttSettings {
         endpoint,
         broker,
@@ -632,6 +889,28 @@ fn mqtt_client_auth(
     Ok(Some((certs, key)))
 }
 
+fn mqtt_ca_certs(path: &std::path::Path) -> Result<Vec<CertificateDer<'static>>, String> {
+    let bytes = std::fs::read(path)
+        .map_err(|error| format!("read mqtt.ca_cert_path {}: {error}", path.display()))?;
+    if bytes
+        .windows(27)
+        .any(|window| window == b"-----BEGIN CERTIFICATE-----")
+    {
+        let certs = rustls_pemfile::certs(&mut BufReader::new(bytes.as_slice()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| format!("parse mqtt.ca_cert_path {}: {error}", path.display()))?;
+        if certs.is_empty() {
+            return Err(format!(
+                "mqtt.ca_cert_path {} has no CERTIFICATE blocks",
+                path.display()
+            ));
+        }
+        Ok(certs)
+    } else {
+        Ok(vec![CertificateDer::from(bytes)])
+    }
+}
+
 fn mqtt_stream(
     settings: &MqttSettings,
     connect_timeout: Duration,
@@ -651,11 +930,11 @@ fn mqtt_stream(
 
     let mut roots = RootCertStore::empty();
     if let Some(path) = &settings.ca_cert_path {
-        let der = std::fs::read(path)
-            .map_err(|error| format!("read mqtt.ca_cert_path {}: {error}", path.display()))?;
-        roots
-            .add(CertificateDer::from(der))
-            .map_err(|error| format!("parse mqtt.ca_cert_path {}: {error}", path.display()))?;
+        for cert in mqtt_ca_certs(path)? {
+            roots
+                .add(cert)
+                .map_err(|error| format!("parse mqtt.ca_cert_path {}: {error}", path.display()))?;
+        }
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
@@ -709,6 +988,9 @@ fn mqtt_push_string(packet: &mut Vec<u8>, value: &str) -> Result<(), String> {
 }
 
 fn mqtt_connect(config: &Value, client_id: &str, timeout: Duration) -> Result<(), String> {
+    if mqtt_topics(config).is_empty() {
+        return Err("mqtt topics/read[].topic is empty; nothing to subscribe".to_owned());
+    }
     let settings = mqtt_settings(config)?;
     let mut stream = mqtt_stream(&settings, timeout, timeout)?;
     mqtt_send_connect(&mut *stream, client_id, 30, &settings)?;
@@ -855,11 +1137,17 @@ fn mqtt_subscribe(stream: &mut dyn MqttStream, topics: &[String], qos: u8) -> Re
         return Err(format!("expected SUBACK 0x90, got 0x{:02x}", header[0]));
     }
     let remaining = mqtt_read_remaining_length(stream)?;
+    let expected = 2 + topics.len();
+    if remaining != expected {
+        return Err(format!(
+            "MQTT SUBACK length {remaining} does not match requested {expected}"
+        ));
+    }
     let mut body = vec![0_u8; remaining];
     stream
         .read_exact(&mut body)
         .map_err(|error| format!("read MQTT SUBACK body: {error}"))?;
-    if body.len() != 2 + topics.len() || body[0..2] != [0, 1] {
+    if body.len() != expected || body[0..2] != [0, 1] {
         return Err("MQTT SUBACK packet id/length mismatch".to_owned());
     }
     let codes = &body[2..];
@@ -912,6 +1200,12 @@ fn mqtt_packet(buffer: &mut Vec<u8>) -> Option<Result<(u8, Vec<u8>), String>> {
         }
         return None;
     }
+    const MAX_MQTT_PACKET: usize = 1024 * 1024;
+    if remaining > MAX_MQTT_PACKET {
+        return Some(Err(format!(
+            "MQTT packet remaining length {remaining} exceeds the {MAX_MQTT_PACKET}-byte limit"
+        )));
+    }
     let total = 1 + length_bytes + remaining;
     if buffer.len() < total {
         return None;
@@ -932,6 +1226,13 @@ fn mqtt_publish(header: u8, payload: &[u8]) -> Result<(String, u16, Vec<u8>), St
     }
     let topic = String::from_utf8(payload[2..2 + topic_len].to_vec())
         .map_err(|error| format!("MQTT PUBLISH topic is not UTF-8: {error}"))?;
+    // MQTT topic names must not contain wildcard characters (wildcards are
+    // only valid in subscriptions) or NUL, and the name may not be empty.
+    if topic.is_empty() || topic.contains(['+', '#']) || topic.contains('\0') {
+        return Err(format!(
+            "MQTT PUBLISH topic {topic:?} is not a valid topic name"
+        ));
+    }
     let qos = (header >> 1) & 0x03;
     let mut position = 2 + topic_len;
     let packet_id = if qos > 0 {
@@ -939,6 +1240,9 @@ fn mqtt_publish(header: u8, payload: &[u8]) -> Result<(String, u16, Vec<u8>), St
             return Err("MQTT PUBLISH packet id is missing".to_owned());
         }
         let id = u16::from_be_bytes([payload[position], payload[position + 1]]);
+        if id == 0 {
+            return Err("MQTT QoS PUBLISH packet id must not be zero".to_owned());
+        }
         position += 2;
         id
     } else {
@@ -946,6 +1250,9 @@ fn mqtt_publish(header: u8, payload: &[u8]) -> Result<(String, u16, Vec<u8>), St
     };
     if qos == 2 {
         return Err("MQTT QoS 2 PUBLISH is not supported by this subscriber".to_owned());
+    }
+    if qos == 3 {
+        return Err("MQTT PUBLISH uses reserved QoS 3".to_owned());
     }
     Ok((topic, packet_id, payload[position..].to_vec()))
 }
@@ -1008,6 +1315,13 @@ where
             match header >> 4 {
                 3 => {
                     let (topic, packet_id, body) = mqtt_publish(header, &payload)?;
+                    on_event(MqttEvent::Message {
+                        topic,
+                        payload: body,
+                    });
+                    // PUBACK after the consumer ran: a panic or process death
+                    // before this point lets the broker redeliver at QoS 1
+                    // instead of silently losing the message.
                     if (header >> 1) & 0x03 == 1 {
                         let ack = [
                             0x40,
@@ -1019,10 +1333,6 @@ where
                             .write_all(&ack)
                             .map_err(|error| format!("write MQTT PUBACK: {error}"))?;
                     }
-                    on_event(MqttEvent::Message {
-                        topic,
-                        payload: body,
-                    });
                     messages += 1;
                 }
                 13 => {}
@@ -1071,6 +1381,18 @@ mod tests {
     }
 
     #[test]
+    fn modbus_read_rejects_missing_point_without_connecting() {
+        let error = modbus_read(
+            "127.0.0.1:1",
+            1,
+            Duration::from_secs(2),
+            &[json!({"register":0})],
+        )
+        .expect_err("missing point must fail");
+        assert!(error.contains("point_id"), "{error}");
+    }
+
+    #[test]
     fn mqtt_connect_waits_for_connack() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
         let endpoint = listener.local_addr().expect("addr").to_string();
@@ -1092,7 +1414,8 @@ mod tests {
             "broker": endpoint,
             "client_id": "aquapilot-test",
             "username": "aquapilot",
-            "password": "secret"
+            "password": "secret",
+            "read": [{"topic": "aquapilot/telemetry/effluent/cod", "point_id": "effluent.cod"}]
         });
         mqtt_connect(&config, "aquapilot-test", Duration::from_secs(2)).expect("mqtt");
         server.join().expect("server");
@@ -1173,7 +1496,15 @@ mod tests {
         );
         assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "password": "secret"})).is_err());
         assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "qos": 2})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "qos": -1})).is_err());
         assert!(mqtt_settings(&json!({"broker":"mqtts://127.0.0.1:8883", "tls": false})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"mqtts://127.0.0.1:8883", "tls": "true"})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"mqtts://broker.example.com/mqtt"})).is_err());
+        assert!(mqtt_settings(&json!({"broker":"127.0.0.1:1883", "username": 7})).is_err());
+        let default_port =
+            mqtt_settings(&json!({"broker":"mqtts://broker.example.com"})).expect("default port");
+        assert_eq!(default_port.broker, "broker.example.com:8883");
+        assert!(default_port.tls);
 
         let mtls = json!({
             "broker": "mqtts://broker.example.com:8883",
@@ -1297,6 +1628,21 @@ mod tests {
                 "aquapilot/telemetry/effluent/cod".to_owned()
             ]
         );
+    }
+
+    #[test]
+    fn mqtt_publish_rejects_wildcard_or_empty_topic_names() {
+        // QoS 0 PUBLISH with an empty topic name.
+        assert!(mqtt_publish(0x30, &[0, 0]).is_err());
+        // Topic names cannot contain subscription wildcards.
+        for topic in ["+", "telemetry/+", "telemetry/#"] {
+            let mut payload = vec![0, topic.len() as u8];
+            payload.extend_from_slice(topic.as_bytes());
+            assert!(mqtt_publish(0x30, &payload).is_err(), "{topic}");
+        }
+        let mut payload = vec![0, 9];
+        payload.extend_from_slice(b"telemetry");
+        assert!(mqtt_publish(0x30, &payload).is_ok());
     }
 
     #[test]

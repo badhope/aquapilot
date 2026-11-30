@@ -61,12 +61,11 @@ impl ApiError {
     }
 
     pub fn not_found(detail: impl Into<String>) -> Self {
-        Self::new(
-            StatusCode::NOT_FOUND,
-            "EXPERIMENT_NOT_FOUND",
-            "Not found",
-            detail,
-        )
+        Self::not_found_with_code("EXPERIMENT_NOT_FOUND", detail)
+    }
+
+    pub fn not_found_with_code(code: &'static str, detail: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, code, "Not found", detail)
     }
 
     pub fn conflict(code: &'static str, detail: impl Into<String>) -> Self {

@@ -134,12 +134,28 @@ impl SecurityProfile {
     }
 }
 
+fn optional_path(config: &Value, key: &str) -> Result<Option<PathBuf>, String> {
+    match config.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let path = value
+                .as_str()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| format!("opcua.{key} must be a non-empty path"))?;
+            Ok(Some(PathBuf::from(path)))
+        }
+    }
+}
+
 fn security_profile(config: &Value) -> Result<SecurityProfile, String> {
-    let policy_text = config
-        .get("security_policy")
-        .and_then(Value::as_str)
-        .unwrap_or("None")
-        .trim();
+    let policy_text = match config.get("security_policy") {
+        None | Some(Value::Null) => "None",
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| "opcua.security_policy must be a string".to_owned())?,
+    }
+    .trim();
     let policy = SecurityPolicy::from_str(policy_text)
         .map_err(|_| format!("invalid opcua.security_policy {policy_text}"))?;
     if policy == SecurityPolicy::Unknown {
@@ -151,11 +167,13 @@ fn security_profile(config: &Value) -> Result<SecurityProfile, String> {
     } else {
         "SignAndEncrypt"
     };
-    let mode_text = config
-        .get("security_mode")
-        .and_then(Value::as_str)
-        .unwrap_or(default_mode)
-        .trim();
+    let mode_text = match config.get("security_mode") {
+        None | Some(Value::Null) => default_mode,
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| "opcua.security_mode must be a string".to_owned())?,
+    }
+    .trim();
     let mode = match mode_text.to_ascii_lowercase().as_str() {
         "none" => MessageSecurityMode::None,
         "sign" => MessageSecurityMode::Sign,
@@ -182,22 +200,52 @@ fn security_profile(config: &Value) -> Result<SecurityProfile, String> {
         ));
     }
 
-    let username = config
-        .get("username")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned);
+    let username = match config.get("username") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let value = value
+                .as_str()
+                .ok_or_else(|| "opcua.username must be a string".to_owned())?
+                .trim();
+            if value.is_empty() {
+                None
+            } else {
+                Some(value.to_owned())
+            }
+        }
+    };
     let password = if username.is_some() {
-        config
-            .get("password")
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
+        let configured = match config.get("password") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(
+                value
+                    .as_str()
+                    .ok_or_else(|| "opcua.password must be a string".to_owned())?
+                    .to_owned(),
+            ),
+        };
+        configured
             .or_else(|| std::env::var("AQUAPILOT_OPCUA_PASSWORD").ok())
             .filter(|value| !value.is_empty())
     } else {
+        if let Some(value) = config.get("password") {
+            if !value.is_null() {
+                value
+                    .as_str()
+                    .ok_or_else(|| "opcua.password must be a string".to_owned())?;
+            }
+        }
         None
     };
+    if username.is_none()
+        && config
+            .get("password")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .is_some_and(|value| !value.is_empty())
+    {
+        return Err("opcua.password is set without opcua.username".to_owned());
+    }
     if username.is_some() && password.is_none() {
         return Err(
             "opcua.username is set but no non-empty opcua.password or AQUAPILOT_OPCUA_PASSWORD"
@@ -211,32 +259,18 @@ fn security_profile(config: &Value) -> Result<SecurityProfile, String> {
     }
     .to_owned();
 
-    let certificate_path = config
-        .get("certificate_path")
-        .and_then(Value::as_str)
-        .map(PathBuf::from);
-    let private_key_path = config
-        .get("private_key_path")
-        .and_then(Value::as_str)
-        .map(PathBuf::from);
+    let certificate_path = optional_path(config, "certificate_path")?;
+    let private_key_path = optional_path(config, "private_key_path")?;
     if certificate_path.is_some() != private_key_path.is_some() {
         return Err(
             "opcua.certificate_path and opcua.private_key_path must be configured together"
                 .to_owned(),
         );
     }
-    let trust_server_certs = config
-        .get("trust_server_certs")
-        .and_then(Value::as_bool)
-        .unwrap_or(policy == "None");
-    let verify_server_certs = config
-        .get("verify_server_certs")
-        .and_then(Value::as_bool)
-        .unwrap_or(policy != "None");
-    let create_sample_keypair = config
-        .get("create_sample_keypair")
-        .and_then(Value::as_bool)
-        .unwrap_or(certificate_path.is_none());
+    let trust_server_certs = optional_bool(config, "trust_server_certs", policy == "None")?;
+    let verify_server_certs = optional_bool(config, "verify_server_certs", policy != "None")?;
+    let create_sample_keypair =
+        optional_bool(config, "create_sample_keypair", certificate_path.is_none())?;
 
     Ok(SecurityProfile {
         policy,
@@ -289,10 +323,40 @@ fn endpoint(config: &Value) -> Result<String, String> {
     Ok(endpoint.to_owned())
 }
 
+fn optional_bool(config: &Value, key: &str, default: bool) -> Result<bool, String> {
+    match config.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| format!("opcua.{key} must be a boolean")),
+    }
+}
+
+fn config_u64(value: &Value, key: &str, default: u64) -> Result<u64, String> {
+    match value.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .ok_or_else(|| format!("opcua {key} must be a non-negative integer")),
+    }
+}
+
+fn config_f64(value: &Value, key: &str, default: f64) -> Result<f64, String> {
+    match value.get(key) {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_f64()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| format!("opcua {key} must be a finite number")),
+    }
+}
+
 fn parse_mapping(entry: &Value, field: &str, index: usize) -> Result<Mapping, String> {
     let point_id = entry
         .get("point_id")
         .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
         .ok_or_else(|| format!("opcua.{field}[{index}].point_id is required"))?
         .to_owned();
     let node_text = entry
@@ -301,9 +365,9 @@ fn parse_mapping(entry: &Value, field: &str, index: usize) -> Result<Mapping, St
         .ok_or_else(|| format!("opcua.{field}[{index}].node_id is required"))?;
     let node_id = NodeId::from_str(node_text)
         .map_err(|error| format!("invalid OPC UA node_id {node_text}: {error}"))?;
-    let scale = entry.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-    let offset = entry.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
-    if !scale.is_finite() || scale == 0.0 || !offset.is_finite() {
+    let scale = config_f64(entry, "scale", 1.0)?;
+    let offset = config_f64(entry, "offset", 0.0)?;
+    if scale == 0.0 {
         return Err(format!("invalid scale/offset for {point_id}"));
     }
     Ok(Mapping {
@@ -347,21 +411,14 @@ fn subscription_items(config: &Value) -> Result<Vec<SubscriptionItem>, String> {
                 mapping.point_id
             ));
         }
-        let sampling_interval_ms = entry
-            .get("sampling_interval_ms")
-            .and_then(Value::as_f64)
-            .unwrap_or(1000.0);
-        if !sampling_interval_ms.is_finite() || !(0.0..=3_600_000.0).contains(&sampling_interval_ms)
-        {
+        let sampling_interval_ms = config_f64(entry, "sampling_interval_ms", 1000.0)?;
+        if !(0.0..=3_600_000.0).contains(&sampling_interval_ms) {
             return Err(format!(
                 "invalid sampling_interval_ms for {}; expected 0..3600000",
                 mapping.point_id
             ));
         }
-        let queue_size = entry
-            .get("queue_size")
-            .and_then(Value::as_u64)
-            .unwrap_or(10);
+        let queue_size = config_u64(entry, "queue_size", 10)?;
         if !(1..=1000).contains(&queue_size) {
             return Err(format!(
                 "invalid queue_size for {}; expected 1..1000",
@@ -379,38 +436,23 @@ fn subscription_items(config: &Value) -> Result<Vec<SubscriptionItem>, String> {
 
 fn subscription_settings(config: &Value) -> Result<SubscriptionSettings, String> {
     let settings = config.get("subscription").unwrap_or(config);
-    let publishing_interval_ms = settings
-        .get("publishing_interval_ms")
-        .and_then(Value::as_u64)
-        .unwrap_or(1000);
+    let publishing_interval_ms = config_u64(settings, "publishing_interval_ms", 1000)?;
     if !(100..=3_600_000).contains(&publishing_interval_ms) {
         return Err("opcua.subscription.publishing_interval_ms must be 100..3600000".to_owned());
     }
-    let lifetime_count = settings
-        .get("lifetime_count")
-        .and_then(Value::as_u64)
-        .unwrap_or(10_000);
+    let lifetime_count = config_u64(settings, "lifetime_count", 10_000)?;
     if lifetime_count == 0 || lifetime_count > u32::MAX as u64 {
         return Err("opcua.subscription.lifetime_count must be 1..4294967295".to_owned());
     }
-    let max_keep_alive_count = settings
-        .get("max_keep_alive_count")
-        .and_then(Value::as_u64)
-        .unwrap_or(10);
+    let max_keep_alive_count = config_u64(settings, "max_keep_alive_count", 10)?;
     if max_keep_alive_count == 0 || max_keep_alive_count > u32::MAX as u64 {
         return Err("opcua.subscription.max_keep_alive_count must be 1..4294967295".to_owned());
     }
-    let max_notifications_per_publish = settings
-        .get("max_notifications_per_publish")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+    let max_notifications_per_publish = config_u64(settings, "max_notifications_per_publish", 0)?;
     if max_notifications_per_publish > u32::MAX as u64 {
         return Err("opcua.subscription.max_notifications_per_publish must fit in u32".to_owned());
     }
-    let priority = settings
-        .get("priority")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
+    let priority = config_u64(settings, "priority", 0)?;
     if priority > u8::MAX as u64 {
         return Err("opcua.subscription.priority must be 0..255".to_owned());
     }
@@ -1169,6 +1211,8 @@ fn write_mappings(config: &Value) -> Result<Vec<WriteMapping>, String> {
         let point_id = write
             .get("point_id")
             .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
             .ok_or("opcua.write[].point_id is required")?
             .to_owned();
         let node_text = write
@@ -1177,9 +1221,9 @@ fn write_mappings(config: &Value) -> Result<Vec<WriteMapping>, String> {
             .ok_or("opcua.write[].node_id is required")?;
         let node_id = NodeId::from_str(node_text)
             .map_err(|error| format!("invalid OPC UA write node_id {node_text}: {error}"))?;
-        let scale = write.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-        let offset = write.get("offset").and_then(Value::as_f64).unwrap_or(0.0);
-        if !scale.is_finite() || scale == 0.0 || !offset.is_finite() {
+        let scale = config_f64(&write, "scale", 1.0)?;
+        let offset = config_f64(&write, "offset", 0.0)?;
+        if scale == 0.0 {
             return Err(format!("invalid write scale/offset for {point_id}"));
         }
         let value_type = write
@@ -1349,6 +1393,18 @@ mod tests {
             "subscribe":[{"point_id":"x","node_id":"ns=2;s=A","queue_size":0}]
         }))
         .is_err());
+    }
+
+    #[test]
+    fn security_settings_reject_wrong_types_instead_of_silently_defaulting() {
+        assert!(security_profile(&json!({"security_policy": true})).is_err());
+        assert!(security_profile(&json!({"security_mode": 1})).is_err());
+        assert!(security_profile(&json!({"trust_server_certs": "true"})).is_err());
+        assert!(security_profile(&json!({"verify_server_certs": "false"})).is_err());
+        assert!(security_profile(&json!({"create_sample_keypair": "yes"})).is_err());
+        assert!(security_profile(&json!({"username": 5})).is_err());
+        assert!(security_profile(&json!({"username": "operator", "password": 5})).is_err());
+        assert!(security_profile(&json!({"security_policy": "None"})).is_ok());
     }
 
     #[test]
