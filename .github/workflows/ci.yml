@@ -131,7 +131,7 @@ jobs:
           ls -la out/ 2>&1 | head -20 || true
       - name: Upload screenshots
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screenshots
           path: out/shots/
