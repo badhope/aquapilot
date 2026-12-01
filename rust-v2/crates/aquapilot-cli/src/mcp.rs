@@ -114,7 +114,24 @@ impl McpServer {
                         .as_str()
                         .ok_or_else(|| "arguments.status must be a string".to_owned())?,
                 };
+                let cursor = match args.get("cursor") {
+                    None | Some(Value::Null) => "",
+                    Some(value) => value
+                        .as_str()
+                        .ok_or_else(|| "arguments.cursor must be a string".to_owned())?,
+                };
+                if cursor.len() > 256
+                    || !cursor.chars().all(|character| {
+                        character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ':')
+                    })
+                {
+                    return Err("arguments.cursor is invalid".to_owned());
+                }
                 let mut path = format!("/api/v1/experiments?limit={limit}");
+                if !cursor.is_empty() {
+                    path.push_str("&cursor=");
+                    path.push_str(cursor);
+                }
                 if !status.is_empty() {
                     if !matches!(
                         status,
@@ -201,7 +218,24 @@ impl McpServer {
                         .as_str()
                         .ok_or_else(|| "arguments.status must be a string".to_owned())?,
                 };
+                let cursor = match args.get("cursor") {
+                    None | Some(Value::Null) => "",
+                    Some(value) => value
+                        .as_str()
+                        .ok_or_else(|| "arguments.cursor must be a string".to_owned())?,
+                };
+                if cursor.len() > 256
+                    || !cursor.chars().all(|character| {
+                        character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ':')
+                    })
+                {
+                    return Err("arguments.cursor is invalid".to_owned());
+                }
                 let mut path = format!("/api/v1/studies?limit={limit}");
+                if !cursor.is_empty() {
+                    path.push_str("&cursor=");
+                    path.push_str(cursor);
+                }
                 if !status.is_empty() {
                     if !matches!(
                         status,
@@ -358,7 +392,7 @@ fn tools() -> Vec<Value> {
         json!({
             "name":"aquapilot_list_experiments",
             "description":"List recent AquaPilot experiments, optionally filtered by status.",
-            "inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100},"status":{"type":"string","enum":["queued","running","succeeded","failed","cancelled"]}}}
+            "inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100},"status":{"type":"string","enum":["queued","running","succeeded","failed","cancelled"]},"cursor":{"type":"string","description":"Opaque next_cursor from the previous page"}}}
         }),
         json!({
             "name":"aquapilot_get_experiment",
@@ -393,7 +427,7 @@ fn tools() -> Vec<Value> {
         json!({
             "name":"aquapilot_list_studies",
             "description":"List batch studies, optionally filtered by aggregate status.",
-            "inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100},"status":{"type":"string","enum":["queued","running","succeeded","partial","failed","cancelled","empty"]}}}
+            "inputSchema":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":100},"status":{"type":"string","enum":["queued","running","succeeded","partial","failed","cancelled","empty"]},"cursor":{"type":"string","description":"Opaque next_cursor from the previous page"}}}
         }),
         json!({
             "name":"aquapilot_create_study",

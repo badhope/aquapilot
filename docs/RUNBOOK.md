@@ -13,6 +13,14 @@
 > - 启动时端口占用会先失败、不会打开/恢复 DB；如果看到端口错误，先查占用进程，不要反复用新 DB 试启动。
 > - API `limit=0` 现在直接 400；分页 cursor 是 `created_at:id` 键集，不是旧数字 offset。
 
+> **0.0.35 值班补充**
+>
+> - `/api/metrics` 的 `aquapilot_queue_active` / `aquapilot_studies` 在计数不可读时输出 `NaN`，同时 `aquapilot_store_healthy 0`；不要把 `NaN` 当队列为空，先查 Store 错误。
+> - `aquapilot-v2 backup` 默认不覆盖已有目标；要替换旧备份必须显式 `--force`。Linux 上使用 `renameat2(RENAME_NOREPLACE)`；NFS 等多主机共享目录的原子性仍未验证。
+> - 研究列表使用 `created_at:id` cursor；API/MCP 都可以用上一页 `next_cursor` 翻页，不要自己拼数字 offset。
+> - UI 新增“批量研究”面板，只列最近 5 个、只读查看/下载，创建研究仍走 API 或 MCP。
+> - 实验详情出现 `spec_error` 或报告出现“Request metadata unavailable”时，说明 `request_json` 已损坏；CSV/报告的其他结果仍可能可读，但不要把这个实验当可复现样本。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

@@ -1,0 +1,94 @@
+AquaPilot V2 0.0.35 深挖质量门
+日期：2026-12-01
+基线：0.0.34 037fb0dd562fccbcea052f0b1d5979778cfaa343
+源码：rust-v2/
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出）
+日志：/tmp/aquapilot-fmt-035-gate.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS
+日志：/tmp/aquapilot-clippy-035-gate.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：101 passed
+  aquapilot-service tests/worker.rs：1 passed
+  合计：153 passed，0 failed
+日志：/tmp/aquapilot-test-035-gate.log
+
+4. UI 语法门
+从 index.html 提取内联 script，node --check
+结果：PASS
+  修复前：Unexpected token ')'，页面停在“连接中”
+  原因：pollHealth 被重复声明；删除后通过
+命令：node --check /tmp/aquapilot-ui-035.js
+
+5. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：25,946,240 bytes
+时间：2026-12-01 12:20:06 +0800
+日志：/tmp/aquapilot-release-035-gate.log
+
+6. 运行实例
+审计实例：127.0.0.1:5221，DB /tmp/aquapilot-audit35.sqlite
+  health：version=0.0.35，ok=true，status=ok，队列 0/32
+auth 实例：127.0.0.1:5222，DB /tmp/aquapilot-auth35.sqlite
+  AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin
+  health：version=0.0.35，ok=true，auth.enabled=true
+
+7. Studies 分页
+GET /api/v1/studies?limit=0 -> 400 INVALID_LIMIT
+GET /api/v1/studies?cursor=0 -> 400 INVALID_CURSOR
+GET /api/v1/studies?limit=1 -> 200
+  items=1，next_cursor=1796097701:d68fa5b7-80d1-44af-8617-bb81f18d4ecb
+用上一页 cursor 取第二页 -> 200
+  items=1，name=audit-0.0.35-study-b，next_cursor=null
+
+8. 备份原子性
+首次 backup /tmp/audit35-final-backup.sqlite -> 成功，57,344 bytes
+第二次不带 --force -> exit 1，BackupExists
+第二次带 --force -> 成功
+两进程并发写 /tmp/audit35-final-race.sqlite -> 每次一个 exit 0、一个 BackupExists
+说明：Linux renameat2(RENAME_NOREPLACE)；不支持的文件系统回退到检查+rename（非原子，见 V2-0.0.35 未决风险）。
+
+9. 损坏 request_json
+复制审计库并只改一条 request_json='{bad json'，启动 5223
+GET /api/v1/experiments/72e2a9dc-f659-4150-8828-9fc821d19c4a -> 200
+  spec=null，spec_error=key must be a string at line 1 column 2
+GET .../report.md -> 200
+  含 Request metadata: **unavailable** — key must be a string at line 1 column 2
+GET .../samples.csv -> 200，431 bytes
+只改测试库；审计主库未改。
+
+10. MCP
+tools/list -> 11 个工具
+aquapilot_list_experiments limit=1 -> 200，next_cursor 非空
+用该 cursor 取第二页 -> 200，1 条
+aquapilot_list_experiments cursor=0 -> isError=true，INVALID_CURSOR
+aquapilot_list_experiments limit=0 -> JSON-RPC error，提示 1..100
+aquapilot_list_studies limit=1 -> 200，next_cursor 非空
+aquapilot_list_studies cursor=0 -> isError=true，INVALID_CURSOR
+
+11. UI 实机
+浏览器打开 http://127.0.0.1:5221/
+  v0.0.35、9 presets、服务正常、队列 0/32、3 个实验、2 个研究
+点击 audit-0.0.35-e2e
+  COD 25.50、NH4-N 13.39、TN 20.46、TP 0.763、SS 10.84、PO4-P 0.25 mg/L
+  评分 D，2/6 达标，5 个告警 + “另有 1 条”
+  三本账 573.84 / 375.14 / 1962.04%
+点击 audit-0.0.35-study-a
+  1 子实验、完成 1、失败 0、进度 100%、best do-a、do-a n=1 score 0.0 COD 3414.5
+  点击“下载研究报告”成功：study-d68fa5b7-80d1-44af-8617-bb81f18d4ecb-report.md，703 bytes
+浏览器控制台：无错误
+截图：docs/screenshots/v2-ui-audit-0.0.35.png
+
+结论：0.0.35 质量门 PASS；Cutover 仍 NO-GO，本次审计不冒充整厂 parity 或 24 h soak。

@@ -15,6 +15,51 @@ use sha2::{Digest, Sha256};
 
 use crate::ApiError;
 
+#[cfg(target_os = "linux")]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let from_c = CString::new(from.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let to_c = CString::new(to.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from_c.as_ptr(),
+            libc::AT_FDCWD,
+            to_c.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if result == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if matches!(
+        error.raw_os_error(),
+        Some(libc::ENOSYS) | Some(libc::EINVAL) | Some(libc::EOPNOTSUPP)
+    ) {
+        // Some filesystems do not implement RENAME_NOREPLACE. Keep the
+        // conservative pre-check fallback; callers still get a clear error if
+        // the destination exists at the time of the check.
+        if to.exists() {
+            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+        }
+        return std::fs::rename(from, to);
+    }
+    Err(error)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.exists() {
+        return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+    }
+    std::fs::rename(from, to)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error("sqlite error: {0}")]
@@ -575,6 +620,19 @@ impl Store {
         status: Option<&str>,
         limit: usize,
     ) -> Result<Vec<StudyRecord>, StoreError> {
+        let (records, _) = self.list_studies_keyset(status, limit, None)?;
+        Ok(records)
+    }
+
+    /// Keyset page for studies, ordered by `(created_at DESC, id DESC)`. Status is
+    /// derived from children, so the scan must load each candidate study before
+    /// deciding whether it belongs to the filtered page.
+    pub fn list_studies_keyset(
+        &self,
+        status: Option<&str>,
+        limit: usize,
+        cursor: Option<(i64, &str)>,
+    ) -> Result<(Vec<StudyRecord>, Option<String>), StoreError> {
         let conn = self.locked();
         let limit = limit.clamp(1, 100);
         let mut statement = conn.prepare(
@@ -584,20 +642,40 @@ impl Store {
         )?;
         let rows = statement.query_map([], row_to_study)?;
         let mut records = Vec::new();
+        let mut after_cursor = cursor.is_none();
+        let mut has_more = false;
         for row in rows {
             let record = row?;
+            if !after_cursor {
+                let (created, id) = cursor.expect("cursor checked");
+                if record.created_at < created
+                    || (record.created_at == created && record.id.as_str() < id)
+                {
+                    after_cursor = true;
+                } else {
+                    continue;
+                }
+            }
             if let Some(status) = status {
                 let children = study_children_in_conn(&conn, &record)?;
                 if crate::study::study_status(&children) != status {
                     continue;
                 }
             }
-            records.push(record);
             if records.len() >= limit {
+                has_more = true;
                 break;
             }
+            records.push(record);
         }
-        Ok(records)
+        let next = if has_more {
+            records
+                .last()
+                .map(|record| format!("{}:{}", record.created_at, record.id))
+        } else {
+            None
+        };
+        Ok((records, next))
     }
 
     pub fn study_children(
@@ -619,6 +697,9 @@ impl Store {
         // Write to a sibling temp file first so a failed VACUUM never destroys
         // the previous backup. The rename at the end is atomic on the same
         // filesystem; the store lock is held only while the snapshot is made.
+        if !overwrite && destination.exists() {
+            return Err(StoreError::BackupExists);
+        }
         let parent = destination.parent().unwrap_or_else(|| Path::new("."));
         let file_name = destination
             .file_name()
@@ -643,11 +724,17 @@ impl Store {
                 let conn = self.locked();
                 conn.execute_batch(&format!("VACUUM INTO '{}';", path))?;
             }
-            if destination.exists() && !overwrite {
-                return Err(StoreError::BackupExists);
-            }
-            std::fs::rename(&temp, destination).map_err(|error| {
-                StoreError::Sqlite(rusqlite::Error::InvalidPath(error.to_string().into()))
+            let rename_result = if overwrite {
+                std::fs::rename(&temp, destination)
+            } else {
+                rename_noreplace(&temp, destination)
+            };
+            rename_result.map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    StoreError::BackupExists
+                } else {
+                    StoreError::Sqlite(rusqlite::Error::InvalidPath(error.to_string().into()))
+                }
             })?;
             Ok(())
         })();
@@ -1198,6 +1285,23 @@ mod tests {
             queued.first().map(|record| record.id.as_str()),
             Some("study-b-new")
         );
+        let (first, cursor) = store
+            .list_studies_keyset(None, 1, None)
+            .expect("first study page");
+        assert_eq!(
+            first.first().map(|record| record.id.as_str()),
+            Some("study-b-new")
+        );
+        let cursor = cursor.expect("second study page exists");
+        let (created, id) = cursor.split_once(':').expect("study cursor shape");
+        let (second, next) = store
+            .list_studies_keyset(None, 1, Some((created.parse().expect("created"), id)))
+            .expect("second study page");
+        assert_eq!(
+            second.first().map(|record| record.id.as_str()),
+            Some("study-a-old")
+        );
+        assert!(next.is_none());
     }
 
     #[test]

@@ -201,23 +201,26 @@ pub fn topology(store: &Store) -> Result<Value, ApiError> {
 }
 
 pub fn metrics(store: &Store, version: &str, uptime_seconds: u64) -> String {
-    let (active, studies, store_healthy) = match (store.active_count(), store.study_count()) {
-        (Ok(active), Ok(studies)) => (active, studies, true),
-        _ => (0, 0, false),
-    };
+    // A failed counter is unknown, not zero. Emitting NaN keeps the scrape
+    // truthful while `aquapilot_store_healthy` tells dashboards to alert.
+    let active = store.active_count().ok();
+    let studies = store.study_count().ok();
+    let store_healthy = active.is_some() && studies.is_some();
+    let active_text = active.map_or_else(|| "NaN".to_owned(), |value| value.to_string());
+    let studies_text = studies.map_or_else(|| "NaN".to_owned(), |value| value.to_string());
     format!(
         "# HELP aquapilot_v2_info AquaPilot V2 build information
 # TYPE aquapilot_v2_info gauge
 aquapilot_v2_info{{version=\"{version}\",compatibility=\"legacy-read-projection\"}} 1
-# HELP aquapilot_queue_active Queued or running experiments
+# HELP aquapilot_queue_active Queued or running experiments (NaN when unreadable)
 # TYPE aquapilot_queue_active gauge
-aquapilot_queue_active {active}
+aquapilot_queue_active {active_text}
 # HELP aquapilot_queue_capacity Configured experiment queue capacity
 # TYPE aquapilot_queue_capacity gauge
 aquapilot_queue_capacity {}
-# HELP aquapilot_studies Number of durable studies
+# HELP aquapilot_studies Number of durable studies (NaN when unreadable)
 # TYPE aquapilot_studies gauge
-aquapilot_studies {studies}
+aquapilot_studies {studies_text}
 # HELP aquapilot_uptime_seconds Process uptime
 # TYPE aquapilot_uptime_seconds counter
 aquapilot_uptime_seconds {uptime_seconds}
@@ -609,4 +612,22 @@ fn translate_topology(name: &str, model: &str, config: &Value) -> Value {
         "connections": connections,
         "metadata": {"source": "v2-config", "note": "translated for read-only compatibility"}
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metrics_are_truthful_for_readable_counts() {
+        let store = Store::in_memory(2).expect("store");
+        store
+            .create("exp-1", "run-1", "asm1", "{}", None, "hash")
+            .expect("create");
+        let text = metrics(&store, "0.0.35", 5);
+        assert!(text.contains("aquapilot_queue_active 1"), "{text}");
+        assert!(text.contains("aquapilot_studies 0"), "{text}");
+        assert!(text.contains("aquapilot_store_healthy 1"), "{text}");
+        assert!(!text.contains("aquapilot_queue_active NaN"), "{text}");
+    }
 }

@@ -998,16 +998,21 @@ async fn list_studies(
         }
     }
     let limit = bounded_limit(query.limit, 100)?;
-    let records = state
+    let cursor = query.cursor.as_deref().map(parse_cursor).transpose()?;
+    let (records, next) = state
         .store
-        .list_studies_filtered(query.status.as_deref(), limit)
+        .list_studies_keyset(
+            query.status.as_deref(),
+            limit,
+            cursor.as_ref().map(|(created, id)| (*created, id.as_str())),
+        )
         .map_err(to_api_error)?;
     let mut items = Vec::new();
     for record in records {
         let children = state.store.study_children(&record).map_err(to_api_error)?;
         items.push(study_detail(&record, &children));
     }
-    Ok(Json(json!({"items": items})))
+    Ok(Json(json!({"items": items, "next_cursor": next})))
 }
 
 async fn get_study(
@@ -1105,11 +1110,22 @@ fn not_found_error(kind: &str, id: &str) -> ApiError {
     ApiError::not_found_with_code(code, format!("no {kind} exists with id {id}"))
 }
 
+fn parse_request_metadata(raw: &str) -> (Value, Option<String>) {
+    match serde_json::from_str::<Value>(raw) {
+        Ok(value) if value.is_object() => (value, None),
+        Ok(_) => (
+            Value::Null,
+            Some("request_json is not a JSON object".to_owned()),
+        ),
+        Err(error) => (Value::Null, Some(error.to_string())),
+    }
+}
+
 fn experiment_view(record: &ExperimentRecord, include_result: bool, include_spec: bool) -> Value {
-    let request: Value = if include_spec {
-        serde_json::from_str(&record.request_json).unwrap_or(Value::Null)
+    let (request, spec_error): (Value, Option<String>) = if include_spec {
+        parse_request_metadata(&record.request_json)
     } else {
-        Value::Null
+        (Value::Null, None)
     };
     let status = if record.status == "running" && record.cancel_requested {
         "cancelling"
@@ -1144,6 +1160,9 @@ fn experiment_view(record: &ExperimentRecord, include_result: bool, include_spec
     });
     if include_spec {
         value["spec"] = request;
+        if let Some(error) = spec_error {
+            value["spec_error"] = json!(error);
+        }
     }
     if include_result {
         if let Some(result) = result {
@@ -1191,7 +1210,7 @@ fn period_markdown(periods: &[crate::analysis::PeriodSummary]) -> String {
 }
 
 fn report_markdown(record: &ExperimentRecord) -> String {
-    let request: Value = serde_json::from_str(&record.request_json).unwrap_or(Value::Null);
+    let (request, request_error) = parse_request_metadata(&record.request_json);
     let result: Value = record
         .result_json
         .as_deref()
@@ -1212,7 +1231,14 @@ fn report_markdown(record: &ExperimentRecord) -> String {
     report.push_str(&format!("- Status: `{}`\n", record.status));
     report.push_str(&format!("- Created: `{}`\n", record.created_at));
     report.push_str(&format!("- Updated: `{}`\n", record.updated_at));
-    report.push_str(&format!("- Progress: {:.1}%\n\n", record.progress * 100.0));
+    report.push_str(&format!("- Progress: {:.1}%\n", record.progress * 100.0));
+    if let Some(error) = request_error {
+        report.push_str(&format!(
+            "- Request metadata: **unavailable** — {}\n",
+            markdown_text(&error)
+        ));
+    }
+    report.push('\n');
     report.push_str("## Effluent (final state)\n\n");
     report.push_str("| Metric | Value | Unit |\n|---|---:|---|\n");
     for (key, unit) in [
@@ -1533,9 +1559,10 @@ fn openapi_document() -> Value {
                     "summary": "List studies",
                     "parameters": [
                         {"name": "status", "in": "query", "required": false, "schema": {"type": "string", "enum": ["queued", "running", "succeeded", "partial", "failed", "cancelled", "empty"]}},
-                        {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
+                        {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}},
+                        {"name": "cursor", "in": "query", "required": false, "description": "Opaque keyset token from the previous page's next_cursor", "schema": {"type": "string"}}
                     ],
-                    "responses": {"200": {"description": "Study summaries"}}
+                    "responses": {"200": {"description": "Study summaries with next_cursor"}, "400": {"description": "Invalid status, limit or cursor"}}
                 }
             },
             "/api/v1/studies/{id}": {
@@ -1799,6 +1826,44 @@ mod tests {
             .expect("request");
         let response = router.oneshot(conflict).await.expect("conflict");
         assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
+
+    #[test]
+    fn corrupt_request_json_is_reported_instead_of_silently_null() {
+        let record = crate::store::ExperimentRecord {
+            id: "exp-corrupt".to_owned(),
+            name: "corrupt".to_owned(),
+            model: "asm1".to_owned(),
+            status: "succeeded".to_owned(),
+            progress: 1.0,
+            cancel_requested: false,
+            created_at: 1,
+            updated_at: 1,
+            request_json: "{bad json".to_owned(),
+            error: None,
+            result_json: Some("{}".to_owned()),
+            samples_json: Some("[]".to_owned()),
+            idempotency_key_hash: None,
+            request_hash: None,
+        };
+        let view = experiment_view(&record, false, true);
+        assert_eq!(view["spec"], Value::Null);
+        assert!(view["spec_error"]
+            .as_str()
+            .is_some_and(|text| text.contains("key")));
+        let report = report_markdown(&record);
+        assert!(
+            report.contains("Request metadata: **unavailable**"),
+            "{report}"
+        );
+
+        let mut array_record = record;
+        array_record.request_json = "[]".to_owned();
+        let view = experiment_view(&array_record, false, true);
+        assert_eq!(view["spec"], Value::Null);
+        assert!(view["spec_error"]
+            .as_str()
+            .is_some_and(|text| text.contains("not a JSON object")));
     }
 
     #[tokio::test]

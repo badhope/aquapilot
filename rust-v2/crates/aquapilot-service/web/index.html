@@ -291,6 +291,8 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
 .status-pill.running,.status-pill.cancelling{background:var(--teal-soft);color:var(--teal)}.status-pill.running .dot,.status-pill.cancelling .dot{background:var(--teal-glow);animation:pulse 1.4s infinite}
 .status-pill.succeeded{background:#e9f7ed;color:#157347}.status-pill.succeeded .dot{background:#22c55e}
 .status-pill.failed{background:var(--red-soft);color:var(--red)}.status-pill.failed .dot{background:#ef4444}
+.status-pill.partial{background:#fff7e6;color:#a16207}.status-pill.partial .dot{background:#d97706}
+.status-pill.empty{background:#f1f5f9;color:#64748b}.status-pill.empty .dot{background:#cbd5e1}
 .status-pill.cancelled{background:#f1f5f9;color:#475569}.status-pill.cancelled .dot{background:#94a3b8}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .progress{height:7px;background:#edf0e9;border-radius:99px;overflow:hidden;margin:10px 0 7px}
@@ -334,6 +336,12 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
 .balance-row .bar{height:3px;width:82px;background:#edf0e9;border-radius:99px;overflow:hidden;margin-left:auto}
 .balance-row .bar i{display:block;height:100%;background:var(--teal)}
 .queue-list{display:flex;flex-direction:column;gap:5px}
+.study-detail{margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+.study-detail .study-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.study-detail .study-head strong{font-size:11px;line-height:1.35}
+.study-detail .study-metrics{display:flex;flex-wrap:wrap;gap:6px;font-size:9.5px;color:var(--muted)}
+.study-detail .study-metrics span{background:#f4f8f6;border:1px solid var(--line);border-radius:6px;padding:3px 6px}
+.study-detail .study-actions{display:flex;gap:6px;flex-wrap:wrap}
 .queue-item{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:9px;background:#fff;padding:7px 8px;cursor:pointer;transition:all .15s ease}
 .queue-item:hover{border-color:#a9c9bf;background:#fbfffd}
 .queue-item .q-name{font-size:10.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
@@ -558,6 +566,12 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       <div class="queue-list" id="queue-list"><div class="empty">加载中…</div></div>
     </div>
 
+    <div class="monitor-card">
+      <div class="monitor-top"><div><h2>批量研究</h2><div class="exp-id">最近 5 个研究</div></div><span class="tag" id="study-tag">—</span></div>
+      <div class="queue-list" id="study-list"><div class="empty">加载中…</div></div>
+      <div class="study-detail hidden" id="study-detail"></div>
+    </div>
+
     <div class="footer-note">数据源：`/api/v1/experiments`、`/events`、`/samples.csv`、`/daily.csv`、`/weekly.csv`、`/report.md`。SSE 终止后自动断开；取消 running 实验先进入 `cancelling`。</div>
   </aside>
 </main>
@@ -737,7 +751,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
   }
 
   function statusClass(status) {
-    return ({queued: "queued", running: "running", cancelling: "cancelling", succeeded: "succeeded", failed: "failed", cancelled: "cancelled"})[status] || "";
+    return ({queued: "queued", running: "running", cancelling: "cancelling", succeeded: "succeeded", partial: "partial", failed: "failed", cancelled: "cancelled", empty: "empty"})[status] || "";
   }
 
   function toast(message, type = "info") {
@@ -2319,6 +2333,7 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     const exp = state.exp;
     const status = exp?.status || "idle";
     $("#exp-id").textContent = exp?.id || "尚未提交实验";
+    $("#exp-id").title = exp?.spec_error ? `请求元数据损坏：${exp.spec_error}` : "";
     $("#exp-model").textContent = exp?.model ? modelLabel(exp.model) : "—";
     const pill = $("#exp-status");
     pill.className = `status-pill ${statusClass(status)}`;
@@ -2425,6 +2440,50 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
       $$("#queue-list .queue-item").forEach((node) => node.addEventListener("click", () => loadDetail(node.dataset.id, true)));
     } catch (error) {
       $("#queue-list").innerHTML = `<div class="empty">队列不可用<small>${esc(error.message)}</small></div>`;
+    }
+  }
+
+  async function refreshStudies() {
+    try {
+      const data = await api("/api/v1/studies?limit=5");
+      const items = data.items || [];
+      $("#study-tag").textContent = `${items.length} recent`;
+      if (!items.length) {
+        $("#study-list").innerHTML = `<div class="empty">还没有研究<small>通过 API 或 MCP 创建批量研究</small></div>`;
+        return;
+      }
+      $("#study-list").innerHTML = items.map((item) => {
+        const aggregate = item.aggregate || {};
+        return `<div class="queue-item" data-study="${esc(item.id)}">
+          <span class="status-pill ${statusClass(aggregate.status || item.status)}"><span class="dot"></span><span>${esc(aggregate.status || item.status)}</span></span>
+          <span class="q-name">${esc(item.name || item.id)}</span>
+          <span class="q-time">${esc(aggregate.progressPercent ?? 0)}%</span>
+        </div>`;
+      }).join("");
+      $$("#study-list .queue-item").forEach((node) => node.addEventListener("click", () => loadStudy(node.dataset.study)));
+    } catch (error) {
+      $("#study-list").innerHTML = `<div class="empty">研究队列不可用<small>${esc(error.message)}</small></div>`;
+    }
+  }
+
+  async function loadStudy(id) {
+    try {
+      const data = await api(`/api/v1/studies/${encodeURIComponent(id)}`);
+      const aggregate = data.aggregate || {};
+      const variants = (aggregate.variants || []).slice(0, 6).map((variant) => {
+        const score = variant.metrics?.score?.mean;
+        const cod = variant.metrics?.effluent_cod?.mean;
+        return `<span>${esc(variant.variant)} · n=${esc(variant.replicates)}${finiteNumber(score) ? ` · 分 ${fmt(score, 1)}` : ""}${finiteNumber(cod) ? ` · COD ${fmt(cod, 1)}` : ""}</span>`;
+      }).join("");
+      const best = aggregate.best?.variant;
+      $("#study-detail").innerHTML = `<div class="study-head"><strong>${esc(data.name)}</strong><span class="status-pill ${statusClass(aggregate.status || data.status)}"><span class="dot"></span><span>${esc(aggregate.status || data.status)}</span></span></div>
+        <div class="study-metrics"><span>${esc(aggregate.total ?? 0)} 子实验</span><span>完成 ${esc(aggregate.completed ?? 0)}</span><span>失败 ${esc(aggregate.failed ?? 0)}</span><span>进度 ${esc(aggregate.progressPercent ?? 0)}%</span>${best ? `<span>best ${esc(best)}</span>` : ""}</div>
+        ${variants ? `<div class="study-metrics">${variants}</div>` : ""}
+        <div class="study-actions"><button class="btn" data-download="${data.links.report}" data-filename="study-${esc(data.id)}-report.md">下载研究报告</button><button class="btn ghost" id="study-close" type="button">收起</button></div>`;
+      $("#study-detail").classList.remove("hidden");
+      $("#study-close")?.addEventListener("click", () => $("#study-detail").classList.add("hidden"));
+    } catch (error) {
+      toast(`研究详情失败：${error.message}`, "error");
     }
   }
 
@@ -2865,8 +2924,10 @@ textarea.control{height:auto;min-height:110px;padding:8px 9px;resize:vertical;fo
     loadIndustrial();
     pollHealth();
     refreshQueue();
+    refreshStudies();
     setInterval(pollHealth, 8000);
     setInterval(refreshQueue, 12000);
+    setInterval(refreshStudies, 12000);
     setInterval(loadIndustrial, 10000);
   }
 
