@@ -562,37 +562,46 @@ async fn read_once(
     if values.len() != mappings.len() {
         return Err("OPC UA Read returned a different number of values".to_owned());
     }
-    let mut result = Vec::with_capacity(values.len());
-    for (mapping, value) in mappings.iter().zip(values) {
-        if let Some(status) = value.status {
-            if status != StatusCode::Good {
-                return Err(format!(
-                    "OPC UA node {} returned status {status}",
-                    mapping.point_id
-                ));
-            }
-        }
-        let raw = value
-            .value
-            .as_ref()
-            .and_then(Variant::as_f64)
-            .ok_or_else(|| format!("OPC UA node {} is not numeric", mapping.point_id))?;
-        let converted = raw * mapping.scale + mapping.offset;
-        if !converted.is_finite() {
-            return Err(format!(
-                "OPC UA node {} decoded to a non-finite value",
-                mapping.point_id
-            ));
-        }
-        result.push(json!({
-            "point_id": mapping.point_id,
-            "node_id": format!("{}", mapping.node_id),
-            "raw": raw,
-            "value": converted,
-            "status": "Good",
-        }));
-    }
-    Ok(result)
+    Ok(read_values(mappings, values))
+}
+
+/// Turn one Read response into one reading per mapping.
+///
+/// A node that answers with a non-Good status (or with a non-numeric /
+/// non-finite value) only affects that node: the other nodes in the same batch
+/// keep their own good readings, and the failed node is reported with
+/// `quality: "bad"` and `value: null` so the runtime marks the point bad
+/// without erasing its last finite value. Before this, a single Bad node made
+/// the whole poll fail and froze every other point in the batch.
+fn read_values(mappings: &[Mapping], values: Vec<DataValue>) -> Vec<Value> {
+    mappings
+        .iter()
+        .zip(values)
+        .map(|(mapping, value)| {
+            let status = value.status.unwrap_or(StatusCode::Good);
+            let raw = value.value.as_ref().and_then(Variant::as_f64);
+            let converted = raw.map(|raw| raw * mapping.scale + mapping.offset);
+            let (status_text, quality, numeric) = if status != StatusCode::Good {
+                (format!("{status}"), "bad", None)
+            } else {
+                match (raw, converted) {
+                    (Some(_), Some(converted)) if converted.is_finite() => {
+                        ("Good".to_owned(), "good", Some(converted))
+                    }
+                    (Some(_), _) => ("NonFinite".to_owned(), "bad", None),
+                    (None, _) => ("NonNumeric".to_owned(), "bad", None),
+                }
+            };
+            json!({
+                "point_id": mapping.point_id,
+                "node_id": format!("{}", mapping.node_id),
+                "raw": raw,
+                "value": numeric,
+                "status": status_text,
+                "quality": quality,
+            })
+        })
+        .collect()
 }
 
 fn subscription_value(item: &SubscriptionItem, value: DataValue) -> Value {
@@ -776,14 +785,28 @@ pub async fn check_config(config: &Value) -> Value {
         return result;
     }
     let result = match check_any(config).await {
-        Ok(values) => json!({
-            "kind": "opcua",
-            "mode": "real-opcua-session",
-            "endpoint": endpoint,
-            "connected": true,
-            "values": values,
-            "error": Value::Null,
-        }),
+        Ok(values) => {
+            let total = values.len();
+            let bad_count = values
+                .iter()
+                .filter(|reading| reading["quality"] == "bad")
+                .count();
+            json!({
+                "kind": "opcua",
+                "mode": "real-opcua-session",
+                "endpoint": endpoint,
+                "connected": true,
+                "values": values,
+                "bad_count": bad_count,
+                "error": if bad_count == 0 {
+                    Value::Null
+                } else {
+                    json!(format!(
+                        "{bad_count} of {total} OPC UA nodes returned a bad status or a non-numeric value; the other nodes are still valid"
+                    ))
+                },
+            })
+        }
         Err(error) => json!({
             "kind": "opcua",
             "mode": "real-opcua-session",
@@ -1454,6 +1477,52 @@ mod tests {
         assert!(reading["value"].is_null());
         assert_eq!(reading["quality"], "bad");
         assert!(reading["status"].as_str().unwrap().contains("Bad"));
+    }
+
+    #[test]
+    fn read_values_marks_only_the_bad_node() {
+        let mappings: Vec<Mapping> = vec![
+            Mapping {
+                point_id: "aerobic.do".to_owned(),
+                node_id: NodeId::from_str("ns=2;s=DO").expect("node"),
+                scale: 2.0,
+                offset: 0.5,
+            },
+            Mapping {
+                point_id: "aerobic.kla".to_owned(),
+                node_id: NodeId::from_str("ns=2;s=KLa").expect("node"),
+                scale: 1.0,
+                offset: 0.0,
+            },
+            Mapping {
+                point_id: "aerobic.note".to_owned(),
+                node_id: NodeId::from_str("ns=2;s=Note").expect("node"),
+                scale: 1.0,
+                offset: 0.0,
+            },
+        ];
+        let values = vec![
+            DataValue::new_now_status(2.0_f64, StatusCode::Good),
+            DataValue::new_now_status(7.0_f64, StatusCode::BadNotConnected),
+            DataValue::new_now_status("not-a-number", StatusCode::Good),
+        ];
+        let readings = read_values(&mappings, values);
+        assert_eq!(readings.len(), 3);
+
+        assert_eq!(readings[0]["point_id"], "aerobic.do");
+        assert_eq!(readings[0]["quality"], "good");
+        assert_eq!(readings[0]["status"], "Good");
+        assert!((readings[0]["value"].as_f64().unwrap() - 4.5).abs() < 1e-9);
+
+        assert_eq!(readings[1]["point_id"], "aerobic.kla");
+        assert_eq!(readings[1]["quality"], "bad");
+        assert!(readings[1]["value"].is_null());
+        assert!(readings[1]["status"].as_str().unwrap().contains("Bad"));
+
+        assert_eq!(readings[2]["point_id"], "aerobic.note");
+        assert_eq!(readings[2]["quality"], "bad");
+        assert_eq!(readings[2]["status"], "NonNumeric");
+        assert!(readings[2]["value"].is_null());
     }
 
     #[test]

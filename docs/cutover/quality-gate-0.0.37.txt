@@ -1,0 +1,90 @@
+AquaPilot V2 0.0.37 读接口鉴权 / SSE Bearer / 工业边界 质量门
+日期：2026-12-25
+基线：0.0.36 17cad83e4f478033097ec86db39a15b994a82ceb
+源码：rust-v2/
+变更：
+  crates/aquapilot-service/src/api.rs（17 个数据读 handler 加 viewer；AUTH_READ_PATHS 19 条补 OpenAPI 401/403；+1 测试，扩 1 个 UI 结构测试，修 1 处旧轮询断言）
+  crates/aquapilot-service/src/industrial.rs（MqttDecodeError；mqtt_bad_payload 增 offending_point；跨 topic 点名点标 bad；扩 1 个测试）
+  crates/aquapilot-service/src/opcua.rs（read_once -> read_values 逐点降级；check_config 增 bad_count/error 摘要；+1 测试）
+  crates/aquapilot-service/web/index.html（watch() 改 fetch 流 + handleStreamEvent；鉴权横幅 + promptToken/checkAuth/noteUnauthorized；工业页签懒加载 + audit 403 不再重试）
+  Cargo.toml / Cargo.lock 版本 0.0.37
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出）
+日志：/tmp/ui037/fmt.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS（Finished `dev` profile，无 warning）
+日志：/tmp/ui037/clippy.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：104 passed（含新增 api::tests::auth_enabled_reads_require_viewer_token、opcua::tests::read_values_marks_only_the_bad_node；扩展 mqtt_point_id_cannot_cross_topic、web_console_tabs_and_ids_are_consistent）
+  aquapilot-service tests/worker.rs：1 passed
+  合计：156 passed，0 failed
+日志：/tmp/ui037/test.log
+
+新增/扩展测试覆盖：
+  - auth 开启（viewer/operator/admin 三令牌）：18 条数据读路径匿名 401、viewer 不为 401/403
+  - SSE /api/v1/experiments/{id}/events：viewer 200 且 content-type = text/event-stream
+  - /api/v1/industrial/audit：viewer 403 ROLE_FORBIDDEN（仍为 admin-only）
+  - 未知 token 401；7 条公开路径（/、/api/health、/api/auth-required、/api/standards、/api/limits、/api/openapi.json、/api/v1/presets）200
+  - OpenAPI：AUTH_READ_PATHS 19 条的 get.responses 均有 401 与 403
+  - OPC UA read_values：同批内 Good（scale/offset 换算）/ BadNotConnected / NonNumeric 互不影响，坏点 value=null、quality=bad
+  - MQTT mqtt_point_id_cannot_cross_topic：跨 topic 点名的 tp 与当前 topic 的 cod 都标 bad，数值保持旧值；bad_payloads=1
+  - UI 结构：静态 id 无重复；5 页签/面板齐全；auth-banner / auth-banner-btn 存在；handleStreamEvent/checkAuth/promptToken/authHeaders 存在；不得出现 new EventSource( ；pollHealth 只声明一次
+  - web_console_and_presets_are_served：轮询断言改为 setInterval(() => loadIndustrial(), 10000)，并断言 auditForbidden 抑制重试代码存在
+
+4. UI 语法门
+从 index.html 提取内联 script（2481 行 / 129,254 chars）-> node --check /tmp/ui037-app.js
+结果：PASS
+grep "new EventSource(" index.html：0 处（仅注释说明 EventSource 不能带 Authorization）
+
+5. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：25,951,936 bytes
+时间：2026-12-25 04:59:35 +0800
+日志：/tmp/ui037/build.log
+index.html：3221 行，189,152 bytes
+
+6. 运行实例（开启鉴权）与接口验收
+实例：127.0.0.1:5237，DB /tmp/ui037/db/aquapilot37.sqlite，release 0.0.37
+环境变量：AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin（本地测试占位令牌）
+
+curl：
+- 匿名 GET /api/snapshot -> 401
+- 匿名 GET /api/v1/experiments -> 401
+- 匿名 GET /api/v1/experiments/{id}/events -> 401
+- GET /api/health -> 200
+- GET /api/auth-required -> 200 {"required":true}
+- viewer GET /api/snapshot（无 succeeded 实验）-> 503 NO_BASELINE（已过鉴权）
+- viewer POST /api/v1/experiments -> 403 ROLE_FORBIDDEN（requires operator role; token has viewer）
+- 读路径（operator 与 viewer 均 200）：snapshot / topology / metrics / history/snapshots / industrial/points / industrial/adapters / watchdog / ai/status / experiments / studies
+- industrial/audit：operator 403、viewer 403（admin-only，未改）
+- viewer GET /api/v1/experiments/{id}/events -> 200，content-type: text/event-stream，收到 event: experiment
+- operator POST /api/v1/experiments（预设 config）-> 202；随后 succeeded
+
+7. 浏览器实机验收（Aha Browser Use）
+- 匿名首屏：顶部鉴权横幅可见（#auth-banner class=auth-banner，display:flex），文案“服务已启用访问令牌（Bearer Token）…填写 Token”；控制台仅初始请求的 401 网络记录
+- 点横幅「填写 Token」并处理原生 prompt（prompt_text=operator-token）：sessionStorage 写入 aquapilot-token；toast 后自动重载；横幅 class=auth-banner hidden；队列加载出 3 条；控制台 0 报错
+- 带 operator 令牌重载：标题 "AquaPilot · 实验结果"，v0.0.37；控制台 []（零报错、无 403）
+- SSE 实时进度（ASM2d 2.1M 步实验 9eb3ee92…，刷新后自动选中）：
+  42.0% -> 53.2% -> 64.3% -> 75.6% -> 86.7% -> 97.7% -> succeeded 100.0%（每 1.5 s 采样一次）
+  /api/v1/experiments/{id}/events 由 fetch 流发起；终止事件后客户端 abort（Chrome 记 net::ERR_ABORTED，预期）；控制台 0 报错
+- 运行中截图：running 状态、进度条 55.5%、右侧最近实验 7 条（d69d3bde…）
+- 「工业网关」页签（operator 令牌）：opcua · 3 / modbus · 4 / mqtt · 3 正常；审计行显示“审计不可见：当前令牌不是 admin 角色，审计链仅 admin 可见”；首次 403 共 1 次，之后 11 秒轮询窗口内无新 4xx
+- 截图归档：
+  docs/screenshots/v2-ui-audit-0.0.37-auth-banner.png
+  docs/screenshots/v2-ui-audit-0.0.37-results-running.png
+  docs/screenshots/v2-ui-audit-0.0.37-industrial-operator.png
+
+8. 结论
+0.0.37 质量门 PASS；auth 开启后的数据读鉴权与 UI 带 Bearer 的 SSE 进度流经 release 实机验证；OPC UA 批量读取逐点降级与 MQTT 跨 topic point_id 标 bad 有单测。
+Cutover 仍为 NO-GO（BOD5 缺失、30 d COD/SS/TP 未过、24h soak 未完成，docs/soak-24h-summary.json 不存在）——未改变。

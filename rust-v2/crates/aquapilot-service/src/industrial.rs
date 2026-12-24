@@ -82,6 +82,29 @@ fn apply_point_reading(point: &mut Point, value: f64, adapter_ok: bool) -> bool 
     in_range
 }
 
+/// Rejected MQTT payload. `offending_point` is set when the payload named a
+/// `point_id` it was not allowed to write (for example on the wrong topic).
+struct MqttDecodeError {
+    message: String,
+    offending_point: Option<String>,
+}
+
+impl MqttDecodeError {
+    fn other(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            offending_point: None,
+        }
+    }
+
+    fn offending(message: impl Into<String>, point_id: &str) -> Self {
+        Self {
+            message: message.into(),
+            offending_point: Some(point_id.to_owned()),
+        }
+    }
+}
+
 fn mqtt_mapping_number(mapping: &Value, key: &str, default: f64) -> Result<f64, String> {
     match mapping.get(key) {
         None | Some(Value::Null) => Ok(default),
@@ -485,16 +508,32 @@ impl IndustrialHub {
                         mqtt,
                         topic,
                         format!("point {point_id} is not in the adapter image"),
+                        None,
                     );
                 }
             }
-            Err(error) => self.mqtt_bad_payload(mqtt, topic, error),
+            Err(error) => {
+                self.mqtt_bad_payload(mqtt, topic, error.message, error.offending_point.as_deref())
+            }
         }
     }
 
-    fn mqtt_bad_payload(&self, mqtt: &Value, topic: &str, error: String) {
+    /// Mark every point whose value could not be trusted as `bad`.
+    ///
+    /// `offending_point` carries a `point_id` that the rejected payload named
+    /// explicitly (for example a point that is mapped to a different topic).
+    /// That point is marked bad as well, even though it is not mapped to the
+    /// topic the payload arrived on — otherwise a forged or misrouted payload
+    /// would silently leave a stale `good` value in the point image.
+    fn mqtt_bad_payload(
+        &self,
+        mqtt: &Value,
+        topic: &str,
+        error: String,
+        offending_point: Option<&str>,
+    ) {
         tracing::warn!("MQTT payload rejected on {topic}: {error}");
-        let mapped_points: Vec<String> = mqtt
+        let mut targets: Vec<String> = mqtt
             .get("read")
             .and_then(Value::as_array)
             .into_iter()
@@ -506,14 +545,19 @@ impl IndustrialHub {
             .filter_map(|read| read["point_id"].as_str().map(str::trim))
             .map(str::to_owned)
             .collect();
-        if !mapped_points.is_empty() {
+        if let Some(point_id) = offending_point {
+            if !targets.iter().any(|id| id == point_id) {
+                targets.push(point_id.to_owned());
+            }
+        }
+        if !targets.is_empty() {
             let mut points = self
                 .points
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for point in points
                 .iter_mut()
-                .filter(|point| mapped_points.iter().any(|id| id == &point.id))
+                .filter(|point| targets.iter().any(|id| id == &point.id))
             {
                 point.quality = "bad".to_owned();
             }
@@ -533,9 +577,9 @@ impl IndustrialHub {
         mqtt: &Value,
         topic: &str,
         payload: &[u8],
-    ) -> Result<(String, f64), String> {
+    ) -> Result<(String, f64), MqttDecodeError> {
         let body: Value = serde_json::from_slice(payload)
-            .map_err(|error| format!("payload is not JSON: {error}"))?;
+            .map_err(|error| MqttDecodeError::other(format!("payload is not JSON: {error}")))?;
         let reads = mqtt
             .get("read")
             .and_then(Value::as_array)
@@ -554,18 +598,23 @@ impl IndustrialHub {
                 .iter()
                 .copied()
                 .find(|mapping| mapping["point_id"].as_str().map(str::trim) == Some(point_id))
-                .ok_or_else(|| format!("point_id {point_id} is not authorized on topic {topic}"))?,
+                .ok_or_else(|| {
+                    MqttDecodeError::offending(
+                        format!("point_id {point_id} is not authorized on topic {topic}"),
+                        point_id,
+                    )
+                })?,
             None if topic_mappings.len() == 1 => topic_mappings[0],
             None => {
-                return Err(format!(
+                return Err(MqttDecodeError::other(format!(
                     "topic {topic} maps {} points; payload must include point_id",
                     topic_mappings.len()
-                ))
+                )))
             }
         };
         let point_id = mapping["point_id"]
             .as_str()
-            .ok_or("mapping has no point_id")?
+            .ok_or_else(|| MqttDecodeError::other("mapping has no point_id"))?
             .trim()
             .to_owned();
         let path = mapping
@@ -587,19 +636,21 @@ impl IndustrialHub {
                 .or_else(|| body.as_f64()),
         }
         .ok_or_else(|| {
-            format!(
+            MqttDecodeError::other(format!(
                 "payload has no numeric value{}",
                 path.map(|path| format!(" at {path}")).unwrap_or_default()
-            )
+            ))
         })?;
-        let scale = mqtt_mapping_number(mapping, "scale", 1.0)?;
+        let scale = mqtt_mapping_number(mapping, "scale", 1.0).map_err(MqttDecodeError::other)?;
         if scale == 0.0 {
-            return Err("MQTT mapping scale must be non-zero".to_owned());
+            return Err(MqttDecodeError::other(
+                "MQTT mapping scale must be non-zero",
+            ));
         }
-        let offset = mqtt_mapping_number(mapping, "offset", 0.0)?;
+        let offset = mqtt_mapping_number(mapping, "offset", 0.0).map_err(MqttDecodeError::other)?;
         let value = raw * scale + offset;
         if !value.is_finite() {
-            return Err("decoded MQTT value is not finite".to_owned());
+            return Err(MqttDecodeError::other("decoded MQTT value is not finite"));
         }
         Ok((point_id, value))
     }
@@ -1720,6 +1771,10 @@ mod tests {
             .find(|point| point.id == "effluent.tp")
             .expect("tp");
         assert_eq!(tp.value, 0.15);
+        // The cross-topic point named in the rejected payload must not keep a
+        // stale `good` label: it was not measured, it was spoofed.
+        assert_eq!(tp.quality, "bad");
+        assert_eq!(cod.quality, "bad");
     }
 
     #[test]

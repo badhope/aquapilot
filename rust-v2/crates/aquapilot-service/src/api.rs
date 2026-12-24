@@ -265,12 +265,20 @@ const LEGACY_STANDARDS: &str = r#"{"standards":[{"id":"gb18918-1a","label":"GB 1
 
 const LEGACY_LIMITS: &str = r#"{"limits":{"cod":50,"bod":10,"ss":10,"nh":5,"tn":15,"tp":0.5,"phMin":6,"phMax":9},"bounds":{"doSetpoint":{"min":0.8,"max":4,"step":0.1,"unit":"mg/L","label":"好氧区溶解氧设定","precision":1},"internalRecirc":{"min":0,"max":3.5,"step":0.1,"unit":"×Q","label":"内回流比","precision":1},"rasRatio":{"min":0.3,"max":1.5,"step":0.05,"unit":"×Q","label":"污泥回流比","precision":2},"wasRatio":{"min":0.002,"max":0.03,"step":0.001,"unit":"×Q","label":"剩余污泥排放","precision":3},"pacDose":{"min":0,"max":60,"step":1,"unit":"mg/L","label":"PAC 投加","precision":0},"carbonDose":{"min":0,"max":60,"step":1,"unit":"mg/L","label":"碳源投加","precision":0},"alkDose":{"min":0,"max":120,"step":2,"unit":"mg/L","label":"碱度投加","precision":0},"stormStore":{"min":0,"max":1,"step":0.1,"unit":"","label":"雨水调蓄分流","precision":1},"stepFeed":{"min":0,"max":0.5,"step":0.05,"unit":"×Q","label":"缺氧区多点进水","precision":2}},"plant":{"name":"澄川再生水厂","code":"CC-WWTP-03","capacityM3d":48000,"designFlowM3h":2000,"clarifier":{"area":3600,"depth":4.5},"siteAreaHa":4.2,"dischargeStandard":"GB 18918-2002 一级 A"}}"#;
 
-async fn industrial_points(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({ "points": state.industrial.points() }))
+async fn industrial_points(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(json!({ "points": state.industrial.points() })))
 }
 
-async fn industrial_adapters(State(state): State<AppState>) -> Json<Value> {
-    Json(state.industrial.adapters())
+async fn industrial_adapters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(state.industrial.adapters()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -352,8 +360,12 @@ async fn industrial_audit(
     Ok(Json(json!({ "records": state.industrial.audit(limit)? })))
 }
 
-async fn watchdog_status(State(state): State<AppState>) -> Json<Value> {
-    Json(state.watchdog.snapshot())
+async fn watchdog_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(state.watchdog.snapshot()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -364,8 +376,12 @@ struct AiExplainRequest {
     question: String,
 }
 
-async fn ai_status(State(state): State<AppState>) -> Json<Value> {
-    Json(state.ai.status())
+async fn ai_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(state.ai.status()))
 }
 
 async fn ai_explain(
@@ -595,8 +611,10 @@ struct ListQuery {
 
 async fn list_experiments(
     State(state): State<AppState>,
+    headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     if let Some(status) = query.status.as_deref() {
         if !matches!(
@@ -627,8 +645,10 @@ async fn list_experiments(
 
 async fn get_experiment(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -670,8 +690,10 @@ async fn cancel_experiment(
 
 async fn stream_experiment(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     if state.store.get(&id).map_err(to_api_error)?.is_none() {
         return Err(ApiError::not_found(format!(
             "experiment {id} does not exist"
@@ -711,8 +733,10 @@ async fn stream_experiment(
 
 async fn get_samples_csv(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -752,19 +776,27 @@ async fn get_samples_csv(
 
 async fn get_daily_csv(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    get_period_csv(state, id, true).await
+    get_period_csv(state, headers, id, true).await
 }
 
 async fn get_weekly_csv(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    get_period_csv(state, id, false).await
+    get_period_csv(state, headers, id, false).await
 }
 
-async fn get_period_csv(state: AppState, id: String, daily: bool) -> Result<Response, ApiError> {
+async fn get_period_csv(
+    state: AppState,
+    headers: HeaderMap,
+    id: String,
+    daily: bool,
+) -> Result<Response, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -801,8 +833,10 @@ async fn get_period_csv(state: AppState, id: String, daily: bool) -> Result<Resp
 
 async fn get_report_markdown(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -911,7 +945,11 @@ async fn legacy_history(
     Ok(Json(legacy::history(&state.store, limit)?))
 }
 
-async fn legacy_metrics(State(state): State<AppState>) -> Response {
+async fn legacy_metrics(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let uptime = state.started.elapsed().as_secs();
     let text = legacy::metrics(&state.store, env!("CARGO_PKG_VERSION"), uptime);
     let mut response = (StatusCode::OK, text).into_response();
@@ -919,7 +957,7 @@ async fn legacy_metrics(State(state): State<AppState>) -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
     );
-    response
+    Ok(response)
 }
 
 async fn create_study(
@@ -983,8 +1021,10 @@ async fn create_study(
 
 async fn list_studies(
     State(state): State<AppState>,
+    headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     if let Some(status) = query.status.as_deref() {
         if !matches!(
@@ -1017,8 +1057,10 @@ async fn list_studies(
 
 async fn get_study(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_study(&id)
@@ -1064,8 +1106,10 @@ async fn cancel_study(
 
 async fn get_study_report(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_study(&id)
@@ -1359,13 +1403,40 @@ fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(digest)
 }
 
+/// Data-reading endpoints that need a bearer token once auth is enabled:
+/// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
+/// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
+/// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
+/// the HTML shell keep working without a token.
+const AUTH_READ_PATHS: [&str; 19] = [
+    "/api/snapshot",
+    "/api/topology",
+    "/api/metrics",
+    "/api/history/snapshots",
+    "/api/v1/industrial/points",
+    "/api/v1/industrial/adapters",
+    "/api/v1/industrial/audit",
+    "/api/v1/watchdog",
+    "/api/v1/ai/status",
+    "/api/v1/experiments",
+    "/api/v1/experiments/{id}",
+    "/api/v1/experiments/{id}/events",
+    "/api/v1/experiments/{id}/samples.csv",
+    "/api/v1/experiments/{id}/daily.csv",
+    "/api/v1/experiments/{id}/weekly.csv",
+    "/api/v1/experiments/{id}/report.md",
+    "/api/v1/studies",
+    "/api/v1/studies/{id}",
+    "/api/v1/studies/{id}/report.md",
+];
+
 fn openapi_document() -> Value {
-    json!({
+    let mut document = json!({
         "openapi": "3.1.0",
         "info": {
             "title": "AquaPilot V2 experiment API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "Persistent, idempotent wastewater treatment experiments."
+            "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN), every data read endpoint requires at least the viewer role; only /, /api/health, /api/auth-required, /api/standards, /api/limits, /api/openapi.json and /api/v1/presets stay public."
         },
         "paths": {
             "/": {"get": {"summary": "Visual process studio", "responses": {"200": {"description": "HTML console"}}}},
@@ -1595,7 +1666,7 @@ fn openapi_document() -> Value {
         },
         "components": {
             "securitySchemes": {
-                "bearerAuth": {"type": "http", "scheme": "bearer", "description": "Optional when AQUAPILOT_TOKENS or AQUAPILOT_API_TOKEN is set; roles: viewer, operator, admin."}
+                "bearerAuth": {"type": "http", "scheme": "bearer", "description": "Required on every data endpoint when AQUAPILOT_TOKENS or AQUAPILOT_API_TOKEN is set; roles: viewer (all reads), operator (run/cancel/write), admin (audit)."}
             },
             "schemas": {
                 "StudyRequest": {
@@ -1683,7 +1754,18 @@ fn openapi_document() -> Value {
                 }
             }
         }
-    })
+    });
+    for path in AUTH_READ_PATHS {
+        if let Some(responses) = document["paths"][path]["get"]["responses"].as_object_mut() {
+            responses.entry("401".to_owned()).or_insert(
+                json!({"description": "Missing or invalid bearer token when auth is enabled"}),
+            );
+            responses
+                .entry("403".to_owned())
+                .or_insert(json!({"description": "Insufficient role when auth is enabled"}));
+        }
+    }
+    document
 }
 
 #[cfg(test)]
@@ -2342,7 +2424,8 @@ mod tests {
         assert!(html.contains("FREEFORM TOPOLOGY"));
         assert!(html.contains("/api/v1/topologies/validate"));
         assert!(html.contains("/api/v1/presets"));
-        assert!(html.contains("setInterval(loadIndustrial, 10000)"));
+        assert!(html.contains("setInterval(() => loadIndustrial(), 10000)"));
+        assert!(html.contains("state.industrial.auditForbidden = true"));
         assert!(html.contains("function stopWatch"));
         assert!(html.contains("selected.id !== previousPoint"));
 
@@ -2789,6 +2872,217 @@ mod tests {
         assert_eq!(root_audit.status(), StatusCode::OK);
     }
 
+    #[tokio::test]
+    async fn auth_enabled_reads_require_viewer_token() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+
+        let mut create = request(minimal_body("auth-reads"));
+        create.headers_mut().insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_static("Bearer ops"),
+        );
+        let created = router.clone().oneshot(create).await.expect("create");
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let exp_id = body_json(created).await["id"]
+            .as_str()
+            .expect("experiment id")
+            .to_owned();
+
+        let study_body = json!({
+            "name": "auth-study",
+            "base": {
+                "model": "asm2d",
+                "config": serde_json::from_str::<Value>(include_str!("../../../fixtures/a2o-asm2d.json")).expect("fixture"),
+                "duration_min": 30.0
+            },
+            "variants": [{"name": "a", "controls": {"do_setpoint": 2.0}}]
+        });
+        let study_request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/studies")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("Idempotency-Key", "auth-study-key")
+            .header(header::AUTHORIZATION, "Bearer ops")
+            .body(Body::from(serde_json::to_vec(&study_body).expect("json")))
+            .expect("study request");
+        let study_response = router.clone().oneshot(study_request).await.expect("study");
+        assert_eq!(study_response.status(), StatusCode::ACCEPTED);
+        let study_id = body_json(study_response).await["id"]
+            .as_str()
+            .expect("study id")
+            .to_owned();
+
+        let reads = [
+            "/api/v1/experiments".to_owned(),
+            format!("/api/v1/experiments/{exp_id}"),
+            format!("/api/v1/experiments/{exp_id}/events"),
+            format!("/api/v1/experiments/{exp_id}/samples.csv"),
+            format!("/api/v1/experiments/{exp_id}/daily.csv"),
+            format!("/api/v1/experiments/{exp_id}/weekly.csv"),
+            format!("/api/v1/experiments/{exp_id}/report.md"),
+            "/api/v1/studies".to_owned(),
+            format!("/api/v1/studies/{study_id}"),
+            format!("/api/v1/studies/{study_id}/report.md"),
+            "/api/v1/industrial/points".to_owned(),
+            "/api/v1/industrial/adapters".to_owned(),
+            "/api/v1/watchdog".to_owned(),
+            "/api/v1/ai/status".to_owned(),
+            "/api/metrics".to_owned(),
+            "/api/snapshot".to_owned(),
+            "/api/topology".to_owned(),
+            "/api/history/snapshots".to_owned(),
+        ];
+        for path in &reads {
+            let anonymous = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .expect("anon read"),
+                )
+                .await
+                .expect("anon response");
+            assert_eq!(
+                anonymous.status(),
+                StatusCode::UNAUTHORIZED,
+                "{path} answered without a token while auth is enabled"
+            );
+            let viewer = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("viewer read"),
+                )
+                .await
+                .expect("viewer response");
+            let status = viewer.status();
+            assert_ne!(
+                status,
+                StatusCode::UNAUTHORIZED,
+                "{path} rejected a viewer token"
+            );
+            assert_ne!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{path} rejected a viewer token"
+            );
+        }
+
+        // The SSE stream accepts a bearer header (the HTML console reads it
+        // with fetch + ReadableStream instead of EventSource for this reason).
+        let sse = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/experiments/{exp_id}/events"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("sse"),
+            )
+            .await
+            .expect("sse response");
+        assert_eq!(sse.status(), StatusCode::OK);
+        assert!(sse
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .starts_with("text/event-stream"));
+
+        // The write audit stays admin-only: a viewer token is 403, not 200.
+        let audit = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/industrial/audit")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("audit"),
+            )
+            .await
+            .expect("audit response");
+        assert_eq!(audit.status(), StatusCode::FORBIDDEN);
+
+        // An unknown token is 401 so a typo is distinguishable from a role gap.
+        let bad = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/experiments")
+                    .header(header::AUTHORIZATION, "Bearer nope")
+                    .body(Body::empty())
+                    .expect("bad token"),
+            )
+            .await
+            .expect("bad token response");
+        assert_eq!(bad.status(), StatusCode::UNAUTHORIZED);
+
+        // Probes, static metadata and the HTML shell stay public.
+        for path in [
+            "/",
+            "/api/health",
+            "/api/auth-required",
+            "/api/standards",
+            "/api/limits",
+            "/api/openapi.json",
+            "/api/v1/presets",
+        ] {
+            let public = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .expect("public read"),
+                )
+                .await
+                .expect("public response");
+            assert_eq!(
+                public.status(),
+                StatusCode::OK,
+                "{path} must stay public without a token"
+            );
+        }
+
+        // OpenAPI declares 401/403 on every auth-gated read.
+        let document = body_json(
+            router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/openapi.json")
+                        .body(Body::empty())
+                        .expect("openapi"),
+                )
+                .await
+                .expect("openapi response"),
+        )
+        .await;
+        for path in AUTH_READ_PATHS {
+            assert!(
+                document["paths"][path]["get"]["responses"]["401"].is_object(),
+                "OpenAPI {path} is missing a 401 response"
+            );
+            assert!(
+                document["paths"][path]["get"]["responses"]["403"].is_object(),
+                "OpenAPI {path} is missing a 403 response"
+            );
+        }
+    }
+
     #[test]
     fn web_console_tabs_and_ids_are_consistent() {
         let html = include_str!("../web/index.html");
@@ -2821,8 +3115,13 @@ mod tests {
             "id=\"study-detail\"",
             "id=\"inspector\"",
             "id=\"launch\"",
+            "id=\"auth-banner\"",
+            "id=\"auth-banner-btn\"",
             "function switchTab(",
             "function renderPresets(",
+            "function handleStreamEvent(",
+            "function checkAuth(",
+            "function promptToken(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }
@@ -2830,6 +3129,16 @@ mod tests {
             html.matches("function pollHealth(").count(),
             1,
             "pollHealth must be declared exactly once"
+        );
+        // EventSource cannot attach an Authorization header, so the progress
+        // stream must be a fetch() stream that sends the bearer token.
+        assert!(
+            !html.contains("new EventSource("),
+            "web console must not fall back to EventSource: it cannot send the bearer token"
+        );
+        assert!(
+            html.contains("authHeaders()"),
+            "web console must send Authorization headers on authenticated calls"
         );
     }
 }

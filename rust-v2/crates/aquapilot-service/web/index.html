@@ -90,6 +90,8 @@ code{font-family:var(--mono);font-size:.92em;background:var(--paper-2);border:1p
 .footer-note{padding:2px 4px 0;font-size:13.5px;color:var(--muted);line-height:1.7}
 .link-btn{border:0;background:transparent;color:var(--teal);font-size:15px;font-weight:600;padding:10px 0 2px;text-align:left}
 .link-btn:hover{text-decoration:underline}
+.auth-banner{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 20px;background:#fff7e6;border-bottom:1px solid #f0d9a8;color:#6b4a00;font-size:14.5px;line-height:1.5}
+.auth-banner .link-btn{padding:0;font-size:14.5px;text-decoration:underline}
 
 /* ---------- buttons ---------- */
 .btn{
@@ -493,6 +495,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <button class="top-link" id="open-api">API 文档 ↗</button>
 </header>
 
+<div class="auth-banner hidden" id="auth-banner" role="status">
+  <span>服务已启用访问令牌（Bearer Token），当前浏览器会话还没有填写，数据接口会返回 401。</span>
+  <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
+</div>
+
 <main class="workspace">
 
   <!-- ====================== 运行实验 ====================== -->
@@ -772,6 +779,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     activeId: null,
     lastQueueId: null,
     autoLoadTried: false,
+    booted: false,
     studyId: null,
     tab: "run",
     detailSeq: 0,
@@ -784,7 +792,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     topologyValidationTimer: null,
     topologyHistory: [],
     topologyFuture: [],
-    industrial: {points: [], adapters: [], last: null, mqttRuntime: null, opcuaRuntime: null},
+    industrial: {points: [], adapters: [], last: null, mqttRuntime: null, opcuaRuntime: null, auditForbidden: false},
   };
 
   const SCENARIOS = [
@@ -913,6 +921,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     document.title = `AquaPilot · ${TAB_TITLES[name]}`;
     if (!options.keepScroll) window.scrollTo(0, 0);
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
+    if (name === "industrial" && state.booted) loadIndustrial();
   }
 
   function markQueueActive(id) {
@@ -972,6 +981,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     let body = null;
     try { body = text ? JSON.parse(text) : null; } catch (_) { body = text; }
     if (!response.ok) {
+      if (response.status === 401) noteUnauthorized();
       const problem = body && typeof body === "object" ? body : { detail: String(body || response.statusText) };
       const fieldText = Array.isArray(problem.errors) ? `（${problem.errors.map((e) => `${e.field}: ${e.detail}`).join("；")}）` : "";
       const error = new Error(`${problem.code || response.status} · ${problem.detail || problem.title || response.statusText}${fieldText}`);
@@ -2364,44 +2374,107 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   }
 
   function stopWatch() {
-    if (state.source) { state.source.close(); state.source = null; }
+    const source = state.source;
+    state.source = null;
+    if (!source) return;
+    if (typeof source.close === "function") source.close();
+    if (typeof source.stop === "function") source.stop();
   }
 
+  function handleStreamEvent(id, watcher, name, data) {
+    if (state.source !== watcher) return;
+    if (name === "error") {
+      let detail = "unknown";
+      try { const payload = JSON.parse(data); detail = payload.detail || payload.code || detail; } catch (_) {}
+      toast(`进度流错误：${detail}`, "error");
+      stopWatch();
+      return;
+    }
+    if (name !== "experiment") return;
+    try {
+      const payload = JSON.parse(data);
+      state.exp = {...(state.exp || {}), ...payload};
+      renderTelemetry();
+      if (["succeeded", "failed", "cancelled"].includes(payload.status)) {
+        stopWatch();
+        loadDetail(id, true);
+        refreshQueue();
+      }
+    } catch (_) { /* keep stream alive */ }
+  }
+
+  // EventSource 不能带 Authorization 头，所以进度流改用 fetch + ReadableStream 读取，
+  // 和其余接口共用同一个 Bearer Token；服务端仍然输出 text/event-stream 帧。
   function watch(id) {
     stopWatch();
-    const source = new EventSource(`/api/v1/experiments/${id}/events`);
-    state.source = source;
-    source.addEventListener("experiment", (event) => {
+    const controller = new AbortController();
+    const watcher = { stop: () => controller.abort() };
+    state.source = watcher;
+    (async () => {
       try {
-        const payload = JSON.parse(event.data);
-        state.exp = {...(state.exp || {}), ...payload};
-        renderTelemetry();
-        if (["succeeded", "failed", "cancelled"].includes(payload.status)) {
-          source.close();
-          state.source = null;
-          loadDetail(id, true);
-          refreshQueue();
+        const response = await fetch(`/api/v1/experiments/${id}/events`, {
+          headers: authHeaders(),
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!response.ok || !response.body) {
+          let detail = `HTTP ${response.status}`;
+          try { const problem = await response.json(); detail = problem.detail || problem.code || detail; } catch (_) {}
+          if (response.status === 401) noteUnauthorized();
+          if (state.source === watcher) { watcher.stop(); state.source = null; }
+          toast(`进度流错误：${detail}`, "error");
+          return;
         }
-      } catch (_) { /* keep stream alive */ }
-    });
-    source.addEventListener("error", (event) => {
-      if (state.source !== source) return;
-      if (event.data) {
-        try {
-          const payload = JSON.parse(event.data);
-          toast(`进度流错误：${payload.detail || payload.code || "unknown"}`, "error");
-        } catch (_) {
-          toast("进度流错误", "error");
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          buffer += decoder.decode(chunk.value, {stream: true});
+          let cut;
+          while ((cut = buffer.indexOf("\n\n")) >= 0) {
+            const block = buffer.slice(0, cut);
+            buffer = buffer.slice(cut + 2);
+            let name = "message";
+            const data = [];
+            block.split(/\r?\n/).forEach((line) => {
+              if (line.startsWith("event:")) name = line.slice(6).trim();
+              else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+            });
+            if (data.length) handleStreamEvent(id, watcher, name, data.join("\n"));
+          }
         }
-        source.close();
-        state.source = null;
-        return;
+      } catch (error) {
+        if (error && error.name === "AbortError") return;
+        if (state.source === watcher) toast(`进度流中断：${error.message || error}`, "error");
+      } finally {
+        if (state.source === watcher) state.source = null;
       }
-      if (state.exp && ["succeeded", "failed", "cancelled"].includes(state.exp.status)) {
-        source.close();
-        state.source = null;
-      }
-    });
+    })();
+  }
+
+  function showAuthBanner() { $("#auth-banner").classList.remove("hidden"); }
+  function hideAuthBanner() { $("#auth-banner").classList.add("hidden"); }
+  function noteUnauthorized() { showAuthBanner(); }
+
+  function promptToken() {
+    const current = sessionStorage.getItem("aquapilot-token") || "";
+    const token = window.prompt("Bearer Token（服务端启用鉴权时填写；留空清除）", current);
+    if (token === null) return;
+    if (token.trim()) sessionStorage.setItem("aquapilot-token", token.trim());
+    else sessionStorage.removeItem("aquapilot-token");
+    toast(token.trim() ? "Bearer Token 已保存到本会话，正在重新加载…" : "Bearer Token 已清除，正在重新加载…");
+    setTimeout(() => location.reload(), 350);
+  }
+
+  async function checkAuth() {
+    try {
+      const response = await fetch("/api/auth-required", { cache: "no-store" });
+      const info = await response.json();
+      if (info.required && !(sessionStorage.getItem("aquapilot-token") || "").trim()) showAuthBanner();
+      else hideAuthBanner();
+    } catch (_) {}
   }
 
   async function loadDetail(id, refreshSamples = false) {
@@ -2916,18 +2989,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
-    $("#set-token").addEventListener("click", () => {
-      const current = sessionStorage.getItem("aquapilot-token") || "";
-      const token = window.prompt("Bearer Token（服务端启用鉴权时填写；留空清除）", current);
-      if (token === null) return;
-      if (token.trim()) {
-        sessionStorage.setItem("aquapilot-token", token.trim());
-        toast("Bearer Token 已保存到本会话。");
-      } else {
-        sessionStorage.removeItem("aquapilot-token");
-        toast("Bearer Token 已清除。");
-      }
-    });
+    $("#set-token").addEventListener("click", promptToken);
+    $("#auth-banner-btn").addEventListener("click", promptToken);
     $("#open-api").addEventListener("click", () => window.open("/api/openapi.json", "_blank", "noopener"));
     $("#inspector").addEventListener("input", (event) => {
       const target = event.target.closest("[data-bind]");
@@ -3040,16 +3103,25 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         : "尚未写入；审计链存在 SQLite。";
   }
 
-  async function loadIndustrial() {
+  async function loadIndustrial(options = {}) {
+    if (state.tab !== "industrial" && !options.force) return;
     try {
+      const auditCall = state.industrial.auditForbidden
+        ? Promise.resolve({ __error: "当前令牌不是 admin 角色，审计链仅 admin 可见" })
+        : api("/api/v1/industrial/audit?limit=1").catch((error) => {
+            if (error.problem && error.problem.status === 403) state.industrial.auditForbidden = true;
+            return { __error: error.message };
+          });
       const [points, adapters, audit] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
-        api("/api/v1/industrial/audit?limit=1").catch((error) => ({__error: error.message})),
+        auditCall,
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
-      state.industrial.auditError = audit.__error || "";
+      state.industrial.auditError = state.industrial.auditForbidden
+        ? "当前令牌不是 admin 角色，审计链仅 admin 可见"
+        : audit.__error || "";
       state.industrial.last = audit.records?.[0] || state.industrial.last;
       state.industrial.real = adapters.real === true;
       state.industrial.allConnected = adapters.all_connected === true;
@@ -3118,6 +3190,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
   async function init() {
     bindEvents();
+    checkAuth();
     loadAiStatus();
     state.topologies = readTopologyLibrary();
     renderTopologyLibrary();
@@ -3130,14 +3203,15 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     try { initialTab = location.hash.replace("#", "") || sessionStorage.getItem("aquapilot-tab") || "run"; } catch (_) { initialTab = location.hash.replace("#", "") || "run"; }
     switchTab(initialTab, {keepHash: true, keepScroll: true});
     await loadPresets();
-    loadIndustrial();
+    state.booted = true;
+    if (state.tab === "industrial") loadIndustrial();
     pollHealth();
     refreshQueue();
     refreshStudies();
     setInterval(pollHealth, 8000);
     setInterval(refreshQueue, 12000);
     setInterval(refreshStudies, 12000);
-    setInterval(loadIndustrial, 10000);
+    setInterval(() => loadIndustrial(), 10000);
   }
 
   init();

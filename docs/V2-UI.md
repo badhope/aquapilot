@@ -25,6 +25,14 @@
 > - 820px / 1080px 两档响应式；390px 实测五个页签无横向溢出。
 > - 新增 Rust 测试 `web_console_tabs_and_ids_are_consistent`（静态 id 唯一、5 个页签与面板存在、`pollHealth` 只声明一次）；质量门 154 测试通过，release 0.0.36 浏览器实机验收。截图：`docs/screenshots/v2-ui-audit-0.0.36-run.png`、`v2-ui-audit-0.0.36-results.png`、`v2-ui-audit-0.0.36-topology.png`。详见 `docs/V2-0.0.36.md`。
 >
+> **0.0.37 鉴权 UI 增量（2026-12-25）**：服务端读接口统一要求 viewer 后，控制台配套改了三处。
+>
+> - **进度流不再用 EventSource**：`watch(id)` 改为 `fetch("/api/v1/experiments/{id}/events", {headers: authHeaders(), signal})` + `ReadableStream` 逐帧解析（`handleStreamEvent`），断流/切实验走 `AbortController.abort()`；`index.html` 中已无 `new EventSource(`。
+> - **鉴权横幅**：`</header>` 下方新增 `#auth-banner`（默认隐藏）。`checkAuth()` 读 `/api/auth-required`，开了鉴权且本会话没有 token 时显示“服务已启用访问令牌（Bearer Token）… 填写 Token”；任何 `api()` 调用返回 401 也会立即弹出。点「填写 Token」或顶栏 Token → `promptToken()` 用原生 prompt 写入/清除 `sessionStorage["aquapilot-token"]`，toast 后自动重载。token 只在当前标签页会话里。
+> - **非 admin 令牌不再刷 403**：`loadIndustrial()` 只在「工业网关」页签激活时加载/轮询；`GET /api/v1/industrial/audit` 首次 403 后记 `auditForbidden`，以后不再请求，审计行显示“审计不可见：当前令牌不是 admin 角色，审计链仅 admin 可见”。
+> - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `auth-banner` / `auth-banner-btn` / `handleStreamEvent(` / `checkAuth(` / `promptToken(` / `authHeaders()` 断言与“禁止 `new EventSource(`”断言；`node --check` 通过。实机（auth 开启，operator 令牌）验过：匿名横幅可见 → prompt 填令牌 → 自动重载横幅消失 → 运行中实验进度 42.0%→…→100% 由 fetch 流驱动 → 控制台零报错。截图：`docs/screenshots/v2-ui-audit-0.0.37-auth-banner.png`、`v2-ui-audit-0.0.37-results-running.png`、`v2-ui-audit-0.0.37-industrial-operator.png`。详见 `docs/V2-0.0.37.md`。
+>
+
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。
