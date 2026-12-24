@@ -126,15 +126,19 @@ anything, and is a two-step operation by design.
 
 ## Mirrors and code hosting
 
-The project is published as **five repositories on three services**:
+The project is published as **three repositories on three services**:
 
-| Repository                                | Service | CI definition                                  |
-| ----------------------------------------- | ------- | ---------------------------------------------- |
-| `Morningstar202604/aquapilot` (canonical) | GitHub  | `.github/workflows/ci.yml` + `release.yml`     |
-| `badhope/aquapilot`                       | GitHub  | same workflow (the repo carries the same tree) |
-| `X33834/aquapilot`                        | GitHub  | same workflow                                  |
-| `badhope/aquapilot`                       | Gitee   | `.workflow/aquapilot-ci.yml`                   |
-| `badhope/aquapilot`                       | GitCode | `.gitcode/pipeline.yml`                        |
+| Repository                      | Service | CI definition                                  |
+| ------------------------------- | ------- | ---------------------------------------------- |
+| `badhope/aquapilot` (canonical) | GitHub  | `.github/workflows/ci.yml` + `release.yml`     |
+| `badhope/aquapilot`             | Gitee   | `.workflow/aquapilot-ci.yml`                   |
+| `badhope/aquapilot`             | GitCode | `.gitcode/pipeline.yml`                        |
+
+The two former GitHub mirrors (`Morningstar202604/aquapilot`, `X33834/aquapilot`)
+no longer exist: GitHub returns 404 for both, checked 2026-12-25 with the
+accounts' full-scope tokens, and neither appears in the accounts' repository
+lists. The local `origin` and `github-morningstar` remotes were removed, and
+`github-badhope` is the single GitHub remote.
 
 AtomGit is the same service as GitCode (same hosts, same API, same repository id),
 so it is not a separate target and there is no separate AtomGit remote.

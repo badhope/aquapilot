@@ -4,7 +4,7 @@
 
 [English](README.md) · [API](docs/API.md) · [后端现代化](docs/BACKEND-MODERNIZATION.md) · [部署](docs/DEPLOYMENT.md) · [基准](docs/BENCHMARKS.md)
 
-[![CI](https://github.com/Morningstar202604/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Morningstar202604/aquapilot/actions/workflows/ci.yml)
+[![CI](https://github.com/badhope/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/badhope/aquapilot/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![测试](https://img.shields.io/badge/测试-1739%20通过-brightgreen)](docs/BENCHMARKS.md)
 

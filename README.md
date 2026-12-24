@@ -4,7 +4,7 @@ A wastewater treatment plant **simulation modelling platform**: reproducible mod
 
 [中文](README.zh-CN.md) · [API](docs/API.md) · [Backend modernization](docs/BACKEND-MODERNIZATION.md) · [Deployment](docs/DEPLOYMENT.md) · [Benchmarks](docs/BENCHMARKS.md)
 
-[![CI](https://github.com/Morningstar202604/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Morningstar202604/aquapilot/actions/workflows/ci.yml)
+[![CI](https://github.com/badhope/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/badhope/aquapilot/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![tests](https://img.shields.io/badge/tests-1739%20passing-brightgreen)](docs/BENCHMARKS.md)
 
