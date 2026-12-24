@@ -2788,4 +2788,48 @@ mod tests {
             .expect("audit root");
         assert_eq!(root_audit.status(), StatusCode::OK);
     }
+
+    #[test]
+    fn web_console_tabs_and_ids_are_consistent() {
+        let html = include_str!("../web/index.html");
+        let markup = html.split("<script>").next().unwrap_or("");
+        let mut ids = std::collections::HashSet::new();
+        let mut duplicates = Vec::new();
+        for chunk in markup.split("id=\"").skip(1) {
+            let id = chunk.split('"').next().unwrap_or("");
+            if !ids.insert(id.to_string()) {
+                duplicates.push(id.to_string());
+            }
+        }
+        assert!(
+            duplicates.is_empty(),
+            "duplicate static ids: {duplicates:?}"
+        );
+        for needle in [
+            "data-tab=\"run\"",
+            "data-tab=\"results\"",
+            "data-tab=\"topology\"",
+            "data-tab=\"studies\"",
+            "data-tab=\"industrial\"",
+            "data-tab-panel=\"run\"",
+            "data-tab-panel=\"results\"",
+            "data-tab-panel=\"topology\"",
+            "data-tab-panel=\"studies\"",
+            "data-tab-panel=\"industrial\"",
+            "id=\"metric-grid\"",
+            "id=\"queue-list\"",
+            "id=\"study-detail\"",
+            "id=\"inspector\"",
+            "id=\"launch\"",
+            "function switchTab(",
+            "function renderPresets(",
+        ] {
+            assert!(html.contains(needle), "web console missing {needle}");
+        }
+        assert_eq!(
+            html.matches("function pollHealth(").count(),
+            1,
+            "pollHealth must be declared exactly once"
+        );
+    }
 }
