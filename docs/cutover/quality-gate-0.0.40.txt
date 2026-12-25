@@ -1,0 +1,79 @@
+AquaPilot V2 0.0.40 批量研究自选基准与时长 / 取消研究 / 状态中文化 质量门
+日期：2026-12-25
+基线：0.0.39 e5abb862ee219a2a96e81fff88c3bf5a653a5d83
+源码：rust-v2/
+变更：
+  crates/aquapilot-service/web/index.html（新建研究四列表单 + 基准预设 #study-base-preset + 研究时长 #study-duration-days；studyDefaultsForModel/studyDaysValue/selectedStudyPreset/studyBaseRuntime/syncStudyBaseOptions/updateStudyBaseHint/syncStudyDurationFromBase；草稿新增 basePresetId/durationDays 并兼容旧草稿；switchTab 首次渲染加 state.booted 门槛；研究详情 #study-cancel 两步确认 armStudyCancel/cancelStudy 与角色门控；STATUS_LABELS/statusLabel 状态中文化并保留 data-status/title；.btn.danger/.btn.danger.armed 样式；新增 1080px/820px 响应式）
+  crates/aquapilot-service/src/api.rs（新增 study_cancel_requires_operator_and_cancels_children；扩展 web_console_tabs_and_ids_are_consistent 的 id/函数/行为断言）
+  Cargo.toml / Cargo.lock 版本 0.0.40
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出；收尾复跑 PASS）
+日志：/tmp/ui040/fmt.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS（Finished `dev` profile，无 warning）
+日志：/tmp/ui040/clippy.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：107 passed（新增 api::tests::study_cancel_requires_operator_and_cancels_children；扩展 web_console_tabs_and_ids_are_consistent）
+  aquapilot-service tests/worker.rs：1 passed
+  合计：159 passed，0 failed
+日志：/tmp/ui040/test.log
+
+新增/扩展测试覆盖：
+  - 研究取消：创建 2 变体研究后匿名取消 401、viewer 取消 403、operator 取消 200；响应 cancel.cancelled=2 / cancel_requested=0，status=cancelled，aggregate.cancelled=2，全部 children cancelled；随后 viewer GET 详情 200 且不含 cancel 字段
+  - UI 结构：静态 id 无重复，新增 study-base-preset / study-duration-days；函数断言 statusLabel / studyDefaultsForModel / studyDaysValue / studyBaseRuntime / armStudyCancel / cancelStudy；行为断言 STATUS_LABELS、草稿字段 basePresetId/durationDays、提示文案“在这里换基准或时长不会改动「运行实验」里的配置。”、durationMin 取整、switchTab 的 state.booted 门槛、基准下拉监听、studyCancelArmId/studyCancelling、data-study-cancel、esc(statusLabel(status))、取消 URL、#study-detail 事件委托
+  - 旧断言保持通过：web_console_and_presets_are_served、web_console_tabs_and_ids_are_consistent 原有条目
+
+4. UI 语法门
+从 index.html 提取内联 script（3134 行 / 170,312 bytes）-> node --check /tmp/ui040/app.js
+结果：PASS（收尾复跑 PASS）
+grep "new EventSource(" index.html：0 处
+
+5. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：26,017,064 bytes
+时间：2026-12-25 09:27:32 +0800
+日志：/tmp/ui040/build.log
+index.html：3934 行，228,101 bytes
+
+6. 运行实例（开启鉴权）与接口验收
+实例：127.0.0.1:5238，DB /tmp/ui040/db/aquapilot40.sqlite，release 0.0.40（收尾后已停止，端口关闭）
+环境变量：AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin（本地测试占位令牌）
+curl：
+- GET /api/health -> 200，version 0.0.40，ok true，auth.enabled true，queue.active 0（收尾时）
+- GET /api/auth-required（匿名）-> {"required":true,"role":null}
+- 用 a2o-basic 创建的研究：duration_min=1440，config has_pac=false / has_tertiary=false，objectives=[{direction:"max",metric:"score"}]，3 个 children 全 succeeded
+- 30 天 × 3 变体取消研究：status=partial，aggregate.completed=2 / cancelled=7，progressPercent=31
+- 重型阻塞实验（仅用于拖住 worker 验证排队取消）：收尾前 status=cancelled，progress=0.05
+
+7. 浏览器实机验收（Aha Browser Use，release 0.0.40）
+- 基准下拉：operator 进入 #studies，基准下拉共 10 项，默认 base=""、时长 30、右上角“沿用运行实验 · ASM2d 整厂”；切 adm1 -> 时长 10、标签“ADM1 消化器”、提示步长 0.002 天；运行页 #crumb-model 仍“ASM2d · 整厂”、已选预设仍“PAC + 三级过滤”；切回 a2o-basic -> 时长 30
+- 草稿恢复：名称“0.0.40 基准自选 + 状态中文化 · 验收”、基准 a2o-basic、时长 1、目标 score(max) -> location.reload() 后完整恢复，状态“已恢复上次草稿（本标签页）”
+- 用自选基准创建：toast“研究已入队：3 个变体 × 1 次 = 3 个子实验 · 基准 A2O 基础 · 1 天，按 1 个目标排名。”；详情先“排队中”（data-status=queued）后“已完成”、最优 do-1.5；API 验证为 a2o-basic / 1440 分钟 / score max / 3 succeeded
+- 取消（运行中）：30 天 × 3 变体（9 子实验）提交后 0.7 秒内两步确认取消 -> toast“已请求取消研究：6 个立即取消、1 个运行中等待停下、2 个已经结束。”；详情“部分完成”（data-status=partial）9 子实验 / 完成 2 / 失败 0 / 进度 31%，取消按钮消失；API 终态 partial、aggregate.cancelled=7，children 2 succeeded + 7 cancelled
+- 取消（排队中）：先用重型临时实验占住 worker，再创建 6 子实验研究 -> 详情“排队中”+ 红色“取消研究”；第一次点击变“再点一次确认取消”（class btn danger armed）并弹确认 toast；5 秒内第二次点击 -> toast“已请求取消研究：6 个立即取消、0 个运行中等待停下、0 个已经结束。”；详情与列表均变“已取消”（data-status=cancelled），取消按钮消失
+- viewer 门控：9 子实验运行期间切 viewer-token + focus -> 顶栏 Token · viewer、toast“权限已更新：operator → viewer，按钮可用状态已同步。”、#study-cancel disabled 且 title“当前角色 viewer 只读，取消研究需要 operator”；切回 operator 恢复
+- 状态中文化：实验结果页 #exp-status 显示“已完成”（data-status=succeeded、title“原始状态：succeeded”）；#queue-list .status-pill 全“已完成”；#study-list .status-pill 与详情胶囊显示“排队中 / 部分完成 / 已完成 / 已取消”，data-status 保持 raw
+- 移动端 390×844 CDP 仿真：matchMedia('(max-width:820px)')=true；新建研究表单单列（列宽 320 px、表单 358 px）、document.scrollWidth == innerWidth 无横向溢出；clearDeviceMetricsOverride 后恢复桌面 1920
+- 截图归档：
+  docs/screenshots/v2-ui-audit-0.0.40-study-base-form.png
+  docs/screenshots/v2-ui-audit-0.0.40-study-queued-cancel.png
+  docs/screenshots/v2-ui-audit-0.0.40-cancel-armed.png
+  docs/screenshots/v2-ui-audit-0.0.40-study-cancelled.png
+  docs/screenshots/v2-ui-audit-0.0.40-viewer-cancel-gated.png
+  docs/screenshots/v2-ui-audit-0.0.40-experiment-status-zh.png
+  docs/screenshots/v2-ui-audit-0.0.40-mobile-study-base.png
+
+8. 结论
+0.0.40 质量门 PASS；批量研究自选基准/时长（不改运行实验）、旧草稿兼容恢复、研究详情两步确认取消与 operator 门控、viewer 禁用提示、四处状态中文化且保留 raw data-status/title，均在 release 0.0.40 实机验证；新增/扩展测试全部通过。
+Cutover 仍为 NO-GO（BOD5 缺失、30 d COD/SS/TP 未过、24h soak 未完成，docs/soak-24h-summary.json 不存在）——未改变。

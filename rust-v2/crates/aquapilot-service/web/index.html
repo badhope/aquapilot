@@ -103,6 +103,9 @@ code{font-family:var(--mono);font-size:.92em;background:var(--paper-2);border:1p
 .btn.primary{background:linear-gradient(135deg,#0f766e,#0b5d57);border-color:#0b5d57;color:#fff;box-shadow:0 8px 18px rgba(15,118,110,.2)}
 .btn.primary:hover{background:linear-gradient(135deg,#138a80,#0f6c64)}
 .btn.amber{background:linear-gradient(135deg,#e08a20,#c5720b);border-color:#c5720b;color:#fff}
+.btn.danger{background:#fff6f3;border-color:#efc2b8;color:#b42318}
+.btn.danger:hover{background:#ffece7;border-color:#dc8f7f}
+.btn.danger.armed{background:#fee4de;border-color:#d97768;color:#8f1d14}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
 .btn.ghost:hover{background:rgba(16,35,31,.06)}
 .btn.big{width:100%;min-height:54px;font-size:17px}
@@ -230,7 +233,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .study-metrics span{background:#f3f8f5;border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .study-actions{display:flex;gap:10px;flex-wrap:wrap}
 .study-create{margin-bottom:22px}
-.study-create-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(160px,220px);gap:14px;margin-bottom:4px}
+.study-create-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(200px,260px) minmax(120px,150px) minmax(130px,170px);gap:14px;margin-bottom:4px}
 .variant-row{display:grid;grid-template-columns:minmax(120px,1.25fr) repeat(5,minmax(92px,1fr)) 44px;gap:10px;align-items:end;margin-top:10px}
 .variant-cell{display:flex;flex-direction:column;gap:5px;font-size:13.5px;color:var(--muted);min-width:0}
 .variant-cell .control{height:44px;padding:0 11px;font-size:15px}
@@ -458,6 +461,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .results-side{position:static}
   .gw-grid{grid-template-columns:1fr}
   .studies-grid{grid-template-columns:1fr}
+  .study-create-grid{grid-template-columns:1fr 1fr}
   .topo-extras{grid-template-columns:1fr}
   .inspector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .inspector-grid .span3{grid-column:span 3}
@@ -695,7 +699,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="studies" role="tabpanel" aria-label="批量研究">
     <div class="page-head">
       <h2>批量研究</h2>
-      <p>一个研究 = 多组变体（比如不同 DO 设定）+ 重复次数 + 优化目标，由服务端依次跑完并给出排名与 Pareto 前沿。在下面填好变体就能创建，基准沿用「运行实验」当前预设与时长；也可以用 MCP 或 <code>POST /api/v1/studies</code> 创建。</p>
+      <p>一个研究 = 多组变体（比如不同 DO 设定）+ 重复次数 + 优化目标，由服务端依次跑完并给出排名与 Pareto 前沿。基准预设和时长直接在下方选择，不必回「运行实验」；也可以用 MCP 或 <code>POST /api/v1/studies</code> 创建。</p>
     </div>
 
     <section class="card study-create" id="study-create">
@@ -703,6 +707,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       <p class="hint" id="study-base-hint" style="margin-top:0">—</p>
       <div class="study-create-grid">
         <div class="field"><label for="study-name">研究名称</label><input id="study-name" class="control" maxlength="96" autocomplete="off" placeholder="如：好氧 DO 梯度对比"></div>
+        <div class="field"><label for="study-base-preset">基准预设</label><select id="study-base-preset" class="control"><option value="">沿用「运行实验」当前配置</option></select></div>
+        <div class="field"><label for="study-duration-days">研究时长（天）</label><input id="study-duration-days" class="control mono" type="number" min="0.1" max="365" step="0.1" placeholder="如 1"></div>
         <div class="field"><label for="study-replicates">每个变体重复</label><select id="study-replicates" class="control"><option value="1">1 次（推荐）</option><option value="2">2 次</option><option value="3">3 次</option></select></div>
       </div>
       <div id="study-variants"></div>
@@ -844,6 +850,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     authRequired: null,
     role: null,
     studyBusy: false,
+    studyCancelling: false,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -959,6 +966,12 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return ({queued: "queued", running: "running", cancelling: "cancelling", succeeded: "succeeded", partial: "partial", failed: "failed", cancelled: "cancelled", empty: "empty"})[status] || "";
   }
 
+  const STATUS_LABELS = {idle: "待运行", queued: "排队中", running: "运行中", cancelling: "取消中", succeeded: "已完成", partial: "部分完成", failed: "失败", cancelled: "已取消", empty: "空"};
+
+  function statusLabel(status) {
+    return STATUS_LABELS[status] || String(status ?? "—");
+  }
+
   const TAB_NAMES = ["run", "results", "topology", "studies", "industrial"];
   const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", industrial: "工业网关"};
 
@@ -978,7 +991,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (!options.keepScroll) window.scrollTo(0, 0);
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
-    if (name === "studies") renderStudyBase();
+    if (name === "studies" && state.booted) renderStudyBase();
   }
 
   function markQueueActive(id) {
@@ -1084,6 +1097,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       const terminal = state.exp && ["succeeded", "failed", "cancelled"].includes(state.exp.status);
       cancel.disabled = !canOperate || !state.exp || terminal;
       cancel.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，取消实验需要 operator`;
+    }
+    const studyCancel = $("#study-cancel");
+    if (studyCancel) {
+      studyCancel.disabled = !canOperate || state.studyCancelling === true;
+      studyCancel.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，取消研究需要 operator`;
     }
   }
 
@@ -2785,7 +2803,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     $("#exp-model").textContent = exp?.model ? modelLabel(exp.model) : "—";
     const pill = $("#exp-status");
     pill.className = `status-pill ${statusClass(status)}`;
-    pill.innerHTML = `<span class="dot"></span><span>${esc(status)}</span>`;
+    pill.dataset.status = status;
+    pill.title = `原始状态：${status}`;
+    pill.innerHTML = `<span class="dot"></span><span>${esc(statusLabel(status))}</span>`;
     const progress = Number.isFinite(exp?.progress) ? exp.progress : 0;
     $("#progress-bar").style.width = `${Math.max(0, Math.min(100, progress * 100))}%`;
     $("#progress-label").textContent = `${(progress * 100).toFixed(1)}%`;
@@ -2885,7 +2905,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       if (!items.length) { $("#queue-list").innerHTML = `<div class="empty">还没有实验<small>去“运行实验”点一下“启动实验”</small></div>`; return; }
       $("#queue-list").innerHTML = items.map((item) => `
         <div class="queue-item ${item.id === state.activeId ? "active" : ""}" data-id="${esc(item.id)}">
-          <span class="status-pill ${statusClass(item.status)}"><span class="dot"></span><span>${esc(item.status)}</span></span>
+          <span class="status-pill ${statusClass(item.status)}" data-status="${esc(item.status)}" title="原始状态：${esc(item.status)}"><span class="dot"></span><span>${esc(statusLabel(item.status))}</span></span>
           <span class="q-name">${esc(item.name || item.id)}</span>
           <span class="q-time">${new Date(item.created_at * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"})}</span>
         </div>`).join("");
@@ -2916,8 +2936,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       }
       $("#study-list").innerHTML = items.map((item) => {
         const aggregate = item.aggregate || {};
+        const status = aggregate.status || item.status;
         return `<div class="queue-item ${item.id === state.studyId ? "active" : ""}" data-study="${esc(item.id)}">
-          <span class="status-pill ${statusClass(aggregate.status || item.status)}"><span class="dot"></span><span>${esc(aggregate.status || item.status)}</span></span>
+          <span class="status-pill ${statusClass(status)}" data-status="${esc(status)}" title="原始状态：${esc(status)}"><span class="dot"></span><span>${esc(statusLabel(status))}</span></span>
           <span class="q-name">${esc(item.name || item.id)}</span>
           <span class="q-time">${esc(aggregate.progressPercent ?? 0)}%</span>
         </div>`;
@@ -2972,10 +2993,56 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return `${fmt(value, 1)}${unit ? ` ${unit}` : ""}`;
   }
 
+  let studyCancelArmId = null;
+  let studyCancelArmTimer = null;
+
+  function studyIsActive(status) {
+    return ["queued", "running", "cancelling"].includes(status);
+  }
+
+  async function cancelStudy(id, button) {
+    if (state.studyCancelling) return;
+    if (!hasRole("operator")) { toast("当前令牌没有取消研究的权限（需要 operator）。", "warn"); return; }
+    state.studyCancelling = true;
+    if (button) { button.disabled = true; button.textContent = "取消中…"; }
+    try {
+      const result = await api(`/api/v1/studies/${encodeURIComponent(id)}/cancel`, {method: "POST"});
+      const summary = result.cancel || {};
+      toast(`已请求取消研究：${summary.cancelled ?? 0} 个立即取消、${summary.cancel_requested ?? 0} 个运行中等待停下、${summary.already_terminal ?? 0} 个已经结束。`);
+      await refreshStudies();
+      await loadStudy(id, true);
+    } catch (error) {
+      toast(`取消研究失败：${error.message}`, "error");
+    } finally {
+      state.studyCancelling = false;
+      applyRoleGates();
+    }
+  }
+
+  function armStudyCancel(id, button) {
+    if (!hasRole("operator")) { toast("当前令牌没有取消研究的权限（需要 operator）。", "warn"); return; }
+    if (studyCancelArmId === id) {
+      clearTimeout(studyCancelArmTimer);
+      studyCancelArmId = null;
+      cancelStudy(id, button);
+      return;
+    }
+    studyCancelArmId = id;
+    clearTimeout(studyCancelArmTimer);
+    if (button) { button.textContent = "再点一次确认取消"; button.classList.add("armed"); }
+    studyCancelArmTimer = setTimeout(() => {
+      studyCancelArmId = null;
+      if (state.studyId === id && state.tab === "studies") loadStudy(id, true);
+    }, 5000);
+    toast("再点一次「取消研究」确认；运行中的子实验会在下一个检查点停下。", "warn");
+  }
+
   async function loadStudy(id, quiet = false) {
     try {
       const data = await api(`/api/v1/studies/${encodeURIComponent(id)}`);
       const aggregate = data.aggregate || {};
+      const status = aggregate.status || data.status;
+      const armed = studyCancelArmId === data.id;
       const objectives = Array.isArray(aggregate.objectives) ? aggregate.objectives : [];
       const rawVariants = Array.isArray(aggregate.variants) ? aggregate.variants : [];
       const ranked = objectives.length && Array.isArray(aggregate.ranking) && aggregate.ranking.length ? aggregate.ranking : rawVariants;
@@ -2999,12 +3066,15 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
             : `<span>${rawVariants.length ? "目标指标未齐全，等子实验完成或调整目标" : "等待子实验"}</span>`}</div>`
         : "";
       const best = aggregate.best?.variant;
-      $("#study-detail").innerHTML = `<div class="study-head"><strong>${esc(data.name)}</strong><span class="status-pill ${statusClass(aggregate.status || data.status)}"><span class="dot"></span><span>${esc(aggregate.status || data.status)}</span></span></div>
+      const cancelButton = studyIsActive(status)
+        ? `<button class="btn danger${armed ? " armed" : ""}" id="study-cancel" data-study-cancel="${esc(data.id)}" type="button">${armed ? "再点一次确认取消" : "取消研究"}</button>`
+        : "";
+      $("#study-detail").innerHTML = `<div class="study-head"><strong>${esc(data.name)}</strong><span class="status-pill ${statusClass(status)}" data-status="${esc(status)}" title="原始状态：${esc(status)}"><span class="dot"></span><span>${esc(statusLabel(status))}</span></span></div>
         <div class="study-metrics"><span>${esc(aggregate.total ?? 0)} 子实验</span><span>完成 ${esc(aggregate.completed ?? 0)}</span><span>失败 ${esc(aggregate.failed ?? 0)}</span><span>进度 ${esc(aggregate.progressPercent ?? 0)}%</span>${best ? `<span>最优 ${esc(best)}</span>` : ""}</div>
         ${objectivesLine}
         ${variantChips ? `<div class="study-metrics">${variantChips}${moreChip}</div>` : ""}
         ${frontierLine}
-        <div class="study-actions"><button class="btn" data-download="${data.links.report}" data-filename="study-${esc(data.id)}-report.md">下载研究报告</button><button class="btn ghost" id="study-close" type="button">收起</button></div>`;
+        <div class="study-actions">${cancelButton}<button class="btn" data-download="${data.links.report}" data-filename="study-${esc(data.id)}-report.md">下载研究报告</button><button class="btn ghost" id="study-close" type="button">收起</button></div>`;
       $("#study-detail").classList.remove("hidden");
       $("#study-empty")?.classList.add("hidden");
       state.studyId = id;
@@ -3015,6 +3085,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         state.studyId = null;
         $$("#study-list .queue-item").forEach((node) => node.classList.remove("active"));
       });
+      applyRoleGates();
     } catch (error) {
       if (!quiet) toast(`研究详情失败：${error.message}`, "error");
     }
@@ -3087,7 +3158,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       metric: row.querySelector("[data-objective-metric]")?.value || "effluent.cod",
       direction: row.querySelector("[data-objective-direction]")?.value === "max" ? "max" : "min",
     }));
-    return {name: $("#study-name").value || "", replicates: $("#study-replicates").value || "1", variants, objectives};
+    return {
+      name: $("#study-name").value || "",
+      replicates: $("#study-replicates").value || "1",
+      basePresetId: $("#study-base-preset")?.value || "",
+      durationDays: $("#study-duration-days")?.value || "",
+      variants,
+      objectives,
+    };
   }
 
   function saveStudyDraft() {
@@ -3110,6 +3188,68 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     try { sessionStorage.removeItem(STUDY_DRAFT_KEY); } catch (_) {}
   }
 
+  function studyDefaultsForModel(model) {
+    if (model === "asm2d-adm1-loop") return {durationMin: 43200, dtMin: 1, sampleEveryMin: 360, sludgeDays: 30, sludgeDtDays: 0.002};
+    if (isDaysModel(model)) return {durationMin: model === "adm1" ? 14400 : 28800, dtMin: 1, sampleEveryMin: 360, sludgeDays: 30, sludgeDtDays: 0.002};
+    const short = model === "asm1" || isParallelModel(model);
+    return {durationMin: short ? 1440 : 43200, dtMin: 1, sampleEveryMin: short ? 60 : 360, sludgeDays: 30, sludgeDtDays: 0.002};
+  }
+
+  function studyDaysValue(minutes) {
+    const days = (Number(minutes) || 0) / 1440;
+    return String(Math.max(0.1, Number(days.toFixed(1))));
+  }
+
+  function selectedStudyPreset() {
+    const id = $("#study-base-preset")?.value || "";
+    return (state.presets || []).find((item) => item.id === id) || null;
+  }
+
+  function studyBaseRuntime() {
+    const preset = selectedStudyPreset();
+    if (preset) {
+      const defaults = studyDefaultsForModel(preset.model);
+      let config = clone(preset.config);
+      if (preset.model === "asm2d-adm1-loop" && config && !config.plant) config = {plant: config};
+      return {preset, model: preset.model, config, ...defaults};
+    }
+    const base = requestBody();
+    return {preset: null, model: base.model, config: base.config, durationMin: base.duration_min, dtMin: base.dt_min, sampleEveryMin: base.sample_every_min, sludgeDays: base.sludge_days, sludgeDtDays: base.sludge_dt_days};
+  }
+
+  function syncStudyBaseOptions() {
+    const select = $("#study-base-preset");
+    if (!select) return;
+    const previous = select.value;
+    const presets = state.presets || [];
+    const runPreset = presets.find((item) => item.id === state.presetId);
+    const runLabel = runPreset ? runPreset.label : modelLabel(state.model);
+    select.innerHTML = `<option value="">沿用「运行实验」当前配置（${esc(runLabel)}）</option>` + presets.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.label)} · ${esc(modelLabel(preset.model))}</option>`).join("");
+    select.value = previous && presets.some((item) => item.id === previous) ? previous : "";
+  }
+
+  function updateStudyBaseHint() {
+    if (!state.config && !selectedStudyPreset()) return;
+    try {
+      const base = studyBaseRuntime();
+      const daysRaw = Number($("#study-duration-days")?.value);
+      const durationMin = Number.isFinite(daysRaw) && daysRaw > 0 ? daysRaw * 1440 : base.durationMin;
+      const duration = `${Number((durationMin / 1440).toFixed(2))} 天`;
+      const dt = isDaysModel(base.model) ? `${base.sludgeDtDays} 天` : `${base.dtMin} 分钟`;
+      $("#study-base-tag").textContent = base.preset ? base.preset.label : `沿用运行实验 · ${modelLabel(base.model)}`;
+      $("#study-base-hint").textContent = `${modelLabel(base.model)} · 时长 ${duration} · 步长 ${dt} · 每 ${fmt(base.sampleEveryMin, 0)} 分钟采样。在这里换基准或时长不会改动「运行实验」里的配置。`;
+    } catch (_) {}
+  }
+
+  function syncStudyDurationFromBase(force = false) {
+    const input = $("#study-duration-days");
+    if (!input) return;
+    if (force || !input.value || !(Number(input.value) > 0)) {
+      try { input.value = studyDaysValue(studyBaseRuntime().durationMin); } catch (_) {}
+    }
+    updateStudyBaseHint();
+  }
+
   function resetStudyForm() {
     $("#study-variants").innerHTML = "";
     $("#study-objectives").innerHTML = "";
@@ -3118,6 +3258,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     addVariantRow("do-3.5", {do_setpoint: 3.5});
     $("#study-name").value = defaultStudyName();
     $("#study-replicates").value = "1";
+    const baseSelect = $("#study-base-preset");
+    if (baseSelect) baseSelect.value = "";
+    syncStudyDurationFromBase(true);
     syncObjectiveEmpty();
     if ($("#study-draft-state")) $("#study-draft-state").textContent = "已创建，表单已重置";
   }
@@ -3125,8 +3268,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   function renderStudyBase() {
     // 第一次进「批量研究」时优先恢复本标签页草稿，没有草稿再预填三行 DO 梯度；
     // 之后保留用户已填的内容不动。
-    if (!$("#study-variants").children.length) {
-      const draft = readStudyDraft();
+    let draft = null;
+    const fresh = !$("#study-variants").children.length;
+    if (fresh) {
+      draft = readStudyDraft();
       if (draft && Array.isArray(draft.variants) && draft.variants.length) {
         draft.variants.slice(0, 12).forEach((item) => {
           addVariantRow(typeof item?.name === "string" ? item.name : "", item?.values && typeof item.values === "object" ? item.values : {});
@@ -3150,19 +3295,36 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       syncObjectiveEmpty();
       if (draft) $("#study-draft-state").textContent = "已恢复上次草稿（本标签页）";
     }
-    const preset = (state.presets || []).find((item) => item.id === state.presetId);
-    const days = state.durationMin / 1440;
-    const duration = state.durationMin >= 1440 ? `${fmt(days, state.durationMin % 1440 === 0 ? 0 : 1)} 天` : `${fmt(state.durationMin, 0)} 分钟`;
-    const dt = isDaysModel(state.model) ? `${state.sludgeDtDays} 天` : `${state.dtMin} 分钟`;
-    $("#study-base-tag").textContent = preset ? preset.label : modelLabel(state.model);
-    $("#study-base-hint").textContent = `基准沿用「运行实验」当前配置：${modelLabel(state.model)} · 时长 ${duration} · 步长 ${dt} · 每 ${fmt(state.sampleEveryMin, 0)} 分钟采样。要换基准，去「运行实验」切预设或改参数再回来。`;
+    syncStudyBaseOptions();
+    const baseSelect = $("#study-base-preset");
+    const durationInput = $("#study-duration-days");
+    if (fresh && draft && typeof draft.basePresetId === "string") {
+      if (draft.basePresetId === "" || (state.presets || []).some((item) => item.id === draft.basePresetId)) {
+        if (baseSelect) baseSelect.value = draft.basePresetId;
+      }
+    }
+    if (durationInput) {
+      const draftDays = fresh && draft && draft.durationDays !== "" ? Number(draft.durationDays) : NaN;
+      if (Number.isFinite(draftDays) && draftDays > 0) {
+        durationInput.value = studyDaysValue(draftDays * 1440);
+      } else if (fresh || !(Number(durationInput.value) > 0)) {
+        syncStudyDurationFromBase(true);
+      }
+    }
+    updateStudyBaseHint();
     applyRoleGates();
   }
 
   async function createStudy() {
     if (state.studyBusy) return;
     if (!hasRole("operator")) { toast("当前令牌没有创建研究的权限（需要 operator）。", "warn"); return; }
-    if (!state.config) { toast("预设还在加载，稍等一下再创建。", "warn"); return; }
+    if (!state.config && !selectedStudyPreset()) { toast("预设还在加载，稍等一下再创建。", "warn"); return; }
+    let base = null;
+    try { base = studyBaseRuntime(); } catch (error) { toast(error.message || "基准配置还没准备好。", "warn"); return; }
+    const durationDays = Number($("#study-duration-days")?.value);
+    if (!(Number.isFinite(durationDays) && durationDays > 0)) { toast("研究时长要填大于 0 的天数（比如 1 或 2.5）。", "warn"); $("#study-duration-days")?.focus(); return; }
+    if (durationDays > 365) { toast("研究时长最多 365 天；更长的周期请拆成多个研究。", "warn"); $("#study-duration-days")?.focus(); return; }
+    const durationMin = Math.max(1, Math.round(durationDays * 1440));
     const name = ($("#study-name").value || "").trim();
     if (!name) { toast("先给研究起个名字。", "warn"); $("#study-name").focus(); return; }
     const variants = [];
@@ -3197,17 +3359,16 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (!problem && objectives.length > MAX_STUDY_OBJECTIVES) problem = `优化目标最多 ${MAX_STUDY_OBJECTIVES} 个；先删掉多余的行。`;
     if (problem) { toast(problem, "warn"); return; }
     const replicates = Math.max(1, Math.min(3, Number($("#study-replicates").value) || 1));
-    const base = requestBody();
     const payload = {
       name,
       base: {
         model: base.model,
         config: base.config,
-        duration_min: base.duration_min,
-        dt_min: base.dt_min,
-        sample_every_min: base.sample_every_min,
-        sludge_days: base.sludge_days,
-        sludge_dt_days: base.sludge_dt_days,
+        duration_min: durationMin,
+        dt_min: base.dtMin,
+        sample_every_min: base.sampleEveryMin,
+        sludge_days: base.sludgeDays,
+        sludge_dt_days: base.sludgeDtDays,
       },
       variants,
       replicates,
@@ -3227,7 +3388,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       await loadStudy(result.id);
       clearStudyDraft();
       resetStudyForm();
-      toast(`研究已入队：${variants.length} 个变体 × ${replicates} 次 = ${variants.length * replicates} 个子实验${objectives.length ? `，按 ${objectives.length} 个目标排名` : ""}。`);
+      toast(`研究已入队：${variants.length} 个变体 × ${replicates} 次 = ${variants.length * replicates} 个子实验 · 基准 ${base.preset ? base.preset.label : modelLabel(base.model)} · ${Number((durationMin / 1440).toFixed(2))} 天${objectives.length ? `，按 ${objectives.length} 个目标排名` : ""}。`);
     } catch (error) {
       toast(`创建研究失败：${error.message}`, "error");
     } finally {
@@ -3496,6 +3657,13 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       saveStudyDraft();
     });
     $("#study-add-objective").addEventListener("click", () => { addObjectiveRow(); saveStudyDraft(); });
+    $("#study-base-preset").addEventListener("change", () => { syncStudyDurationFromBase(true); saveStudyDraft(); });
+    $("#study-duration-days").addEventListener("input", () => { updateStudyBaseHint(); saveStudyDraft(); });
+    $("#study-duration-days").addEventListener("change", () => { updateStudyBaseHint(); saveStudyDraft(); });
+    $("#study-detail").addEventListener("click", (event) => {
+      const cancel = event.target.closest("[data-study-cancel]");
+      if (cancel) armStudyCancel(cancel.dataset.studyCancel, cancel);
+    });
     $("#study-objectives").addEventListener("click", (event) => {
       const del = event.target.closest("[data-objective-del]");
       if (!del) return;

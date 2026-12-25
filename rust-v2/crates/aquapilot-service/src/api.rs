@@ -3106,6 +3106,117 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn study_cancel_requires_operator_and_cancels_children() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+        let study_body = json!({
+            "name": "cancel-study",
+            "base": {
+                "model": "asm2d",
+                "config": serde_json::from_str::<Value>(include_str!("../../../fixtures/a2o-asm2d.json")).expect("fixture"),
+                "duration_min": 30.0
+            },
+            "variants": [
+                {"name": "do-1", "controls": {"do_setpoint": 1.0}},
+                {"name": "do-2", "controls": {"do_setpoint": 2.0}}
+            ]
+        });
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/studies")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header("Idempotency-Key", "cancel-study-key")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&study_body).expect("json")))
+                    .expect("study request"),
+            )
+            .await
+            .expect("study response");
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let created = body_json(created).await;
+        let study_id = created["id"].as_str().expect("study id").to_owned();
+        assert_eq!(created["status"], "queued");
+        let cancel_uri = format!("/api/v1/studies/{study_id}/cancel");
+
+        let anonymous = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(&cancel_uri)
+                    .body(Body::empty())
+                    .expect("anon cancel"),
+            )
+            .await
+            .expect("anon cancel response");
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+        let viewer = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(&cancel_uri)
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer cancel"),
+            )
+            .await
+            .expect("viewer cancel response");
+        assert_eq!(viewer.status(), StatusCode::FORBIDDEN);
+
+        let operator = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(&cancel_uri)
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::empty())
+                    .expect("operator cancel"),
+            )
+            .await
+            .expect("operator cancel response");
+        assert_eq!(operator.status(), StatusCode::OK);
+        let cancelled = body_json(operator).await;
+        assert_eq!(cancelled["cancel"]["cancelled"], 2);
+        assert_eq!(cancelled["cancel"]["cancel_requested"], 0);
+        assert_eq!(cancelled["status"], "cancelled");
+        assert_eq!(cancelled["aggregate"]["cancelled"], 2);
+        assert!(cancelled["children"]
+            .as_array()
+            .expect("children")
+            .iter()
+            .all(|child| child["status"] == "cancelled"));
+
+        let detail = router
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/studies/{study_id}"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("detail"),
+            )
+            .await
+            .expect("detail response");
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = body_json(detail).await;
+        assert_eq!(detail["status"], "cancelled");
+        assert!(detail.get("cancel").is_none());
+    }
+
+    #[tokio::test]
     async fn auth_required_reports_role_of_presented_token() {
         let open = build_router(Store::in_memory(2).expect("store"));
         let probe = open
@@ -3207,6 +3318,8 @@ mod tests {
             "id=\"stream-note\"",
             "id=\"study-create\"",
             "id=\"study-name\"",
+            "id=\"study-base-preset\"",
+            "id=\"study-duration-days\"",
             "id=\"study-replicates\"",
             "id=\"study-variants\"",
             "id=\"study-add-variant\"",
@@ -3229,7 +3342,12 @@ mod tests {
             "function addObjectiveRow(",
             "function saveStudyDraft(",
             "function resetStudyForm(",
+            "function statusLabel(",
+            "function studyDefaultsForModel(",
+            "function studyBaseRuntime(",
+            "function armStudyCancel(",
             "async function createStudy(",
+            "async function cancelStudy(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }
@@ -3262,6 +3380,26 @@ mod tests {
         assert!(html.contains("Pareto 前沿"));
         assert!(html.contains("if (objectives.length) {"));
         assert!(html.contains("clearStudyDraft();"));
+        // 0.0.40: the study form chooses its own baseline preset and duration
+        // (without mutating the Run tab), active studies can be cancelled from
+        // the detail panel, and rendered status labels are human-readable while
+        // keeping the raw status in data-status/title.
+        assert!(html.contains(
+            "const STATUS_LABELS = {idle: \"待运行\", queued: \"排队中\", running: \"运行中\""
+        ));
+        assert!(html.contains("function studyDaysValue("));
+        assert!(html.contains("basePresetId: $(\"#study-base-preset\")?.value || \"\""));
+        assert!(html.contains("durationDays: $(\"#study-duration-days\")?.value || \"\""));
+        assert!(html.contains("在这里换基准或时长不会改动「运行实验」里的配置。"));
+        assert!(html.contains("const durationMin = Math.max(1, Math.round(durationDays * 1440));"));
+        assert!(html.contains("if (name === \"studies\" && state.booted) renderStudyBase();"));
+        assert!(html.contains("$(\"#study-base-preset\").addEventListener(\"change\""));
+        assert!(html.contains("let studyCancelArmId = null;"));
+        assert!(html.contains("studyCancelling: false"));
+        assert!(html.contains("data-study-cancel="));
+        assert!(html.contains("esc(statusLabel(status))"));
+        assert!(html.contains("/api/v1/studies/${encodeURIComponent(id)}/cancel"));
+        assert!(html.contains("$(\"#study-detail\").addEventListener(\"click\""));
         assert_eq!(
             html.matches("function pollHealth(").count(),
             1,

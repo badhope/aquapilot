@@ -49,6 +49,14 @@
 > - **`hashchange` 切页签**：`window.addEventListener("hashchange", …)` 让直接改地址栏 `#studies` / `#industrial` 等真正切换面板、标题与懒加载。
 > - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `study-objectives` / `study-add-objective` / `study-objective-empty` / `study-draft-state` / `refreshRole(` / `addObjectiveRow(` / `saveStudyDraft(` / `resetStudyForm(` 与 `focus` / `visibilitychange` / 60 s 探测 / `hashchange` 等断言；`cargo test --workspace` 158 passed；release 0.0.39 实机验过：草稿跨刷新恢复、带目标研究 10 s 内 succeeded 并显示排名/Pareto、401 即时锁定按钮、focus 重探 viewer→admin、两阶段审计（toast 审计 #2、audit 链 intent→write）、390 px CDP 仿真无横向溢出。截图：`docs/screenshots/v2-ui-audit-0.0.39-study-objectives.png`、`v2-ui-audit-0.0.39-study-result.png`、`v2-ui-audit-0.0.39-role-revoked.png`、`v2-ui-audit-0.0.39-mobile-objectives.png`。详见 `docs/V2-0.0.39.md`。
 >
+> **0.0.40 批量研究自选基准/取消研究/状态中文化（2026-12-25）**：
+>
+> - **新建研究四列**：`研究名称` / `基准预设`（`#study-base-preset`）/ `研究时长（天）`（`#study-duration-days`）/ `每个变体重复`；宽屏 4 列、≤1080 px 2 列、≤820 px 单列。基准首项为“沿用「运行实验」当前配置（…）”，其余为全部内嵌预设；选预设会用该模型的默认步长/采样/时长/泥线参数组装 `base`，并自动带出时长（天）。提示行写明“在这里换基准或时长不会改动「运行实验」里的配置。”，实测切换 ADM1 后运行页仍保持 ASM2d 整厂与 PAC 三级过滤。时长校验 `>0 且 ≤365 天`，换算 `durationMin = max(1, round(days × 1440))`。
+> - **草稿**：`aquapilot-study-draft-v1` 新增 `basePresetId`/`durationDays`，旧草稿缺省回退“沿用运行实验 + 当前时长”；刷新后基准/时长/变体/目标一并恢复；`switchTab` 首次渲染加 `if (name === "studies" && state.booted)` 门槛，避免 presets 未加载时覆盖草稿里的预设选择。
+> - **取消研究**：`loadStudy()` 对 `queued/running/cancelling` 研究显示红色 `#study-cancel`（`data-study-cancel="{id}"`）；第一次点击变为 `再点一次确认取消` + `.btn.danger.armed` 并 toast 提示，5 秒未再点复位，第二次点击才调用 `POST /api/v1/studies/{id}/cancel`；成功 toast 汇报 `N 个立即取消、N 个运行中等待停下、N 个已经结束`。`applyRoleGates()` 对只读角色禁用该按钮并写 title `当前角色 X 只读，取消研究需要 operator`，角色实时变化后同步。
+> - **状态中文化**：`STATUS_LABELS`/`statusLabel()` 把 `idle/queued/running/cancelling/succeeded/partial/failed/cancelled/empty` 显示为 `待运行/排队中/运行中/取消中/已完成/部分完成/失败/已取消/空`，用于实验结果状态、最近实验队列、研究列表与研究详情；DOM 仍保留 `data-status="{raw}"` 与 `title="原始状态：{raw}"`。
+> - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `study-base-preset`/`study-duration-days`、`statusLabel(`/`studyDefaultsForModel(`/`studyBaseRuntime(`/`armStudyCancel(`/`cancelStudy(` 及 0.0.40 行为断言；新增 `study_cancel_requires_operator_and_cancels_children`；`cargo test --workspace` 159 passed；release 0.0.40 实机验过：基准切换不改运行实验、草稿恢复、自选基准建研究、运行中/排队中两步确认取消、viewer 禁用取消、四处中文状态、390 px CDP 单列无横向溢出。截图：`docs/screenshots/v2-ui-audit-0.0.40-study-base-form.png`、`v2-ui-audit-0.0.40-study-queued-cancel.png`、`v2-ui-audit-0.0.40-cancel-armed.png`、`v2-ui-audit-0.0.40-study-cancelled.png`、`v2-ui-audit-0.0.40-viewer-cancel-gated.png`、`v2-ui-audit-0.0.40-experiment-status-zh.png`、`v2-ui-audit-0.0.40-mobile-study-base.png`。详见 `docs/V2-0.0.40.md`。
+>
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。
