@@ -245,8 +245,16 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     }))
 }
 
-async fn auth_required(State(state): State<AppState>) -> Json<Value> {
-    Json(json!({"required": state.security.enabled()}))
+async fn auth_required(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    let required = state.security.enabled();
+    // 鉴权开启时把当前 Bearer Token 的角色一并告诉浏览器，前端据此隐藏/禁用
+    // 当前角色做不到的操作（而不是让人点了再吃 403）；未知或缺失的 Token 返回 null。
+    let role = if required {
+        state.security.role_of(&headers).map(Role::as_str)
+    } else {
+        Some(Role::Admin.as_str())
+    };
+    Json(json!({"required": required, "role": role}))
 }
 
 async fn legacy_standards() -> Json<Value> {
@@ -1441,7 +1449,7 @@ fn openapi_document() -> Value {
         "paths": {
             "/": {"get": {"summary": "Visual process studio", "responses": {"200": {"description": "HTML console"}}}},
             "/api/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "OK"}}}},
-            "/api/auth-required": {"get": {"summary": "Whether bearer auth is required", "responses": {"200": {"description": "Auth requirement"}}}},
+            "/api/auth-required": {"get": {"summary": "Whether bearer auth is required, and the role of the presented token", "description": "Public probe. `required` is false and `role` is admin when auth is disabled. When auth is enabled, `role` is viewer/operator/admin for a known Bearer token and null when the header is missing or unknown; the HTTP status stays 200 so the console can read its own role before deciding which actions to show.", "responses": {"200": {"description": "Auth requirement and resolved role"}}}},
             "/api/standards": {"get": {"summary": "Legacy discharge standards envelope", "responses": {"200": {"description": "Standards"}}}},
             "/api/limits": {"get": {"summary": "Legacy discharge limits and control bounds", "responses": {"200": {"description": "Limits"}}}},
             "/api/snapshot": {"get": {"summary": "Legacy read-only snapshot derived from the newest succeeded experiment", "responses": {"200": {"description": "Snapshot with compatibility metadata"}, "503": {"description": "No succeeded experiment yet"}}}},
@@ -3083,6 +3091,71 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn auth_required_reports_role_of_presented_token() {
+        let open = build_router(Store::in_memory(2).expect("store"));
+        let probe = open
+            .oneshot(
+                Request::builder()
+                    .uri("/api/auth-required")
+                    .body(Body::empty())
+                    .expect("probe"),
+            )
+            .await
+            .expect("probe response");
+        assert_eq!(probe.status(), StatusCode::OK);
+        let payload = body_json(probe).await;
+        assert_eq!(payload["required"], false);
+        assert_eq!(payload["role"], "admin");
+
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(Store::in_memory(2).expect("store"), security, None);
+        let cases: [(&str, Option<&str>); 6] = [
+            ("", None),
+            ("Bearer view", Some("viewer")),
+            ("Bearer ops", Some("operator")),
+            ("Bearer root", Some("admin")),
+            ("Bearer nope", None),
+            ("Basic view", None),
+        ];
+        for (header_value, expected) in cases {
+            let mut request = Request::builder()
+                .uri("/api/auth-required")
+                .body(Body::empty())
+                .expect("probe");
+            if !header_value.is_empty() {
+                request.headers_mut().insert(
+                    header::AUTHORIZATION,
+                    HeaderValue::from_str(header_value).expect("ascii"),
+                );
+            }
+            let response = router
+                .clone()
+                .oneshot(request)
+                .await
+                .expect("probe response");
+            assert_eq!(
+                response.status(),
+                StatusCode::OK,
+                "probe must stay public for {header_value:?}"
+            );
+            let payload = body_json(response).await;
+            assert_eq!(payload["required"], true);
+            assert_eq!(
+                payload["role"],
+                json!(expected),
+                "role mismatch for header {header_value:?}"
+            );
+        }
+    }
+
     #[test]
     fn web_console_tabs_and_ids_are_consistent() {
         let html = include_str!("../web/index.html");
@@ -3117,14 +3190,37 @@ mod tests {
             "id=\"launch\"",
             "id=\"auth-banner\"",
             "id=\"auth-banner-btn\"",
+            "id=\"stream-note\"",
+            "id=\"study-create\"",
+            "id=\"study-name\"",
+            "id=\"study-replicates\"",
+            "id=\"study-variants\"",
+            "id=\"study-add-variant\"",
+            "id=\"study-create-btn\"",
             "function switchTab(",
             "function renderPresets(",
             "function handleStreamEvent(",
             "function checkAuth(",
             "function promptToken(",
+            "function hasRole(",
+            "function applyRoleGates(",
+            "function streamNote(",
+            "function renderStudyBase(",
+            "function variantRowHtml(",
+            "async function createStudy(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }
+        // 0.0.38: the console must read its role from the public probe, disable
+        // operator-only buttons, skip audit requests for non-admin tokens, and
+        // reconnect the progress stream with backoff instead of giving up.
+        assert!(html.contains("state.authRequired = info.required === true"));
+        assert!(html.contains("state.role = info.role ||"));
+        assert!(html.contains("const auditAllowed = hasRole(\"admin\")"));
+        assert!(html.contains("reconnect(\"进度流中断\")"));
+        assert!(html.contains("服务暂时连不上"));
+        assert!(html.contains("async function createStudy("));
+        assert!(html.contains("/api/v1/studies"));
         assert_eq!(
             html.matches("function pollHealth(").count(),
             1,

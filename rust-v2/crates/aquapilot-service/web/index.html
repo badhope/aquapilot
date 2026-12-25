@@ -229,6 +229,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .study-metrics{display:flex;flex-wrap:wrap;gap:8px;font-size:14px;color:var(--muted)}
 .study-metrics span{background:#f3f8f5;border:1px solid var(--line);border-radius:8px;padding:5px 10px}
 .study-actions{display:flex;gap:10px;flex-wrap:wrap}
+.study-create{margin-bottom:22px}
+.study-create-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(160px,220px);gap:14px;margin-bottom:4px}
+.variant-row{display:grid;grid-template-columns:minmax(120px,1.25fr) repeat(5,minmax(92px,1fr)) 44px;gap:10px;align-items:end;margin-top:10px}
+.variant-cell{display:flex;flex-direction:column;gap:5px;font-size:13.5px;color:var(--muted);min-width:0}
+.variant-cell .control{height:44px;padding:0 11px;font-size:15px}
+.variant-del{min-height:44px;padding:0;font-size:18px;line-height:1}
+.study-create-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
+.stream-note{margin-left:10px;font-size:13.5px;color:#a16207}
 
 /* ---------- industrial gateway ---------- */
 .gw-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
@@ -465,6 +473,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .topo-inspector-connect .connect-row{grid-template-columns:1fr}
   .stage-title{font-size:25px}
   .score-grade{font-size:30px}
+  .study-create-grid{grid-template-columns:1fr}
+  .variant-row{grid-template-columns:1fr 1fr}
+  .variant-cell.name{grid-column:1 / -1}
+  .variant-del{width:100%}
   .toast-stack{left:14px;right:14px;max-width:none}
 }
 </style>
@@ -577,7 +589,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
             <span class="status-pill" id="exp-status"><span class="dot"></span><span>idle</span></span>
           </div>
           <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
-          <div class="monitor-meta"><span id="progress-label">0.0%</span><span id="exp-model">—</span></div>
+          <div class="monitor-meta"><span><span id="progress-label">0.0%</span><span class="stream-note hidden" id="stream-note" role="status"></span></span><span id="exp-model">—</span></div>
           <div class="monitor-actions">
             <button class="btn" id="cancel-exp" disabled>取消实验</button>
             <button class="btn ghost" id="refresh-exp" disabled>刷新</button>
@@ -669,8 +681,23 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="studies" role="tabpanel" aria-label="批量研究">
     <div class="page-head">
       <h2>批量研究</h2>
-      <p>一个研究 = 多组变体（比如不同 DO 设定）+ 重复次数 + 优化目标，由服务端依次跑完并给出排名与 Pareto 前沿。通过 MCP 或 <code>POST /api/v1/studies</code> 创建；这里查看最近 5 个研究并下载报告。</p>
+      <p>一个研究 = 多组变体（比如不同 DO 设定）+ 重复次数 + 优化目标，由服务端依次跑完并给出排名与 Pareto 前沿。在下面填好变体就能创建，基准沿用「运行实验」当前预设与时长；也可以用 MCP 或 <code>POST /api/v1/studies</code> 创建。</p>
     </div>
+
+    <section class="card study-create" id="study-create">
+      <div class="card-step"><h3>新建研究</h3><span class="card-note" id="study-base-tag">—</span></div>
+      <p class="hint" id="study-base-hint" style="margin-top:0">—</p>
+      <div class="study-create-grid">
+        <div class="field"><label for="study-name">研究名称</label><input id="study-name" class="control" maxlength="96" autocomplete="off" placeholder="如：好氧 DO 梯度对比"></div>
+        <div class="field"><label for="study-replicates">每个变体重复</label><select id="study-replicates" class="control"><option value="1">1 次（推荐）</option><option value="2">2 次</option><option value="3">3 次</option></select></div>
+      </div>
+      <div id="study-variants"></div>
+      <p class="hint">每行一个变体：只填想对比的参数，留空的沿用基准；当前基准不支持的参数（比如没有 PAC 投加）请留空。</p>
+      <div class="study-create-actions">
+        <button class="link-btn" type="button" id="study-add-variant">+ 再加一个变体</button>
+        <button class="btn primary" id="study-create-btn" type="button">创建批量研究</button>
+      </div>
+    </section>
 
     <div class="studies-grid">
       <section class="card">
@@ -788,11 +815,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     chartMetric: "cod",
     source: null,
     busy: false,
+    authRequired: null,
+    role: null,
+    studyBusy: false,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
     topologyFuture: [],
-    industrial: {points: [], adapters: [], last: null, mqttRuntime: null, opcuaRuntime: null, auditForbidden: false},
+    industrial: {points: [], adapters: [], last: null, mqttRuntime: null, opcuaRuntime: null, auditForbidden: false, writing: false},
   };
 
   const SCENARIOS = [
@@ -922,6 +952,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (!options.keepScroll) window.scrollTo(0, 0);
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
+    if (name === "studies") renderStudyBase();
   }
 
   function markQueueActive(id) {
@@ -991,10 +1022,43 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return body;
   }
 
+  const ROLE_RANK = {viewer: 1, operator: 2, admin: 3};
+
+  function hasRole(required) {
+    // 鉴权没开（或探针还没返回）时按本地管理员处理；探针明确 required=true 才按角色收口。
+    if (state.authRequired !== true) return true;
+    return (ROLE_RANK[state.role] || 0) >= ROLE_RANK[required];
+  }
+
+  function applyRoleGates() {
+    const canOperate = hasRole("operator");
+    const roleLabel = state.role || "未填写";
+    const tokenBtn = $("#set-token");
+    if (tokenBtn) {
+      tokenBtn.textContent = state.role ? `Token · ${state.role}` : "Token";
+      tokenBtn.title = state.authRequired === true
+        ? (state.role ? `已启用鉴权，当前角色 ${state.role}；点击更换 Token` : "已启用鉴权，还没有有效 Token；点击填写")
+        : "服务端未启用鉴权（本地管理员）；点击仍可预设 Token";
+    }
+    setBusy(state.busy);
+    $("#launch").title = canOperate ? "" : `当前角色 ${roleLabel} 只读，启动实验需要 operator`;
+    const write = $("#gw-write");
+    if (write) {
+      write.disabled = state.industrial.writing === true || !canOperate;
+      write.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，写入设定点需要 operator`;
+    }
+    const study = $("#study-create-btn");
+    if (study) {
+      study.disabled = state.studyBusy === true || !canOperate;
+      study.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，创建研究需要 operator`;
+    }
+  }
+
   function setBusy(value) {
     state.busy = value;
-    $("#launch").disabled = value;
-    $("#launch-state").textContent = value ? "SUBMITTING" : "READY";
+    const canOperate = hasRole("operator");
+    $("#launch").disabled = value || !canOperate;
+    $("#launch-state").textContent = value ? "SUBMITTING" : (canOperate ? "READY" : "需 OPERATOR");
   }
 
   function renderPresets() {
@@ -2373,9 +2437,17 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  function streamNote(text) {
+    const el = $("#stream-note");
+    if (!el) return;
+    el.textContent = text || "";
+    el.classList.toggle("hidden", !text);
+  }
+
   function stopWatch() {
     const source = state.source;
     state.source = null;
+    streamNote("");
     if (!source) return;
     if (typeof source.close === "function") source.close();
     if (typeof source.stop === "function") source.stop();
@@ -2393,6 +2465,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (name !== "experiment") return;
     try {
       const payload = JSON.parse(data);
+      watcher.attempt = 0;
+      streamNote("");
       state.exp = {...(state.exp || {}), ...payload};
       renderTelemetry();
       if (["succeeded", "failed", "cancelled"].includes(payload.status)) {
@@ -2404,54 +2478,104 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   }
 
   // EventSource 不能带 Authorization 头，所以进度流改用 fetch + ReadableStream 读取，
-  // 和其余接口共用同一个 Bearer Token；服务端仍然输出 text/event-stream 帧。
+  // 和其余接口共用同一个 Bearer Token。断流（服务重启、网络抖动、代理掐断）后按
+  // 1s→2s→4s…最多 15s 退避重连；每次重连前先核对实验详情，若断线期间已经跑完，
+  // 就直接展示终态并拉采样，不再重开流。
   function watch(id) {
     stopWatch();
-    const controller = new AbortController();
-    const watcher = { stop: () => controller.abort() };
+    const watcher = { attempt: 0, timer: null, dead: false, controller: null };
+    watcher.stop = () => {
+      watcher.dead = true;
+      if (watcher.timer) { clearTimeout(watcher.timer); watcher.timer = null; }
+      if (watcher.controller) { try { watcher.controller.abort(); } catch (_) {} watcher.controller = null; }
+    };
     state.source = watcher;
-    (async () => {
-      try {
-        const response = await fetch(`/api/v1/experiments/${id}/events`, {
-          headers: authHeaders(),
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (!response.ok || !response.body) {
-          let detail = `HTTP ${response.status}`;
-          try { const problem = await response.json(); detail = problem.detail || problem.code || detail; } catch (_) {}
-          if (response.status === 401) noteUnauthorized();
-          if (state.source === watcher) { watcher.stop(); state.source = null; }
-          toast(`进度流错误：${detail}`, "error");
-          return;
-        }
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          buffer += decoder.decode(chunk.value, {stream: true});
-          let cut;
-          while ((cut = buffer.indexOf("\n\n")) >= 0) {
-            const block = buffer.slice(0, cut);
-            buffer = buffer.slice(cut + 2);
-            let name = "message";
-            const data = [];
-            block.split(/\r?\n/).forEach((line) => {
-              if (line.startsWith("event:")) name = line.slice(6).trim();
-              else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
-            });
-            if (data.length) handleStreamEvent(id, watcher, name, data.join("\n"));
+
+    const reconnect = (reason) => {
+      if (watcher.dead || state.source !== watcher) return;
+      watcher.attempt += 1;
+      const delay = Math.min(15000, 1000 * 2 ** (watcher.attempt - 1));
+      streamNote(`${reason}，${Math.round(delay / 1000)} 秒后重连…`);
+      watcher.timer = setTimeout(async () => {
+        watcher.timer = null;
+        if (watcher.dead || state.source !== watcher) return;
+        try {
+          const detail = await api(`/api/v1/experiments/${encodeURIComponent(id)}`);
+          if (watcher.dead || state.source !== watcher) return;
+          state.exp = detail;
+          renderTelemetry();
+          if (["succeeded", "failed", "cancelled"].includes(detail.status)) {
+            stopWatch();
+            if (detail.status === "succeeded") { state.samples = []; await loadSamples(id); }
+            refreshQueue();
+            return;
           }
+        } catch (error) {
+          const status = error.problem?.status;
+          if (status === 401) { stopWatch(); toast(`进度流错误：${error.message}`, "error"); return; }
+          if (status === 404 || status === 410) { stopWatch(); toast(`实验已不存在：${error.message}`, "error"); refreshQueue(); return; }
+          // 其余错误（服务重启中、网络还没回来）保持退避，下一轮再试。
         }
-      } catch (error) {
-        if (error && error.name === "AbortError") return;
-        if (state.source === watcher) toast(`进度流中断：${error.message || error}`, "error");
-      } finally {
-        if (state.source === watcher) state.source = null;
-      }
-    })();
+        connect();
+      }, delay);
+    };
+
+    const connect = () => {
+      if (watcher.dead || state.source !== watcher) return;
+      const controller = new AbortController();
+      watcher.controller = controller;
+      (async () => {
+        try {
+          const response = await fetch(`/api/v1/experiments/${encodeURIComponent(id)}/events`, {
+            headers: authHeaders(),
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!response.ok || !response.body) {
+            let detail = `HTTP ${response.status}`;
+            try { const problem = await response.json(); detail = problem.detail || problem.code || detail; } catch (_) {}
+            if (response.status === 401) noteUnauthorized();
+            if (watcher.dead || state.source !== watcher) return;
+            if (response.status === 401 || response.status === 404 || response.status === 410) {
+              stopWatch();
+              toast(`进度流错误：${detail}`, "error");
+              return;
+            }
+            reconnect(`进度流不可用（HTTP ${response.status}）`);
+            return;
+          }
+          let reader;
+          try { reader = response.body.getReader(); } catch (_) { reconnect("浏览器不支持流式读取"); return; }
+          const decoder = new TextDecoder();
+          let buffer = "";
+          for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            buffer += decoder.decode(chunk.value, {stream: true});
+            let cut;
+            while ((cut = buffer.indexOf("\n\n")) >= 0) {
+              const block = buffer.slice(0, cut);
+              buffer = buffer.slice(cut + 2);
+              let name = "message";
+              const data = [];
+              block.split(/\r?\n/).forEach((line) => {
+                if (line.startsWith("event:")) name = line.slice(6).trim();
+                else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+              });
+              if (data.length) handleStreamEvent(id, watcher, name, data.join("\n"));
+            }
+          }
+          if (watcher.dead || state.source !== watcher) return;
+          reconnect("进度流已断开");
+        } catch (error) {
+          if (error && error.name === "AbortError") return;
+          if (watcher.dead || state.source !== watcher) return;
+          reconnect("进度流中断");
+        }
+      })();
+    };
+
+    connect();
   }
 
   function showAuthBanner() { $("#auth-banner").classList.remove("hidden"); }
@@ -2470,11 +2594,17 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
   async function checkAuth() {
     try {
-      const response = await fetch("/api/auth-required", { cache: "no-store" });
+      const response = await fetch("/api/auth-required", { headers: authHeaders(), cache: "no-store" });
       const info = await response.json();
-      if (info.required && !(sessionStorage.getItem("aquapilot-token") || "").trim()) showAuthBanner();
+      state.authRequired = info.required === true;
+      state.role = info.role || (state.authRequired ? null : "admin");
+      if (state.authRequired && !state.role) showAuthBanner();
       else hideAuthBanner();
-    } catch (_) {}
+    } catch (_) {
+      state.authRequired = false;
+      state.role = null;
+    }
+    applyRoleGates();
   }
 
   async function loadDetail(id, refreshSamples = false) {
@@ -2591,7 +2721,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     const progress = Number.isFinite(exp?.progress) ? exp.progress : 0;
     $("#progress-bar").style.width = `${Math.max(0, Math.min(100, progress * 100))}%`;
     $("#progress-label").textContent = `${(progress * 100).toFixed(1)}%`;
-    $("#cancel-exp").disabled = !exp || ["succeeded", "failed", "cancelled"].includes(status);
+    const canOperate = hasRole("operator");
+    $("#cancel-exp").disabled = !canOperate || !exp || ["succeeded", "failed", "cancelled"].includes(status);
+    $("#cancel-exp").title = canOperate ? "" : `当前角色 ${state.role || "未填写"} 只读，取消实验需要 operator`;
     $("#ai-explain").disabled = status !== "succeeded";
     $("#refresh-exp").disabled = !exp;
     const result = exp?.result;
@@ -2694,7 +2826,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         loadDetail(node.dataset.id, true);
       }));
     } catch (error) {
-      $("#queue-list").innerHTML = `<div class="empty">队列不可用<small>${esc(error.message)}</small></div>`;
+      const needToken = error.problem && error.problem.status === 401;
+      const offline = !error.problem;
+      $("#queue-tag").textContent = needToken ? "需要 Token" : offline ? "离线" : "—";
+      $("#queue-list").innerHTML = needToken
+        ? `<div class="empty">需要 Bearer Token<small>点右上角「Token」或顶部横幅里的「填写 Token」</small></div>`
+        : offline
+          ? `<div class="empty">服务暂时连不上<small>可能正在重启或网络抖动；恢复后会自动刷新</small></div>`
+          : `<div class="empty">队列不可用<small>${esc(error.message)}</small></div>`;
     }
   }
 
@@ -2704,7 +2843,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       const items = data.items || [];
       $("#study-tag").textContent = `${items.length} 个`;
       if (!items.length) {
-        $("#study-list").innerHTML = `<div class="empty">还没有研究<small>通过 API 或 MCP 创建批量研究</small></div>`;
+        $("#study-list").innerHTML = `<div class="empty">还没有研究<small>在上方「新建研究」里创建，或通过 API / MCP 创建</small></div>`;
         return;
       }
       $("#study-list").innerHTML = items.map((item) => {
@@ -2716,12 +2855,20 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         </div>`;
       }).join("");
       $$("#study-list .queue-item").forEach((node) => node.addEventListener("click", () => loadStudy(node.dataset.study)));
+      if (state.studyId && state.tab === "studies") loadStudy(state.studyId, true);
     } catch (error) {
-      $("#study-list").innerHTML = `<div class="empty">研究队列不可用<small>${esc(error.message)}</small></div>`;
+      const needToken = error.problem && error.problem.status === 401;
+      const offline = !error.problem;
+      $("#study-tag").textContent = needToken ? "需要 Token" : offline ? "离线" : "—";
+      $("#study-list").innerHTML = needToken
+        ? `<div class="empty">需要 Bearer Token<small>点右上角「Token」或顶部横幅里的「填写 Token」</small></div>`
+        : offline
+          ? `<div class="empty">服务暂时连不上<small>可能正在重启或网络抖动；恢复后会自动刷新</small></div>`
+          : `<div class="empty">研究队列不可用<small>${esc(error.message)}</small></div>`;
     }
   }
 
-  async function loadStudy(id) {
+  async function loadStudy(id, quiet = false) {
     try {
       const data = await api(`/api/v1/studies/${encodeURIComponent(id)}`);
       const aggregate = data.aggregate || {};
@@ -2746,7 +2893,115 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         $$("#study-list .queue-item").forEach((node) => node.classList.remove("active"));
       });
     } catch (error) {
-      toast(`研究详情失败：${error.message}`, "error");
+      if (!quiet) toast(`研究详情失败：${error.message}`, "error");
+    }
+  }
+
+  const STUDY_CONTROLS = [
+    {key: "do_setpoint", label: "好氧 DO · mg/L", step: "0.1"},
+    {key: "internal_recirc", label: "内回流比 · ×Q", step: "0.1"},
+    {key: "ras_ratio", label: "RAS 比 · ×Q", step: "0.1"},
+    {key: "was_ratio", label: "WAS 比 · ×Q", step: "0.05"},
+    {key: "pac_dose", label: "PAC 投加 · mg/L", step: "1"},
+  ];
+
+  function defaultStudyName() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, "0");
+    return `${modelLabel(state.model)} 多参数对比 ${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  function variantRowHtml(name = "", values = {}) {
+    const cells = STUDY_CONTROLS.map((control) => `<label class="variant-cell"><span>${esc(control.label)}</span><input class="control mono" type="number" step="${control.step}" min="0" data-control="${control.key}" placeholder="沿用" value="${values[control.key] ?? ""}" title="${esc(control.label)}，留空沿用基准"></label>`).join("");
+    return `<div class="variant-row">
+      <label class="variant-cell name"><span>变体名</span><input class="control" data-variant-name maxlength="48" autocomplete="off" placeholder="如 do-1.5" value="${esc(name)}"></label>
+      ${cells}
+      <button class="btn ghost variant-del" type="button" data-variant-del title="删除这个变体" aria-label="删除这个变体">×</button>
+    </div>`;
+  }
+
+  function addVariantRow(name = "", values = {}) {
+    $("#study-variants").insertAdjacentHTML("beforeend", variantRowHtml(name, values));
+  }
+
+  function renderStudyBase() {
+    // 第一次进「批量研究」时预填三行 DO 梯度，之后保留用户已填的内容不动。
+    if (!$("#study-variants").children.length) {
+      addVariantRow("do-1.5", {do_setpoint: 1.5});
+      addVariantRow("do-2.5", {do_setpoint: 2.5});
+      addVariantRow("do-3.5", {do_setpoint: 3.5});
+      if (!$("#study-name").value) $("#study-name").value = defaultStudyName();
+    }
+    const preset = (state.presets || []).find((item) => item.id === state.presetId);
+    const days = state.durationMin / 1440;
+    const duration = state.durationMin >= 1440 ? `${fmt(days, state.durationMin % 1440 === 0 ? 0 : 1)} 天` : `${fmt(state.durationMin, 0)} 分钟`;
+    const dt = isDaysModel(state.model) ? `${state.sludgeDtDays} 天` : `${state.dtMin} 分钟`;
+    $("#study-base-tag").textContent = preset ? preset.label : modelLabel(state.model);
+    $("#study-base-hint").textContent = `基准沿用「运行实验」当前配置：${modelLabel(state.model)} · 时长 ${duration} · 步长 ${dt} · 每 ${fmt(state.sampleEveryMin, 0)} 分钟采样。要换基准，去「运行实验」切预设或改参数再回来。`;
+    applyRoleGates();
+  }
+
+  async function createStudy() {
+    if (state.studyBusy) return;
+    if (!hasRole("operator")) { toast("当前令牌没有创建研究的权限（需要 operator）。", "warn"); return; }
+    if (!state.config) { toast("预设还在加载，稍等一下再创建。", "warn"); return; }
+    const name = ($("#study-name").value || "").trim();
+    if (!name) { toast("先给研究起个名字。", "warn"); $("#study-name").focus(); return; }
+    const variants = [];
+    let problem = "";
+    $$("#study-variants .variant-row").forEach((row, index) => {
+      const vname = (row.querySelector("[data-variant-name]")?.value || "").trim();
+      const controls = {};
+      row.querySelectorAll("[data-control]").forEach((input) => {
+        const raw = input.value.trim();
+        if (!raw) return;
+        const value = Number(raw);
+        if (!Number.isFinite(value)) { problem = problem || `第 ${index + 1} 行「${input.title}」不是有效数值。`; return; }
+        controls[input.dataset.control] = value;
+      });
+      if (!vname && !Object.keys(controls).length) return; // 空行直接忽略
+      if (!vname) { problem = problem || `第 ${index + 1} 行填了参数但没写变体名。`; return; }
+      if (!Object.keys(controls).length) { problem = problem || `变体「${vname}」至少填一个参数（或删掉这一行）。`; return; }
+      variants.push({name: vname, controls});
+    });
+    if (!problem && !variants.length) problem = "至少填一个变体（变体名 + 一个参数）。";
+    if (!problem && new Set(variants.map((item) => item.name)).size !== variants.length) problem = "变体名不能重复。";
+    if (problem) { toast(problem, "warn"); return; }
+    const replicates = Math.max(1, Math.min(3, Number($("#study-replicates").value) || 1));
+    const base = requestBody();
+    const payload = {
+      name,
+      base: {
+        model: base.model,
+        config: base.config,
+        duration_min: base.duration_min,
+        dt_min: base.dt_min,
+        sample_every_min: base.sample_every_min,
+        sludge_days: base.sludge_days,
+        sludge_dt_days: base.sludge_dt_days,
+      },
+      variants,
+      replicates,
+    };
+    const button = $("#study-create-btn");
+    state.studyBusy = true;
+    button.disabled = true;
+    button.textContent = "创建中…";
+    try {
+      const result = await api("/api/v1/studies", {
+        method: "POST",
+        headers: {"Idempotency-Key": `ui-study-${crypto.randomUUID ? crypto.randomUUID() : Date.now()}`},
+        body: JSON.stringify(payload),
+      });
+      await refreshStudies();
+      await loadStudy(result.id);
+      toast(`研究已入队：${variants.length} 个变体 × ${replicates} 次 = ${variants.length * replicates} 个子实验。`);
+    } catch (error) {
+      toast(`创建研究失败：${error.message}`, "error");
+    } finally {
+      state.studyBusy = false;
+      button.textContent = "创建批量研究";
+      button.disabled = !hasRole("operator");
     }
   }
 
@@ -2991,6 +3246,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
     $("#set-token").addEventListener("click", promptToken);
     $("#auth-banner-btn").addEventListener("click", promptToken);
+    $("#study-add-variant").addEventListener("click", () => addVariantRow());
+    $("#study-variants").addEventListener("click", (event) => {
+      const del = event.target.closest("[data-variant-del]");
+      if (!del) return;
+      if ($$("#study-variants .variant-row").length <= 1) { toast("至少保留一个变体。", "warn"); return; }
+      del.closest(".variant-row").remove();
+    });
+    $("#study-create-btn").addEventListener("click", createStudy);
     $("#open-api").addEventListener("click", () => window.open("/api/openapi.json", "_blank", "noopener"));
     $("#inspector").addEventListener("input", (event) => {
       const target = event.target.closest("[data-bind]");
@@ -3106,12 +3369,16 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   async function loadIndustrial(options = {}) {
     if (state.tab !== "industrial" && !options.force) return;
     try {
-      const auditCall = state.industrial.auditForbidden
-        ? Promise.resolve({ __error: "当前令牌不是 admin 角色，审计链仅 admin 可见" })
-        : api("/api/v1/industrial/audit?limit=1").catch((error) => {
+      // 只有 admin 能读审计链：先按 /api/auth-required 告诉我们的角色决定要不要发这个请求，
+      // 避免 viewer/operator 每次刷新都撞一次 403；403 兜底仍然保留以防角色信息过期。
+      const auditAllowed = hasRole("admin");
+      const auditMessage = "当前令牌不是 admin 角色，审计链仅 admin 可见";
+      const auditCall = auditAllowed && !state.industrial.auditForbidden
+        ? api("/api/v1/industrial/audit?limit=1").catch((error) => {
             if (error.problem && error.problem.status === 403) state.industrial.auditForbidden = true;
             return { __error: error.message };
-          });
+          })
+        : Promise.resolve({ __error: auditMessage });
       const [points, adapters, audit] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
@@ -3119,8 +3386,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
-      state.industrial.auditError = state.industrial.auditForbidden
-        ? "当前令牌不是 admin 角色，审计链仅 admin 可见"
+      state.industrial.auditError = !auditAllowed || state.industrial.auditForbidden
+        ? auditMessage
         : audit.__error || "";
       state.industrial.last = audit.records?.[0] || state.industrial.last;
       state.industrial.real = adapters.real === true;
@@ -3129,8 +3396,18 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.industrial.opcuaRuntime = adapters.opcua_runtime || null;
       renderIndustrial();
     } catch (error) {
-      $("#adapter-row").innerHTML = `<span class="adapter-chip" style="color:var(--red)">网关不可用</span>`;
-      $("#audit-line").textContent = error.message;
+      const needToken = error.problem && error.problem.status === 401;
+      const offline = !error.problem;
+      $("#adapter-row").innerHTML = needToken
+        ? `<span class="adapter-chip">需要 Bearer Token</span>`
+        : offline
+          ? `<span class="adapter-chip">服务暂时连不上</span>`
+          : `<span class="adapter-chip" style="color:var(--red)">网关不可用</span>`;
+      $("#audit-line").textContent = needToken
+        ? "先填写 Token，再查看网关状态与审计链。"
+        : offline
+          ? "服务暂时连不上，恢复后会自动刷新。"
+          : error.message;
     }
   }
 
@@ -3140,6 +3417,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     const value = Number(raw);
     if (!point_id || !raw || !Number.isFinite(value)) { toast("选择设定点并填写有限数值。", "warn"); return; }
     const button = $("#gw-write");
+    state.industrial.writing = true;
     button.disabled = true;
     try {
       const result = await api("/api/v1/industrial/write", {
@@ -3156,7 +3434,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       toast(`已写入 ${point_id} = ${fmt(applied, 3)}${route}${quantized}，审计 #${result.audit.seq}`);
     } catch (error) {
       toast(`写入失败：${error.message}`, "error");
-    } finally { button.disabled = false; }
+    } finally {
+      state.industrial.writing = false;
+      button.disabled = !hasRole("operator");
+    }
   }
 
   async function explainExperiment() {
@@ -3190,7 +3471,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
   async function init() {
     bindEvents();
-    checkAuth();
+    await checkAuth();
     loadAiStatus();
     state.topologies = readTopologyLibrary();
     renderTopologyLibrary();
@@ -3205,6 +3486,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     await loadPresets();
     state.booted = true;
     if (state.tab === "industrial") loadIndustrial();
+    if (state.tab === "studies") renderStudyBase();
     pollHealth();
     refreshQueue();
     refreshStudies();

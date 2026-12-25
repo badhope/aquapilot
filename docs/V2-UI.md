@@ -33,6 +33,14 @@
 > - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `auth-banner` / `auth-banner-btn` / `handleStreamEvent(` / `checkAuth(` / `promptToken(` / `authHeaders()` 断言与“禁止 `new EventSource(`”断言；`node --check` 通过。实机（auth 开启，operator 令牌）验过：匿名横幅可见 → prompt 填令牌 → 自动重载横幅消失 → 运行中实验进度 42.0%→…→100% 由 fetch 流驱动 → 控制台零报错。截图：`docs/screenshots/v2-ui-audit-0.0.37-auth-banner.png`、`v2-ui-audit-0.0.37-results-running.png`、`v2-ui-audit-0.0.37-industrial-operator.png`。详见 `docs/V2-0.0.37.md`。
 >
 
+> **0.0.38 角色收口 + 断线自愈 + 研究可创建（2026-12-25）**：
+>
+> - **界面知道自己的角色**：`checkAuth()`（`init` 里 `await`）带 Bearer 调 `/api/auth-required`，记下 `state.authRequired / state.role`；顶栏按钮直接显示 `Token · viewer/operator/admin`。`hasRole()/applyRoleGates()` 把需要 operator 的操作直接禁用并写明原因：viewer 看到「启动实验」禁用 + `需 OPERATOR`、「取消实验」「写入设定点」「创建批量研究」同样禁用——不再点下去才吃 403。未开鉴权时一律按 admin 放行。
+> - **不再白撞 403**：`loadIndustrial()` 用 `hasRole("admin")` 判断，viewer/operator 根本不发 `GET /api/v1/industrial/audit`（0.0.37 遗留的“非 admin 首次进工业网关 1 次 403”清零；11.5 s 轮询窗口 4xx = 0），审计行仍显示“审计不可见…”。`refreshQueue/refreshStudies/loadIndustrial` 的 401 显示“需要 Bearer Token”引导，网络断开显示“服务暂时连不上（可能正在重启或网络抖动；恢复后会自动刷新）”，不再把 `Failed to fetch` 直接丢给用户。
+> - **SSE 断线自愈**：`watch(id)` 改为可重连 fetch 流：网络异常/读流提前结束/429/5xx 时按 1s→2s→4s…最多 15s 退避，在进度条旁 `#stream-note` 显示“进度流中断，N 秒后重连…”；重连前先拉一次实验详情，仍在运行才重开 `/events`，若断线期间已终态就直接展示结果并拉采样；401/404/410 与 `event: error` 停流不重试。实测杀掉 release 进程后页面冻结在 23.0% 并提示 4 秒后重连，同 DB 重启后自动恢复进度。
+> - **批量研究可创建**：「批量研究」页签顶部新增全宽「新建研究」卡片：研究名称、每变体重复 1/2/3 次、变体行（变体名 + 好氧 DO / 内回流比 / RAS 比 / WAS 比 / PAC 投加，留空沿用基准，可增删行，预填 do-1.5/2.5/3.5 三行）。基准沿用「运行实验」当前预设与参数并实时写明；提交走 `POST /api/v1/studies`（带 Idempotency-Key），成功后自动选中新研究；`refreshStudies()` 每 12 s 静默刷新当前选中的研究详情（`loadStudy(id, quiet)`）。实测 2 变体 1 天实验 12 s 内刷新为 `succeeded 100%` 并显示各变体分数/COD。
+> - 回归：新增 `auth_required_reports_role_of_presented_token`；`web_console_tabs_and_ids_are_consistent` 增加 `stream-note` / `study-*` / `hasRole(` / `applyRoleGates(` / `createStudy(` 等断言；`node --check` 通过；157 测试通过。截图：`docs/screenshots/v2-ui-audit-0.0.38-viewer-gates.png`、`v2-ui-audit-0.0.38-study-created.png`、`v2-ui-audit-0.0.38-sse-reconnect.png`。详见 `docs/V2-0.0.38.md`。
+>
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。

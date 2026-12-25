@@ -1,0 +1,80 @@
+AquaPilot V2 0.0.38 角色收口 / SSE 断线自愈 / 批量研究 UI 创建 质量门
+日期：2026-12-25
+基线：0.0.37 b2486028f5883a21776b66cf4f76207a923dcd74
+源码：rust-v2/
+变更：
+  crates/aquapilot-service/src/security.rs（+ Security::role_of，只读解析 Bearer 角色，不产生 401/不占限流）
+  crates/aquapilot-service/src/api.rs（/api/auth-required 返回 role；OpenAPI 条目更新；+1 测试 auth_required_reports_role_of_presented_token；扩 web_console_tabs_and_ids_are_consistent）
+  crates/aquapilot-service/web/index.html（hasRole/applyRoleGates 角色门控；Token 按钮显示角色；await checkAuth；renderTelemetry 按角色禁用取消；writeIndustrial 按角色复位；loadIndustrial 非 admin 跳过 audit；refreshQueue/refreshStudies/loadIndustrial 401 与离线人话空态；watch() 退避重连 + 重连前核对详情 + streamNote；批量研究创建表单 createStudy/renderStudyBase/variantRowHtml/refreshStudies 自动刷新详情）
+  Cargo.toml / Cargo.lock 版本 0.0.38
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出）
+日志：/tmp/ui038/fmt.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS（Finished `dev` profile，无 warning）
+日志：/tmp/ui038/clippy.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：105 passed（含新增 api::tests::auth_required_reports_role_of_presented_token；扩展 web_console_tabs_and_ids_are_consistent）
+  aquapilot-service tests/worker.rs：1 passed
+  合计：157 passed，0 failed
+日志：/tmp/ui038/test.log
+
+新增/扩展测试覆盖：
+  - /api/auth-required：未开鉴权 -> 200 {"required":false,"role":"admin"}；开启鉴权后匿名 / 未知 token / Basic 方案 -> 200 {"required":true,"role":null}；view/ops/root -> viewer/operator/admin（状态码恒 200，探针保持公开）
+  - UI 结构：静态 id 无重复；新增 stream-note / study-create / study-name / study-replicates / study-variants / study-add-variant / study-create-btn 存在；hasRole(/applyRoleGates(/streamNote(/renderStudyBase(/variantRowHtml(/async function createStudy( 存在
+  - UI 行为断言：state.authRequired = info.required === true；state.role = info.role ||；const auditAllowed = hasRole("admin")；reconnect("进度流中断")；“服务暂时连不上”；/api/v1/studies；仍无 new EventSource(
+  - 旧断言保持通过：web_console_and_presets_are_served（setInterval(() => loadIndustrial(), 10000)、state.industrial.auditForbidden = true 等）
+
+4. UI 语法门
+从 index.html 提取内联 script（2735 行 / 149,198 chars）-> node --check /tmp/ui038/app.js
+结果：PASS
+grep "new EventSource(" index.html：0 处
+
+5. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：25,996,784 bytes
+时间：2026-12-25 08:33:45 +0800
+日志：/tmp/ui038/build.log
+index.html：3503 行，204,448 bytes
+
+6. 运行实例（开启鉴权）与接口验收
+实例：127.0.0.1:5237，DB /tmp/ui038/db/aquapilot38.sqlite，release 0.0.38
+环境变量：AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin（本地测试占位令牌）
+
+curl：
+- GET /api/auth-required（匿名）-> 200 {"required":true,"role":null}
+- Authorization: Bearer viewer-token -> 200 {"required":true,"role":"viewer"}
+- Authorization: Bearer nope -> 200 {"required":true,"role":null}
+- Authorization: Bearer admin-token -> 200 {"required":true,"role":"admin"}
+- GET /api/health -> 200 {"ok":true,"version":"0.0.38",...}
+- 杀进程后 /api/health 连接被拒；同 DB 重启后 queue.active=1（running 实验重新入队）
+- operator POST /api/v1/experiments/{id}/cancel -> cancelling；随后详情 cancelled
+
+7. 浏览器实机验收（Aha Browser Use，release 0.0.38）
+- 匿名首屏：顶栏 Token（title=已启用鉴权，还没有有效 Token；点击填写）；鉴权横幅可见；队列空态“需要 Bearer Token / 点右上角「Token」或顶部横幅里的「填写 Token」”
+- prompt 填 viewer-token：重载后顶栏 Token · viewer、横幅隐藏；启动按钮 disabled、#launch-state=需 OPERATOR、title=当前角色 viewer 只读，启动实验需要 operator
+- viewer「批量研究」：3 行预填（do-1.5/2.5/3.5），创建按钮 disabled + title 需 operator；基准提示“ASM2d 整厂 · 时长 1 天…”（此前在运行页设置）
+- viewer「工业网关」：写入按钮 disabled；三适配器 mock 正常；审计行“审计不可见：当前令牌不是 admin 角色，审计链仅 admin 可见”；11.5 s 窗口（含 1 次 10 s 轮询）网络请求 10 条、4xx+ = 0、控制台 0 报错
+- 切 operator-token：顶栏 Token · operator；启动按钮可用 READY；写入按钮可用；审计仍跳过（无 403）
+- 批量研究创建：运行页时长 1440 分钟（≈1 天）→ 批量研究提示“时长 1 天 · 步长 1 分钟 · 每 360 分钟采样”；+ 变体 3→4 行，删 1 行 4→3；命名“DO 梯度对比 · 验收”提交（2 变体 ×1 次）→ 详情 queued 0%，12 s 内自动刷新 succeeded 100%：2 子实验 / 完成 2 / 失败 0；do-1.5 分 100.0 COD 30.8，do-3.5 分 100.0 COD 31.0
+- SSE 断线重连（4.2M 步，duration_min=525600 dt_min=0.125）：running 8.9% 后 kill 服务 -> 页面停在 23.0%，提示“进度流中断，4 秒后重连…”，顶栏服务离线，队列保留旧数据；同 DB 重启后自动重连：提示隐藏、running 21.3% 且继续上升；/events 重新 in-flight；断线期间仅浏览器网络层 ERR_CONNECTION_REFUSED，无 JS 异常
+- 重连终态：早一轮同类实验断线重启后跑到 succeeded 100.0%、下载区 4 个按钮、控制台 0 新报错；最终构建上取消重连实验 -> 页面经 SSE 收到 cancelled 35.0%，提示隐藏、无错误 toast
+- 截图归档：
+  docs/screenshots/v2-ui-audit-0.0.38-viewer-gates.png
+  docs/screenshots/v2-ui-audit-0.0.38-study-created.png
+  docs/screenshots/v2-ui-audit-0.0.38-sse-reconnect.png
+
+8. 结论
+0.0.38 质量门 PASS；角色探测、按钮角色门控、非 admin 跳过 audit、批量研究 UI 创建、SSE 断线退避重连均在 release 0.0.38 实机验证；新增/扩展测试全部通过。
+Cutover 仍为 NO-GO（BOD5 缺失、30 d COD/SS/TP 未过、24h soak 未完成，docs/soak-24h-summary.json 不存在）——未改变。

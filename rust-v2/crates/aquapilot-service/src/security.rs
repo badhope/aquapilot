@@ -108,6 +108,26 @@ impl Security {
         !self.tokens.is_empty()
     }
 
+    /// Role of the bearer token in `headers`, or `None` when auth is disabled,
+    /// the header is missing/malformed, or the token is unknown. The public
+    /// `/api/auth-required` probe uses this so the web console only renders
+    /// the actions the presented token can actually perform.
+    pub fn role_of(&self, headers: &HeaderMap) -> Option<Role> {
+        if !self.enabled() {
+            return None;
+        }
+        let header = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+        let (scheme, token) = header.split_once(' ')?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return None;
+        }
+        let token = token.trim();
+        if token.is_empty() {
+            return None;
+        }
+        self.tokens.get(&hash_token(token)).copied()
+    }
+
     pub fn authorize(&self, headers: &HeaderMap, required: Role) -> Result<AuthContext, ApiError> {
         if !self.enabled() {
             return Ok(AuthContext {
