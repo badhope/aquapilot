@@ -1,0 +1,71 @@
+AquaPilot V2 v0.1.0 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (0.0.x retired; former 0.0.48)
+Baseline: 0.0.47 7b5c8bf4cafca9acb1a8ceb984759889e02e7959
+Scope: autolab.rs (auto experiments, Pareto, knowledge entries, 5-scenario strategy regression gate); store.rs (knowledge_entries/autolab_runs/strategy_candidates); api.rs (7 paths / 8 operations, AUTH_READ_PATHS 37, OpenAPI); automation.rs (accepted strategy adoption in AI cycle, strategy proposal/replay/counters); web/index.html (AI tab auto-lab/knowledge card, replay strategy stats/action, mobile responsive fixes); Cargo.toml/Cargo.lock 0.1.0; docs + screenshots.
+
+Source checks (final code + final HTML)
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (207 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 151 passed (new: autolab 2 tests, automation strategy adoption 1 test, API autolab/knowledge/strategies 1 test; API auth/OpenAPI/UI assertions updated)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5744 lines / 340770 bytes
+- inline JS: 4639 lines / 256585 bytes; new EventSource( count = 0
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 29,073,104 bytes
+- mtime: 2026-12-26 06:18:03 +0800
+- sha256: 99af7282ba985d506b292ee436094e48420595b6c0c7bae9bcf15194c5c2373e
+
+Release acceptance server (final binary)
+- bind: 127.0.0.1:5289
+- db: /tmp/ui010/accept.sqlite
+- tokens: local placeholder viewer/operator/admin tokens (not production)
+- GET /api/health: 200, version=0.1.0, ok=true
+- OpenAPI paths include /api/v1/autolab/runs, /api/v1/autolab/runs/{id}, /api/v1/knowledge, /api/v1/knowledge/{id}, /api/v1/strategies, /api/v1/strategies/{id}
+- Auth checks: anon POST autolab 401, viewer POST 403, operator invalid payload 422 VALIDATION_FAILED, valid POST 201 + Location; anon GET autolab/knowledge/strategies 401, viewer GET 200; missing ids 404 AUTOLAB_RUN_NOT_FOUND / KNOWLEDGE_NOT_FOUND / STRATEGY_NOT_FOUND
+
+Auto-lab (1440 min, asm2d, release)
+- POST /api/v1/autolab/runs -> 201, elapsed 0.075936 s (synchronous, no queue)
+- id: 01d9374a-8fa3-4879-9147-7470fd3965be; status=completed; simulation_only=true; field_write=false
+- baseline: cost=1.009408, TN=9.66, TP=0.084, feasible=true
+- variants (4): do_minus_0.5=1.008717 feasible (-0.07%); recirc_plus_0.5=1.031923 infeasible (+2.23%); pac_minus_10=1.038129 infeasible (+2.85%); combo_low_do_high_recirc=0.899231 feasible (-10.92%)
+- best_variant=combo_low_do_high_recirc; cost=0.899231; TN=8.51; Pareto=[baseline, recirc_plus_0.5, combo_low_do_high_recirc]
+- hypotheses=4 (H1/H2/H3/H4 with evidence; H1 & H4 supported, H2 & H3 not supported)
+- strategy_candidate: id=d1308d99-45f5-41e1-bf65-d607d7e6538e; status=accepted; regression.passed=true
+- checks: variant_improved_baseline=true; scenario_matrix_complete=true; candidate_guardrails_in_all_scenarios=true; worst_cost_degradation_within_2pct=true; mean_cost_improved_over_scenarios=true
+- 5-scenario benchmark (guardrail_ok, cost_delta_pct): normal (true, -10.92%), storm (true, -3.47%), low_temp (true, -3.04%), shock_load (true, -4.39%), fan_fault (true, -0.18%)
+- knowledge: 6 entries (4 hypothesis + 1 experiment + 1 strategy); GET /api/v1/knowledge 200 returns kinds [experiment, hypothesis, strategy]; GET /api/v1/strategies/{id} 200 benchmark rows=5, regression.passed=true
+
+AI closed-loop acceptance of accepted strategy (12 cycles, normal, release)
+- POST /api/v1/ai/cycles -> 202; final status succeeded; cycles_completed=12
+- id: 1e48a9cb-6034-4b3c-8efb-79f101f7143e
+- strategy_adopted={id: d1308d99-45f5-41e1-bf65-d607d7e6538e, name: 自动实验策略：combo_low_do_high_recirc}
+- strategy_candidates_generated=11; strategy_executed=1 (cycle 1)
+- cycle 1: baseline cost=1.03093 -> outcome cost=0.99192; TN 9.64 -> 8.50; controls after={do_setpoint:1.5, internal_recirc:2.5, ras_ratio:1.0, was_ratio:0.02, pac_dose:20.0}; executed=true; guardrail_passed=true; selection_source=local-policy
+- executed_actions=12; control_changes=10; guardrail_blocks=0; guardrail_fallbacks=0; zero_violation_execution=true
+- mpc_candidates_generated=12; mpc_executed=0 (local strategy/single-control candidates selected in this run)
+- mean outcome cost=0.91337; final_outcome.cost=0.92552; final TN=8.05; final feasible=true; final COD=30.08; TP=0.074; aeration_load=32298.45
+- final_controls={do_setpoint:1.5, internal_recirc:3.0, ras_ratio:0.8, was_ratio:0.05, pac_dose:60.0}
+- replay cycle_summaries[0].strategy={id,name,controls}; summary.strategy_adopted present
+
+Browser acceptance (final binary)
+- Operator: AI tab shows "3 · 自动实验与复盘知识库"; clicking button runs auto-lab and renders "4 假设 · 4 个变体", best variant combo_low_do_high_recirc, strategy gate "通过 accepted · 5 情景", 4-row variant table, 5 checks, and strategy adoption note; knowledge list shows 6 entries (kinds hypothesis/experiment/strategy).
+- Operator replay: run "v0.1.0 final release strategy adoption" (12/12 succeeded) shows stat "自动实验策略 1 执行 / 生成 11 · 已采纳"; cycle 1 snapshot action "自动实验策略：combo_low_do_high_recirc（DO 1.50 · 内回流 2.50 · RAS 1.00 · WAS 0.020 · PAC 20.0）", source local deterministic policy, executed simulation-only, TN 8.50.
+- Viewer: Token · viewer; #autolab-run disabled title="当前角色 viewer 只读，运行自动实验需要 operator"; #ai-start disabled; console errors after reload: [].
+- Mobile CDP 390x844: innerWidth=390, documentElement.scrollWidth=375 (no page horizontal overflow); autolab variant table width=305, scrollWidth=305 (fits without internal horizontal scroll); metrics single column at <=480px.
+- Screenshots (7): docs/screenshots/v2-ui-audit-v0.1.0-ai-form.png (1800x931), v2-ui-audit-v0.1.0-autolab.png (1800x931), v2-ui-audit-v0.1.0-knowledge.png (1800x931), v2-ui-audit-v0.1.0-ai-strategy-replay.png (1800x931), v2-ui-audit-v0.1.0-viewer-gated.png (1800x931), v2-ui-audit-v0.1.0-mobile-ai.png (390x844), v2-ui-audit-v0.1.0-mobile-autolab.png (390x844)
+
+Honest boundary
+- simulation_only=true, field_write=false everywhere; release numbers are simulation results, not field measurements.
+- Knowledge base currently stores only auto-lab outputs (6 per run); historical decision_cycles/experiments/alarm explanations/manual takeovers are NOT yet ingested; retrieval is kind + LIKE, not vector search.
+- Strategy search space limited to 4 deterministic variants on bundled default asm2d plant; no Monte Carlo, no adaptive single-control dominance claim.
+- Not done: field auto-write / Action Executor / IEC 62443 gap assessment (shifted to v0.2.0); 24 h soak + Cutover re-evaluation (shifted to v0.3.0); full BSM2 plant (9 modules missing); GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3 remain gap; OPC UA/Modbus/MQTT remain partial; standards ledger remains 7 aligned / 5 partial / 6 gap (not a certification).
+- Cutover remains NO-GO.
+- Untracked soak-24h-run-020/ must not be committed.

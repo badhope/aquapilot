@@ -269,6 +269,10 @@ pub struct ActionProposal {
     /// Previous controls for rolling back a multi-control MPC move.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback_controls: Option<Value>,
+    /// Accepted auto-lab strategy candidate (id/name/controls) when this
+    /// proposal came from the regression-gated strategy registry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -296,6 +300,16 @@ struct Candidate {
     mpc_controls: Option<Value>,
     rollback_controls: Option<Value>,
     mpc_preset: Option<String>,
+    strategy_controls: Option<Value>,
+    strategy_name: Option<String>,
+    strategy_id: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct AcceptedStrategyCandidate {
+    id: String,
+    name: String,
+    controls: StudyControls,
 }
 
 impl AutomationRequest {
@@ -635,7 +649,7 @@ fn flow_of(plant: &Value) -> Option<f64> {
         })
 }
 
-fn derive_controls(config: &Value, model: ModelKind) -> StudyControls {
+pub(crate) fn derive_controls(config: &Value, model: ModelKind) -> StudyControls {
     let plant = if model == ModelKind::Asm2dParallel {
         first_train_ref(config)
     } else {
@@ -863,7 +877,7 @@ fn evaluate_controls(
     )
 }
 
-fn outcome_from_snapshot(
+pub(crate) fn outcome_from_snapshot(
     snapshot: &Value,
     model: ModelKind,
     goal: &AutomationGoal,
@@ -1001,6 +1015,7 @@ fn generate_candidates(
     current: &StudyControls,
     baseline: &OutcomeMetrics,
     flow_factor: f64,
+    accepted_strategy: Option<&AcceptedStrategyCandidate>,
 ) -> (Vec<Candidate>, Vec<Value>) {
     let mut candidates = vec![Candidate {
         index: 0,
@@ -1013,6 +1028,9 @@ fn generate_candidates(
         mpc_controls: None,
         rollback_controls: None,
         mpc_preset: None,
+        strategy_controls: None,
+        strategy_name: None,
+        strategy_id: None,
     }];
     let mut rejected = Vec::new();
     for (name, min, max, step, _) in CONTROL_RULES {
@@ -1040,6 +1058,9 @@ fn generate_candidates(
                         mpc_controls: None,
                         rollback_controls: None,
                         mpc_preset: None,
+                        strategy_controls: None,
+                        strategy_name: None,
+                        strategy_id: None,
                     });
                 }
                 Err(error) => rejected.push(json!({
@@ -1059,6 +1080,37 @@ fn generate_candidates(
             }
             Ok(None) => {}
             Err(detail) => rejected.push(detail),
+        }
+    }
+    if let Some(strategy) = accepted_strategy {
+        if resolved.request.model == ModelKind::Asm2d
+            && controls_differ(current, &strategy.controls)
+        {
+            match evaluate_controls(resolved, &strategy.controls, flow_factor) {
+                Ok(outcome) => {
+                    let index = candidates.len();
+                    candidates.push(Candidate {
+                        index,
+                        label: format!("已通过回归门的自动实验策略：{}", strategy.name),
+                        controls: strategy.controls.clone(),
+                        changed_control: None,
+                        previous_value: None,
+                        target_value: None,
+                        outcome,
+                        mpc_controls: None,
+                        rollback_controls: serde_json::to_value(current).ok(),
+                        mpc_preset: None,
+                        strategy_controls: serde_json::to_value(&strategy.controls).ok(),
+                        strategy_name: Some(strategy.name.clone()),
+                        strategy_id: Some(strategy.id.clone()),
+                    });
+                }
+                Err(error) => rejected.push(json!({
+                    "kind": "strategy",
+                    "strategy_id": strategy.id,
+                    "error": error,
+                })),
+            }
         }
     }
     (candidates, rejected)
@@ -1176,6 +1228,9 @@ fn generate_mpc_candidate(
                 mpc_controls: Some(response.recommended_controls),
                 rollback_controls: serde_json::to_value(current).ok(),
                 mpc_preset: Some(preset.to_owned()),
+                strategy_controls: None,
+                strategy_name: None,
+                strategy_id: None,
             }))
         }
         Ok(response) => Err(json!({
@@ -1229,6 +1284,21 @@ fn verify_candidate(
             } else {
                 whitelist_detail =
                     "MPC multi-control candidate uses only whitelisted control quantities"
+                        .to_owned();
+            }
+        }
+    }
+    if let Some(controls) = &candidate.strategy_controls {
+        if let Some(map) = controls.as_object() {
+            if let Some(unknown) = map
+                .keys()
+                .find(|name| !CONTROL_NAMES.contains(&name.as_str()))
+            {
+                whitelist_ok = false;
+                whitelist_detail = format!("strategy control {unknown} is outside the allowlist");
+            } else {
+                whitelist_detail =
+                    "accepted auto-lab strategy uses only whitelisted control quantities"
                         .to_owned();
             }
         }
@@ -1402,12 +1472,15 @@ fn build_proposal(
 ) -> ActionProposal {
     let feasible = candidate.outcome.feasible;
     let is_mpc = candidate.mpc_controls.is_some();
+    let is_strategy = candidate.strategy_controls.is_some();
     ActionProposal {
         control: candidate.changed_control.clone(),
         target_value: candidate.target_value,
         previous_value: candidate.previous_value,
         rollback_value: candidate.previous_value,
-        scope: if is_mpc {
+        scope: if is_strategy {
+            "自动实验策略（已通过情景回归门）".to_owned()
+        } else if is_mpc {
             "多变量协同（MPC 首步：DO/内回流/RAS/WAS/PAC）".to_owned()
         } else {
             candidate
@@ -1434,6 +1507,11 @@ fn build_proposal(
             "delta": delta_json(baseline, &candidate.outcome),
             "mpc_preset": candidate.mpc_preset,
             "multi_control": candidate.mpc_controls,
+            "strategy": candidate.strategy_controls.as_ref().map(|controls| json!({
+                "id": candidate.strategy_id,
+                "name": candidate.strategy_name,
+                "controls": controls,
+            })),
             "rollback_controls": candidate.rollback_controls,
         }),
         confidence: if feasible { 0.95 } else { 0.35 },
@@ -1445,10 +1523,37 @@ fn build_proposal(
         applied: false,
         multi_control: candidate.mpc_controls.clone(),
         rollback_controls: candidate.rollback_controls.clone(),
+        strategy: candidate.strategy_controls.as_ref().map(|controls| json!({
+            "id": candidate.strategy_id,
+            "name": candidate.strategy_name,
+            "controls": controls,
+        })),
     }
 }
 
 fn action_text(proposal: &ActionProposal) -> String {
+    if let Some(strategy) = &proposal.strategy {
+        let name = strategy
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("自动实验策略");
+        if let Some(controls) = strategy.get("controls") {
+            let value = |key: &str| controls.get(key).and_then(Value::as_f64);
+            if let (Some(do_s), Some(rec), Some(ras), Some(was), Some(pac)) = (
+                value("do_setpoint"),
+                value("internal_recirc"),
+                value("ras_ratio"),
+                value("was_ratio"),
+                value("pac_dose"),
+            ) {
+                return format!(
+                    "{}（DO {:.2} · 内回流 {:.2} · RAS {:.2} · WAS {:.3} · PAC {:.1}）",
+                    name, do_s, rec, ras, was, pac
+                );
+            }
+        }
+        return name.to_owned();
+    }
     if let Some(controls) = &proposal.multi_control {
         let value = |key: &str| controls.get(key).and_then(Value::as_f64);
         if let (Some(do_s), Some(rec), Some(ras), Some(was), Some(pac)) = (
@@ -1571,6 +1676,8 @@ impl<'a> Conductor<'a> {
                 "target_value": candidate.target_value,
                 "mpc_preset": candidate.mpc_preset,
                 "multi_control": candidate.mpc_controls,
+                "strategy_controls": candidate.strategy_controls,
+                "strategy_name": candidate.strategy_name,
                 "outcome": outcome_json(&candidate.outcome),
             })).collect::<Vec<_>>(),
             "note": "只能从 candidates 列表中选择 candidate_index；0 表示保持当前控制。",
@@ -1745,6 +1852,18 @@ fn run_loop(
     let cycle_id = &record.id;
     let mut conductor = Conductor::new(ai);
     let mut current_controls = resolved.initial_controls.clone();
+    let accepted_strategy = store
+        .latest_accepted_strategy()
+        .ok()
+        .flatten()
+        .and_then(|record| {
+            let controls: StudyControls = serde_json::from_str(&record.change_json).ok()?;
+            Some(AcceptedStrategyCandidate {
+                id: record.id,
+                name: record.name,
+                controls,
+            })
+        });
     let mut guardrail_blocks = 0_usize;
     let mut guardrail_fallbacks = 0_usize;
     let mut control_changes = 0_usize;
@@ -1752,6 +1871,8 @@ fn run_loop(
     let mut auto_cycles = 0_usize;
     let mut mpc_candidates_generated = 0_usize;
     let mut mpc_executed = 0_usize;
+    let mut strategy_candidates_generated = 0_usize;
+    let mut strategy_executed = 0_usize;
     let mut estimation_blocks = 0_usize;
     let mut cycle_summaries = Vec::new();
     let mut final_outcome: Option<OutcomeMetrics> = None;
@@ -1882,11 +2003,20 @@ fn run_loop(
         )?;
 
         // 4. plan
-        let (candidates, rejected_candidates) =
-            generate_candidates(resolved, &current_controls, &baseline, flow_factor);
+        let (candidates, rejected_candidates) = generate_candidates(
+            resolved,
+            &current_controls,
+            &baseline,
+            flow_factor,
+            accepted_strategy.as_ref(),
+        );
         mpc_candidates_generated += candidates
             .iter()
             .filter(|candidate| candidate.mpc_controls.is_some())
+            .count();
+        strategy_candidates_generated += candidates
+            .iter()
+            .filter(|candidate| candidate.strategy_controls.is_some())
             .count();
         let feasible_candidates = candidates
             .iter()
@@ -1897,10 +2027,18 @@ fn run_loop(
             // Local AI policy: prefer a scenario-verified multi-variable MPC
             // move when it improves the current baseline; otherwise rank by
             // the scalar surrogate cost, then by candidate order.
-            let a_mpc = a.mpc_controls.is_some() && a.outcome.cost < baseline.cost;
-            let b_mpc = b.mpc_controls.is_some() && b.outcome.cost < baseline.cost;
-            b_mpc
-                .cmp(&a_mpc)
+            let rank = |candidate: &Candidate| -> u8 {
+                if candidate.strategy_controls.is_some() && candidate.outcome.cost < baseline.cost {
+                    2
+                } else if candidate.mpc_controls.is_some() && candidate.outcome.cost < baseline.cost
+                {
+                    1
+                } else {
+                    0
+                }
+            };
+            rank(b)
+                .cmp(&rank(a))
                 .then_with(|| a.outcome.cost.total_cmp(&b.outcome.cost))
                 .then_with(|| a.index.cmp(&b.index))
         });
@@ -1979,6 +2117,8 @@ fn run_loop(
                     "target_value": candidate.target_value,
                     "mpc_preset": candidate.mpc_preset,
                     "multi_control": candidate.mpc_controls,
+                    "strategy_controls": candidate.strategy_controls,
+                    "strategy_name": candidate.strategy_name,
                     "rollback_controls": candidate.rollback_controls,
                     "outcome": outcome_json(&candidate.outcome),
                 })).collect::<Vec<_>>(),
@@ -2106,6 +2246,7 @@ fn run_loop(
             proposal.rollback_value = None;
             proposal.multi_control = None;
             proposal.rollback_controls = None;
+            proposal.strategy = None;
             proposal.rationale = "状态估计降级：保持当前控制，不基于坏数据自动执行".to_owned();
             selection_source = "estimation-safe-hold";
             verify_blocked = Some(json!({
@@ -2162,6 +2303,9 @@ fn run_loop(
                     }
                     if candidate.mpc_controls.is_some() {
                         mpc_executed += 1;
+                    }
+                    if candidate.strategy_controls.is_some() {
+                        strategy_executed += 1;
                     }
                     proposal.applied = true;
                     current_controls = candidate.controls.clone();
@@ -2225,7 +2369,13 @@ fn run_loop(
                 &format!(
                     "cycle={cycle_no} mode={} control={} executed={executed} estimation_blocked={auto_blocked} source={selection_source} feasible={}",
                     mode.as_str(),
-                    proposal.control.as_deref().unwrap_or(if proposal.multi_control.is_some() { "mpc" } else { "hold" }),
+                    proposal.control.as_deref().unwrap_or(if proposal.strategy.is_some() {
+                        "strategy"
+                    } else if proposal.multi_control.is_some() {
+                        "mpc"
+                    } else {
+                        "hold"
+                    }),
                     executed_outcome
                         .as_ref()
                         .or(final_outcome.as_ref())
@@ -2311,6 +2461,7 @@ fn run_loop(
             "target_value": proposal.target_value,
             "multi_control": proposal.multi_control,
             "rollback_controls": proposal.rollback_controls,
+            "strategy": proposal.strategy,
             "mpc_preset": proposal.multi_control.as_ref().map(|_| "mpc"),
             "executed": executed,
             "guardrail_passed": guardrail_passed,
@@ -2367,6 +2518,12 @@ fn run_loop(
         "mpc_enabled": resolved.request.mpc_enabled,
         "mpc_candidates_generated": mpc_candidates_generated,
         "mpc_executed": mpc_executed,
+        "strategy_adopted": accepted_strategy.as_ref().map(|strategy| json!({
+            "id": strategy.id,
+            "name": strategy.name,
+        })),
+        "strategy_candidates_generated": strategy_candidates_generated,
+        "strategy_executed": strategy_executed,
         "scenario": resolved.request.scenario.as_str(),
         "zero_violation_execution": true,
         "simulation_only": true,
@@ -2420,6 +2577,58 @@ mod tests {
             mpc_enabled: true,
             scenario: MpcScenarioKind::Normal,
         }
+    }
+
+    #[test]
+    fn accepted_autolab_strategy_is_adopted_by_next_ai_cycle() {
+        let store = Store::in_memory(8).expect("store");
+        let ai = AiProvider::new(store.clone());
+        let lab_request = crate::autolab::AutoLabRequest {
+            name: "strategy-adopt-test".to_owned(),
+            model: ModelKind::Asm2d,
+            config: None,
+            goal: AutomationGoal::default(),
+            duration_min: 1440.0,
+        };
+        let lab =
+            crate::autolab::run_autolab(&store, &lab_request, "test-actor").expect("autolab run");
+        assert_eq!(lab["strategy_candidate"]["status"], "accepted");
+        let strategy_id = lab["strategy_candidate"]["id"]
+            .as_str()
+            .expect("strategy id")
+            .to_owned();
+        let resolved = request(2).resolve(&ai).expect("resolve");
+        let now = now_unix_for_test();
+        let record = DecisionCycleRecord {
+            id: "cycle-test-strategy-adopt".to_owned(),
+            name: "strategy-adopt".to_owned(),
+            mode: "auto".to_owned(),
+            status: "running".to_owned(),
+            provider: resolved.provider.clone(),
+            model: resolved.model.clone(),
+            degraded: false,
+            cycles_requested: 2,
+            cycles_completed: 0,
+            request_json: "{}".to_owned(),
+            summary_json: None,
+            error: None,
+            created_at: now,
+            updated_at: now,
+        };
+        store.create_decision_cycle(&record).expect("create cycle");
+        run_decision_cycle(&store, &ai, &record, &resolved, "test-actor");
+        let saved = store
+            .get_decision_cycle(&record.id)
+            .expect("load")
+            .expect("cycle exists");
+        assert_eq!(saved.status, "succeeded", "error: {:?}", saved.error);
+        let summary: Value =
+            serde_json::from_str(saved.summary_json.as_deref().expect("summary")).expect("json");
+        assert_eq!(summary["strategy_adopted"]["id"], strategy_id);
+        assert!(summary["strategy_executed"].as_u64().unwrap_or(0) >= 1);
+        assert!(summary["cycle_summaries"]
+            .as_array()
+            .is_some_and(|cycles| cycles.iter().any(|cycle| cycle["strategy"].is_object())));
     }
 
     #[test]
@@ -2529,6 +2738,9 @@ mod tests {
             mpc_controls: None,
             rollback_controls: None,
             mpc_preset: None,
+            strategy_controls: None,
+            strategy_name: None,
+            strategy_id: None,
         };
         let result = verify_candidate(&resolved.initial_controls, &candidate, &resolved, true);
         assert!(!result.passed);
@@ -2550,6 +2762,9 @@ mod tests {
             mpc_controls: None,
             rollback_controls: None,
             mpc_preset: None,
+            strategy_controls: None,
+            strategy_name: None,
+            strategy_id: None,
         };
         let result = verify_candidate(&resolved.initial_controls, &candidate, &resolved, true);
         assert!(!result.passed);
@@ -2577,6 +2792,9 @@ mod tests {
             mpc_controls: None,
             rollback_controls: None,
             mpc_preset: None,
+            strategy_controls: None,
+            strategy_name: None,
+            strategy_id: None,
         };
         let feasible = vec![&candidate];
         assert_eq!(

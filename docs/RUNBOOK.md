@@ -3,6 +3,14 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.1.0 值班补充（2026-12-26，语义化版本起点；原 0.0.48）**
+>
+> - AI 页签新增「3 · 自动实验与复盘知识库」：`POST /api/v1/autolab/runs`（operator，同步、无后台队列，release 1440 min 实测 0.076 s）生成 4 个确定性变体并跑 ASM2d 全厂排名/Pareto；每次写 6 条知识（4 hypothesis + experiment + strategy）与审计 `autolab.completed`/`strategy.evaluated`。只做仿真（`simulation_only=true`、`field_write=false`），不写现场。
+> - 策略候选不是“AI 说好就上”：固定 5 情景（normal/storm/low_temp/shock_load/fan_fault）回归门全部通过才 `accepted`；任何检查失败即 `rejected` 并写入 reasons。`GET /api/v1/strategies[/{id}]` 与 `GET /api/v1/knowledge[/{id}]` 可查证据；`kind`/`query` 非法返回 400 `INVALID_QUERY`；读接口仍 Viewer，匿名 401，viewer 运行自动实验 403。
+> - 后续 AI 闭环只读取**最新 accepted 策略**：`model=asm2d` 且与当前控制不同时在 plan 候选末尾追加 `已通过回归门的自动实验策略：<name>`，与单变量/MPC 同场过白名单、硬上下限、速率、配置应用、目标可行性与 EKF 守护；summary 看 `strategy_adopted`、`strategy_candidates_generated`、`strategy_executed`，回放周期快照动作显示 `自动实验策略：<name>（DO/内回流/RAS/WAS/PAC）`，证据 JSON `strategy{id,name,controls}`。release 12 周期验证：第 1 周期执行一次（成本 1.03093→0.99192、TN 9.64→8.50），12/12 执行、护栏 0、零越界、最终达标；`strategy_candidates_generated=11`（后续周期间隔因当前控制已变化再次生成候选但未选中，属正常）。
+> - 知识库目前只归档自动实验产生的条目（不包含历史 `decision_cycles`/`experiments`）；不要把 `accepted` 当作现场许可或工业认证；Cutover 仍 NO-GO。
+> - 版本号：自本版起统一语义化 **v0.1.0**；原 0.0.49 现场自动写 → **v0.2.0**；原 0.0.50 24 h soak → **v0.3.0**。`AUTH_READ_PATHS` 由 31 增至 37，OpenAPI 已登记新路径。
+
 > **0.0.34 值班补充**
 >
 > - 同一个 SQLite 库只允许一个 `serve`。第二个实例会 exit 1，并提示 `${db_path}.lock` 被占用；锁随进程死亡自动释放，不要手动删除正在使用的锁文件。符号链接到同一库也会争用同一把锁。
@@ -40,7 +48,7 @@
 
 > **0.0.41 值班补充**
 >
-> - 「AI 闭环」页签只做**仿真内**决策：`summary.simulation_only=true`、`field_write=false`，不会写 OPC UA/Modbus/MQTT 现场点位。要真正自动写现场，等 0.0.48 的安全执行器。
+> - 「AI 闭环」页签只做**仿真内**决策：`summary.simulation_only=true`、`field_write=false`，不会写 OPC UA/Modbus/MQTT 现场点位。要真正自动写现场，等 v0.2.0 的安全执行器。
 > - 一次只允许一个决策周期在跑；第二个提交返回 409 `DECISION_CYCLE_BUSY`。服务重启会把遗留 `running` 周期标 `failed`（步骤仍可回放），需要重新提交，不要把它当成功。
 > - 远端 LLM 连不上/超时/返回非法 index 时，周期不会失败：summary 标 `degraded=true`，`fallback_reason` 写错误原因（只含 URL 与原因，不含 key），后续周期走本地确定性策略。界面徽标显示“已降级 · 本地策略”；排障先看 `GET /api/v1/ai/cycles/{id}` 的 `fallback_reason`。
 > - 0.0.41 的“曝气负荷”是 `Σ(反应池体积×KLa)` 代理指标，不是电表；目标不满足时保持当前控制并告警，不会越界执行。`estimate` 直接读数字孪生终态，不含传感器噪声/偏置（0.0.43 才补状态估计）。

@@ -206,6 +206,41 @@ pub struct EstimationRunRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KnowledgeEntryRecord {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub summary: String,
+    pub evidence_json: String,
+    pub tags_json: String,
+    pub source_id: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoLabRunRecord {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub request_json: String,
+    pub result_json: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrategyCandidateRecord {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub change_json: String,
+    pub benchmark_json: String,
+    pub regression_json: String,
+    pub source_run_id: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -395,7 +430,46 @@ impl Store {
                  created_at INTEGER NOT NULL
              );
              CREATE INDEX IF NOT EXISTS idx_estimation_runs_created
-                 ON estimation_runs(created_at DESC);",
+                 ON estimation_runs(created_at DESC);
+             CREATE TABLE IF NOT EXISTS knowledge_entries (
+                 id TEXT PRIMARY KEY,
+                 kind TEXT NOT NULL,
+                 title TEXT NOT NULL,
+                 summary TEXT NOT NULL,
+                 evidence_json TEXT NOT NULL,
+                 tags_json TEXT NOT NULL,
+                 source_id TEXT,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_knowledge_entries_created
+                 ON knowledge_entries(created_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS idx_knowledge_entries_kind
+                 ON knowledge_entries(kind, created_at DESC);
+             CREATE TABLE IF NOT EXISTS autolab_runs (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 request_json TEXT NOT NULL,
+                 result_json TEXT,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_autolab_runs_created
+                 ON autolab_runs(created_at DESC, id DESC);
+             CREATE TABLE IF NOT EXISTS strategy_candidates (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 change_json TEXT NOT NULL,
+                 benchmark_json TEXT NOT NULL,
+                 regression_json TEXT NOT NULL,
+                 source_run_id TEXT,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_strategy_candidates_created
+                 ON strategy_candidates(created_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS idx_strategy_candidates_status
+                 ON strategy_candidates(status, created_at DESC);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -968,6 +1042,275 @@ impl Store {
                     request_json: row.get(4)?,
                     summary_json: row.get(5)?,
                     result_json: row.get(6)?,
+                    created_at: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn insert_knowledge_entry(&self, record: &KnowledgeEntryRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO knowledge_entries
+             (id, kind, title, summary, evidence_json, tags_json, source_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.kind,
+                record.title,
+                record.summary,
+                record.evidence_json,
+                record.tags_json,
+                record.source_id,
+                record.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_knowledge_entries(
+        &self,
+        limit: usize,
+        kind: Option<&str>,
+        query: Option<&str>,
+    ) -> Result<Vec<KnowledgeEntryRecord>, StoreError> {
+        let conn = self.locked();
+        let query_text = query
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(|value| format!("%{value}%"));
+        let mut statement = match (kind, query_text.is_some()) {
+            (Some(_), true) => conn.prepare(
+                "SELECT id, kind, title, summary, evidence_json, tags_json, source_id, created_at
+                 FROM knowledge_entries
+                 WHERE kind = ?1 AND (title LIKE ?2 OR summary LIKE ?2 OR tags_json LIKE ?2)
+                 ORDER BY created_at DESC, id DESC LIMIT ?3",
+            )?,
+            (Some(_), false) => conn.prepare(
+                "SELECT id, kind, title, summary, evidence_json, tags_json, source_id, created_at
+                 FROM knowledge_entries WHERE kind = ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )?,
+            (None, true) => conn.prepare(
+                "SELECT id, kind, title, summary, evidence_json, tags_json, source_id, created_at
+                 FROM knowledge_entries
+                 WHERE title LIKE ?1 OR summary LIKE ?1 OR tags_json LIKE ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )?,
+            (None, false) => conn.prepare(
+                "SELECT id, kind, title, summary, evidence_json, tags_json, source_id, created_at
+                 FROM knowledge_entries ORDER BY created_at DESC, id DESC LIMIT ?1",
+            )?,
+        };
+        let map_row = |row: &rusqlite::Row<'_>| {
+            Ok(KnowledgeEntryRecord {
+                id: row.get(0)?,
+                kind: row.get(1)?,
+                title: row.get(2)?,
+                summary: row.get(3)?,
+                evidence_json: row.get(4)?,
+                tags_json: row.get(5)?,
+                source_id: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        };
+        let rows = match (kind, query_text.as_deref()) {
+            (Some(kind), Some(query)) => statement
+                .query_map(params![kind, query, limit as i64], map_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (Some(kind), None) => statement
+                .query_map(params![kind, limit as i64], map_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (None, Some(query)) => statement
+                .query_map(params![query, limit as i64], map_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+            (None, None) => statement
+                .query_map(params![limit as i64], map_row)?
+                .collect::<Result<Vec<_>, _>>()?,
+        };
+        Ok(rows)
+    }
+
+    pub fn get_knowledge_entry(
+        &self,
+        id: &str,
+    ) -> Result<Option<KnowledgeEntryRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, kind, title, summary, evidence_json, tags_json, source_id, created_at
+             FROM knowledge_entries WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(KnowledgeEntryRecord {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    title: row.get(2)?,
+                    summary: row.get(3)?,
+                    evidence_json: row.get(4)?,
+                    tags_json: row.get(5)?,
+                    source_id: row.get(6)?,
+                    created_at: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn insert_autolab_run(&self, record: &AutoLabRunRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO autolab_runs
+             (id, name, status, request_json, result_json, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                record.id,
+                record.name,
+                record.status,
+                record.request_json,
+                record.result_json,
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_autolab_runs(&self, limit: usize) -> Result<Vec<AutoLabRunRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, status, request_json, result_json, created_at, updated_at
+             FROM autolab_runs ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], |row| {
+            Ok(AutoLabRunRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                status: row.get(2)?,
+                request_json: row.get(3)?,
+                result_json: row.get(4)?,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_autolab_run(&self, id: &str) -> Result<Option<AutoLabRunRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, status, request_json, result_json, created_at, updated_at
+             FROM autolab_runs WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(AutoLabRunRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    status: row.get(2)?,
+                    request_json: row.get(3)?,
+                    result_json: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn insert_strategy_candidate(
+        &self,
+        record: &StrategyCandidateRecord,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO strategy_candidates
+             (id, name, status, change_json, benchmark_json, regression_json, source_run_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.name,
+                record.status,
+                record.change_json,
+                record.benchmark_json,
+                record.regression_json,
+                record.source_run_id,
+                record.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_strategy_candidates(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<StrategyCandidateRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, status, change_json, benchmark_json, regression_json, source_run_id, created_at
+             FROM strategy_candidates ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], |row| {
+            Ok(StrategyCandidateRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                status: row.get(2)?,
+                change_json: row.get(3)?,
+                benchmark_json: row.get(4)?,
+                regression_json: row.get(5)?,
+                source_run_id: row.get(6)?,
+                created_at: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_strategy_candidate(
+        &self,
+        id: &str,
+    ) -> Result<Option<StrategyCandidateRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, status, change_json, benchmark_json, regression_json, source_run_id, created_at
+             FROM strategy_candidates WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(StrategyCandidateRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    status: row.get(2)?,
+                    change_json: row.get(3)?,
+                    benchmark_json: row.get(4)?,
+                    regression_json: row.get(5)?,
+                    source_run_id: row.get(6)?,
+                    created_at: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn latest_accepted_strategy(&self) -> Result<Option<StrategyCandidateRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, status, change_json, benchmark_json, regression_json, source_run_id, created_at
+             FROM strategy_candidates WHERE status = 'accepted'
+             ORDER BY created_at DESC, id DESC LIMIT 1",
+            [],
+            |row| {
+                Ok(StrategyCandidateRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    status: row.get(2)?,
+                    change_json: row.get(3)?,
+                    benchmark_json: row.get(4)?,
+                    regression_json: row.get(5)?,
+                    source_run_id: row.get(6)?,
                     created_at: row.get(7)?,
                 })
             },

@@ -179,3 +179,8 @@
 - 0.0.47 把 0.0.46 MPC 候选真接入 AI Conductor 24 周期决策链（AI 选权重/情景、护栏/EKF 守护、多变量首步与回滚进决策链回放）；新增 `mpc_enabled` ablation 与 `scenario`（normal/storm/low_temp/shock_load/fan_fault）。release 24 周期：MPC 生成 10/执行 4、护栏 0、零越界、最终达标、2.15 s；203 tests。12 周期 5 情景回归相对固定保持基线全部改善平均成本/违规周期/最终 TN；相对自适应单变量基线为混合结果（shock_load 更好；normal/low_temp 成本略高但 TN 更低；storm 相同），不宣称全面胜出。
 - 仍不改变 Cutover：BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做（顺延 0.0.49）、24 h soak 未完成（顺延 0.0.50）、人工审批/回归门未实现。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.47.md`。
 
+## 4.19 v0.1.0 增量（自动实验、证据知识库与策略回归门，不改变 NO-GO）
+
+- v0.1.0（原 0.0.48，语义化版本起点）自动实验：4 个确定性控制变体复用 ASM2d 全厂仿真与既有指标，输出排名/Pareto/最佳可行变体；每次写 6 条带证据知识条目；最佳变体经 5 情景（normal/storm/low_temp/shock_load/fan_fault）回归门，全部检查通过才 `accepted`，否则 `rejected`。release 1440 min 实测 0.076 s：`combo_low_do_high_recirc` 成本 1.00941→0.89923（-10.92%）、TN 9.66→8.51、5/5 情景检查通过 accepted；随后 12 周期 AI 闭环第 1 周期执行该策略（成本 1.03093→0.99192、TN 9.64→8.50），12/12 执行、护栏 0、零越界、最终达标。新增 7 API path，`AUTH_READ_PATHS` 31→37；207 tests；6 张 release 截图。
+- 本版交付的是“仿真内自动实验 + 带证据知识库 + 策略回归门”，**不是**现场自动执行、不是人工审批替代、不是 24 h soak。仍不改变 Cutover：BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做（顺延 v0.2.0）、24 h soak 未完成（顺延 v0.3.0）、知识库尚未归集历史决策链/实验。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-v0.1.0.md`。
+

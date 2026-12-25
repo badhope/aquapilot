@@ -1,8 +1,8 @@
 # AquaPilot v2：从零重构计划（Clean-room Rust）
 
-> **2026-12-25 方向确认（用户明确）**：AquaPilot 与传统工业软件的核心区别是 **AI 全程自动化**——人只定目标、划边界、接管异常，感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。0.0.41–0.0.47 的落地计划见 `docs/V2-AI-AUTOMATION-PLAN.md`；本文的 V2-3/V2-4 是底座交付，不代表产品终点。
+> **2026-12-25 方向确认（用户明确）**：AquaPilot 与传统工业软件的核心区别是 **AI 全程自动化**——人只定目标、划边界、接管异常，感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。0.0.41–0.0.47 与 v0.1.0/v0.2.0/v0.3.0 的落地计划见 `docs/V2-AI-AUTOMATION-PLAN.md`；本文的 V2-3/V2-4 是底座交付，不代表产品终点。
 
-> **2026-12-26 进度**：0.0.41–0.0.46 已完成；**0.0.47 AI Conductor 联动 MPC + 闭环情景回归已完成**（`docs/V2-0.0.47.md`、`docs/cutover/quality-gate-0.0.47.txt`）：MPC 进入 24 周期决策链（生成 10/执行 4、护栏 0、零越界、最终达标、2.15 s），新增 `mpc_enabled`/`scenario`（normal/storm/low_temp/shock_load/fan_fault），5 情景相对固定保持基线全部改善，自适应单变量对照为混合结果；203 tests；标准台账 7 aligned / 5 partial / 6 gap。仍**未**完成全部边界：BSM2 全厂（缺 9 模块）、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3、OPC UA/Modbus/MQTT partial；现场自动写未做、24 h soak 未完成，Cutover 仍 NO-GO；原 0.0.47–0.0.49 顺延为 0.0.48–0.0.50。总册 `docs/INDUSTRIAL-STANDARDS.md`。
+> **2026-12-26 进度**：0.0.41–0.0.46 已完成；0.0.47 AI Conductor 联动 MPC+闭环情景回归已完成；**v0.1.0 自动实验、复盘知识库与策略回归门已完成**（`docs/V2-v0.1.0.md`、`docs/cutover/quality-gate-v0.1.0.txt`）：新增 `POST /api/v1/autolab/runs`、知识库与策略候选 7 条 API，4 个确定性变体 + 排名/Pareto + 6 条带证据知识/次 + 5 情景回归门；release 自动实验 0.076 s，最佳组合成本 1.00941→0.89923（-10.92%）、TN 9.66→8.51，accepted 后被随后 12 周期 AI 闭环第 1 周期执行（1.03093→0.99192、TN 9.64→8.50），12/12 执行、护栏 0、零越界、最终达标；207 tests；6 张 release 截图；标准台账仍 7 aligned / 5 partial / 6 gap。**版本号自本版起改用语义化 vMAJOR.MINOR.PATCH**：原 0.0.48→v0.1.0、0.0.49→v0.2.0、0.0.50→v0.3.0。仍**未**完成全部边界：BSM2 全厂（缺 9 模块）、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3、OPC UA/Modbus/MQTT partial；现场自动写未做、24 h soak 未完成、Cutover 仍 NO-GO。总册 `docs/INDUSTRIAL-STANDARDS.md`。
 
 > 决策日期：2026-11-26  
 > 决策：放弃“逐模块 parity 迁移”，旧 Rust 线冻结；v2 从产品规格与领域模型出发，在 `rust-v2/` 新建一套干净实现。  

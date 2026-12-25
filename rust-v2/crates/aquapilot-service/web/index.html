@@ -171,7 +171,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .metric{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px}
 .metric .k{font-size:13.5px;color:var(--muted);font-weight:500}
-.metric .v{font-family:var(--mono);font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:4px;color:var(--ink)}
+.metric .v{font-family:var(--mono);font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:4px;color:var(--ink);overflow-wrap:anywhere;word-break:break-word}
 .metric .u{font-size:12.5px;color:var(--faint);margin-left:4px;font-weight:400}
 .metric.good{border-color:#b9dfc9;background:#f3fbf5}
 .metric.warn{border-color:#ecd2ae;background:#fffaf1}
@@ -281,7 +281,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .ai-goal{font-size:14px;color:var(--muted);line-height:1.6;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .ai-cycle-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ai-cycle-nav .control{height:44px;width:auto;min-width:150px;padding:0 12px}
-.ai-cycle-summary{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.ai-cycle-summary{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
 .ai-cycle-summary .row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:14.5px;color:var(--muted)}
 .ai-cycle-summary .row strong{color:var(--ink);font-size:15.5px}
 .ai-step{border:1px solid var(--line);border-radius:14px;background:#fff;padding:13px 15px;display:flex;flex-direction:column;gap:6px}
@@ -561,7 +561,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .results-side{position:static}
   .gw-grid{grid-template-columns:1fr}
   .studies-grid{grid-template-columns:1fr}
-  .ai-grid{grid-template-columns:1fr}
+  .ai-grid{grid-template-columns:minmax(0,1fr)}
+  .ai-grid>*{min-width:0}
   .study-create-grid{grid-template-columns:1fr 1fr}
   .ai-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .topo-extras{grid-template-columns:1fr}
@@ -610,6 +611,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .objective-row .objective-cell:first-child{grid-column:1 / -1}
   .variant-del{width:100%}
   .toast-stack{left:14px;right:14px;max-width:none}
+}
+@media (max-width:480px){
+  .metric-grid{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -877,7 +881,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
     <div class="page-head">
       <h2>AI 闭环</h2>
-      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；0.0.47 把 0.0.46 的 MPC 多变量候选接入 AI Conductor：AI 按目标选权重与情景，MPC 首步与其他候选一起过护栏，仍只做仿真内执行，不写现场控制器。</p>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门，只有通过的策略才进入后续 AI 闭环候选，仍只做仿真内执行，不写现场控制器。</p>
     </div>
 
     <section class="card ai-launch" id="ai-launch">
@@ -913,6 +917,18 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <span class="hint" id="mpc-note" style="margin:0">请求为 4 个控制段；先做主场景 + 暴雨 + 低温情景复核；输出建议，不自动执行。</span>
       </div>
       <div class="hidden" id="mpc-result" style="margin-top:16px"></div>
+    </section>
+
+    <section class="card" id="autolab-card">
+      <div class="card-step"><h3>3 · 自动实验与复盘知识库</h3><span class="card-note" id="autolab-tag">假设 → 实验 → 知识 → 策略回归门</span></div>
+      <p class="hint" style="margin-top:0">AI 从当前控制量与安全边界生成可复现假设和变体，复用 ASM2d 全厂仿真做排名与 Pareto，并把证据写入知识库；最佳可行改进须通过 5 情景回归门，<b>accepted</b> 策略才会进入后续 AI 闭环候选。只做仿真，不写现场。</p>
+      <div class="ai-launch-actions">
+        <button class="btn primary" id="autolab-run" type="button">生成假设并自动实验</button>
+        <button class="btn ghost" id="knowledge-refresh" type="button">刷新知识库</button>
+        <span class="hint" id="autolab-note" style="margin:0">默认 1440 分钟；实验成本为曝气代理 + 出水权重。</span>
+      </div>
+      <div class="hidden" id="autolab-result" style="margin-top:16px"></div>
+      <div class="hidden" id="knowledge-list" style="margin-top:16px"></div>
     </section>
 
     <div class="ai-grid">
@@ -1150,6 +1166,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     aiBusy: false,
     aiPollTimer: null,
     mpcBusy: false,
+    autolabBusy: false,
     estRuns: [],
     estRunId: null,
     estDetail: null,
@@ -1440,6 +1457,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，求解 MPC 需要 operator`;
       }
     });
+    const autolabRun = $("#autolab-run");
+    if (autolabRun) {
+      autolabRun.disabled = state.autolabBusy === true || !canOperate;
+      autolabRun.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，运行自动实验需要 operator`;
+    }
     ["#ds-import", "#cal-create", "#cal-auto"].forEach((selector) => {
       const button = $(selector);
       if (button) {
@@ -4295,8 +4317,13 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return ({llm: "远端 LLM", "local-policy": "本地确定性策略", "local-fallback": "LLM 不可用 · 本地回退", "local-guardrail-fallback": "护栏拦截 · 本地回退", hold: "保持当前控制"})[source] || source || "—";
   }
 
-  function aiActionText(control, previous, target, multiControl) {
+  function aiActionText(control, previous, target, multiControl, strategy) {
     const labels = {do_setpoint: "好氧区 DO 设定", internal_recirc: "内回流比", ras_ratio: "RAS 回流比", was_ratio: "WAS 排放比", pac_dose: "PAC 投加量"};
+    if (strategy && typeof strategy === "object") {
+      const name = strategy.name || "自动实验策略";
+      const c = strategy.controls || {};
+      return `${name}（DO ${fmt(c.do_setpoint, 2)} · 内回流 ${fmt(c.internal_recirc, 2)} · RAS ${fmt(c.ras_ratio, 2)} · WAS ${fmt(c.was_ratio, 3)} · PAC ${fmt(c.pac_dose, 1)}）`;
+    }
     if (multiControl && typeof multiControl === "object") {
       return `MPC 多变量协同（DO ${fmt(multiControl.do_setpoint, 2)} · 内回流 ${fmt(multiControl.internal_recirc, 2)} · RAS ${fmt(multiControl.ras_ratio, 2)} · WAS ${fmt(multiControl.was_ratio, 3)} · PAC ${fmt(multiControl.pac_dose, 1)}）`;
     }
@@ -4476,6 +4503,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
           <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>${s.zero_violation_execution === false ? "需复核" : "通过"}</small></b></div>
           <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>LLM · 估计保护 ${s.estimation_blocks ?? 0} 次</small></b></div>
           <div class="ai-stat"><span>MPC 联动</span><b>${s.mpc_executed ?? 0}<small>执行 / 生成 ${s.mpc_candidates_generated ?? 0}</small></b></div>
+          ${s.strategy_adopted || s.strategy_candidates_generated != null ? `<div class="ai-stat" title="${s.strategy_adopted ? esc(s.strategy_adopted.name || "") : ""}"><span>自动实验策略</span><b>${s.strategy_executed ?? 0}<small>执行 / 生成 ${s.strategy_candidates_generated ?? 0}${s.strategy_adopted ? " · 已采纳" : ""}</small></b></div>` : ""}
         </div>`;
     let cycleBlock = "";
     if (cs) {
@@ -4483,7 +4511,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       const outcome = cs.outcome || {};
       cycleBlock = `<div class="ai-cycle-summary">
         <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
-        <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value, cs.multi_control))}</div>
+        <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value, cs.multi_control, cs.strategy))}</div>
         ${cs.estimation_blocked ? `<div class="row"><strong>状态估计：</strong>检测到传感器故障或置信度不足，禁止自动执行并保持当前控制</div>` : ""}
         <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
         <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / BOD5 ${fmt(outcome.bod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
@@ -5422,7 +5450,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="metric"><div class="k">求解 / 线性化</div><div class="v">${mpcValue(result.qp?.solver_time_ms, 0)}<span class="u">ms · ${esc(result.qp?.linearization_simulations)} 次仿真</span></div></div>
       </div>
       <p class="hint" style="margin:12px 0 4px">目标：${mpcValue(base.objective, 5)} → ${mpcValue(cand.objective, 5)}；预测时域 ${esc(result.horizon_h)} h，每段 ${esc(result.control_interval_h)} h；仅仿真 field_write=false。</p>
-      <div style="overflow-x:auto"><table class="data-table" style="width:100%;border-collapse:collapse;font-size:14px">
+      <div style="overflow-x:auto;max-width:100%"><table class="data-table" style="width:100%;border-collapse:collapse;font-size:14px">
         <thead><tr><th style="text-align:left;padding:8px 10px">控制量</th><th style="text-align:left;padding:8px 10px">当前</th><th style="text-align:left;padding:8px 10px">建议首步</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
@@ -5490,6 +5518,80 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  function renderAutolabResult(result) {
+    const box = $("#autolab-result");
+    if (!box) return;
+    const variants = Array.isArray(result.variants) ? result.variants : [];
+    const strategy = result.strategy_candidate || {};
+    const accepted = strategy.status === "accepted";
+    const baseline = result.baseline?.outcome || {};
+    const bestName = result.best_variant || "无";
+    const variantRows = variants.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99)).map((v) => {
+      const o = v.outcome || {};
+      return `<tr><td style="padding:6px 4px">${esc(v.name)}${v.pareto_optimal ? " · 前沿" : ""}</td><td class="mono" style="padding:6px 4px">#${esc(v.rank ?? "—")}</td><td class="mono" style="padding:6px 4px">${o.feasible ? "达标" : "越界"}</td><td class="mono" style="padding:6px 4px">${mpcValue(o.cost, 5)}</td><td class="mono" style="padding:6px 4px">${o.tn != null ? Number(o.tn).toFixed(2) : "—"}</td><td class="mono" style="padding:6px 4px">${mpcValue(v.delta_cost_pct, 1)}%</td></tr>`;
+    }).join("");
+    const checkRows = Array.isArray(strategy.checks) ? strategy.checks.map((c) => `<div class="hint" style="margin:4px 0">${c.passed ? "✓" : "✗"} ${esc(c.name)}：${esc(c.detail)}</div>`).join("") : "";
+    box.innerHTML = `
+      <div class="metric-grid">
+        <div class="metric"><div class="k">自动实验假设 / 变体</div><div class="v">${(result.hypotheses || []).length}<span class="u">假设 · ${variants.length} 个变体</span></div></div>
+        <div class="metric"><div class="k">最佳可行变体</div><div class="v" style="font-size:20px">${esc(bestName)}</div></div>
+        <div class="metric ${accepted ? "good" : "warn"}"><div class="k">策略候选回归门</div><div class="v">${accepted ? "通过" : "拒绝"}<span class="u">${esc(strategy.status || "")} · ${strategy.benchmark?.length ?? 0} 情景</span></div></div>
+      </div>
+      <p class="hint" style="margin:12px 0 4px">基线成本 ${mpcValue(baseline.cost, 5)}；Pareto：${esc((result.pareto_front || []).join(", "))}；${esc(result.evidence_note || "")}</p>
+      <div style="max-width:100%"><table class="data-table" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;overflow-wrap:anywhere">
+        <colgroup><col style="width:34%"><col style="width:10%"><col style="width:12%"><col style="width:16%"><col style="width:12%"><col style="width:16%"></colgroup>
+        <thead><tr><th style="text-align:left;padding:6px 4px">变体</th><th style="text-align:left;padding:6px 4px">排名</th><th style="text-align:left;padding:6px 4px">可行</th><th style="text-align:left;padding:6px 4px">成本</th><th style="text-align:left;padding:6px 4px">TN</th><th style="text-align:left;padding:6px 4px">成本变化</th></tr></thead>
+        <tbody>${variantRows}</tbody>
+      </table></div>
+      <div style="margin-top:10px">${checkRows}${accepted ? `<p class="hint" style="margin:6px 0 0">策略候选已进入后续 AI 闭环候选：${esc(strategy.name || "")}</p>` : `<p class="hint" style="margin:6px 0 0">原因：${esc((strategy.reasons || []).join("；") || "回归门未通过")}</p>`}</div>
+      <details style="margin-top:10px"><summary class="hint">查看完整自动实验证据（假设、Pareto、回归基准与知识 ID）</summary><pre class="mono" style="white-space:pre-wrap;font-size:12px;overflow-x:auto">${esc(JSON.stringify(result, null, 2))}</pre></details>`;
+    box.classList.remove("hidden");
+  }
+
+  function renderKnowledge(entries) {
+    const box = $("#knowledge-list");
+    if (!box) return;
+    const list = Array.isArray(entries) ? entries : [];
+    if (!list.length) {
+      box.innerHTML = `<p class="hint" style="margin:0">知识库暂无条目；运行自动实验或刷新后显示。</p>`;
+    } else {
+      box.innerHTML = `<div class="card-step"><h3>最近知识条目</h3><span class="card-note">${list.length} 条</span></div>${list.map((entry) => `<div class="ai-cycle-summary" style="margin-top:8px"><div class="row"><strong>${esc(entry.title)}</strong><span class="ai-badge">${esc(entry.kind)}</span></div><div class="hint" style="margin:4px 0 0">${esc(entry.summary)}</div></div>`).join("")}`;
+    }
+    box.classList.remove("hidden");
+  }
+
+  async function loadKnowledge() {
+    try {
+      const data = await api("/api/v1/knowledge?limit=6");
+      renderKnowledge(data.entries || []);
+    } catch (error) {
+      toast(`加载知识库失败：${error.message}`, "error");
+    }
+  }
+
+  async function runAutolab() {
+    if (state.autolabBusy) return;
+    state.autolabBusy = true;
+    applyRoleGates();
+    const note = $("#autolab-note");
+    if (note) note.textContent = "正在生成假设并跑 ASM2d 全厂变体与情景回归…";
+    try {
+      const body = {name: `自动实验 · ${new Date().toISOString().slice(0, 16)}`, model: "asm2d", duration_min: 1440};
+      const result = await api("/api/v1/autolab/runs", {method: "POST", body: JSON.stringify(body)});
+      renderAutolabResult(result);
+      await loadKnowledge();
+      const strategy = result.strategy_candidate || {};
+      if (note) note.textContent = `自动实验完成：${result.variants?.length ?? 0} 个变体；策略候选 ${strategy.status || "—"}。`;
+      toast(`自动实验完成：${result.best_variant || "无改进"} · 策略 ${strategy.status || "—"}`);
+    } catch (error) {
+      if (note) note.textContent = `自动实验失败：${error.message}`;
+      toast(`自动实验失败：${error.message}`, "error");
+    } finally {
+      state.autolabBusy = false;
+      applyRoleGates();
+    }
+  }
+
   async function solveMpc() {
     if (state.mpcBusy) return;
     state.mpcBusy = true;
@@ -5533,6 +5635,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     $("#ai-start").addEventListener("click", startAiCycle);
     $("#mpc-solve").addEventListener("click", solveMpc);
     $("#mpc-pareto").addEventListener("click", solveMpcPareto);
+    $("#autolab-run").addEventListener("click", runAutolab);
+    $("#knowledge-refresh").addEventListener("click", loadKnowledge);
     $("#ai-cycles").addEventListener("input", updateAiStartLabel);
     $("#ai-cycle-list").addEventListener("click", (event) => {
       const item = event.target.closest("[data-ai-cycle]");

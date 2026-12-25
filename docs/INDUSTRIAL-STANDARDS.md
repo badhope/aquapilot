@@ -83,17 +83,18 @@
 1. **BSM1 尾端 4 行闭合**：✅ 已在 0.0.45 闭合（TSS 0.75 与 X_ND 沉降修复；24/24 门控通过），不需要也不能靠调 `eta_h`/KLa。
 2. **全厂 BSM2**：引入官方 609 天动态进水与 BSM2 初态/评估窗，按模块补齐初沉、浓缩、ADM1 消化、脱水、回流储存、默认 DO 控制器与 OCI 能量项；缺一项就仍报 `gap`。
 3. **进口成熟数值库（许可证干净：MIT/BSD/Apache）**：✅ 0.0.46 已进口并在 MPC 使用/回归：`nalgebra 0.35.0`（Apache-2.0，增益矩阵与 QP 装配）、`clarabel 0.11.1`（Apache-2.0，内点 QP）、`uom 0.38.0`（Apache-2.0 OR MIT，时域/浓度/回流比类型校验）；标准台账新增 3 项 aligned。旧模块的全面替换/EKF 复用仍按需推进，不导入 GPL/AGPL。
-4. **MPC + Pareto/CVaR**：0.0.46 已交付线性化增益 MPC（24–72 h、5 控制量、上下限/速率/软出水约束）、Pareto 四预设非支配对比、暴雨/低温/冲击负荷情景树 + CVaR50 复核与安全回退；0.0.47 已将 MPC 接入 AI Conductor 24 周期决策链（AI 选权重/情景，多变量首步过护栏并回放），新增 `fan_fault` 情景与固定保持/自适应单变量对照（相对固定保持基线全 5 情景改善，相对自适应单变量为混合结果）；**仍欠** 蒙特卡洛随机采样、自适应基线全面胜出与 BSM2 全厂；仅仿真不写现场。
+4. **自动实验/知识/策略回归门**：v0.1.0 新增自动实验（4 确定性变体 → 排名/Pareto → 6 条带证据知识/次 → 5 情景回归门 accepted/rejected → accepted 策略进入仿真内 AI 闭环候选）；仍只做仿真、不写现场，不改变标准台账 7 aligned / 5 partial / 6 gap，也不是 IWA/ISO/IEC 认证；知识库尚未归集历史决策链/实验。
+5. **MPC + Pareto/CVaR**：0.0.46 已交付线性化增益 MPC（24–72 h、5 控制量、上下限/速率/软出水约束）、Pareto 四预设非支配对比、暴雨/低温/冲击负荷情景树 + CVaR50 复核与安全回退；0.0.47 已将 MPC 接入 AI Conductor 24 周期决策链（AI 选权重/情景，多变量首步过护栏并回放），新增 `fan_fault` 情景与固定保持/自适应单变量对照（相对固定保持基线全 5 情景改善，相对自适应单变量为混合结果）；**仍欠** 蒙特卡洛随机采样、自适应基线全面胜出与 BSM2 全厂；仅仿真不写现场。
 
 ### 阶段 C（0.0.46–0.0.47）— 协议、安全与现场门
 - MQTT：引入 `rumqttc`（Apache-2.0）承担 MQTT 3.1.1/5 协议栈，保留证书固定/主题校验；补 Sparkplug B 状态管理。
 - Modbus：评估 `tokio-modbus`（Apache-2.0）替换自研 TCP 栈；保留严格响应校验回归；不宣称 TÜV/Modbus 认证。
-- OPC UA：跑 vendor-neutral conformance profile；补齐 IEC 62443 zone/conduit 部署指南与风险评估；0.0.47 现场自动写前必须过“未授权不部署、现场验收门”。
+- OPC UA：跑 vendor-neutral conformance profile；补齐 IEC 62443 zone/conduit 部署指南与风险评估；现场自动写（v0.2.0）前必须过“未授权不部署、现场验收门”。
 - ISO 15839：增加传感器阶跃/漂移/恢复/比对测试夹具；实验室湿样比对列为现场门。
 - IEC 61508/61511：保持“软件护栏不是 SIS”；SIL 定级/安全要求规格/独立评估列为现场门。
 - FMI 3.0：模型 parity 收口后评估可选 sidecar。
 
-### 阶段 D（0.0.48 soak/Cutover）
+### 阶段 D（v0.3.0 soak/Cutover）
 - 24 h 无人值守 soak、故障注入、内存/句柄/SQLite 稳定性；Cutover Gate 由脚本计算，任何 `gap/partial` 未闭合都保持 NO-GO。
 
 ## 5. 明确不承诺

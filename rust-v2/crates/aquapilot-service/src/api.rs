@@ -99,6 +99,15 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/ai/cycles/{id}", get(get_ai_cycle))
         .route("/api/v1/mpc/solve", post(solve_mpc))
         .route("/api/v1/mpc/pareto", post(solve_mpc_pareto))
+        .route(
+            "/api/v1/autolab/runs",
+            post(create_autolab_run).get(list_autolab_runs),
+        )
+        .route("/api/v1/autolab/runs/{id}", get(get_autolab_run))
+        .route("/api/v1/knowledge", get(list_knowledge))
+        .route("/api/v1/knowledge/{id}", get(get_knowledge))
+        .route("/api/v1/strategies", get(list_strategies))
+        .route("/api/v1/strategies/{id}", get(get_strategy))
         .route("/api/v1/topologies/validate", post(validate_topology))
         .route(
             "/api/v1/experiments",
@@ -665,6 +674,166 @@ async fn solve_mpc_pareto(
     let value = serde_json::to_value(response)
         .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
     Ok(Json(value))
+}
+
+async fn create_autolab_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: crate::autolab::AutoLabRequest = parse_request_json(&body, "auto-lab request")?;
+    if let Err(errors) = request.validate() {
+        return Err(ApiError::invalid_request(errors));
+    }
+    let store = state.store.clone();
+    let actor = auth.subject.clone();
+    let result =
+        tokio::task::spawn_blocking(move || crate::autolab::run_autolab(&store, &request, &actor))
+            .await
+            .map_err(|error| ApiError::internal("AUTOLAB_TASK_FAILED", error.to_string()))?
+            .map_err(|error| ApiError::internal("AUTOLAB_FAILED", error))?;
+    let id = result
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let mut response = (StatusCode::CREATED, Json(result)).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/autolab/runs/{id}")) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_autolab_runs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AuditQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let runs = state.store.list_autolab_runs(limit).map_err(to_api_error)?;
+    Ok(Json(json!({
+        "runs": runs.iter().map(crate::autolab::autolab_run_view).collect::<Vec<_>>(),
+    })))
+}
+
+async fn get_autolab_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_autolab_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code("AUTOLAB_RUN_NOT_FOUND", "auto-lab run not found")
+        })?;
+    Ok(Json(crate::autolab::autolab_run_view(&record)))
+}
+
+#[derive(Debug, Deserialize)]
+struct KnowledgeQuery {
+    limit: Option<usize>,
+    kind: Option<String>,
+    query: Option<String>,
+}
+
+async fn list_knowledge(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<KnowledgeQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let kind = query
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(kind) = kind {
+        if kind.len() > 40 || kind.chars().any(char::is_control) {
+            return Err(ApiError::bad_request(
+                "INVALID_QUERY",
+                "kind must be at most 40 characters without control characters",
+            ));
+        }
+    }
+    let search = query
+        .query
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(search) = search {
+        if search.chars().count() > 120 || search.chars().any(char::is_control) {
+            return Err(ApiError::bad_request(
+                "INVALID_QUERY",
+                "query must be at most 120 characters without control characters",
+            ));
+        }
+    }
+    let entries = state
+        .store
+        .list_knowledge_entries(limit, kind, search)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "entries": entries.iter().map(crate::autolab::knowledge_entry_view).collect::<Vec<_>>(),
+    })))
+}
+
+async fn get_knowledge(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_knowledge_entry(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code("KNOWLEDGE_NOT_FOUND", "knowledge entry not found")
+        })?;
+    Ok(Json(crate::autolab::knowledge_entry_view(&record)))
+}
+
+async fn list_strategies(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AuditQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let strategies = state
+        .store
+        .list_strategy_candidates(limit)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "strategies": strategies.iter().map(crate::autolab::strategy_candidate_view).collect::<Vec<_>>(),
+    })))
+}
+
+async fn get_strategy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_strategy_candidate(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code("STRATEGY_NOT_FOUND", "strategy candidate not found")
+        })?;
+    Ok(Json(crate::autolab::strategy_candidate_view(&record)))
 }
 
 async fn list_ai_cycles(
@@ -2429,7 +2598,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 31] = [
+const AUTH_READ_PATHS: [&str; 37] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2461,6 +2630,12 @@ const AUTH_READ_PATHS: [&str; 31] = [
     "/api/v1/calibrations/{id}",
     "/api/v1/estimation/runs",
     "/api/v1/estimation/runs/{id}",
+    "/api/v1/autolab/runs",
+    "/api/v1/autolab/runs/{id}",
+    "/api/v1/knowledge",
+    "/api/v1/knowledge/{id}",
+    "/api/v1/strategies",
+    "/api/v1/strategies/{id}",
 ];
 
 fn openapi_document() -> Value {
@@ -2668,6 +2843,102 @@ fn openapi_document() -> Value {
                         "422": {"description": "Validation failed"},
                         "429": {"description": "Rate limit exceeded"},
                         "500": {"description": "MPC simulation or solver failure"}
+                    }
+                }
+            },
+            "/api/v1/autolab/runs": {
+                "post": {
+                    "summary": "Run deterministic auto-lab: hypotheses, full-plant variants, Pareto, knowledge entries and strategy regression gate",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 128},
+                            "model": {"type": "string", "enum": ["asm2d"], "default": "asm2d"},
+                            "config": {"type": "object", "description": "Optional ASM2d plant config; omit for bundled A2O + PAC + tertiary"},
+                            "goal": {"type": "object", "description": "AutomationGoal (effluent limits + optional aeration cap)"},
+                            "duration_min": {"type": "number", "minimum": 60, "maximum": 1440, "default": 1440}
+                        }
+                    }}}},
+                    "responses": {
+                        "201": {"description": "Auto-lab completed; result and Location header"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"},
+                        "500": {"description": "Auto-lab simulation or persistence failure"}
+                    }
+                },
+                "get": {
+                    "summary": "List auto-lab runs newest first",
+                    "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {
+                        "200": {"description": "Auto-lab runs"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"}
+                    }
+                }
+            },
+            "/api/v1/autolab/runs/{id}": {
+                "get": {
+                    "summary": "Auto-lab run detail with full experiment evidence",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {
+                        "200": {"description": "Auto-lab run"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Auto-lab run not found"}
+                    }
+                }
+            },
+            "/api/v1/knowledge": {
+                "get": {
+                    "summary": "List or search evidence-backed knowledge entries",
+                    "parameters": [
+                        {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}},
+                        {"name": "kind", "in": "query", "schema": {"type": "string", "maxLength": 40}},
+                        {"name": "query", "in": "query", "schema": {"type": "string", "maxLength": 120}}
+                    ],
+                    "responses": {
+                        "200": {"description": "Knowledge entries newest first"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"}
+                    }
+                }
+            },
+            "/api/v1/knowledge/{id}": {
+                "get": {
+                    "summary": "Knowledge entry detail with evidence and tags",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {
+                        "200": {"description": "Knowledge entry"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Knowledge entry not found"}
+                    }
+                }
+            },
+            "/api/v1/strategies": {
+                "get": {
+                    "summary": "List strategy candidates and regression-gate results",
+                    "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {
+                        "200": {"description": "Strategy candidates"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"}
+                    }
+                }
+            },
+            "/api/v1/strategies/{id}": {
+                "get": {
+                    "summary": "Strategy candidate detail with benchmark and regression checks",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {
+                        "200": {"description": "Strategy candidate"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Strategy candidate not found"}
                     }
                 }
             },
@@ -4553,6 +4824,12 @@ mod tests {
         assert!(document["paths"]["/api/v1/calibrations/auto"].is_object());
         assert!(document["paths"]["/api/v1/estimation/runs"].is_object());
         assert!(document["paths"]["/api/v1/estimation/runs/{id}"].is_object());
+        assert!(document["paths"]["/api/v1/autolab/runs"].is_object());
+        assert!(document["paths"]["/api/v1/autolab/runs/{id}"].is_object());
+        assert!(document["paths"]["/api/v1/knowledge"].is_object());
+        assert!(document["paths"]["/api/v1/knowledge/{id}"].is_object());
+        assert!(document["paths"]["/api/v1/strategies"].is_object());
+        assert!(document["paths"]["/api/v1/strategies/{id}"].is_object());
 
         let legacy = router
             .clone()
@@ -5674,6 +5951,9 @@ mod tests {
         assert!(html.contains("id=\"mpc-solve\""));
         assert!(html.contains("id=\"mpc-pareto\""));
         assert!(html.contains("/api/v1/mpc/solve"));
+        assert!(html.contains("/api/v1/autolab/runs"));
+        assert!(html.contains("/api/v1/knowledge"));
+        assert!(html.contains("id=\"autolab-run\""));
         assert!(html.contains("/api/v1/mpc/pareto"));
         assert!(html.contains("function solveMpc("));
         assert!(html.contains("function solveMpcPareto("));
@@ -5685,6 +5965,256 @@ mod tests {
         assert!(html.contains("mpc_enabled: mpcEnabled"));
         assert!(html.contains("MPC 联动"));
         assert!(html.contains("const scenario = $(\"#ai-scenario\")"));
+    }
+
+    #[tokio::test]
+    async fn autolab_endpoint_gates_and_exposes_knowledge_and_strategies() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+        let body = json!({"name": "api-autolab", "model": "asm2d", "duration_min": 1440});
+        let payload = serde_json::to_vec(&body).expect("json");
+
+        for (token, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some("Bearer view"), StatusCode::FORBIDDEN),
+        ] {
+            let mut builder = Request::builder()
+                .method("POST")
+                .uri("/api/v1/autolab/runs")
+                .header(header::CONTENT_TYPE, "application/json");
+            if let Some(token) = token {
+                builder = builder.header(header::AUTHORIZATION, token);
+            }
+            let response = router
+                .clone()
+                .oneshot(builder.body(Body::from(payload.clone())).expect("request"))
+                .await
+                .expect("autolab gated response");
+            assert_eq!(response.status(), expected);
+        }
+
+        // Malformed JSON from an anonymous caller is rejected at auth, not schema parsing.
+        let malformed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/autolab/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from("{"))
+                    .expect("malformed"),
+            )
+            .await
+            .expect("malformed response");
+        assert_eq!(malformed.status(), StatusCode::UNAUTHORIZED);
+
+        let invalid = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/autolab/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(
+                            &json!({"name": "bad", "model": "adm1", "duration_min": 30}),
+                        )
+                        .expect("json"),
+                    ))
+                    .expect("invalid request"),
+            )
+            .await
+            .expect("invalid response");
+        assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let invalid = body_json(invalid).await;
+        assert_eq!(invalid["code"], "VALIDATION_FAILED");
+
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/autolab/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(payload))
+                    .expect("autolab request"),
+            )
+            .await
+            .expect("autolab response");
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let location = created
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .expect("location")
+            .to_owned();
+        let created = body_json(created).await;
+        let run_id = created["id"].as_str().expect("run id").to_owned();
+        assert_eq!(location, format!("/api/v1/autolab/runs/{run_id}"));
+        assert_eq!(created["strategy_candidate"]["status"], "accepted");
+        let knowledge_ids = created["knowledge_ids"]
+            .as_array()
+            .expect("knowledge ids")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert!(knowledge_ids.len() >= 4);
+        let strategy_id = created["strategy_candidate"]["id"]
+            .as_str()
+            .expect("strategy id")
+            .to_owned();
+
+        for path in [
+            "/api/v1/autolab/runs",
+            "/api/v1/knowledge",
+            "/api/v1/strategies",
+        ] {
+            let anon = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .expect("anon read"),
+                )
+                .await
+                .expect("anon read response");
+            assert_eq!(anon.status(), StatusCode::UNAUTHORIZED, "{path}");
+            let viewer = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("viewer read"),
+                )
+                .await
+                .expect("viewer read response");
+            assert_eq!(viewer.status(), StatusCode::OK, "{path}");
+        }
+
+        let list = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/autolab/runs?limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list"),
+            )
+            .await
+            .expect("list response");
+        let list = body_json(list).await;
+        assert!(list["runs"]
+            .as_array()
+            .is_some_and(|runs| runs.iter().any(|run| run["id"] == run_id)));
+
+        let detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(&location)
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("detail"),
+            )
+            .await
+            .expect("detail response");
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = body_json(detail).await;
+        assert_eq!(detail["id"], run_id);
+        assert_eq!(
+            detail["result"]["hypotheses"]
+                .as_array()
+                .expect("hypotheses")
+                .len(),
+            4
+        );
+
+        let knowledge = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/knowledge?kind=hypothesis&limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("knowledge list"),
+            )
+            .await
+            .expect("knowledge list response");
+        let knowledge = body_json(knowledge).await;
+        let entries = knowledge["entries"].as_array().expect("entries");
+        assert!(!entries.is_empty());
+        assert!(entries.iter().all(|entry| entry["kind"] == "hypothesis"));
+        let entry_id = entries[0]["id"].as_str().expect("entry id").to_owned();
+        let entry = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/knowledge/{entry_id}"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("knowledge detail"),
+            )
+            .await
+            .expect("knowledge detail response");
+        assert_eq!(entry.status(), StatusCode::OK);
+        assert_eq!(body_json(entry).await["id"], entry_id);
+        let missing = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/knowledge/kn-missing")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("knowledge missing"),
+            )
+            .await
+            .expect("knowledge missing response");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert_eq!(body_json(missing).await["code"], "KNOWLEDGE_NOT_FOUND");
+
+        let strategy = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/strategies/{strategy_id}"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("strategy detail"),
+            )
+            .await
+            .expect("strategy detail response");
+        assert_eq!(strategy.status(), StatusCode::OK);
+        let strategy = body_json(strategy).await;
+        assert_eq!(strategy["status"], "accepted");
+        assert_eq!(strategy["benchmark"].as_array().expect("rows").len(), 5);
+        assert_eq!(strategy["regression"]["passed"], true);
+        let missing = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/strategies/st-missing")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("strategy missing"),
+            )
+            .await
+            .expect("strategy missing response");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert_eq!(body_json(missing).await["code"], "STRATEGY_NOT_FOUND");
     }
 
     #[tokio::test]
