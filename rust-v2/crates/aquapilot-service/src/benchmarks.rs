@@ -261,7 +261,13 @@ fn bsm1_report(
     }
     if official_parameter_set && !reference_aligned {
         notes.push(
-            "The official BSM1 parameter set is reported honestly as partial: NH4/DO are known gaps against Table 6."
+            "0.0.44 corrected IWA equations (analytic CSTR oxygen integration, 1/Y_A nitrate production, exact Takacs settler). Remaining gaps against Table 6 are the aerobic-tail S_NH/S_O rows; they are reported honestly and not hidden by recalibrating KLa."
+                .to_owned(),
+        );
+    }
+    if id == "bsm1-calibrated" {
+        notes.push(
+            "Withdrawn legacy candidate: its eta_h=0.6 and reduced-KLa fixture were fitted around the pre-0.0.44 operator-splitting and settler defects. It is kept only for audit traceability and must not be used as a compliance/parity claim."
                 .to_owned(),
         );
     }
@@ -418,18 +424,18 @@ pub fn bsm2_waterline_report() -> BenchmarkReport {
 pub fn benchmark_reports() -> Vec<BenchmarkReport> {
     vec![
         bsm1_report(
-            "bsm1-calibrated",
-            "BSM1 Table 6 — calibrated candidate",
-            include_str!("../../../fixtures/bsm1-calibrated.json"),
-            Asm1Params::bsm1_calibrated(),
-            false,
-        ),
-        bsm1_report(
             "bsm1-official",
             "BSM1 Table 6 — official parameter set",
             include_str!("../../../fixtures/bsm1-official.json"),
             Asm1Params::bsm1_15c(),
             true,
+        ),
+        bsm1_report(
+            "bsm1-calibrated",
+            "BSM1 Table 6 — legacy calibration candidate (withdrawn)",
+            include_str!("../../../fixtures/bsm1-calibrated.json"),
+            Asm1Params::bsm1_calibrated(),
+            false,
         ),
         bsm2_waterline_report(),
     ]
@@ -447,18 +453,21 @@ mod tests {
     }
 
     #[test]
-    fn bsm1_calibrated_candidate_closes_every_table6_gate() {
+    fn bsm1_legacy_calibrated_candidate_is_honestly_withdrawn() {
         let report = report("bsm1-calibrated");
-        assert_eq!(report.reference_aligned, Some(true));
+        assert_eq!(report.reference_aligned, Some(false));
         assert!(!report.official_parameter_set);
         assert!(!report.official_parity);
-        let failed: Vec<&str> = report
+        let failed = report
             .items
             .iter()
             .filter(|item| item.passed == Some(false))
-            .map(|item| item.metric.as_str())
-            .collect();
-        assert!(failed.is_empty(), "failed rows: {failed:?}");
+            .count();
+        assert!(failed > 0);
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("Withdrawn legacy candidate")));
     }
 
     #[test]
@@ -466,13 +475,25 @@ mod tests {
         let report = report("bsm1-official");
         assert!(report.official_parameter_set);
         assert!(!report.official_parity);
-        // The known NH4 / DO gap against Table 6 must remain visible.
-        let failed = report
+        assert_eq!(report.reference_aligned, Some(false));
+        // After 0.0.44 IWA corrections the official parameter set closes 20/24
+        // gated rows; the remaining 4 aerobic-tail rows stay visible.
+        let failed: Vec<&str> = report
             .items
             .iter()
             .filter(|item| item.passed == Some(false))
+            .map(|item| item.metric.as_str())
+            .collect();
+        assert_eq!(
+            failed,
+            vec!["effluent.S_NH", "effluent.S_O", "aer3.S_NH", "aer3.S_O"]
+        );
+        let gated = report
+            .items
+            .iter()
+            .filter(|item| item.passed.is_some())
             .count();
-        assert!(failed > 0, "official set should honestly report gaps");
+        assert_eq!(gated, 24);
         assert!(!report.notes.is_empty());
     }
 

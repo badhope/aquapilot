@@ -155,3 +155,10 @@
 4. 回滚演练再次通过。
 
 在那之前，任何“V2 已替换旧产品”的表述都是假的。
+
+
+## 4.15 0.0.44 增量（工业标准对齐 I，不改变 NO-GO）
+
+- 0.0.44 按 IWA 原文修正 ASM1 硝态氮/氨氮化学计量、CSTR 氧传递解析积分与 Takács 二沉池；移除 `bsm1-calibrated` 的“通过”地位并标 withdrawn。官方 BSM1 从 9 行失败降到 4 行（24 门控行 20 通过），仍为 `partial`：`effluent.S_NH` 1.168 vs 1.733（32.6%）、`effluent.S_O` 0.681 vs 0.491（38.7%），`aer3` 同值。
+- 新增 `GET /api/v1/standards/industrial`：release 台账 2 aligned / 7 partial / 6 gap（不是 IWA/ISO/IEC 认证）；`bsm2-python 0.0.19`（BSD-3-Clause）参考表已引入作 oracle，非运行依赖。
+- 因此本版没有新增 Cutover 通过项：BSM2 仍缺 9 模块、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 为 gap、24 h soak 未完成。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.44.md`、`docs/INDUSTRIAL-STANDARDS.md`。

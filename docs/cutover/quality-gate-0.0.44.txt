@@ -1,0 +1,130 @@
+AquaPilot V2 0.0.44 — Quality Gate & Release Acceptance Record
+Date: 2026-12-25 (Asia/Shanghai)
+Repo: /home/user/Doubao/chats/38455916662454018/aquapilot
+Scope: rust-v2 (Cargo version 0.0.44) — Industrial Standards Alignment I
+Baseline: 0.0.43 commit 28c3ec5a7a214e60e72743bdc1ac47ed8bf1468d
+Status: PASS for 0.0.44 scope; NOT a certification; Cutover still NO-GO.
+
+1. FORMAT
+command: cargo fmt --all --check
+result: PASS (exit 0)
+log: /tmp/ui044/fmt.log
+
+2. CLIPPY
+command: cargo clippy --workspace --all-targets -- -D warnings
+result: PASS (exit 0)
+log: /tmp/ui044/clippy.log
+
+3. TESTS
+command: cargo test --workspace
+result: PASS — 195 passed, 0 failed
+  - aquapilot-engine: 8
+  - aquapilot-model: 45 (was 43; +2 IWA stoichiometry + Takacs tests)
+  - aquapilot-service lib: 141 (was 139; +2 standards tests)
+  - aquapilot-service worker: 1
+delta vs 0.0.43: 191 -> 195 (+4)
+log: /tmp/ui044/test.log
+
+4. RELEASE BUILD
+command: cargo build --release -p aquapilot-cli
+result: PASS (exit 0)
+binary: rust-v2/target/release/aquapilot-v2
+size: 27,896,760 bytes
+mtime: 2026-12-25 14:06:35.106 +0800
+log: /tmp/ui044/build.log
+
+5. INLINE UI SYNTAX GATE
+index.html: 5,463 lines / 319,857 bytes
+inline script: 4,391 lines / 239,344 bytes (extracted to /tmp/ui044/app.js)
+node --check /tmp/ui044/app.js: PASS (exit 0)
+new EventSource( occurrences: 0
+UI change: benchOpen default changed bsm1-calibrated -> bsm1-official.
+
+6. MODEL / STANDARDS INVARIANTS (release + tests)
+- IWA ASM1 nitrate production = rho3 / Y_A; NH4 assimilation = (i_XB + 1/Y_A) * rho3
+  (unit test autotrophic_growth_follows_iwa_asm1_nitrate_stoichiometry).
+- CSTR oxygen balance integrated analytically:
+  dSO/dt = D*(SO_in-SO) + KLa*(SO_sat-SO) + R_O2
+  SO_new = SO_eq + (SO_old - SO_eq) * exp(-(D+KLa)*dt)
+- IWA/BSM Takacs settler: top-down 10 layers, v0=474 m/d, v0_max=250 m/d,
+  r_h=0.000576, r_p=0.00286, f_ns=0.00228, X_t=3000, feed layer 5 from top;
+  explicit substeps 0.005 h; layer mass balance closes to <1e-8 relative.
+- BSM fixtures changed feed_layer 6 -> 5 and set v0_max=250, f_ns=0.00228;
+  non-BSM fixtures omit new fields and inherit legacy cap 474 / f_ns 0.
+
+7. BENCHMARKS (GET /api/v1/benchmarks, viewer)
+ids: ["bsm1-official", "bsm1-calibrated", "bsm2-waterline"]
+bsm1-official: official_parameter_set=true, official_parity=false,
+  reference_aligned=false, status="partial",
+  gated rows=24, passed=20, failed=4:
+    effluent.S_NH actual 1.1682 vs 1.733  (32.59% rel, failed)
+    effluent.S_O  actual 0.6808 vs 0.491  (38.65% rel, failed)
+    aer3.S_NH     actual 1.1682 vs 1.73   (32.47% rel, failed)
+    aer3.S_O      actual 0.6808 vs 0.491  (38.65% rel, failed)
+  selected passed rows:
+    effluent.S_S 0.883 vs 0.889 (0.67%)
+    effluent.S_NO 9.544 vs 10.415 (8.36%)
+    effluent.TSS 12.231 vs 12.50 (2.15%)
+    clarifier.underflow_TSS 6091.4007 vs 6394.0 (4.73%)
+bsm1-calibrated: title "BSM1 Table 6 — legacy calibration candidate (withdrawn)",
+  status="partial", reference_aligned=false, official_parity=false;
+  notes include "Withdrawn legacy candidate".
+bsm2-waterline: official_parity=false, scope_complete=false, status="partial",
+  missing_modules = [
+    "primary clarifier", "thickener", "ADM1 anaerobic digester", "dewatering",
+    "recycle storage", "dynamic 609-day influent", "245-609 day evaluation window",
+    "default DO controllers",
+    "mixing/heating/chemicals/sludge-production/methane terms in OCI"
+  ];
+  effluent.COD=50.1657, effluent.TSS=15.5402,
+  energy.aeration=7520.0, energy.pumping=432.2129,
+  energy.aeration_plus_pumping=7952.2129.
+raw JSON: /tmp/ui044/acceptance.json
+
+8. STANDARDS REGISTRY (GET /api/v1/standards/industrial)
+anonymous: 401; viewer: 200; version 0.0.44
+summary: {aligned: 2, partial: 7, gap: 6}; total 15
+aligned: iwa-takacs, openapi-3-1
+partial: iwa-asm1, iwa-asm2d, iwa-adm1, iwa-bsm1, iec-62541-opcua, modbus-tcp, mqtt
+gap: iwa-bsm2, iwa-gmp, iso-15839, iec-62443, iec-61508-61511, fmi-3
+reference_oracles[0]: {name: "bsm2-python", version: "0.0.19",
+  license: "BSD-3-Clause", path: "rust-v2/fixtures/reference/bsm2-python",
+  purpose: "IWA/BSM reference data oracle ... optional, not a runtime dependency",
+  caveat: "Simulation reference values ... not statutory plant measurements or IWA certification"}
+AUTH_READ_PATHS: 30 -> 31; OpenAPI registered /api/v1/standards/industrial.
+
+9. IMPORTED REFERENCE DATA (BSD-3-Clause)
+rust-v2/fixtures/reference/bsm2-python/:
+  constinfluent_bsm2.csv, asm1_values_ss_ps.csv, asm1_aerationvalues_ss_ps.csv,
+  bsm2_values_ss.csv, evaluation_ss.csv, LICENSE, NOTICE.md
+NOTICE warns asm1_values_ss_ps.csv is closed-loop (DO=2 in reactors 3/4), not
+open-loop Table 6; reference only, not linked/executed, not IWA certification.
+
+10. BROWSER / UI RELEASE ACCEPTANCE (Aha Browser Use, Chrome 1920x993 + CDP 390x844)
+- operator token saved via inline dialog; #bench loaded; topbar v0.0.44,
+  Token · operator.
+- bsm1-official expanded by default: "部分对齐 / 存在未通过项 / 官方参数集";
+  rows render effluent.S_S 0.883/通过, S_NH 1.168/32.6%/未过,
+  S_NO 9.544/通过, S_O 0.681/38.7%/未过, TSS 12.231/通过,
+  underflow_TSS 6091.401/通过; notes list corrected IWA equations and 4 failed rows.
+- legacy card title "BSM1 Table 6 — legacy calibration candidate (withdrawn)" and
+  expands; BSM2 missing modules remain.
+- mobile 390x844 CDP: innerWidth=390, documentElement.scrollWidth=390,
+  body.scrollWidth=390, overflow=false.
+- console: only anonymous-first-screen 401s and password-field verbose; no JS exceptions.
+
+11. SCREENSHOTS (docs/screenshots/)
+  v2-ui-audit-0.0.44-bench-official.png
+  v2-ui-audit-0.0.44-bench-legacy.png
+  v2-ui-audit-0.0.44-mobile-bench.png
+
+12. SCOPE / BOUNDARIES (NO OVERCLAIM)
+- 0.0.44 does NOT make every model/tool industrial-standard; registry aligned=2.
+- Not an IWA/ISO/IEC/OPC Foundation certification.
+- BSM1 official still fails 4 Table 6 tail rows; BSM2 is gap with 9 missing modules;
+  GMP, ISO 15839, IEC 62443, IEC 61508/61511, FMI 3 are gaps; OPC UA/Modbus/MQTT
+  remain partial.
+- bsm1_calibrated()/fixture still used by study default/CLI for backward compatibility;
+  it is marked withdrawn and must not be used as a compliance/alignment parameter set.
+- No field writes, no production parameter changes; Cutover remains NO-GO.
+- soak-24h-run-020/ untracked and must not be committed.

@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **0.0.44 基准页语义更新（2026-12-25）**：「基准标定」页签默认展开 `bsm1-official`（不再默认展开 `bsm1-calibrated`）；卡片标题/notes 来自后端：官方 BSM1 显示“部分对齐 / 存在未通过项 / 官方参数集”，Table 6 行显示 `effluent.S_S 0.883 通过`、`effluent.S_NH 1.168 32.6% 未过`、`effluent.S_NO 9.544 通过`、`effluent.S_O 0.681 38.7% 未过`、`effluent.TSS 12.231 通过`、`clarifier.underflow_TSS 6091.401 通过`；旧候选卡标题显示 `BSM1 Table 6 — legacy calibration candidate (withdrawn)`；BSM2 仍列 9 项缺失模块。其余 7 个页签、Token 内联对话框、角色门控、hash/sessionStorage 不变。390×844 实测 `innerWidth=scrollWidth=bodyScrollWidth=390`、无横向溢出。截图：`v2-ui-audit-0.0.44-bench-official.png`、`v2-ui-audit-0.0.44-bench-legacy.png`、`v2-ui-audit-0.0.44-mobile-bench.png`。
+
 > **0.0.43 状态估计页签与坏数据降级（2026-12-25）**：新增第 8 个页签「状态估计」（`#est`，hash/sessionStorage 记忆、键盘切换、直接打开 `#est` 时 init 主动加载）。三步卡片：
 >
 > - **1 · 选择仿真工况**：7 个工况下拉（正常/DO 卡死/NH4 漂移/COD 掉线/SS 越界/COD 偏置/复合故障），中文说明；运行名称、时长（默认 1440，min 300）、采样（默认 15，整数）；「运行 EKF 状态估计」需 operator。

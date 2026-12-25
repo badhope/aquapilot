@@ -1524,7 +1524,7 @@ mod tests {
         assert!(pac.total_meoh_kg > 0.0);
         assert!(pac.net_chemical_p_removed_kg > 0.0);
         assert!(snapshot.effluent.po4_p < 0.5);
-        assert!(snapshot.effluent.tp < 1.3);
+        assert!(snapshot.effluent.tp < 1.3, "tp={}", snapshot.effluent.tp);
         assert!(snapshot.mass_balance.phosphorus.closed);
     }
 

@@ -36,6 +36,7 @@ use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::legacy;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
+use crate::standards::industrial_standards_report;
 use crate::store::{
     to_api_error, CalibrationJobRecord, CancelOutcome, DatasetRecord, DecisionCycleRecord,
     DecisionStepRecord, EstimationRunRecord, ExperimentRecord, Store, StudyChildSpec,
@@ -116,6 +117,10 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/studies/{id}/cancel", post(cancel_study))
         .route("/api/v1/studies/{id}/report.md", get(get_study_report))
         .route("/api/v1/benchmarks", get(get_benchmarks))
+        .route(
+            "/api/v1/standards/industrial",
+            get(get_industrial_standards),
+        )
         .route("/api/v1/datasets", post(import_dataset).get(list_datasets))
         .route("/api/v1/datasets/sample", get(get_sample_dataset))
         .route("/api/v1/datasets/public", get(get_public_dataset))
@@ -787,8 +792,20 @@ async fn get_benchmarks(
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "benchmarks": benchmark_reports(),
-            "note": "CI-locked reports. BSM1 calibrated candidate closes Table 6 gates; official BSM1 and BSM2 waterline are honestly partial with explicit gaps/missing modules.",
+            "note": "Honest benchmark reports. BSM1 official passes 20/24 gated Table 6 rows after 0.0.44 IWA corrections; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
         })
+    });
+    Ok(Json(value.clone()))
+}
+
+async fn get_industrial_standards(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    static CACHE: OnceLock<Value> = OnceLock::new();
+    let value = CACHE.get_or_init(|| {
+        serde_json::to_value(industrial_standards_report()).expect("standards report serializes")
     });
     Ok(Json(value.clone()))
 }
@@ -2335,7 +2352,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 30] = [
+const AUTH_READ_PATHS: [&str; 31] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2358,6 +2375,7 @@ const AUTH_READ_PATHS: [&str; 30] = [
     "/api/v1/studies/{id}",
     "/api/v1/studies/{id}/report.md",
     "/api/v1/benchmarks",
+    "/api/v1/standards/industrial",
     "/api/v1/datasets",
     "/api/v1/datasets/sample",
     "/api/v1/datasets/public",
@@ -2675,7 +2693,13 @@ fn openapi_document() -> Value {
             "/api/v1/benchmarks": {
                 "get": {
                     "summary": "Locked BSM1/BSM2 benchmark reports with explicit scope and gaps",
-                    "responses": {"200": {"description": "Benchmark reports (BSM1 calibrated candidate, BSM1 official partial, BSM2 waterline partial)"}}
+                    "responses": {"200": {"description": "Benchmark reports (BSM1 official partial, withdrawn legacy candidate, BSM2 waterline partial)"}}
+                }
+            },
+            "/api/v1/standards/industrial": {
+                "get": {
+                    "summary": "Machine-readable industrial-standards alignment registry (evidence and gaps, not a certification)",
+                    "responses": {"200": {"description": "Standards registry with status summary and imported reference-oracle notices"}}
                 }
             },
             "/api/v1/datasets": {
@@ -3605,6 +3629,54 @@ mod tests {
             .as_array()
             .expect("missing modules")
             .is_empty());
+        let official = reports
+            .iter()
+            .find(|report| report["id"] == "bsm1-official")
+            .expect("bsm1 official report");
+        assert_eq!(official["official_parameter_set"], true);
+        assert_eq!(official["official_parity"], false);
+        let withdrawn = reports
+            .iter()
+            .find(|report| report["id"] == "bsm1-calibrated")
+            .expect("legacy report");
+        assert_eq!(withdrawn["reference_aligned"], false);
+        assert!(withdrawn["title"]
+            .as_str()
+            .expect("title")
+            .contains("withdrawn"));
+
+        let standards_anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/standards/industrial")
+                    .body(Body::empty())
+                    .expect("anon standards"),
+            )
+            .await
+            .expect("anon standards response");
+        assert_eq!(standards_anon.status(), StatusCode::UNAUTHORIZED);
+        let standards = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/standards/industrial")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer standards"),
+            )
+            .await
+            .expect("viewer standards response");
+        assert_eq!(standards.status(), StatusCode::OK);
+        let standards = body_json(standards).await;
+        assert_eq!(standards["version"], env!("CARGO_PKG_VERSION"));
+        assert!(standards["summary"]["gap"].as_u64().unwrap_or(0) >= 1);
+        assert!(standards["standards"]
+            .as_array()
+            .expect("standards array")
+            .iter()
+            .any(|item| item["id"] == "iwa-takacs" && item["status"] == "aligned"));
+        assert_eq!(standards["reference_oracles"][0]["name"], "bsm2-python");
 
         // Viewer can read the sample but cannot import.
         let sample = router

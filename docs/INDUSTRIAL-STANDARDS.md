@@ -1,0 +1,94 @@
+# AquaPilot 工业标准对齐总册
+
+> 日期：2026-12-25（0.0.44 启动）
+> 目标：把 AquaPilot 用到的模型、数值方法、接口与工程配套逐项对齐到可核验的工业/行业标准；缺什么就引进或替换，直到每一项都有**明确标准、可复算证据、已声明边界**。
+> 事实源：`GET /api/v1/standards/industrial` 返回机器可读状态；本文件解释标准、证据与下一步。**状态只代表代码/测试/基准证据，不代表第三方认证。**
+
+## 1. 什么叫“达到工业标准”（本项目的判定口径）
+
+一项能力要标 `aligned`，必须同时满足四条；缺一条最多 `partial`：
+
+1. **方程/协议有公开标准出处**：IWA 报告、ISO/IEC/OASIS 规范、论文或公开参考实现；不自造“看起来像”的简化公式后冠标准名。
+2. **有可复算的数值/一致性证据**：官方基准表、参考实现 oracle 或协议一致性测试；容差与失败项如实保留。
+3. **有回归测试锁住**：单元测试 + 集成测试 + release 实机验收；失败关闭，不靠人工口头保证。
+4. **边界写清楚**：模型不适用的场景、未通过的基准、未做的认证与现场验收门单独列出，不冒充全厂/现场/认证通过。
+
+无法靠代码单独完成的（ISO 15839 实验室比对、IEC 61508 SIL 评估、OPC UA 一致性认证、IEC 62443 评估、真实水厂标定、法定报表签字）一律列为**现场/第三方验收门**，不写成“软件已通过”。
+
+## 2. 0.0.44 状态总览（15 项：2 aligned / 7 partial / 6 gap）
+
+| ID | 标准/依据 | 状态 | 0.0.44 证据 | 主要缺口 |
+|---|---|---|---|---|
+| `iwa-asm1` | IWA ASM1（Henze et al. 1987/2000，STR No.9） | partial | 修正 1/Y_A 产硝态氮、`(i_XB+1/Y_A)` 氨氮同化、CSTR 氧传递解析积分；BSM1 官方 20/24 门控行通过 | BSM1 尾端 S_NH/S_O 4 行未过 20% 门；无 GMP 不确定度报告 |
+| `iwa-takacs` | Takács et al. 1991；BSM1/BSM2 参数（Alex et al. 2008） | aligned | 替换为 IWA 顶向下 10 层通量方程，显式 `v0_max=250 m/d`、`f_ns=0.00228`、`X_t=3000`；1 h 层质量守恒 <1e-8；出水/底流 TSS 误差 2.2%/4.7% | 可溶物暂按穿透处理，未做 10 层动态迁移（稳态等价） |
+| `iwa-asm2d` | IWA ASM2d（Henze et al. 1999/2000） | partial | 19 组分/21 过程、A2O/整厂/多系列、COD/N/P 三本账与 PAC/三级过滤测试 | 未跑完整 BSM2 全厂基准；参数非现场标定 |
+| `iwa-adm1` | IWA ADM1（Batstone et al. 2002，STR No.13） | partial | 独立 CSTR、泥线、ASM2d+ADM1 回流闭环；ADM1 不伪造 BOD5 | 未进入完整 BSM2 全厂基准；缺独立 ADM1 基准数据 |
+| `iwa-bsm1` | IWA BSM1（Alex et al. 2008）Table 6 | partial | 官方参数 20/24 行过；原 `eta_h=0.6` 候选已标 withdrawn 且不再作为对齐依据 | `effluent.S_NH` 1.168 vs 1.733（32.6%）、`effluent.S_O` 0.681 vs 0.491（38.7%），`aer3` 同值；待对照 bsm2-python oracle 定位 |
+| `iwa-bsm2` | IWA BSM2（Nopens et al. 2010；Jeppsson et al. 2007） | gap | 仅水线 + AE/PE 能耗；AE 7520、PE 432.213 kWh/d 公式锁定 | 9 项缺失：初沉、浓缩、ADM1 消化、脱水、回流储存、609 天动态进水、245–609 天评估窗、默认 DO 控制器、OCI 混合/加热/化学/产泥/甲烷项；初态非官方动态启动 |
+| `iwa-gmp` | IWA Good Modelling Practice（Rieger et al. 2012，STR No.22） | gap | 有界 LM + FIM/后验/可辨识性；标定永不自动应用 | 无 GMP 检查表、整厂不确定度传播、独立验证集 |
+| `iso-15839` | ISO 15839 在线水质分析仪性能测试 | gap | EKF 残差门控 + 卡死/漂移/偏置/掉线/越界 + fail-closed 保持 | 无 ISO 15839 性能测试（阶跃响应、漂移、恢复）与实验室比对 |
+| `iec-62541-opcua` | OPC UA（IEC 62541） | partial | `async-opcua 0.19` 客户端，安全策略/证书/用户名/读写订阅有测试 | 无一致性认证；真实 PLC/DCS 现场验收未做 |
+| `modbus-tcp` | Modbus TCP V1.0b / 应用协议 V1.1b3 | partial | 真 socket FC03/04/06/16，严格事务/单元/长度/异常帧校验 | 自研客户端，无独立认证栈；无 IEC 62443 现场评估 |
+| `mqtt` | MQTT 3.1.1（OASIS）；MQTT 5.0 + Sparkplug B | partial | 自研 3.1.1 QoS0/1、TLS/mTLS、证书固定与主题校验 | 无 MQTT 5/Sparkplug B；自研协议栈维护风险，计划引入 `rumqttc` |
+| `iec-62443` | IEC 62443 工控安全 | gap | Bearer RBAC、限流、哈希链审计、TLS/mTLS、证书固定 | 无分区/管道（zone/conduit）、风险评估、SL 目标与认证 |
+| `iec-61508-61511` | IEC 61508/61511 功能安全 | gap | 软件护栏/联锁/限速/fail-closed 仿真保持 | 不是 SIS/SIL 认证；无 SIL 定级、SRS、验证与独立评估 |
+| `openapi-3-1` | OpenAPI 3.1.0 + RFC 9457 | aligned | `/api/openapi.json` 与错误形状回归测试；新接口同步登记 | 缺外部消费者 schema 合约测试 |
+| `fmi-3` | FMI 3.0 / FMU | gap | 未实现 | 与第三方仿真工具互换能力缺失，列为模型 parity 后可选 sidecar |
+
+> 注：`aligned` 只表示“在本项目声明的代码范围内按标准实现并有回归证据”，不表示 IWA 或 ISO 的官方认证。BSM2、GMP、ISO 15839 等均为 `gap`，必须继续补齐。
+
+## 3. 0.0.44 已做的“引进来/按标准改”
+
+### 3.1 按 IWA 原文修正模型（不是调参遮错）
+
+0.0.44 对 `aquapilot-model` 与 `aquapilot-engine` 修了三类真实偏差：
+
+1. **硝酸盐生成系数**：ASM1 自养菌生长应为 `+1/Y_A * ρ3`；旧实现误写为 `(1 - Y_A i_XB)/Y_A * ρ3`，把同化的生物量氮又从硝态氮里扣了一次。已改为标准形式，并把氨氮同化补全为 `(i_XB + 1/Y_A) * ρ3`（旧实现漏了 `i_XB * ρ3`）。
+2. **CSTR 氧传递数值偏差**：旧实现每 1 min 先显式反应 Euler、再做 `SO += KLa·dt·(S_O,sat - SO)`；在 BSM1 的 `KLa=10 h^-1` 下 `KLa·dt≈0.167`，产生 O(1) 稳态偏差（DO 偏高、硝化过强）。已改为解析解 `SO_new = S_eq + (SO_old - S_eq)·exp(-(D+KLa)Δt)`，与反应/稀释同一步积分。BSM1 官方从 9 项失败降到 4 项。
+3. **Takács 二沉池**：旧实现把 `v_max=474` 同时当 `v0` 和速度上限、未减 `f_ns·X_in`、未按 `X_t=3000` 做通量限幅、feed layer 用 6（按源码索引等价 4th-from-top）与标准 5th-from-top 差一层。已按 IWA/BSM 顶向下 10 层方程改写（显式 `v0_max=250`、`f_ns=0.00228`、`X_t=3000`、feed layer=5），保留底向上公开索引并加 0.005 h 子步。
+
+**结果（`bsm1-official`，30 d，1 min，20% 门限）**：门控 24 行中 **20 行通过**，剩余 4 行为 `effluent.S_NH`（1.168 vs 1.733，+32.6%）、`effluent.S_O`（0.681 vs 0.491，+38.7%）以及同值的 `aer3.S_NH`/`aer3.S_O`。TSS 12.23 vs 12.50（2.2%）、底流 TSS 6091 vs 6394（4.7%）、`S_NO` 9.54 vs 10.42（8.4%）、`S_S` 0.883 vs 0.889（0.7%）已过门。**旧 `bsm1-calibrated`（`eta_h=0.6` + 降 KLa）是围绕旧数值/二沉池缺陷拟合的候选，不再作为通过依据，已标为 withdrawn。**
+
+### 3.2 引进的第三方参考（BSD-3-Clause）
+
+- 从 PyPI `bsm2-python==0.0.19`（FAU EVT，BSD-3-Clause）引入 5 个小型参考表（`constinfluent_bsm2.csv`、`asm1_values_ss_ps.csv`、`asm1_aerationvalues_ss_ps.csv`、`bsm2_values_ss.csv`、`evaluation_ss.csv`）到 `rust-v2/fixtures/reference/bsm2-python/`，附 `LICENSE` 与 `NOTICE.md`。
+- 用途：仅作**第三方参考 oracle / 后续 parity 对照**；不链接、不执行其代码，不是运行时依赖，也不是 IWA 官方认证或法定监测数据。
+- 说明：`asm1_values_ss_ps.csv` 是 BSM1 **闭环**稳态（反应器 3/4 DO 控制在 2 mg/L），不能拿来当开环 Table 6 参考；这一点在 NOTICE 中写明，避免混用。
+
+### 3.3 机器可读标准台账
+
+- 新增 `GET /api/v1/standards/industrial`（Viewer 可读，匿名 401；`AUTH_READ_PATHS` 30→31），返回 `version / summary{aligned,partial,gap} / standards[15] / reference_oracles`；每项带 `standard/scope/status/evidence[]/gaps[]/next_action`。
+- `GET /api/v1/benchmarks` 语义更新：`bsm1-official` 默认置顶并如实 `reference_aligned=false`；`bsm1-calibrated` 标题改为 `legacy calibration candidate (withdrawn)` 且 `reference_aligned=false`；`bsm2-waterline` 仍 `scope_complete=false` + 9 项 `missing_modules`。
+- UI「基准标定」默认展开官方 BSM1 报告（`benchOpen: "bsm1-official"`），旧候选卡标题显示 withdrawn；390×844 无横向溢出。
+
+## 4. 达到工业标准为止：分阶段引进/替换计划
+
+### 阶段 A（0.0.44，本轮）— 模型纠偏 + 标准台账 + 参考 oracle
+- 已做：上述三项模型修正、标准台账 API、`bsm2-python` 参考表引入、官方 BSM1 默认展示、旧候选撤回。
+- 验收：195 tests；fmt/clippy/release/JS 语法门；release 实机 HTTP/UI。
+
+### 阶段 B（下一版 0.0.45）— 数值/优化/模型继续补齐
+1. **BSM1 尾端 4 行闭合**：用引入的 bsm2-python oracle 对照开闭环条件（尤其 RAS 可溶物传输、反应器求解精度、初态/30 d 收敛）；先定位物理/数值原因，**不允许再调 `eta_h`/KLa 把表做绿**。若定位为非代码问题，必须给出可审计的独立复算证据并保留 partial，直到真正闭合。
+2. **全厂 BSM2**：引入官方 609 天动态进水与 BSM2 初态/评估窗，按模块补齐初沉、浓缩、ADM1 消化、脱水、回流储存、默认 DO 控制器与 OCI 能量项；缺一项就仍报 `gap`。
+3. **进口成熟数值库（许可证干净：MIT/BSD/Apache）**：
+   - `nalgebra`（Apache-2.0）：替换 EKF/协方差与线性代数手写矩阵，保留数值测试对拍；
+   - `clarabel`（Apache-2.0）或等效开源内点 QP 求解器：供 24–72 h 约束 MPC 使用，替代手写约束求解；外部求解器只作可选 sidecar，GPL/AGPL 不进入 MIT 仓；
+   - `uom`（MIT/Apache-2.0）：对流量/浓度/时间单位做类型检查（至少新 API 与新模型边界），ISO 80000 口径。
+4. **MPC + Pareto/CVaR**：按原 0.0.44 规格后移为 0.0.45（或在 0.0.45 内与标准补齐并行，按验收实际完成度标注）。
+
+### 阶段 C（0.0.46–0.0.47）— 协议、安全与现场门
+- MQTT：引入 `rumqttc`（Apache-2.0）承担 MQTT 3.1.1/5 协议栈，保留证书固定/主题校验；补 Sparkplug B 状态管理。
+- Modbus：评估 `tokio-modbus`（Apache-2.0）替换自研 TCP 栈；保留严格响应校验回归；不宣称 TÜV/Modbus 认证。
+- OPC UA：跑 vendor-neutral conformance profile；补齐 IEC 62443 zone/conduit 部署指南与风险评估；0.0.47 现场自动写前必须过“未授权不部署、现场验收门”。
+- ISO 15839：增加传感器阶跃/漂移/恢复/比对测试夹具；实验室湿样比对列为现场门。
+- IEC 61508/61511：保持“软件护栏不是 SIS”；SIL 定级/安全要求规格/独立评估列为现场门。
+- FMI 3.0：模型 parity 收口后评估可选 sidecar。
+
+### 阶段 D（0.0.48 soak/Cutover）
+- 24 h 无人值守 soak、故障注入、内存/句柄/SQLite 稳定性；Cutover Gate 由脚本计算，任何 `gap/partial` 未闭合都保持 NO-GO。
+
+## 5. 明确不承诺
+
+- 本仓库的任何 `aligned` 都不构成 IWA、ISO、IEC 或 OPC Foundation 的认证。
+- 0.0.44 结束时 **BSM1 官方仍有 4 行 Table 6 未过、BSM2 为 gap、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 为 gap**；因此 Cutover 仍为 NO-GO。
+- 0.0.44 不改现场写入、不改生产参数；仿真真值/参考 oracle 不冒充实测。

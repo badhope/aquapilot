@@ -519,10 +519,13 @@ pub fn reaction_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64
     let oxygen_for_aerobic = (1.0 - params.y_h) / params.y_h * aerobic;
     let oxygen_for_nitrification = (params.o2_per_nh_n - params.y_a) / params.y_a * autotrophic;
     let nitrate_removed = (1.0 - params.y_h) / (params.cod_per_no3_n * params.y_h) * anoxic;
-    // Nitrification consumes 1/Y_A g NH4-N per g biomass COD produced; the
-    // biomass itself carries i_XB g N, so the nitrate released is the rest.
-    let nitrate_produced = (1.0 - params.y_a * params.i_xb) / params.y_a * autotrophic;
-    let ammonia_for_nitrification = autotrophic / params.y_a;
+    // Standard IWA ASM1 (Henze et al.) autotrophic growth produces 1/Y_A
+    // g NO3-N per g biomass COD; the assimilated biomass N (i_XB) is already
+    // deducted in the S_NH equation, not again from nitrate.
+    let nitrate_produced = autotrophic / params.y_a;
+    // IWA ASM1: autotrophic growth consumes (i_XB + 1/Y_A) g NH4-N per g
+    // biomass COD: i_XB is assimilated into biomass and 1/Y_A is oxidised.
+    let ammonia_for_nitrification = (params.i_xb + 1.0 / params.y_a) * autotrophic;
     let xs = state.xs.max(0.0);
     let xnd = state.xnd.max(0.0);
     let xnd_hydrolysis = if xs > 1e-12 {
@@ -602,6 +605,25 @@ mod tests {
         assert!(rates.snh < 0.0);
         assert!(rates.so < 0.0);
         assert!(rates.xba > 0.0);
+    }
+
+    #[test]
+    fn autotrophic_growth_follows_iwa_asm1_nitrate_stoichiometry() {
+        let params = Asm1Params::bsm1_15c();
+        let state = Asm1State {
+            xba: 200.0,
+            so: 2.0,
+            snh: 20.0,
+            salk: 350.0,
+            ..Asm1State::zeros()
+        };
+        let rates = process_rates(&state, &params, 15.0);
+        let rho3 = rates.autotrophic_growth;
+        let r = reaction_rates(&state, &params, 15.0);
+        // IWA ASM1: S_NO production is +1/Y_A * rho3; S_NH consumption is
+        // -(i_XB + 1/Y_A) * rho3 (biomass N assimilation is in S_NH only).
+        assert!((r.sno - rho3 / params.y_a).abs() < 1e-9);
+        assert!((r.snh + (params.i_xb + 1.0 / params.y_a) * rho3).abs() < 1e-9);
     }
 
     #[test]

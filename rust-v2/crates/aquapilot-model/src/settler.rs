@@ -140,64 +140,75 @@ pub fn step_clarifier(
         return Err(SettlerError::NonFinite);
     }
 
-    let substeps = (dt_h / 0.02).ceil().clamp(1.0, 200.0) as usize;
+    let substeps = (dt_h / 0.005).ceil().clamp(1.0, 500.0) as usize;
     let sub_dt = dt_h / substeps as f64;
+    let layer_height = depth_m / layers as f64;
+    let v_up = overflow_flow_m3_h / area_m2;
+    let v_dn = underflow_flow_m3_h / area_m2;
+    let v_in = feed_flow_m3_h / area_m2;
+    // Public layers are bottom-up (0 = underflow, last = effluent). The IWA
+    // settler equations are written top-down; convert once per substep.
+    let feed_topdown = layers - 1 - state.feed_layer;
     let mut overflow_mass_kg = 0.0;
     let mut underflow_mass_kg = 0.0;
 
     for _ in 0..substeps {
-        let old = state.layers.clone();
-        let settling_flux: Vec<f64> = (0..layers)
-            .map(|index| {
-                if index == 0 {
-                    // The bottom layer is emptied by the underflow stream;
-                    // adding a separate settling sink here would create mass.
-                    return 0.0;
-                }
-                let lower = old[index - 1];
-                let representative = old[index].min(lower).max(0.0);
-                let velocity_m_per_h = settling_velocity(representative, params) / 24.0;
-                let flux = velocity_m_per_h * area_m2 * old[index];
-                // A layer cannot lose more solids than it contains in one
-                // substep. This is a numerical CFL guard, not a model change.
-                let cap = 0.5 * old[index] * layer_volume / sub_dt;
-                flux.min(cap).max(0.0)
-            })
+        let x_topdown: Vec<f64> = (0..layers)
+            .map(|index| state.layers[layers - 1 - index].max(0.0))
             .collect();
 
-        let mut next = vec![0.0; layers];
+        // Layer settling velocities and downward solids fluxes (g/m2/h).
+        let mut flux_temp = vec![0.0; layers];
         for index in 0..layers {
-            let bulk_in = if index == state.feed_layer {
-                feed_flow_m3_h * feed_tss
-            } else if index > state.feed_layer {
-                overflow_flow_m3_h * old[index - 1]
-            } else {
-                underflow_flow_m3_h * old[index + 1]
-            };
-            let bulk_out = if index == state.feed_layer {
-                (overflow_flow_m3_h + underflow_flow_m3_h) * old[index]
-            } else if index > state.feed_layer {
-                overflow_flow_m3_h * old[index]
-            } else {
-                underflow_flow_m3_h * old[index]
-            };
-            let settling_in = if index + 1 < layers {
-                settling_flux[index + 1]
-            } else {
-                0.0
-            };
-            let settling_out = settling_flux[index];
-            let derivative = (bulk_in - bulk_out + settling_in - settling_out) / layer_volume;
-            next[index] = (old[index] + sub_dt * derivative).max(0.0);
+            let velocity_m_per_h =
+                settling_velocity_with_feed(x_topdown[index], feed_tss, params) / 24.0;
+            flux_temp[index] = velocity_m_per_h * x_topdown[index];
         }
-        if next.iter().any(|value| !value.is_finite()) {
-            return Err(SettlerError::NonFinite);
+        let mut interface_flux = vec![0.0; layers + 1];
+        for index in 0..layers - 1 {
+            let above_feed = (index as f64) < (feed_topdown as f64) - 0.01;
+            let lower_below_threshold = x_topdown[index + 1] <= params.x_max_g_per_m3;
+            interface_flux[index + 1] = if above_feed && lower_below_threshold {
+                flux_temp[index]
+            } else {
+                flux_temp[index].min(flux_temp[index + 1])
+            };
         }
-        overflow_mass_kg += overflow_flow_m3_h * old[layers - 1] * sub_dt / 1000.0;
-        underflow_mass_kg += underflow_flow_m3_h * old[0] * sub_dt / 1000.0;
-        state.layers = next;
+
+        let mut x_next = vec![0.0; layers];
+        for index in 0..layers {
+            let derivative = if index < feed_topdown {
+                (-v_up * x_topdown[index] + v_up * x_topdown[index + 1] - interface_flux[index + 1]
+                    + interface_flux[index])
+                    / layer_height
+            } else if index == feed_topdown {
+                (v_in * feed_tss
+                    - v_up * x_topdown[index]
+                    - v_dn * x_topdown[index]
+                    - interface_flux[index + 1]
+                    + interface_flux[index])
+                    / layer_height
+            } else {
+                (v_dn * x_topdown[index - 1] - v_dn * x_topdown[index] - interface_flux[index + 1]
+                    + interface_flux[index])
+                    / layer_height
+            };
+            x_next[index] = (x_topdown[index] + sub_dt * derivative).max(0.0);
+            if !x_next[index].is_finite() {
+                return Err(SettlerError::NonFinite);
+            }
+        }
+
+        // Outlet mass is evaluated at the start of the substep, matching the
+        // explicit flux form and closing the mass balance to machine precision.
+        overflow_mass_kg += overflow_flow_m3_h * x_topdown[0] * sub_dt / 1000.0;
+        underflow_mass_kg += underflow_flow_m3_h * x_topdown[layers - 1] * sub_dt / 1000.0;
+        for index in 0..layers {
+            state.layers[layers - 1 - index] = x_next[index];
+        }
     }
 
+    let layers = state.layers.len();
     Ok(ClarifierOutput {
         overflow_tss: state.layers[layers - 1],
         underflow_tss: state.layers[0],
@@ -208,15 +219,29 @@ pub fn step_clarifier(
     })
 }
 
-/// Takács hindered settling velocity in m/d.
-pub fn settling_velocity(x_g_per_m3: f64, params: &SettlerParams) -> f64 {
+/// Takács hindered settling velocity in m/d using the IWA/BSM form.
+///
+/// `feed_tss` is the clarifier feed TSS (g/m3). The non-settleable fraction
+/// `f_ns * feed_tss` is subtracted before evaluating the double-exponential
+/// law; the result is capped to `[0, v0_max_m_per_d]`.
+pub fn settling_velocity_with_feed(
+    x_g_per_m3: f64,
+    feed_tss_g_per_m3: f64,
+    params: &SettlerParams,
+) -> f64 {
     if x_g_per_m3 <= 0.0 {
         return 0.0;
     }
-    let x = x_g_per_m3.clamp(params.x_min_g_per_m3, params.x_max_g_per_m3);
+    let effective = (x_g_per_m3 - params.f_ns * feed_tss_g_per_m3).max(0.0);
     let raw = params.v_max_m_per_d
-        * ((-params.a_per_g_per_m3 * x).exp() - (-params.b_per_g_per_m3 * x).exp());
-    raw.max(0.0).min(params.v_max_m_per_d)
+        * ((-params.a_per_g_per_m3 * effective).exp() - (-params.b_per_g_per_m3 * effective).exp());
+    raw.clamp(0.0, params.v0_max_m_per_d.max(0.0))
+}
+
+/// Backwards-compatible wrapper with zero non-settleable feed TSS.
+/// Takács hindered settling velocity in m/d.
+pub fn settling_velocity(x_g_per_m3: f64, params: &SettlerParams) -> f64 {
+    settling_velocity_with_feed(x_g_per_m3, 0.0, params)
 }
 
 #[cfg(test)]
@@ -235,6 +260,23 @@ mod tests {
         assert!(dilute > thick);
         assert!(thick > 0.0);
         assert_eq!(settling_velocity(0.0, &p), 0.0);
+    }
+
+    #[test]
+    fn iwa_takacs_velocity_caps_at_v0_max_and_respects_non_settleable_fraction() {
+        let p = SettlerParams {
+            v0_max_m_per_d: 250.0,
+            f_ns: 0.00228,
+            x_max_g_per_m3: 3000.0,
+            a_per_g_per_m3: 0.000576,
+            b_per_g_per_m3: 0.00286,
+            ..SettlerParams::default()
+        };
+        assert_eq!(settling_velocity_with_feed(5.0, 3000.0, &p), 0.0);
+        let dense = settling_velocity_with_feed(12_000.0, 3000.0, &p);
+        assert!(dense <= p.v0_max_m_per_d + 1e-12);
+        let capped = settling_velocity_with_feed(800.0, 0.0, &p);
+        assert!((capped - p.v0_max_m_per_d).abs() < 1e-12);
     }
 
     #[test]

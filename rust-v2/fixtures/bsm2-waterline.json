@@ -200,13 +200,15 @@
       "area_m2": 1500.0,
       "depth_m": 4.0,
       "layers": 10,
-      "feed_layer": 6,
+      "feed_layer": 5,
       "settling": {
         "v_max_m_per_d": 474.0,
         "x_max_g_per_m3": 3000.0,
         "x_min_g_per_m3": 0.001,
         "a_per_g_per_m3": 0.000576,
-        "b_per_g_per_m3": 0.00286
+        "b_per_g_per_m3": 0.00286,
+        "v0_max_m_per_d": 250.0,
+        "f_ns": 0.00228
       }
     },
     {

@@ -27,6 +27,7 @@ pub mod opcua;
 pub mod runner;
 pub mod security;
 pub mod server;
+pub mod standards;
 pub mod store;
 pub mod study;
 pub mod watchdog;

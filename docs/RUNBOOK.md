@@ -70,6 +70,15 @@
 > - 界面：`#est` 直接打开时由 init 主动加载（修复首屏空态）；viewer 只读时 `#est-run`/`#est-verify-loop` 禁用是预期行为；390×844 页面无横向溢出（`tabnav` 自身横向滚动属正常）。`#ai-faults` 下拉会映射为 `sensor_faults`。
 > - Cutover 仍 NO-GO：0.0.43 不改变 24 h soak 未完成、BSM2 非全厂对齐、真实数据仅 UCI 历史日均、人工审批/回归门未实现的结论。
 
+> **0.0.44 值班补充**
+>
+> - 本版是“按 IWA 标准纠偏 + 引进参考 oracle + 标准台账”，**不是工业标准全部达成**；先看 `GET /api/v1/standards/industrial`（Viewer）：release 为 2 aligned / 7 partial / 6 gap。不要对客户/外宣说“已通过 ISO/IEC/IWA 认证”。
+> - 「基准标定」页签现在默认展开 `bsm1-official`，显示 20/24 门控通过、4 行未过（`effluent.S_NH`/`effluent.S_O`/`aer3.S_NH`/`aer3.S_O`，20% 门限）；`bsm1-calibrated` 是 **withdrawn** 的历史候选（围绕旧数值/二沉池缺陷拟合），不得再作为对齐/合规依据；BSM2 仍 partial + 9 项缺失，不能称全厂对齐。
+> - 0.0.44 修正了三处模型实现：ASM1 硝态氮 `1/Y_A` 与氨氮 `(i_XB+1/Y_A)` 同化；CSTR 氧传递改为解析积分（不再 1 min 算子分裂 Euler）；二沉池改为 IWA/BSM Takács 顶向下 10 层（`v0_max=250 m/d`、`f_ns=0.00228`、`X_t=3000`、feed layer=5、0.005 h 子步、质量守恒 <1e-8）。`SettlerParams` 新增 `v0_max_m_per_d`/`f_ns`，旧拓扑缺省 474/0.0；BSM fixtures 显式 250/0.00228。
+> - `rust-v2/fixtures/reference/bsm2-python/` 是 BSD-3-Clause 第三方参考表（`bsm2-python 0.0.19`），只作后续 parity oracle，不链接不执行、不是运行依赖；`asm1_values_ss_ps.csv` 是闭环 2 mg/L DO 稳态，不能当开环 Table 6。
+> - 排障：如果看到官方 BSM1 `S_NH`/`S_O` 超过 20%，这是已知尾端缺口（当前 32.6%/38.7%），不要靠调 `eta_h`/KLa 把表做绿；下一步用 bsm2-python oracle 查 RAS 可溶物/二沉池动态迁移与收敛。BSM1 失败 4 行、legacy withdrawn、BSM2 缺失项都由 API/UI 显式展示。
+> - `study.rs` 默认 ASM1 配置与 CLI `--params bsm1-cal` 暂时保留历史 `bsm1-calibrated` 兼容，但已被 benchmark 标 withdrawn；不要把它当新项目默认参数。Cutover 仍 NO-GO。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

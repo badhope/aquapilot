@@ -88,11 +88,32 @@ impl RecycleKind {
     }
 }
 
-/// Takács-style hindered settling parameters. `a` and `b` are per g/m3;
-/// the velocity law is `v_max * (exp(-a X) - exp(-b X))`, with `a < b`.
+fn default_settler_v0_max() -> f64 {
+    474.0
+}
+
+fn default_settler_f_ns() -> f64 {
+    0.0
+}
+
+/// IWA/BSM Takács hindered settling parameters (Takács et al. 1991; Alex et
+/// al. 2008). `a = r_h` and `b = r_p` are per g/m3; `v_max_m_per_d` is the
+/// theoretical Vesilind velocity `v0` (474 m/d in BSM1), while
+/// `v0_max_m_per_d` is the imposed maximum settling velocity (250 m/d in BSM1).
+/// The velocity law is `v0 * (exp(-r_h*(X - f_ns*X_in)) -
+/// exp(-r_p*(X - f_ns*X_in)))` capped to `[0, v0_max]`.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SettlerParams {
     pub v_max_m_per_d: f64,
+    /// Maximum settling velocity cap `v0_max` (BSM1: 250 m/d). Defaults to the
+    /// legacy 474 m/d cap when omitted; BSM fixtures set 250 explicitly.
+    #[serde(default = "default_settler_v0_max")]
+    pub v0_max_m_per_d: f64,
+    /// Non-settleable influent TSS fraction `f_ns` (BSM1: 0.00228). Defaults to
+    /// 0.0 when omitted; BSM fixtures set 0.00228 explicitly.
+    #[serde(default = "default_settler_f_ns")]
+    pub f_ns: f64,
+    /// Threshold layer TSS `X_t` for the Takács flux limiting rule.
     pub x_max_g_per_m3: f64,
     pub x_min_g_per_m3: f64,
     pub a_per_g_per_m3: f64,
@@ -103,6 +124,8 @@ impl Default for SettlerParams {
     fn default() -> Self {
         Self {
             v_max_m_per_d: 474.0,
+            v0_max_m_per_d: default_settler_v0_max(),
+            f_ns: default_settler_f_ns(),
             x_max_g_per_m3: 10_000.0,
             x_min_g_per_m3: 0.001,
             a_per_g_per_m3: 0.0005,
