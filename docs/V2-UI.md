@@ -41,6 +41,14 @@
 > - **批量研究可创建**：「批量研究」页签顶部新增全宽「新建研究」卡片：研究名称、每变体重复 1/2/3 次、变体行（变体名 + 好氧 DO / 内回流比 / RAS 比 / WAS 比 / PAC 投加，留空沿用基准，可增删行，预填 do-1.5/2.5/3.5 三行）。基准沿用「运行实验」当前预设与参数并实时写明；提交走 `POST /api/v1/studies`（带 Idempotency-Key），成功后自动选中新研究；`refreshStudies()` 每 12 s 静默刷新当前选中的研究详情（`loadStudy(id, quiet)`）。实测 2 变体 1 天实验 12 s 内刷新为 `succeeded 100%` 并显示各变体分数/COD。
 > - 回归：新增 `auth_required_reports_role_of_presented_token`；`web_console_tabs_and_ids_are_consistent` 增加 `stream-note` / `study-*` / `hasRole(` / `applyRoleGates(` / `createStudy(` 等断言；`node --check` 通过；157 测试通过。截图：`docs/screenshots/v2-ui-audit-0.0.38-viewer-gates.png`、`v2-ui-audit-0.0.38-study-created.png`、`v2-ui-audit-0.0.38-sse-reconnect.png`。详见 `docs/V2-0.0.38.md`。
 >
+> **0.0.39 角色实时收口 + 研究目标/草稿 + 审计先记意图（2026-12-25）**：
+>
+> - **角色实时探测**：`refreshRole()` 取代原来只在启动时跑一次的探测；启动、窗口 `focus`、`visibilitychange` 回前台与每 60 秒都会重读 `/api/auth-required`（`roleProbeBusy` 防重入，网络失败保留上次已知角色）。角色变化时 toast 告知并重置 `state.industrial.auditForbidden`，正停在「工业网关」时立刻重拉（admin 升权后审计行无需刷新即可见，降权后回到“审计不可见”）。`noteUnauthorized()` 收到 401 后立刻把角色置空、禁用启动/取消/写入/创建研究按钮并显示横幅；`downloadWithAuth()` 与取消实验的 `fetch` 也在 401 时调用它。横幅文案改为“还没有填写**有效** Token”。
+> - **批量研究表单补齐**：新增「优化目标」区（`#study-objectives`，最多 4 条；8 个指标取自 `metric_path`：出水 COD/SS/NH₄-N/TN/TP、最大平衡残差、综合评分、达标判定；方向默认按指标推荐，切换指标自动带出推荐方向，仍可手改；未知/重复/超限在提交前拦截，空=请求体不带 `objectives`）；`+ 加一个优化目标` 追加、× 删除，无目标时显示“还没有优化目标。”。标签页草稿写入 `sessionStorage["aquapilot-study-draft-v1"]`（名称/重复次数/变体名+已填参数/目标），`renderStudyBase()` 优先恢复草稿并显示“已恢复上次草稿（本标签页）”；创建成功后清空草稿并 `resetStudyForm()` 回到默认三行与默认名。详情 `loadStudy()` 有目标时显示目标行、按 `ranking` 编号 `#1 …` 展示各目标均值、显示“最优”与“Pareto 前沿”；无目标保持 0.0.38 的 `变体 · n · 分 · COD` 写法。≤820 px 目标行折两列（指标独占一行）。
+> - **工业写审计行**：`#audit-line` 对 `industrial.write` 以外的 action（`industrial.write.intent` / `industrial.write.failed`）显式显示 action 名；写成功 toast 的 `审计 #N` 现在从 2 起（1 = intent）。
+> - **`hashchange` 切页签**：`window.addEventListener("hashchange", …)` 让直接改地址栏 `#studies` / `#industrial` 等真正切换面板、标题与懒加载。
+> - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `study-objectives` / `study-add-objective` / `study-objective-empty` / `study-draft-state` / `refreshRole(` / `addObjectiveRow(` / `saveStudyDraft(` / `resetStudyForm(` 与 `focus` / `visibilitychange` / 60 s 探测 / `hashchange` 等断言；`cargo test --workspace` 158 passed；release 0.0.39 实机验过：草稿跨刷新恢复、带目标研究 10 s 内 succeeded 并显示排名/Pareto、401 即时锁定按钮、focus 重探 viewer→admin、两阶段审计（toast 审计 #2、audit 链 intent→write）、390 px CDP 仿真无横向溢出。截图：`docs/screenshots/v2-ui-audit-0.0.39-study-objectives.png`、`v2-ui-audit-0.0.39-study-result.png`、`v2-ui-audit-0.0.39-role-revoked.png`、`v2-ui-audit-0.0.39-mobile-objectives.png`。详见 `docs/V2-0.0.39.md`。
+>
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。

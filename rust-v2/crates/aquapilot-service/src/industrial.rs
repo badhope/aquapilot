@@ -59,6 +59,19 @@ pub struct WriteRequest {
     pub reason: String,
 }
 
+fn bounded_audit_reason(reason: &str, suffix: &str) -> String {
+    let mut text = if suffix.is_empty() {
+        reason.to_owned()
+    } else {
+        format!("{reason}; {suffix}")
+    };
+    if text.chars().count() > 500 {
+        text = text.chars().take(499).collect::<String>();
+        text.push('…');
+    }
+    text
+}
+
 fn mark_adapter_points_bad(points: &mut [Point], adapter: &str) {
     for point in points.iter_mut().filter(|point| point.adapter == adapter) {
         point.quality = "bad".to_owned();
@@ -988,8 +1001,85 @@ impl IndustrialHub {
         // network await, so OPC UA/Modbus latency cannot stall the telemetry
         // read path or the HTTP worker.
         let _write_guard = self.write_lock.lock().await;
+        let initial_value = {
+            let points = self
+                .points
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            points
+                .iter()
+                .find(|point| point.id == point_id)
+                .map(|point| point.value)
+                .unwrap_or(request.value)
+        };
+        let mut reason = if request.reason.trim().is_empty() {
+            "operator write".to_owned()
+        } else {
+            request.reason.trim().to_owned()
+        };
+        // `client_id` is caller-supplied correlation metadata, not an identity:
+        // keep the authenticated actor as the audit subject and record client_id
+        // in the reason instead of silently dropping the field.
+        if !client_id.is_empty() {
+            reason.push_str(&format!("; client_id={client_id}"));
+        }
+        // Phase 1: record the intent in the hash chain BEFORE any physical side
+        // effect. If the intent cannot be persisted, fail closed and leave the
+        // device untouched: an unaudited field write must never happen.
+        let intent = self
+            .store
+            .append_audit(
+                "industrial.write.intent",
+                actor,
+                &point_id,
+                Some(initial_value),
+                Some(request.value),
+                &reason,
+            )
+            .map_err(|error| {
+                tracing::error!(
+                    point = %point_id,
+                    error = %error,
+                    "write audit intent failed; physical write not attempted"
+                );
+                ApiError::new(
+                    axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                    "AUDIT_WRITE_FAILED",
+                    "Write audit failed",
+                    format!(
+                        "{error}; audit intent could not be recorded, so no field write was attempted"
+                    ),
+                )
+            })?;
         let field_write = if let Some(real) = &self.real {
-            self.write_real(real, &point_id, request.value).await?
+            match self.write_real(real, &point_id, request.value).await {
+                Ok(value) => value,
+                Err(error) => {
+                    // Best-effort outcome record so the chain does not end on an
+                    // unmatched intent. The original field error is returned
+                    // whether or not this second append succeeds.
+                    let failed_reason = bounded_audit_reason(
+                        &reason,
+                        &format!("not applied: {} {}", error.code, error.detail),
+                    );
+                    if let Err(audit_error) = self.store.append_audit(
+                        "industrial.write.failed",
+                        actor,
+                        &point_id,
+                        Some(initial_value),
+                        None,
+                        &failed_reason,
+                    ) {
+                        tracing::error!(
+                            point = %point_id,
+                            intent_seq = intent.seq,
+                            error = %audit_error,
+                            "field write failed and its outcome audit also failed; intent record remains"
+                        );
+                    }
+                    return Err(error);
+                }
+            }
         } else {
             Value::Null
         };
@@ -1009,7 +1099,8 @@ impl IndustrialHub {
                 return Err(ApiError::internal(
                     "POINT_DISAPPEARED",
                     format!(
-                        "point {point_id} disappeared from the adapter image after the field write; verify the field state before retrying"
+                        "point {point_id} disappeared from the adapter image after the field write; verify the field state before retrying; intent audit record #{} is already in the chain",
+                        intent.seq
                     ),
                 ));
             };
@@ -1017,17 +1108,6 @@ impl IndustrialHub {
             point.value = applied_value;
             (point.clone(), old_value)
         };
-        let mut reason = if request.reason.trim().is_empty() {
-            "operator write".to_owned()
-        } else {
-            request.reason.trim().to_owned()
-        };
-        // `client_id` is caller-supplied correlation metadata, not an identity:
-        // keep the authenticated actor as the audit subject and record client_id
-        // in the reason instead of silently dropping the field.
-        if !client_id.is_empty() {
-            reason.push_str(&format!("; client_id={client_id}"));
-        }
         let record = match self.store.append_audit(
             "industrial.write",
             actor,
@@ -1050,16 +1130,21 @@ impl IndustrialHub {
                 }
                 tracing::error!(
                     point = %point_id,
+                    intent_seq = intent.seq,
                     physical_applied,
                     error = %error,
-                    "write audit failed; mirror handling reflects physical write"
+                    "write outcome audit failed; intent record already anchors this attempt"
                 );
                 let detail = if physical_applied {
                     format!(
-                        "{error}; physical field write already applied; mirror keeps the written value; do not blindly retry"
+                        "{error}; intent audit record #{} is already in the chain; physical field write already applied; mirror keeps the written value; do not blindly retry",
+                        intent.seq
                     )
                 } else {
-                    error.to_string()
+                    format!(
+                        "{error}; intent audit record #{} is already in the chain; mirror rolled back; verify before retrying",
+                        intent.seq
+                    )
                 };
                 return Err(ApiError::new(
                     axum::http::StatusCode::INTERNAL_SERVER_ERROR,
@@ -1083,6 +1168,7 @@ impl IndustrialHub {
             "requested_value": request.value,
             "applied_value": applied_value,
             "field_write": field_write,
+            "audit_intent": intent,
             "audit": record,
         }))
     }
@@ -1598,6 +1684,24 @@ mod tests {
         Store::in_memory(4).expect("store")
     }
 
+    fn assert_failed_write_audited(hub: &IndustrialHub, code: &str) {
+        let records = hub.audit(5).expect("audit");
+        assert_eq!(
+            records.len(),
+            2,
+            "a failed write leaves an intent and a failed outcome record"
+        );
+        assert_eq!(records[0].action, "industrial.write.failed");
+        assert_eq!(records[1].action, "industrial.write.intent");
+        assert_eq!(records[0].previous_hash, records[1].hash);
+        assert_eq!(records[0].new_value, None);
+        assert!(
+            records[0].reason.contains(code),
+            "failed audit reason should carry {code}: {}",
+            records[0].reason
+        );
+    }
+
     #[test]
     fn poll_once_reads_real_modbus_value() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
@@ -1656,8 +1760,64 @@ mod tests {
             .await
             .expect("write");
         assert_eq!(result["point"]["value"], 1500.0);
-        assert_eq!(result["audit"]["seq"], 1);
+        assert_eq!(result["audit_intent"]["seq"], 1);
+        assert_eq!(result["audit_intent"]["action"], "industrial.write.intent");
+        assert_eq!(result["audit"]["seq"], 2);
+        assert_eq!(result["audit"]["action"], "industrial.write");
+        assert_eq!(
+            result["audit"]["previous_hash"],
+            result["audit_intent"]["hash"]
+        );
         server.join().expect("server");
+    }
+
+    #[tokio::test]
+    async fn failed_field_write_leaves_intent_and_failed_audit_without_touching_mirror() {
+        let store = store();
+        let hub = IndustrialHub::with_real_config(
+            store.clone(),
+            json!({
+                "opcua": {"endpoint": "opc.tcp://127.0.0.1:1", "write": [{"point_id": "influent.flow", "node_id": "ns=2;s=flow"}]},
+                "modbus": {"endpoint": "127.0.0.1:1", "unit": 1, "write": [{"point_id": "influent.flow", "register": 10, "scale": 1}]}
+            }),
+        );
+        let before = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "influent.flow")
+            .expect("point")
+            .value;
+        let error = hub
+            .write(
+                WriteRequest {
+                    point_id: "influent.flow".to_owned(),
+                    value: 1500.0,
+                    client_id: "test".to_owned(),
+                    reason: "conflict test".to_owned(),
+                },
+                "tester",
+            )
+            .await
+            .expect_err("mapping conflict must fail the write");
+        assert_eq!(error.code, "WRITE_MAPPING_CONFLICT");
+        let after = hub
+            .points()
+            .into_iter()
+            .find(|point| point.id == "influent.flow")
+            .expect("point")
+            .value;
+        assert_eq!(before, after);
+        let records = store.list_audit(10).expect("audit");
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].action, "industrial.write.failed");
+        assert_eq!(records[0].new_value, None);
+        assert_eq!(records[0].previous_hash, records[1].hash);
+        assert!(records[0].reason.contains("WRITE_MAPPING_CONFLICT"));
+        assert_eq!(records[1].action, "industrial.write.intent");
+        assert_eq!(records[1].previous_value, Some(before));
+        assert_eq!(records[1].new_value, Some(1500.0));
+        assert!(records[1].reason.contains("client_id=test"));
+        assert_eq!(records[1].previous_hash, "genesis");
     }
 
     #[test]
@@ -1972,7 +2132,7 @@ mod tests {
             .await
             .expect_err("conflicting mappings");
         assert_eq!(error.code, "WRITE_MAPPING_CONFLICT");
-        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        assert_failed_write_audited(&hub, "WRITE_MAPPING_CONFLICT");
         let point = hub
             .points()
             .into_iter()
@@ -1982,7 +2142,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unmapped_real_write_fails_closed_without_audit() {
+    async fn unmapped_real_write_fails_closed_with_audited_failure() {
         let hub = IndustrialHub::with_real_config(
             store(),
             json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"timeout_seconds":0.2,"read":[]}}),
@@ -2000,7 +2160,7 @@ mod tests {
             .await
             .expect_err("unmapped write");
         assert_eq!(error.code, "NO_WRITE_MAPPING");
-        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        assert_failed_write_audited(&hub, "NO_WRITE_MAPPING");
     }
 
     #[tokio::test]
@@ -2022,7 +2182,7 @@ mod tests {
             .await
             .expect_err("missing register");
         assert_eq!(error.code, "GATEWAY_WRITE_MAPPING");
-        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        assert_failed_write_audited(&hub, "GATEWAY_WRITE_MAPPING");
         let point = hub
             .points()
             .into_iter()
@@ -2032,7 +2192,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unreachable_real_write_keeps_value_and_audit_clean() {
+    async fn unreachable_real_write_keeps_value_and_records_failed_audit() {
         let hub = IndustrialHub::with_real_config(
             store(),
             json!({"modbus":{"endpoint":"127.0.0.1:1","unit":1,"timeout_seconds":0.2,"write":[{"point_id":"influent.flow","register":10}]}}),
@@ -2050,7 +2210,7 @@ mod tests {
             .await
             .expect_err("unreachable write");
         assert_eq!(error.code, "GATEWAY_WRITE_FAILED");
-        assert_eq!(hub.audit(5).expect("audit").len(), 0);
+        assert_failed_write_audited(&hub, "GATEWAY_WRITE_FAILED");
         let point = hub
             .points()
             .into_iter()

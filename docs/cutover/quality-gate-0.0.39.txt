@@ -1,0 +1,79 @@
+AquaPilot V2 0.0.39 角色实时收口 / 研究目标与草稿 / 工业写审计先记意图 质量门
+日期：2026-12-25
+基线：0.0.38 a61e60305e3facf869d75d747e23a0a15f0a8b35
+源码：rust-v2/
+变更：
+  crates/aquapilot-service/src/industrial.rs（写审计两阶段 industrial.write.intent -> field write -> industrial.write / industrial.write.failed；bounded_audit_reason；失败写留痕；+1 测试；更新 5 个既有写测试）
+  crates/aquapilot-service/src/api.rs（OpenAPI /api/v1/industrial/write summary/201/500 描述；industrial_write_is_validated_and_audited 改断言 intent+applied；扩 web_console_tabs_and_ids_are_consistent）
+  crates/aquapilot-service/web/index.html（refreshRole 定时/聚焦/可见性重探与 announce；noteUnauthorized 401 即时降级 + cancel/download 401 钩子；applyRoleGates 含取消按钮；hashchange 切页签；横幅“有效 Token”；批量研究 objectives 表单/草稿 sessionStorage/创建校验/详情 ranking+Pareto+best 展示；审计行显示非 industrial.write action）
+  Cargo.toml / Cargo.lock 版本 0.0.39
+
+1. 格式
+cargo fmt --all --check
+结果：PASS（无输出）
+日志：/tmp/ui039/fmt.log
+
+2. 静态检查
+cargo clippy --workspace --all-targets -- -D warnings
+结果：PASS（Finished `dev` profile，无 warning）
+日志：/tmp/ui039/clippy.log
+
+3. 单元/集成测试
+cargo test --workspace
+结果：PASS
+  aquapilot-engine：8 passed
+  aquapilot-model：43 passed
+  aquapilot-service：106 passed（新增 industrial::tests::failed_field_write_leaves_intent_and_failed_audit_without_touching_mirror；更新 real_modbus_write_is_forwarded_before_audit / conflicting_write_mappings_fail_closed / unmapped_real_write_fails_closed_with_audited_failure / modbus_write_without_register_fails_closed / unreachable_real_write_keeps_value_and_records_failed_audit / api::tests::industrial_write_is_validated_and_audited；扩 web_console_tabs_and_ids_are_consistent）
+  aquapilot-service tests/worker.rs：1 passed
+  合计：158 passed，0 failed
+日志：/tmp/ui039/test.log
+
+新增/扩展测试覆盖：
+  - 成功写：audit_intent.seq=1（industrial.write.intent，previous_hash=genesis），audit.seq=2（industrial.write），audit.previous_hash == audit_intent.hash；API 审计列表 2 条且顺序为新→旧、actor=local-dev、hash 64 位
+  - 失败写（WRITE_MAPPING_CONFLICT）：镜像不变；审计 2 条 = industrial.write.failed（new_value=null、previous_hash == intent.hash、reason 含 WRITE_MAPPING_CONFLICT）← industrial.write.intent（previous_value=1000.0、new_value=1500.0、reason 含 client_id=test、previous_hash=genesis）
+  - 其余失败写（NO_WRITE_MAPPING / GATEWAY_WRITE_MAPPING / GATEWAY_WRITE_FAILED）统一断言 intent + failed 两条链式记录且镜像保持 1000.0
+  - UI 结构：静态 id 无重复；新增 study-objectives / study-add-objective / study-objective-empty / study-draft-state 与 refreshRole(/addObjectiveRow(/saveStudyDraft(/resetStudyForm( 等存在；行为断言 focus/visibilitychange/60s refreshRole、401 noteUnauthorized、hashchange、aquapilot-study-draft-v1、objectiveValueText/objectiveMetricMean、...(objectives.length ? {objectives} : {})、Pareto 前沿、clearStudyDraft()
+  - 旧断言保持通过：web_console_and_presets_are_served、web_console_tabs_and_ids_are_consistent 原有条目
+
+4. UI 语法门
+从 index.html 提取内联 script（2973 行 / 152,885 chars）-> node --check /tmp/ui039/app.js
+结果：PASS
+grep "new EventSource(" index.html：0 处
+
+5. Release 构建
+cargo build --release --workspace
+结果：PASS
+二进制：rust-v2/target/release/aquapilot-v2
+大小：26,010,576 bytes
+时间：2026-12-25 08:54:53 +0800
+日志：/tmp/ui039/build.log
+index.html：3767 行，219,267 bytes
+
+6. 运行实例（开启鉴权）与接口验收
+实例：127.0.0.1:5237，DB /tmp/ui039/db/aquapilot39.sqlite，release 0.0.39
+环境变量：AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin（本地测试占位令牌）
+curl：
+- GET /api/health -> 200 {"ok":true,"version":"0.0.39",...}
+- GET /api/v1/industrial/audit?limit=5（admin）写后 2 条：
+  seq=2 industrial.write influent.flow 1000.0 -> 1500.0 | reason "0.0.39 two-phase audit acceptance; client_id=ui-operator" | prevhash 65641b7298... | hash 4796c0217e...
+  seq=1 industrial.write.intent influent.flow 1000.0 -> 1500.0 | 同 reason | prevhash genesis | hash 65641b7298...
+- 重启后同 DB：GET /api/v1/studies?limit=5 仍列出 succeeded 的 "DO 梯度 + 评分与 COD · 验收"；queue.active=0
+
+7. 浏览器实机验收（Aha Browser Use，release 0.0.39）
+- hashchange：在 #run 页执行 location.hash='#studies' -> 标题 AquaPilot · 批量研究、激活页签/面板切换到批量研究、预填 do-1.5/2.5/3.5 三行
+- 批量研究目标：运行页时长改 1440 分钟（1 天）-> 批量研究提示“基准沿用「运行实验」当前配置：ASM2d 整厂 · 时长 1 天 · 步长 1 分钟 · 每 360 分钟采样…”；点两次 + 加一个优化目标 得 effluent.cod/min、effluent.ss/min；第 1 个指标改 score 后方向自动变 max；empty 提示随目标出现/删除切换
+- 草稿：编辑名称“DO 梯度 + 评分与 COD · 验收”与两个目标后 #study-draft-state=“草稿已保存在本标签页”，sessionStorage["aquapilot-study-draft-v1"] 含名称/3 变体/目标；location.reload() 后仍在 #studies，名称、3 变体、目标 score/max + effluent.ss/min 原样恢复，状态“已恢复上次草稿（本标签页）”
+- 创建研究（1 天，3 变体 × 1 次，目标 score max + effluent.ss min）：提交后详情 queued 3 子实验、目标行 + #1/#2/#3 占位；约 9 s 自动刷新 succeeded 100%：最优 do-3.5，目标“1. 综合评分 · 越大越好 / 2. 出水 SS · 越小越好”，#1 do-3.5 / #2 do-2.5 / #3 do-1.5 均显示“综合评分 100.0 分 · 出水 SS 1.2 mg/L”，Pareto 前沿 do-3.5；表单重置为默认三行/默认名，草稿键为 null，状态“已创建，表单已重置”；GET /api/v1/studies/{id} 的 spec.objectives、aggregate.ranking、aggregate.pareto 与页面一致
+- 401 即时降级：sessionStorage token 换 revoked-token 后点“创建批量研究” -> 401；顶栏 Token · operator -> Token（title 已启用鉴权，还没有有效 Token；点击填写）；横幅显示“还没有填写有效 Token”；创建按钮 disabled + title“当前角色 未填写 只读，创建研究需要 operator”；#launch-state=需 OPERATOR；toast“创建研究失败：UNAUTHORIZED · unknown bearer token”
+- 聚焦重探（不刷新）：token=viewer-token + dispatch focus -> Token · viewer、横幅隐藏、创建按钮仍禁用且 title“当前角色 viewer 只读，创建研究需要 operator”，toast“权限已更新：未填写 → viewer，按钮可用状态已同步。”；token=admin-token + focus -> Token · admin、创建按钮可用，toast“权限已更新：viewer → admin，按钮可用状态已同步。”
+- 两阶段审计（UI）：operator 在工业网关写 influent.flow=1500 -> toast“已写入 influent.flow = 1500.000，审计 #2”；同页签切 admin-token + focus（不刷新）-> 顶栏 Token · admin，审计行从“审计不可见…”变为“#2 influent.flow 1000.000 → 1500.000 · 4796c0217effa4a8…”
+- 移动端 390×844 CDP 仿真：matchMedia('(max-width:820px)')=true；.objective-row grid-template-columns=155px 155px（指标独占一行，方向+删除第二行，两行均 [35,355] 宽 320 px）；#study-create 宽 358 px；document.scrollWidth == innerWidth（无横向溢出）；clearDeviceMetricsOverride 后恢复桌面 1920
+- 截图归档：
+  docs/screenshots/v2-ui-audit-0.0.39-study-objectives.png
+  docs/screenshots/v2-ui-audit-0.0.39-study-result.png
+  docs/screenshots/v2-ui-audit-0.0.39-role-revoked.png
+  docs/screenshots/v2-ui-audit-0.0.39-mobile-objectives.png
+
+8. 结论
+0.0.39 质量门 PASS；角色定时/聚焦重探与 401 即时降级、研究 objectives/草稿/排名与 Pareto 展示、工业写 intent->outcome 两阶段审计、hashchange 切页签均在 release 0.0.39 实机验证；新增/扩展测试全部通过。
+Cutover 仍为 NO-GO（BOD5 缺失、30 d COD/SS/TP 未过、24h soak 未完成，docs/soak-24h-summary.json 不存在）——未改变。

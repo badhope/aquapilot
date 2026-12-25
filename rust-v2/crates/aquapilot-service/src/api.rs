@@ -1462,13 +1462,13 @@ fn openapi_document() -> Value {
             "/api/v1/industrial/adapters": {"get": {"summary": "Industrial adapter health; real gateway includes last check", "responses": {"200": {"description": "OPC UA / Modbus / MQTT adapter states"}}}},
             "/api/v1/industrial/write": {
                 "post": {
-                    "summary": "Write a setpoint through a configured real OPC UA/Modbus mapping or the mock adapter, then append audit",
+                    "summary": "Write a setpoint through a configured real OPC UA/Modbus mapping or the mock adapter: audit intent first, then the field write, then the audit outcome",
                     "requestBody": {"required": true, "content": {"application/json": {"schema": {
                         "type": "object", "required": ["point_id", "value"],
                         "properties": {"point_id": {"type": "string", "minLength": 1}, "value": {"type": "number"}, "client_id": {"type": "string", "maxLength": 64}, "reason": {"type": "string", "maxLength": 400}}
                     }}}},
                     "responses": {
-                        "201": {"description": "Point updated and audit appended"},
+                        "201": {"description": "Point updated; industrial.write.intent and industrial.write records appended to the hash chain"},
                         "400": {"description": "Malformed JSON"},
                         "401": {"description": "Missing or invalid bearer token"},
                         "403": {"description": "Insufficient role"},
@@ -1477,7 +1477,7 @@ fn openapi_document() -> Value {
                         "413": {"description": "Request body exceeds 64 KiB"},
                         "415": {"description": "Content-Type must be application/json"},
                         "422": {"description": "Value outside range or unknown field"},
-                        "500": {"description": "Audit failure; code states whether the physical write was applied"}
+                        "500": {"description": "Audit failure; code and detail state whether the intent was recorded and whether the physical write was attempted or applied"}
                     }
                 }
             },
@@ -2735,8 +2735,15 @@ mod tests {
         assert_eq!(write.status(), StatusCode::CREATED);
         let written = body_json(write).await;
         assert_eq!(written["point"]["value"], 1500.0);
-        assert_eq!(written["audit"]["seq"], 1);
-        assert_eq!(written["audit"]["previous_hash"], "genesis");
+        assert_eq!(written["audit_intent"]["seq"], 1);
+        assert_eq!(written["audit_intent"]["action"], "industrial.write.intent");
+        assert_eq!(written["audit_intent"]["previous_hash"], "genesis");
+        assert_eq!(written["audit"]["seq"], 2);
+        assert_eq!(written["audit"]["action"], "industrial.write");
+        assert_eq!(
+            written["audit"]["previous_hash"],
+            written["audit_intent"]["hash"]
+        );
 
         let read_only = router
             .clone()
@@ -2778,10 +2785,17 @@ mod tests {
         assert_eq!(audit.status(), StatusCode::OK);
         let records = body_json(audit).await;
         let records = records["records"].as_array().expect("records");
-        assert_eq!(records.len(), 1);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0]["action"], "industrial.write");
         assert_eq!(records[0]["actor"], "local-dev");
         assert_eq!(records[0]["new_value"], 1500.0);
+        assert_eq!(records[0]["previous_hash"], records[1]["hash"]);
         assert_eq!(records[0]["hash"].as_str().expect("hash").len(), 64);
+        assert_eq!(records[1]["action"], "industrial.write.intent");
+        assert_eq!(records[1]["actor"], "local-dev");
+        assert_eq!(records[1]["previous_value"], 1000.0);
+        assert_eq!(records[1]["new_value"], 1500.0);
+        assert_eq!(records[1]["previous_hash"], "genesis");
     }
 
     #[tokio::test]
@@ -3196,17 +3210,25 @@ mod tests {
             "id=\"study-replicates\"",
             "id=\"study-variants\"",
             "id=\"study-add-variant\"",
+            "id=\"study-objectives\"",
+            "id=\"study-add-objective\"",
+            "id=\"study-objective-empty\"",
+            "id=\"study-draft-state\"",
             "id=\"study-create-btn\"",
             "function switchTab(",
             "function renderPresets(",
             "function handleStreamEvent(",
             "function checkAuth(",
+            "function refreshRole(",
             "function promptToken(",
             "function hasRole(",
             "function applyRoleGates(",
             "function streamNote(",
             "function renderStudyBase(",
             "function variantRowHtml(",
+            "function addObjectiveRow(",
+            "function saveStudyDraft(",
+            "function resetStudyForm(",
             "async function createStudy(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
@@ -3221,6 +3243,25 @@ mod tests {
         assert!(html.contains("服务暂时连不上"));
         assert!(html.contains("async function createStudy("));
         assert!(html.contains("/api/v1/studies"));
+        // 0.0.39: role is re-probed on focus/visibility/60s, a 401 immediately
+        // flips the rendered buttons to read-only, study objectives and tab
+        // drafts are wired, and manual #hash edits switch tabs.
+        assert!(html.contains("state.role = info.role || (state.authRequired ? null : \"admin\")"));
+        assert!(html
+            .contains("window.addEventListener(\"focus\", () => refreshRole({announce: true}))"));
+        assert!(html.contains("document.addEventListener(\"visibilitychange\""));
+        assert!(html.contains("setInterval(() => refreshRole({announce: true}), 60000)"));
+        assert!(html.contains("if (response.status === 401) noteUnauthorized();"));
+        assert!(html.contains("window.addEventListener(\"hashchange\""));
+        assert!(html.contains("function noteUnauthorized()"));
+        assert!(html.contains("applyRoleGates();"));
+        assert!(html.contains("aquapilot-study-draft-v1"));
+        assert!(html.contains("function objectiveValueText("));
+        assert!(html.contains("function objectiveMetricMean("));
+        assert!(html.contains("...(objectives.length ? {objectives} : {})"));
+        assert!(html.contains("Pareto 前沿"));
+        assert!(html.contains("if (objectives.length) {"));
+        assert!(html.contains("clearStudyDraft();"));
         assert_eq!(
             html.matches("function pollHealth(").count(),
             1,

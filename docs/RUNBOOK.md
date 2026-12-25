@@ -21,6 +21,15 @@
 > - UI 新增“批量研究”面板，只列最近 5 个、只读查看/下载，创建研究仍走 API 或 MCP。
 > - 实验详情出现 `spec_error` 或报告出现“Request metadata unavailable”时，说明 `request_json` 已损坏；CSV/报告的其他结果仍可能可读，但不要把这个实验当可复现样本。
 
+> **0.0.39 值班补充**
+>
+> - 工业写现在两阶段：每次成功写会在哈希链里留下 `industrial.write.intent`（seq 较小）与 `industrial.write`（seq 较大，应用记录）两条，`seq` 每次 +2 是正常的，不要按“一次写一条”对账；`GET /api/v1/industrial/audit?limit=1` 成功后仍返回应用记录。
+> - 现场写失败会追加 `industrial.write.failed`（`new_value: null`，reason 带 `not applied: <code> <detail>`），原始错误照常返回；最新审计是 failed 不代表写成功。
+> - 500 `AUDIT_WRITE_FAILED` 且 detail 含 `no field write was attempted`：意图审计没能落库，服务已失败关闭，现场设备没动，先修存储再重试。
+> - 500 `AUDIT_WRITE_FAILED_PHYSICAL_APPLIED`：物理写已生效但结果审计失败，detail 里有 `intent audit record #N`；到 `GET /api/v1/industrial/audit`（admin）核对 #N 及其 reason，再决定是否人工回退现场，**不要盲目重试**（本系统没有物理回滚）。
+> - 控制台每 60 秒、窗口聚焦与回到前台都会重探 `/api/auth-required`；token 被吊销/改角色后无需刷新页面，401 会立刻把已渲染按钮锁成只读并显示横幅。非 admin 仍看不到审计链。
+> - 批量研究表单的默认优化目标与变体草稿只存在当前标签页 `sessionStorage`（`aquapilot-study-draft-v1`），创建成功后自动清空；换标签页或关闭标签页不会带走草稿。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）
