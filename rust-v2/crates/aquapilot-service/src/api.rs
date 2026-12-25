@@ -21,12 +21,16 @@ use sha2::{Digest, Sha256};
 
 use crate::ai::AiProvider;
 use crate::analysis::{analyze, daily_csv, weekly_csv};
+use crate::automation::{spawn_decision_cycle, AutomationRequest};
 use crate::error::{ApiError, FieldError};
 use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::legacy;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
-use crate::store::{to_api_error, CancelOutcome, ExperimentRecord, Store, StudyChildSpec};
+use crate::store::{
+    to_api_error, CancelOutcome, DecisionCycleRecord, DecisionStepRecord, ExperimentRecord, Store,
+    StudyChildSpec,
+};
 use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
 use aquapilot_domain::PlantTopology;
@@ -78,6 +82,11 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/watchdog", get(watchdog_status))
         .route("/api/v1/ai/explain", post(ai_explain))
         .route("/api/v1/ai/status", get(ai_status))
+        .route(
+            "/api/v1/ai/cycles",
+            post(create_ai_cycle).get(list_ai_cycles),
+        )
+        .route("/api/v1/ai/cycles/{id}", get(get_ai_cycle))
         .route("/api/v1/topologies/validate", post(validate_topology))
         .route(
             "/api/v1/experiments",
@@ -434,6 +443,154 @@ async fn ai_explain(
             )
         })??;
     Ok(Json(value))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AiCycleListQuery {
+    limit: Option<usize>,
+}
+
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default()
+}
+
+fn parse_optional_json(raw: &Option<String>) -> Value {
+    match raw {
+        Some(text) => serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.clone())),
+        None => Value::Null,
+    }
+}
+
+fn decision_cycle_view(record: &DecisionCycleRecord) -> Value {
+    json!({
+        "id": record.id,
+        "name": record.name,
+        "mode": record.mode,
+        "status": record.status,
+        "provider": record.provider,
+        "model": record.model,
+        "degraded": record.degraded,
+        "cycles_requested": record.cycles_requested,
+        "cycles_completed": record.cycles_completed,
+        "created_at": record.created_at,
+        "updated_at": record.updated_at,
+        "request": parse_optional_json(&Some(record.request_json.clone())),
+        "summary": parse_optional_json(&record.summary_json),
+        "error": record.error,
+    })
+}
+
+fn decision_step_view(step: &DecisionStepRecord) -> Value {
+    json!({
+        "id": step.id,
+        "cycle": step.cycle_index,
+        "stage": step.stage,
+        "status": step.status,
+        "action": parse_optional_json(&step.action_json),
+        "evidence": parse_optional_json(&step.evidence_json),
+        "reason": step.reason,
+        "created_at": step.created_at,
+    })
+}
+
+async fn create_ai_cycle(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: AutomationRequest = parse_request_json(&body, "AI decision cycle request")?;
+    let resolved = request
+        .resolve(&state.ai)
+        .map_err(ApiError::invalid_request)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let now = now_seconds();
+    let request_json = serde_json::to_string(&request)
+        .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
+    let record = DecisionCycleRecord {
+        id: id.clone(),
+        name: request.name.trim().to_owned(),
+        mode: request.mode.as_str().to_owned(),
+        status: "running".to_owned(),
+        provider: resolved.provider.clone(),
+        model: resolved.model.clone(),
+        degraded: false,
+        cycles_requested: request.cycles as i64,
+        cycles_completed: 0,
+        request_json,
+        summary_json: None,
+        error: None,
+        created_at: now,
+        updated_at: now,
+    };
+    state
+        .store
+        .create_decision_cycle(&record)
+        .map_err(to_api_error)?;
+    if let Err(error) = spawn_decision_cycle(
+        state.store.clone(),
+        state.ai.clone(),
+        record.clone(),
+        resolved,
+        auth.subject.clone(),
+    ) {
+        let _ = state.store.update_decision_cycle(
+            &id,
+            "failed",
+            0,
+            false,
+            None,
+            None,
+            None,
+            Some(&error),
+        );
+        return Err(ApiError::internal("AI_LOOP_SPAWN_FAILED", error));
+    }
+    let mut response = (StatusCode::ACCEPTED, Json(decision_cycle_view(&record))).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/ai/cycles/{id}")) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_ai_cycles(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let records = state
+        .store
+        .list_decision_cycles(limit)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(decision_cycle_view).collect::<Vec<_>>(),
+    })))
+}
+
+async fn get_ai_cycle(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_decision_cycle(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ApiError::not_found(format!("AI decision cycle {id} does not exist")))?;
+    let steps = state.store.list_decision_steps(&id).map_err(to_api_error)?;
+    let mut view = decision_cycle_view(&record);
+    view["steps"] = json!(steps.iter().map(decision_step_view).collect::<Vec<_>>());
+    Ok(Json(view))
 }
 
 async fn index() -> Response {
@@ -1416,7 +1573,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 19] = [
+const AUTH_READ_PATHS: [&str; 21] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -1426,6 +1583,8 @@ const AUTH_READ_PATHS: [&str; 19] = [
     "/api/v1/industrial/audit",
     "/api/v1/watchdog",
     "/api/v1/ai/status",
+    "/api/v1/ai/cycles",
+    "/api/v1/ai/cycles/{id}",
     "/api/v1/experiments",
     "/api/v1/experiments/{id}",
     "/api/v1/experiments/{id}/events",
@@ -1503,6 +1662,61 @@ fn openapi_document() -> Value {
                         "422": {"description": "Unknown field or question too long"},
                         "429": {"description": "Rate limit exceeded"}
                     }
+                }
+            },
+            "/api/v1/ai/cycles": {
+                "post": {
+                    "summary": "Start a simulation-only AI decision cycle: observe, estimate, forecast, plan, verify, execute (sim), audit, review",
+                    "description": "0.0.41 runs on the deterministic ASM2d / ASM2d-parallel digital twin. Each cycle executes only candidates that pass whitelist, hard-range, rate-limit, config-shape, simulation-budget and goal-compliance guardrails. Only one cycle may run at a time. No field write is performed.",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 128},
+                            "model": {"type": "string", "enum": ["asm2d", "asm2d-parallel"], "default": "asm2d"},
+                            "config": {"type": "object", "description": "Omit for the bundled A2O + PAC + tertiary default"},
+                            "goal": {"type": "object", "properties": {
+                                "name": {"type": "string"},
+                                "effluent_limits": {"type": "object", "properties": {"cod": {"type": "number", "default": 50}, "ss": {"type": "number", "default": 10}, "nh4_n": {"type": "number", "default": 5}, "tn": {"type": "number", "default": 15}, "tp": {"type": "number", "default": 0.5}}},
+                                "aeration_cap": {"type": ["number", "null"], "default": 36000, "description": "Cap on Σ(reactor.volume_m3 * reactor.kla_h); 0.0.41 aeration-load proxy, not a power meter"},
+                                "max_balance_residual_pct": {"type": ["number", "null"]}
+                            }},
+                            "mode": {"type": "string", "enum": ["explain", "advise", "auto"], "default": "auto"},
+                            "cycles": {"type": "integer", "minimum": 1, "maximum": 96, "default": 24},
+                            "cycle_min": {"type": "number", "minimum": 1, "maximum": 720, "default": 60},
+                            "warmup_min": {"type": "number", "minimum": 0, "maximum": 10080, "default": 1440},
+                            "dt_min": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1},
+                            "sample_every_min": {"type": "number", "exclusiveMinimum": 0},
+                            "sludge_days": {"type": "number", "default": 30},
+                            "sludge_dt_days": {"type": "number", "default": 0.002},
+                            "max_iterations": {"type": "integer", "minimum": 0, "maximum": 64, "default": 0},
+                            "relaxation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
+                            "initial_controls": {"type": "object", "description": "Optional overrides for do_setpoint / internal_recirc / ras_ratio / was_ratio / pac_dose"},
+                            "disturbance_amplitude": {"type": "number", "minimum": 0, "maximum": 0.3, "default": 0.08}
+                        }
+                    }}}},
+                    "responses": {
+                        "202": {"description": "Cycle accepted; Location points to the decision chain"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role (operator required)"},
+                        "409": {"description": "Another AI decision cycle is already running"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {
+                    "summary": "List AI decision cycles",
+                    "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {"200": {"description": "Newest decision cycles first"}}
+                }
+            },
+            "/api/v1/ai/cycles/{id}": {
+                "get": {
+                    "summary": "Decision cycle detail with full step chain for replay",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+                    "responses": {"200": {"description": "Cycle summary and ordered decision steps"}, "404": {"description": "Not found"}}
                 }
             },
             "/api/v1/topologies/validate": {
@@ -2958,6 +3172,7 @@ mod tests {
             "/api/v1/industrial/adapters".to_owned(),
             "/api/v1/watchdog".to_owned(),
             "/api/v1/ai/status".to_owned(),
+            "/api/v1/ai/cycles".to_owned(),
             "/api/metrics".to_owned(),
             "/api/snapshot".to_owned(),
             "/api/topology".to_owned(),
@@ -3217,6 +3432,114 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ai_cycle_requires_operator_and_runs_one_cycle_to_replayable_chain() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store.clone(), security, None);
+        let body = json!({
+            "name": "api-cycle",
+            "model": "asm2d",
+            "mode": "explain",
+            "cycles": 1,
+            "warmup_min": 60.0,
+            "cycle_min": 60.0
+        });
+        let raw = serde_json::to_vec(&body).expect("json");
+        let anonymous = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(raw.clone()))
+                    .expect("anon"),
+            )
+            .await
+            .expect("anon response");
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+        let viewer = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(raw.clone()))
+                    .expect("viewer"),
+            )
+            .await
+            .expect("viewer response");
+        assert_eq!(viewer.status(), StatusCode::FORBIDDEN);
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(raw))
+                    .expect("operator"),
+            )
+            .await
+            .expect("create response");
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let created = body_json(created).await;
+        let id = created["id"].as_str().expect("cycle id").to_owned();
+        assert_eq!(created["cycles_requested"], 1);
+        let mut detail = Value::Null;
+        for _ in 0..100 {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/ai/cycles/{id}"))
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("detail"),
+                )
+                .await
+                .expect("detail response");
+            assert_eq!(response.status(), StatusCode::OK);
+            detail = body_json(response).await;
+            if detail["status"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(detail["status"], "succeeded", "{detail}");
+        assert_eq!(detail["cycles_completed"], 1);
+        assert_eq!(detail["steps"].as_array().expect("steps").len(), 8);
+        assert_eq!(detail["steps"][0]["stage"], "observe");
+        assert_eq!(detail["steps"][7]["stage"], "review");
+        assert_eq!(detail["summary"]["simulation_only"], true);
+        assert_eq!(detail["summary"]["zero_violation_execution"], true);
+        let list = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/ai/cycles?limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list"),
+            )
+            .await
+            .expect("list response");
+        assert_eq!(list.status(), StatusCode::OK);
+        let list = body_json(list).await;
+        assert_eq!(list["items"].as_array().expect("items").len(), 1);
+        assert_eq!(list["items"][0]["id"], id);
+    }
+
+    #[tokio::test]
     async fn auth_required_reports_role_of_presented_token() {
         let open = build_router(Store::in_memory(2).expect("store"));
         let probe = open
@@ -3302,11 +3625,13 @@ mod tests {
             "data-tab=\"results\"",
             "data-tab=\"topology\"",
             "data-tab=\"studies\"",
+            "data-tab=\"ai\"",
             "data-tab=\"industrial\"",
             "data-tab-panel=\"run\"",
             "data-tab-panel=\"results\"",
             "data-tab-panel=\"topology\"",
             "data-tab-panel=\"studies\"",
+            "data-tab-panel=\"ai\"",
             "data-tab-panel=\"industrial\"",
             "id=\"metric-grid\"",
             "id=\"queue-list\"",
@@ -3315,6 +3640,11 @@ mod tests {
             "id=\"launch\"",
             "id=\"auth-banner\"",
             "id=\"auth-banner-btn\"",
+            "id=\"auth-dialog\"",
+            "id=\"auth-token-input\"",
+            "id=\"auth-token-save\"",
+            "id=\"auth-token-clear\"",
+            "id=\"auth-token-cancel\"",
             "id=\"stream-note\"",
             "id=\"study-create\"",
             "id=\"study-name\"",
@@ -3333,7 +3663,8 @@ mod tests {
             "function handleStreamEvent(",
             "function checkAuth(",
             "function refreshRole(",
-            "function promptToken(",
+            "function openTokenDialog(",
+            "function applyTokenFromDialog(",
             "function hasRole(",
             "function applyRoleGates(",
             "function streamNote(",
@@ -3348,6 +3679,13 @@ mod tests {
             "function armStudyCancel(",
             "async function createStudy(",
             "async function cancelStudy(",
+            "async function loadAiCycles(",
+            "async function loadAiDetail(",
+            "async function startAiCycle(",
+            "function renderAiCycleList(",
+            "function renderAiDetail(",
+            "function aiStepSummary(",
+            "function updateAiStartLabel(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }
@@ -3415,5 +3753,25 @@ mod tests {
             html.contains("authHeaders()"),
             "web console must send Authorization headers on authenticated calls"
         );
+        // 0.0.41: AI decision loop tab, replay of each cycle's eight stages,
+        // role-gated start, degraded badge and manual cycle navigation.
+        assert!(html.contains("AI 闭环"));
+        assert!(html.contains("/api/v1/ai/cycles"));
+        assert!(html.contains("data-ai-cycle="));
+        assert!(html.contains("data-ai-step="));
+        assert!(html.contains("data-ai-latest"));
+        assert!(html.contains("已降级 · 本地策略"));
+        assert!(html.contains("function aiActionText("));
+        assert!(html.contains("function aiStageLabel("));
+        assert!(html.contains("function aiStepStatusLabel("));
+        assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles({quiet: true});"));
+        assert!(html.contains("if (state.tab === \"ai\") loadAiCycles();"));
+        assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
+        assert!(html.contains("仅仿真；无可行候选时会保持当前控制并告警，不会执行越界动作。"));
+        assert!(
+            !html.contains("window.prompt("),
+            "token entry must use the inline dialog, not a blocking prompt"
+        );
+        assert!(html.contains("Bearer Token 已保存到本会话"));
     }
 }

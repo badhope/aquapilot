@@ -38,6 +38,15 @@
 > - 界面状态文案已中文化（排队中/运行中/已完成/部分完成/已取消/取消中 等），排障与脚本请认 DOM 的 `data-status` 或 `title="原始状态：…"`，不要按中文文案匹配；API/SSE 仍返回 raw status。
 > - 研究取消只影响该研究的子实验，不会取消“运行实验”页签里单独提交的实验；临时占队列的重型实验用完请用 `POST /api/v1/experiments/{id}/cancel` 收掉（operator）。
 
+> **0.0.41 值班补充**
+>
+> - 「AI 闭环」页签只做**仿真内**决策：`summary.simulation_only=true`、`field_write=false`，不会写 OPC UA/Modbus/MQTT 现场点位。要真正自动写现场，等 0.0.46 的安全执行器。
+> - 一次只允许一个决策周期在跑；第二个提交返回 409 `DECISION_CYCLE_BUSY`。服务重启会把遗留 `running` 周期标 `failed`（步骤仍可回放），需要重新提交，不要把它当成功。
+> - 远端 LLM 连不上/超时/返回非法 index 时，周期不会失败：summary 标 `degraded=true`，`fallback_reason` 写错误原因（只含 URL 与原因，不含 key），后续周期走本地确定性策略。界面徽标显示“已降级 · 本地策略”；排障先看 `GET /api/v1/ai/cycles/{id}` 的 `fallback_reason`。
+> - 0.0.41 的“曝气负荷”是 `Σ(反应池体积×KLa)` 代理指标，不是电表；目标不满足时保持当前控制并告警，不会越界执行。`estimate` 直接读数字孪生终态，不含传感器噪声/偏置（0.0.43 才补状态估计）。
+> - 启动闭环需要 operator，读列表/回放需要 viewer；viewer 界面启动按钮禁用是预期行为。Token 改在内联对话框填写，仍只存当前标签页 sessionStorage。
+> - 24 周期验收参考：默认配置（A2O + PAC + 三级过滤，1440 预热 + 60 分/周期）本地策略约数秒完成；不同硬件时长不同，不要据此设死超时。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

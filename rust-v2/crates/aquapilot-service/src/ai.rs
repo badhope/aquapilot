@@ -80,6 +80,19 @@ impl AiProvider {
         })
     }
 
+    pub fn remote_configured(&self) -> bool {
+        self.remote.is_some()
+    }
+
+    /// Ask the configured OpenAI-compatible endpoint for a plan choice or review.
+    /// Blocking; callers offload it from async workers and fall back on error.
+    pub fn consult(&self, system: &str, user: &str) -> Result<String, String> {
+        let remote = self.remote.as_ref().ok_or_else(|| {
+            "remote LLM is not configured (AQUAPILOT_AI_BASE_URL is unset)".to_owned()
+        })?;
+        call_remote_chat(remote, &self.model, system, user)
+    }
+
     pub fn explain(
         &self,
         experiment_id: &str,
@@ -181,6 +194,15 @@ fn call_remote(
     });
     let system = "你是污水处理厂的运行分析助手。只依据给出的评分卡与告警证据回答，不编造未给出的指标、BOD、能耗或设备状态。先给结论，再给证据、可能原因和下一步；中文，简洁。";
     let user = format!("实验证据（JSON）：\n{}", evidence);
+    call_remote_chat(remote, model, system, &user)
+}
+
+fn call_remote_chat(
+    remote: &RemoteConfig,
+    model: &str,
+    system: &str,
+    user: &str,
+) -> Result<String, String> {
     let body = json!({
         "model": model,
         "temperature": 0.2,

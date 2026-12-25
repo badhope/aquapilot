@@ -13,6 +13,7 @@
 pub mod ai;
 pub mod analysis;
 pub mod api;
+pub mod automation;
 pub mod error;
 pub mod gateway;
 pub mod industrial;

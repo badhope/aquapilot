@@ -217,7 +217,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
 /* ---------- queue / studies ---------- */
 .queue-list{display:flex;flex-direction:column;gap:8px}
-.queue-item{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:11px 12px;cursor:pointer;transition:all .15s ease;min-height:48px;min-width:0}
+.queue-item{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:11px 12px;cursor:pointer;transition:all .15s ease;min-height:48px;min-width:0;width:100%;text-align:left;font:inherit;color:inherit}
 .queue-item:hover{border-color:#9fc5b8;background:#f8fffc}
 .queue-item.active{border-color:var(--teal);background:var(--teal-soft)}
 .queue-item .q-name{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
@@ -252,6 +252,52 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .study-objectives-line span{background:#f3f8f5;border:1px solid var(--line);border-radius:8px;padding:4px 9px;color:var(--muted)}
 .study-objectives-line.muted{color:var(--muted)}
 .stream-note{margin-left:10px;font-size:13.5px;color:#a16207}
+
+
+  .auth-dialog{border:none;border-radius:18px;padding:24px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 70px rgba(8,30,27,.28);color:var(--ink);background:#fff}
+  .auth-dialog::backdrop{background:rgba(8,30,27,.46);backdrop-filter:blur(2px)}
+  .auth-dialog h3{margin:0 0 6px;font-size:19px}
+  .auth-dialog input{width:100%;margin:14px 0 18px}
+  .auth-dialog .dialog-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+
+  /* ---------- AI decision loop ---------- */
+.ai-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:4px}
+.ai-launch-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+.ai-launch-actions .btn{min-width:210px}
+.ai-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:22px;align-items:start}
+.ai-detail{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ai-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ai-head strong{font-size:20px;line-height:1.35}
+.ai-head-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:600;background:#f3f8f5;border:1px solid var(--line);color:var(--muted)}
+.ai-badge.warn{background:var(--amber-soft);border-color:#f0d9a8;color:#8a4b05}
+.ai-badge.good{background:#e9f7ed;border-color:#b9dfc9;color:#157347}
+.ai-badge.bad{background:var(--red-soft);border-color:#efc2b8;color:var(--red)}
+.ai-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ai-stat{border:1px solid var(--line);border-radius:12px;background:#fff;padding:11px 13px}
+.ai-stat span{display:block;font-size:13px;color:var(--muted)}
+.ai-stat b{display:block;margin-top:3px;font-family:var(--mono);font-size:20px;color:var(--ink)}
+.ai-stat b small{font-size:12.5px;color:var(--faint);font-weight:400}
+.ai-goal{font-size:14px;color:var(--muted);line-height:1.6;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ai-cycle-nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ai-cycle-nav .control{height:44px;width:auto;min-width:150px;padding:0 12px}
+.ai-cycle-summary{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.ai-cycle-summary .row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:14.5px;color:var(--muted)}
+.ai-cycle-summary .row strong{color:var(--ink);font-size:15.5px}
+.ai-step{border:1px solid var(--line);border-radius:14px;background:#fff;padding:13px 15px;display:flex;flex-direction:column;gap:6px}
+.ai-step-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-step-no{width:24px;height:24px;border-radius:50%;background:var(--teal-soft);color:var(--teal);display:grid;place-items:center;font-family:var(--mono);font-size:12.5px;font-weight:700;flex:none}
+.ai-step-title{font-size:15.5px;font-weight:650}
+.ai-step-status{margin-left:auto;font-family:var(--mono);font-size:12.5px;border-radius:999px;padding:2px 9px;background:#f1f5f4;color:var(--muted)}
+.ai-step-status.ok{background:#e9f7ed;color:#157347}
+.ai-step-status.warning,.ai-step-status.blocked{background:var(--amber-soft);color:#8a4b05}
+.ai-step-status.error{background:var(--red-soft);color:var(--red)}
+.ai-step-status.skipped{background:#f1f5f4;color:#64748b}
+.ai-step-reason{font-size:14.5px;line-height:1.65;color:var(--ink)}
+.ai-step-detail{font-size:13.5px;line-height:1.65;color:var(--muted)}
+.ai-step details{margin-top:2px}
+.ai-step summary{cursor:pointer;font-size:13px;color:var(--faint)}
+.ai-step pre{margin:8px 0 0;padding:10px 12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;font-family:var(--mono);font-size:12px;line-height:1.55;overflow:auto;max-height:280px;white-space:pre-wrap;word-break:break-word}
 
 /* ---------- industrial gateway ---------- */
 .gw-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
@@ -461,7 +507,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .results-side{position:static}
   .gw-grid{grid-template-columns:1fr}
   .studies-grid{grid-template-columns:1fr}
+  .ai-grid{grid-template-columns:1fr}
   .study-create-grid{grid-template-columns:1fr 1fr}
+  .ai-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .topo-extras{grid-template-columns:1fr}
   .inspector-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .inspector-grid .span3{grid-column:span 3}
@@ -490,6 +538,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .stage-title{font-size:25px}
   .score-grade{font-size:30px}
   .study-create-grid{grid-template-columns:1fr}
+  .ai-form-grid{grid-template-columns:1fr}
+  .ai-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .variant-row{grid-template-columns:1fr 1fr}
   .variant-cell.name{grid-column:1 / -1}
   .objective-row{grid-template-columns:1fr 1fr}
@@ -512,6 +562,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="results">实验结果</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="topology">工艺编排</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="studies">批量研究</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="ai">AI 闭环</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="industrial">工业网关</button>
   </nav>
   <div class="top-spacer"></div>
@@ -529,6 +580,17 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <span>服务已启用访问令牌（Bearer Token），当前浏览器会话还没有填写有效 Token，数据接口会返回 401。</span>
   <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
 </div>
+
+<dialog class="auth-dialog" id="auth-dialog" aria-label="设置访问令牌">
+  <h3>设置访问令牌</h3>
+  <p class="hint" style="margin:0">令牌只保存在当前浏览器会话（sessionStorage），关闭标签页后清除；不会写入本地存储或服务端日志。</p>
+  <input type="password" id="auth-token-input" class="control" autocomplete="off" placeholder="粘贴 Bearer Token" aria-label="Bearer Token">
+  <div class="dialog-actions">
+    <button class="btn ghost" id="auth-token-cancel" type="button">取消</button>
+    <button class="btn ghost" id="auth-token-clear" type="button">清除 Token</button>
+    <button class="btn primary" id="auth-token-save" type="button">保存并重新加载</button>
+  </div>
+</dialog>
 
 <main class="workspace">
 
@@ -745,6 +807,44 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     </div>
   </section>
 
+  <!-- ====================== AI 闭环 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
+    <div class="page-head">
+      <h2>AI 闭环</h2>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；0.0.41 只做仿真内执行，不写现场控制器。</p>
+    </div>
+
+    <section class="card ai-launch" id="ai-launch">
+      <div class="card-step"><h3>发起无人值守闭环</h3><span class="card-note" id="ai-loop-provider">—</span></div>
+      <div class="ai-form-grid">
+        <div class="field"><label for="ai-cycles">周期数</label><input id="ai-cycles" class="control mono" type="number" min="1" max="96" value="24"></div>
+        <div class="field"><label for="ai-cycle-min">每周期时长（分钟）</label><input id="ai-cycle-min" class="control mono" type="number" min="1" max="720" value="60"></div>
+        <div class="field"><label for="ai-warmup-min">预热（分钟）</label><input id="ai-warmup-min" class="control mono" type="number" min="0" max="10080" value="1440"></div>
+        <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
+        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行（仿真内）</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
+        <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
+      </div>
+      <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
+      <div class="ai-launch-actions">
+        <button class="btn primary" id="ai-start" type="button">启动 24 周期闭环</button>
+        <span class="hint" id="ai-start-note" style="margin:0">仅仿真；无可行候选时会保持当前控制并告警，不会执行越界动作。</span>
+      </div>
+    </section>
+
+    <div class="ai-grid">
+      <section class="card">
+        <div class="card-step"><h3>最近闭环</h3><span class="card-note" id="ai-cycle-tag">—</span></div>
+        <div class="queue-list" id="ai-cycle-list"><div class="empty">加载中…</div></div>
+      </section>
+
+      <section class="card">
+        <div class="card-step"><h3>决策链回放</h3><span class="card-note" id="ai-replay-tag">—</span></div>
+        <p class="hint" id="ai-replay-empty" style="margin-top:0">从左侧选择一个闭环，逐周期查看 8 个阶段。</p>
+        <div class="ai-detail hidden" id="ai-detail"></div>
+      </section>
+    </div>
+  </section>
+
   <!-- ====================== 工业网关 ====================== -->
   <section class="tab-panel hidden" data-tab-panel="industrial" role="tabpanel" aria-label="工业网关">
     <div class="page-head">
@@ -851,6 +951,15 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     role: null,
     studyBusy: false,
     studyCancelling: false,
+    aiCycles: [],
+    aiCycleId: null,
+    aiDetail: null,
+    aiDetailId: null,
+    aiDetailSeq: 0,
+    aiViewCycle: null,
+    aiFollowLatest: true,
+    aiBusy: false,
+    aiPollTimer: null,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -972,8 +1081,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return STATUS_LABELS[status] || String(status ?? "—");
   }
 
-  const TAB_NAMES = ["run", "results", "topology", "studies", "industrial"];
-  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", industrial: "工业网关"};
+  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "industrial"];
+  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", industrial: "工业网关"};
 
   function switchTab(name, options = {}) {
     if (!TAB_NAMES.includes(name)) name = "run";
@@ -992,6 +1101,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "studies" && state.booted) renderStudyBase();
+    if (name === "ai" && state.booted) loadAiCycles({quiet: true});
   }
 
   function markQueueActive(id) {
@@ -1102,6 +1212,12 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (studyCancel) {
       studyCancel.disabled = !canOperate || state.studyCancelling === true;
       studyCancel.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，取消研究需要 operator`;
+    }
+    const aiStart = $("#ai-start");
+    if (aiStart) {
+      aiStart.disabled = state.aiBusy === true || !canOperate;
+      aiStart.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，启动 AI 闭环需要 operator`;
+      updateAiStartLabel();
     }
   }
 
@@ -2641,13 +2757,25 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
-  function promptToken() {
-    const current = sessionStorage.getItem("aquapilot-token") || "";
-    const token = window.prompt("Bearer Token（服务端启用鉴权时填写；留空清除）", current);
-    if (token === null) return;
-    if (token.trim()) sessionStorage.setItem("aquapilot-token", token.trim());
+  function openTokenDialog() {
+    const dialog = $("#auth-dialog");
+    const input = $("#auth-token-input");
+    if (!dialog || !input) return;
+    input.value = sessionStorage.getItem("aquapilot-token") || "";
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    input.focus();
+    input.select();
+  }
+
+  function applyTokenFromDialog(clear) {
+    const input = $("#auth-token-input");
+    const token = clear ? "" : String(input?.value || "").trim();
+    if (token) sessionStorage.setItem("aquapilot-token", token);
     else sessionStorage.removeItem("aquapilot-token");
-    toast(token.trim() ? "Bearer Token 已保存到本会话，正在重新加载…" : "Bearer Token 已清除，正在重新加载…");
+    const dialog = $("#auth-dialog");
+    if (dialog && typeof dialog.close === "function") dialog.close();
+    toast(token ? "Bearer Token 已保存到本会话，正在重新加载…" : "Bearer Token 已清除，正在重新加载…");
     setTimeout(() => location.reload(), 350);
   }
 
@@ -3640,8 +3768,12 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
-    $("#set-token").addEventListener("click", promptToken);
-    $("#auth-banner-btn").addEventListener("click", promptToken);
+    $("#set-token").addEventListener("click", openTokenDialog);
+    $("#auth-banner-btn").addEventListener("click", openTokenDialog);
+    $("#auth-token-save").addEventListener("click", () => applyTokenFromDialog(false));
+    $("#auth-token-clear").addEventListener("click", () => applyTokenFromDialog(true));
+    $("#auth-token-cancel").addEventListener("click", () => { $("#auth-dialog")?.close(); });
+    $("#auth-token-input").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); applyTokenFromDialog(false); } });
     window.addEventListener("focus", () => refreshRole({announce: true}));
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshRole({announce: true}); });
     window.addEventListener("hashchange", () => {
@@ -3894,9 +4026,301 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   async function loadAiStatus() {
     try {
       const info = await api("/api/v1/ai/status");
-      $("#ai-provider").textContent = `${info.provider} · ${info.model}`;
-      $("#ai-provider").title = info.note || "";
+      const label = `${info.provider} · ${info.model}`;
+      for (const id of ["#ai-provider", "#ai-loop-provider"]) {
+        const node = $(id);
+        if (!node) continue;
+        node.textContent = label;
+        node.title = info.note || "";
+      }
     } catch (_) {}
+  }
+
+
+  function aiStageLabel(stage) {
+    return ({observe: "观察", estimate: "估计", forecast: "预测", plan: "规划", verify: "护栏校验", execute: "执行", audit: "审计", review: "复盘"})[stage] || stage || "—";
+  }
+
+  function aiStepStatusLabel(status) {
+    return ({ok: "完成", warning: "告警", blocked: "已拦截", error: "失败", skipped: "跳过"})[status] || String(status || "—");
+  }
+
+  function aiStepStatusClass(status) {
+    return ({ok: "ok", warning: "warning", blocked: "blocked", error: "error", skipped: "skipped"})[status] || "";
+  }
+
+  function aiSourceLabel(source) {
+    return ({llm: "远端 LLM", "local-policy": "本地确定性策略", "local-fallback": "LLM 不可用 · 本地回退", "local-guardrail-fallback": "护栏拦截 · 本地回退", hold: "保持当前控制"})[source] || source || "—";
+  }
+
+  function aiActionText(control, previous, target) {
+    const labels = {do_setpoint: "好氧区 DO 设定", internal_recirc: "内回流比", ras_ratio: "RAS 回流比", was_ratio: "WAS 排放比", pac_dose: "PAC 投加量"};
+    if (!control) return "保持当前控制";
+    const name = labels[control] || control;
+    if (previous == null || target == null) return name;
+    return `${name} ${fmt(previous, 3)} → ${fmt(target, 3)}`;
+  }
+
+  function updateAiStartLabel() {
+    const btn = $("#ai-start");
+    if (!btn) return;
+    const cycles = Math.max(1, Math.min(96, Math.round(num($("#ai-cycles")?.value, 24))));
+    btn.textContent = state.aiBusy ? "启动中…" : `启动 ${cycles} 周期闭环`;
+  }
+
+  function renderAiCycleList() {
+    const list = state.aiCycles || [];
+    const el = $("#ai-cycle-list");
+    if (!el) return;
+    const tag = $("#ai-cycle-tag");
+    if (tag) tag.textContent = list.length ? `共 ${list.length} 条` : "—";
+    if (!list.length) {
+      el.innerHTML = `<div class="empty">还没有闭环记录<small>设好周期和边界后点上方“启动”</small></div>`;
+      return;
+    }
+    el.innerHTML = list.map((item) => `
+      <button class="queue-item ${item.id === state.aiCycleId ? "active" : ""}" type="button" data-ai-cycle="${esc(item.id)}">
+        <span class="q-name" title="${esc(item.name)}">${esc(item.name)}</span>
+        <span class="q-time">${Number(item.cycles_completed) || 0}/${Number(item.cycles_requested) || 0}</span>
+        <span class="status-pill ${statusClass(item.status)}" data-status="${esc(item.status)}" title="原始状态：${esc(item.status)}"><span class="dot"></span><span>${esc(statusLabel(item.status))}</span></span>
+      </button>`).join("");
+  }
+
+  async function loadAiCycles(options = {}) {
+    try {
+      const data = await api("/api/v1/ai/cycles?limit=20");
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.aiCycles = items;
+      if (state.aiCycleId && !items.some((item) => item.id === state.aiCycleId)) {
+        state.aiCycleId = items[0]?.id || null;
+        state.aiDetail = null;
+        state.aiDetailId = null;
+        state.aiViewCycle = null;
+      }
+      if (!state.aiCycleId && items.length) {
+        state.aiCycleId = items[0].id;
+        state.aiDetail = null;
+        state.aiDetailId = null;
+        state.aiViewCycle = null;
+      }
+      renderAiCycleList();
+      if (state.tab !== "ai" || options.quiet) return;
+      if (state.aiCycleId && (!state.aiDetail || state.aiDetail.id !== state.aiCycleId)) {
+        await loadAiDetail(state.aiCycleId);
+      }
+    } catch (error) {
+      const el = $("#ai-cycle-list");
+      if (el) el.innerHTML = `<div class="empty">读取失败<small>${esc(error.message)}</small></div>`;
+    }
+  }
+
+  async function selectAiCycle(id) {
+    if (!id) return;
+    state.aiCycleId = id;
+    state.aiDetail = null;
+    state.aiDetailId = null;
+    state.aiViewCycle = null;
+    state.aiFollowLatest = true;
+    renderAiCycleList();
+    await loadAiDetail(id);
+  }
+
+  async function loadAiDetail(id) {
+    if (!id) return;
+    if (state.aiPollTimer) { clearTimeout(state.aiPollTimer); state.aiPollTimer = null; }
+    const seq = ++state.aiDetailSeq;
+    try {
+      const data = await api(`/api/v1/ai/cycles/${encodeURIComponent(id)}`);
+      if (seq !== state.aiDetailSeq || state.aiCycleId !== id) return;
+      if (state.aiDetailId !== id) {
+        state.aiDetailId = id;
+        state.aiViewCycle = null;
+        state.aiFollowLatest = true;
+      }
+      state.aiDetail = data;
+      const total = Math.max(1, Number(data.cycles_completed) || 0);
+      if (state.aiViewCycle == null || state.aiFollowLatest || state.aiViewCycle > total) state.aiViewCycle = total;
+      renderAiDetail();
+      if (data.status === "running") {
+        if (state.tab === "ai") state.aiPollTimer = setTimeout(() => loadAiDetail(id), 2200);
+      } else {
+        loadAiCycles({quiet: true});
+      }
+    } catch (error) {
+      const detail = $("#ai-detail");
+      if (detail && seq === state.aiDetailSeq) {
+        $("#ai-replay-empty")?.classList.remove("hidden");
+        detail.classList.add("hidden");
+        $("#ai-replay-empty").innerHTML = `读取决策链失败：${esc(error.message)}`;
+      }
+    }
+  }
+
+  function aiStepSummary(step) {
+    const ev = (step && step.evidence) || {};
+    switch (step.stage) {
+      case "observe": {
+        const outcome = ev.outcome || {};
+        const tail = outcome.feasible ? "满足目标" : `越界：${(outcome.violations || []).join("；") || "—"}`;
+        return `流量系数 ${fmt(ev.flow_factor, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)} · ${tail}`;
+      }
+      case "estimate":
+        return `方法：${ev.method || "—"}；0.0.41 的数字孪生观测不含传感器噪声与偏置。`;
+      case "forecast":
+        return `预测窗口 ${fmt(ev.horizon_min, 0)} 分钟；预测成本 ${fmt(ev.predicted?.cost, 5)}。`;
+      case "plan":
+        return `候选 ${(ev.candidates || []).length} 个 · 可行 ${(ev.feasible_indexes || []).length} 个 · 来源 ${aiSourceLabel(ev.selection_source)} · 选中 #${ev.selected_index ?? "—"}`;
+      case "verify":
+        return `护栏：${ev.guardrail?.passed ? "全部通过" : "未通过"}${ev.fallback_used ? "；已回退到本地可行候选" : ""}`;
+      case "execute":
+        return `执行：${ev.executed ? "是（仿真内）" : "否"} · 写入现场：否${ev.error ? ` · 错误：${ev.error}` : ""}`;
+      case "audit":
+        return `审计序号 ${ev.audit_seq ?? "—"} · 哈希 ${String(ev.audit_hash || "—").slice(0, 18)}…`;
+      case "review":
+        return String(ev.review || step.reason || "—");
+      default:
+        return "";
+    }
+  }
+
+  function renderAiDetail() {
+    const d = state.aiDetail;
+    const detail = $("#ai-detail");
+    const empty = $("#ai-replay-empty");
+    if (!d || !detail) return;
+    const s = d.summary && typeof d.summary === "object" ? d.summary : {};
+    const req = d.request && typeof d.request === "object" ? d.request : {};
+    const goal = req.goal || s.goal || {};
+    const limits = goal.effluent_limits || {};
+    const completed = Math.max(0, Number(d.cycles_completed) || 0);
+    const total = Math.max(1, completed);
+    const view = Math.min(total, Math.max(1, Number(state.aiViewCycle) || total));
+    state.aiViewCycle = view;
+    const steps = (d.steps || []).filter((step) => Number(step.cycle) === view);
+    const cs = (s.cycle_summaries || []).find((item) => Number(item.cycle) === view);
+    const degraded = d.degraded === true || s.degraded === true;
+    const running = d.status === "running";
+    const modeLabel = ({auto: "自动执行（仿真内）", advise: "只给建议", explain: "只做解释"})[d.mode] || d.mode || "—";
+    const providerBadge = degraded
+      ? `<span class="ai-badge warn" title="${esc(s.fallback_reason || "远端 LLM 不可用，已自动回退本地策略")}">已降级 · 本地策略</span>`
+      : d.provider === "local-policy"
+        ? `<span class="ai-badge">本地确定性策略</span>`
+        : `<span class="ai-badge good">远端 LLM</span>`;
+    const cap = goal.aeration_cap;
+    const goalText = `目标：${goal.name || "GB18918 一级 A"} · COD≤${fmt(limits.cod ?? 50, 0)} / SS≤${fmt(limits.ss ?? 10, 0)} / NH4-N≤${fmt(limits.nh4_n ?? 5, 1)} / TN≤${fmt(limits.tn ?? 15, 1)} / TP≤${fmt(limits.tp ?? 0.5, 2)}${cap ? ` · 曝气负荷≤${fmt(cap, 0)}` : ""}`;
+    const cycleOptions = Array.from({length: total}, (_, index) => {
+      const value = index + 1;
+      return `<option value="${value}" ${value === view ? "selected" : ""}>第 ${value} 周期${running && value === total && completed === 0 ? "（进行中）" : ""}</option>`;
+    }).join("");
+    const stats = running && !s.cycles_completed
+      ? `<div class="ai-stats"><div class="ai-stat"><span>运行进度</span><b>${completed}<small>/${esc(d.cycles_requested)} 周期</small></b></div><div class="ai-stat"><span>当前阶段</span><b>${esc(aiStageLabel(steps[steps.length - 1]?.stage))}</b></div><div class="ai-stat"><span>执行边界</span><b>仅仿真</b></div></div>`
+      : `<div class="ai-stats">
+          <div class="ai-stat"><span>周期</span><b>${completed}<small>/${esc(d.cycles_requested)}</small></b></div>
+          <div class="ai-stat"><span>已执行动作</span><b>${s.executed_actions ?? "—"}<small>仿真内</small></b></div>
+          <div class="ai-stat"><span>控制变更</span><b>${s.control_changes ?? "—"}<small>次</small></b></div>
+          <div class="ai-stat"><span>护栏拦截</span><b>${s.guardrail_blocks ?? 0}<small>回退 ${s.guardrail_fallbacks ?? 0}</small></b></div>
+          <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>${s.zero_violation_execution === false ? "需复核" : "通过"}</small></b></div>
+          <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>周期 · LLM ${s.llm_cycles ?? 0} 次</small></b></div>
+        </div>`;
+    let cycleBlock = "";
+    if (cs) {
+      const base = cs.baseline || {};
+      const outcome = cs.outcome || {};
+      cycleBlock = `<div class="ai-cycle-summary">
+        <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
+        <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value))}</div>
+        <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
+        <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
+      </div>`;
+    }
+    const stepCards = steps.length
+      ? steps.map((step, index) => {
+          const detailText = aiStepSummary(step);
+          const raw = JSON.stringify({action: step.action, evidence: step.evidence}, null, 2);
+          return `<div class="ai-step">
+            <div class="ai-step-top">
+              <span class="ai-step-no">${index + 1}</span>
+              <span class="ai-step-title">${esc(aiStageLabel(step.stage))}</span>
+              <span class="ai-step-status ${aiStepStatusClass(step.status)}">${esc(aiStepStatusLabel(step.status))}</span>
+            </div>
+            <div class="ai-step-reason">${esc(step.reason || "—")}</div>
+            <div class="ai-step-detail">${esc(detailText)}</div>
+            <details><summary>查看证据 JSON</summary><pre>${esc(raw)}</pre></details>
+          </div>`;
+        }).join("")
+      : `<div class="empty">这一周期还没有步骤记录<small>${running ? "闭环正在运行，稍后自动刷新" : "步骤数据为空"}</small></div>`;
+    empty?.classList.add("hidden");
+    detail.classList.remove("hidden");
+    detail.innerHTML = `
+      <div class="ai-head">
+        <div>
+          <strong>${esc(d.name)}</strong>
+          <div class="ai-goal" style="margin-top:8px">${esc(goalText)}</div>
+        </div>
+        <div class="ai-head-meta">
+          <span class="status-pill ${statusClass(d.status)}" data-status="${esc(d.status)}" title="原始状态：${esc(d.status)}"><span class="dot"></span><span>${esc(statusLabel(d.status))}</span></span>
+          <span class="ai-badge">${esc(modeLabel)}</span>
+          ${providerBadge}
+          <span class="ai-badge mono">${esc(d.provider)} · ${esc(d.model)}</span>
+        </div>
+      </div>
+      ${stats}
+      ${degraded ? `<div class="ai-goal">降级原因：${esc(s.fallback_reason || "远端 LLM 超时或不可用，已自动回退本地确定性策略；闭环未中断。")}</div>` : ""}
+      ${d.error ? `<div class="ai-goal">失败原因：${esc(d.error)}</div>` : ""}
+      <div class="ai-cycle-nav">
+        <button class="btn ghost" type="button" data-ai-step="-1" ${view <= 1 ? "disabled" : ""}>← 上一周期</button>
+        <select id="ai-cycle-select" class="control" aria-label="选择回放周期">${cycleOptions}</select>
+        <button class="btn ghost" type="button" data-ai-step="1" ${view >= total ? "disabled" : ""}>下一周期 →</button>
+        <button class="btn ghost" type="button" data-ai-latest>最新周期</button>
+        <span class="hint" style="margin:0">${running ? `运行中 ${completed}/${esc(d.cycles_requested)}` : `共 ${completed} 个周期 · 每周期 8 个阶段`}</span>
+      </div>
+      ${cycleBlock}
+      <div class="ai-cycle-steps" style="display:flex;flex-direction:column;gap:10px">${stepCards}</div>`;
+    const replayTag = $("#ai-replay-tag");
+    if (replayTag) replayTag.textContent = `第 ${view} 周期 · ${steps.length} 步`;
+  }
+
+  async function startAiCycle() {
+    if (state.aiBusy) return;
+    state.aiBusy = true;
+    applyRoleGates();
+    try {
+      const cycles = Math.max(1, Math.min(96, Math.round(num($("#ai-cycles").value, 24))));
+      const cycleMin = Math.max(1, Math.min(720, num($("#ai-cycle-min").value, 60)));
+      const warmupMin = Math.max(0, Math.min(10080, num($("#ai-warmup-min").value, 1440)));
+      const capRaw = num($("#ai-aeration-cap").value, 36000);
+      const mode = $("#ai-mode").value || "auto";
+      const nameInput = $("#ai-name");
+      let name = (nameInput?.value || "").trim();
+      if (!name || /^GB18918 一级 A · \d+ 周期$/.test(name)) {
+        name = `GB18918 一级 A · ${cycles} 周期`;
+        if (nameInput) nameInput.value = name;
+      }
+      const body = {
+        name,
+        model: "asm2d",
+        mode,
+        cycles,
+        cycle_min: cycleMin,
+        warmup_min: warmupMin,
+        goal: {name: "GB18918 一级 A + 曝气负荷上限", ...(capRaw > 0 ? {aeration_cap: capRaw} : {aeration_cap: null})},
+        disturbance_amplitude: 0.08,
+      };
+      const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
+      state.aiCycleId = created.id;
+      state.aiDetail = null;
+      state.aiDetailId = null;
+      state.aiViewCycle = null;
+      state.aiFollowLatest = true;
+      await loadAiCycles({quiet: true});
+      await loadAiDetail(created.id);
+      toast(`AI 闭环已启动：${cycles} 个周期，仅仿真执行`);
+    } catch (error) {
+      toast(`启动 AI 闭环失败：${error.message}`, "error");
+    } finally {
+      state.aiBusy = false;
+      applyRoleGates();
+    }
   }
 
   async function init() {
@@ -3910,6 +4334,34 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     $("#gw-write").addEventListener("click", writeIndustrial);
     $("#ai-explain").addEventListener("click", explainExperiment);
     $("#gw-point").addEventListener("change", renderIndustrial);
+    $("#ai-start").addEventListener("click", startAiCycle);
+    $("#ai-cycles").addEventListener("input", updateAiStartLabel);
+    $("#ai-cycle-list").addEventListener("click", (event) => {
+      const item = event.target.closest("[data-ai-cycle]");
+      if (item) selectAiCycle(item.dataset.aiCycle);
+    });
+    $("#ai-detail").addEventListener("click", (event) => {
+      const stepBtn = event.target.closest("[data-ai-step]");
+      if (stepBtn) {
+        const total = Math.max(1, Number(state.aiDetail?.cycles_completed) || 0);
+        state.aiViewCycle = Math.min(total, Math.max(1, (Number(state.aiViewCycle) || total) + Number(stepBtn.dataset.aiStep)));
+        state.aiFollowLatest = state.aiViewCycle >= total;
+        renderAiDetail();
+        return;
+      }
+      if (event.target.closest("[data-ai-latest]")) {
+        state.aiFollowLatest = true;
+        state.aiViewCycle = Math.max(1, Number(state.aiDetail?.cycles_completed) || 1);
+        renderAiDetail();
+      }
+    });
+    $("#ai-detail").addEventListener("change", (event) => {
+      if (event.target.id === "ai-cycle-select") {
+        state.aiViewCycle = Number(event.target.value) || 1;
+        state.aiFollowLatest = false;
+        renderAiDetail();
+      }
+    });
     let initialTab = "run";
     try { initialTab = location.hash.replace("#", "") || sessionStorage.getItem("aquapilot-tab") || "run"; } catch (_) { initialTab = location.hash.replace("#", "") || "run"; }
     switchTab(initialTab, {keepHash: true, keepScroll: true});
@@ -3917,6 +4369,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     state.booted = true;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
+    if (state.tab === "ai") loadAiCycles();
     pollHealth();
     refreshQueue();
     refreshStudies();
@@ -3924,6 +4377,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     setInterval(refreshQueue, 12000);
     setInterval(refreshStudies, 12000);
     setInterval(() => loadIndustrial(), 10000);
+    setInterval(() => { if (state.tab === "ai") loadAiCycles({quiet: true}); }, 10000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 

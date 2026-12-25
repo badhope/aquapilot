@@ -57,6 +57,12 @@
 > - **状态中文化**：`STATUS_LABELS`/`statusLabel()` 把 `idle/queued/running/cancelling/succeeded/partial/failed/cancelled/empty` 显示为 `待运行/排队中/运行中/取消中/已完成/部分完成/失败/已取消/空`，用于实验结果状态、最近实验队列、研究列表与研究详情；DOM 仍保留 `data-status="{raw}"` 与 `title="原始状态：{raw}"`。
 > - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `study-base-preset`/`study-duration-days`、`statusLabel(`/`studyDefaultsForModel(`/`studyBaseRuntime(`/`armStudyCancel(`/`cancelStudy(` 及 0.0.40 行为断言；新增 `study_cancel_requires_operator_and_cancels_children`；`cargo test --workspace` 159 passed；release 0.0.40 实机验过：基准切换不改运行实验、草稿恢复、自选基准建研究、运行中/排队中两步确认取消、viewer 禁用取消、四处中文状态、390 px CDP 单列无横向溢出。截图：`docs/screenshots/v2-ui-audit-0.0.40-study-base-form.png`、`v2-ui-audit-0.0.40-study-queued-cancel.png`、`v2-ui-audit-0.0.40-cancel-armed.png`、`v2-ui-audit-0.0.40-study-cancelled.png`、`v2-ui-audit-0.0.40-viewer-cancel-gated.png`、`v2-ui-audit-0.0.40-experiment-status-zh.png`、`v2-ui-audit-0.0.40-mobile-study-base.png`。详见 `docs/V2-0.0.40.md`。
 >
+> **0.0.41 AI 闭环页签 + 内联 Token 对话框（2026-12-25）**：
+>
+> - 新增第六个页签「AI 闭环」（`#ai`）：发起卡片（周期数 24 / 每周期 60 分 / 预热 1440 分 / 曝气负荷上限 36000 / 模式 auto·advise·explain / 名称），左侧最近闭环，右侧「决策链回放」。详情含状态/模式/本地或远端与 `已降级 · 本地策略` 徽标、六格统计（周期、已执行动作、控制变更、护栏拦截与回退、越界执行、降级回退）、目标行、上一/下一周期与下拉/最新周期导航、当前周期快照、8 张阶段卡片（观察/估计/预测/规划/护栏校验/执行/审计/复盘，含 reason、摘要与“查看证据 JSON”折叠）。运行中每 2.2 s 轮询详情并跟随最新周期，结束后自动刷新列表；默认名称会随周期数自动同步。viewer 只读时启动按钮禁用并写明需要 operator。≤1080 px 两栏折上下，≤820 px 单列、统计两列；390×844 实测无横向溢出。
+> - **Token 输入改内联 `<dialog id="auth-dialog">`**：替换 0.0.37 的 `window.prompt`，含密码框、取消/清除 Token/保存并重新加载；令牌仍只写 `sessionStorage["aquapilot-token"]`。顶栏 Token 与横幅「填写 Token」都打开该对话框。
+> - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `ai` 页签与面板、`ai-*` ids、AI 对话框 ids、`loadAiCycles/loadAiDetail/startAiCycle/renderAiDetail/aiStepSummary/openTokenDialog/applyTokenFromDialog` 等断言与 `!contains("window.prompt(")`；`cargo test --workspace` 167 passed；release 0.0.41 实机验过 24 周期闭环、8 阶段回放、上一周期切换、LLM 不可达降级标识、viewer 禁用、内联 Token 对话框、390 px 无溢出。截图：`docs/screenshots/v2-ui-audit-0.0.41-token-dialog.png`、`v2-ui-audit-0.0.41-ai-24cycles.png`、`v2-ui-audit-0.0.41-ai-replay-steps.png`、`v2-ui-audit-0.0.41-ai-replay-audit.png`、`v2-ui-audit-0.0.41-ai-degraded.png`、`v2-ui-audit-0.0.41-viewer-gated.png`、`v2-ui-audit-0.0.41-mobile-ai-detail.png`。详见 `docs/V2-0.0.41.md`。
+
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。

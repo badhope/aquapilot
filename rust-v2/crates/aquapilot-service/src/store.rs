@@ -74,6 +74,8 @@ pub enum StoreError {
     InvalidBackupPath,
     #[error("stored data is corrupt: {0}")]
     Corrupt(String),
+    #[error("another decision cycle is already running")]
+    DecisionCycleBusy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +132,37 @@ pub struct CreateOutcome {
     pub record: ExperimentRecord,
     /// `true` when this request created a new resource, `false` for a replay.
     pub created: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecisionCycleRecord {
+    pub id: String,
+    pub name: String,
+    pub mode: String,
+    pub status: String,
+    pub provider: String,
+    pub model: String,
+    pub degraded: bool,
+    pub cycles_requested: i64,
+    pub cycles_completed: i64,
+    pub request_json: String,
+    pub summary_json: Option<String>,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecisionStepRecord {
+    pub id: i64,
+    pub cycle_id: String,
+    pub cycle_index: i64,
+    pub stage: String,
+    pub status: String,
+    pub action_json: Option<String>,
+    pub evidence_json: Option<String>,
+    pub reason: Option<String>,
+    pub created_at: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -252,7 +285,38 @@ impl Store {
                  reason TEXT NOT NULL,
                  previous_hash TEXT NOT NULL,
                  hash TEXT NOT NULL
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS decision_cycles (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 mode TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 provider TEXT NOT NULL,
+                 model TEXT NOT NULL,
+                 degraded INTEGER NOT NULL DEFAULT 0,
+                 cycles_requested INTEGER NOT NULL,
+                 cycles_completed INTEGER NOT NULL DEFAULT 0,
+                 request_json TEXT NOT NULL,
+                 summary_json TEXT,
+                 error TEXT,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_decision_cycles_created
+                 ON decision_cycles(created_at DESC);
+             CREATE TABLE IF NOT EXISTS decision_steps (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 cycle_id TEXT NOT NULL,
+                 cycle_index INTEGER NOT NULL,
+                 stage TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 action_json TEXT,
+                 evidence_json TEXT,
+                 reason TEXT,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_decision_steps_cycle
+                 ON decision_steps(cycle_id, id);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -366,6 +430,187 @@ impl Store {
             .map_err(StoreError::from)
     }
 
+    pub fn create_decision_cycle(&self, record: &DecisionCycleRecord) -> Result<(), StoreError> {
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let active: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM decision_cycles WHERE status = 'running'",
+            [],
+            |row| row.get(0),
+        )?;
+        if active > 0 {
+            return Err(StoreError::DecisionCycleBusy);
+        }
+        tx.execute(
+            "INSERT INTO decision_cycles
+             (id, name, mode, status, provider, model, degraded, cycles_requested, cycles_completed,
+              request_json, summary_json, error, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                record.id,
+                record.name,
+                record.mode,
+                record.status,
+                record.provider,
+                record.model,
+                i64::from(record.degraded),
+                record.cycles_requested,
+                record.cycles_completed,
+                record.request_json,
+                record.summary_json,
+                record.error,
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn active_decision_cycle_count(&self) -> Result<usize, StoreError> {
+        let conn = self.locked();
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM decision_cycles WHERE status = 'running'",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as usize)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_decision_cycle(
+        &self,
+        id: &str,
+        status: &str,
+        cycles_completed: i64,
+        degraded: bool,
+        provider: Option<&str>,
+        model: Option<&str>,
+        summary_json: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        let updated = conn.execute(
+            "UPDATE decision_cycles
+             SET status = ?2, cycles_completed = ?3, degraded = ?4,
+                 provider = COALESCE(?5, provider), model = COALESCE(?6, model),
+                 summary_json = COALESCE(?7, summary_json), error = ?8, updated_at = ?9
+             WHERE id = ?1",
+            params![
+                id,
+                status,
+                cycles_completed,
+                i64::from(degraded),
+                provider,
+                model,
+                summary_json,
+                error,
+                now_unix(),
+            ],
+        )?;
+        if updated == 0 {
+            return Err(StoreError::Corrupt(format!(
+                "decision cycle {id} disappeared during update"
+            )));
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn append_decision_step(
+        &self,
+        cycle_id: &str,
+        cycle_index: i64,
+        stage: &str,
+        status: &str,
+        action_json: Option<&str>,
+        evidence_json: Option<&str>,
+        reason: Option<&str>,
+    ) -> Result<DecisionStepRecord, StoreError> {
+        let conn = self.locked();
+        let created_at = now_unix();
+        conn.execute(
+            "INSERT INTO decision_steps
+             (cycle_id, cycle_index, stage, status, action_json, evidence_json, reason, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                cycle_id,
+                cycle_index,
+                stage,
+                status,
+                action_json,
+                evidence_json,
+                reason,
+                created_at,
+            ],
+        )?;
+        Ok(DecisionStepRecord {
+            id: conn.last_insert_rowid(),
+            cycle_id: cycle_id.to_owned(),
+            cycle_index,
+            stage: stage.to_owned(),
+            status: status.to_owned(),
+            action_json: action_json.map(str::to_owned),
+            evidence_json: evidence_json.map(str::to_owned),
+            reason: reason.map(str::to_owned),
+            created_at,
+        })
+    }
+
+    pub fn get_decision_cycle(&self, id: &str) -> Result<Option<DecisionCycleRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, mode, status, provider, model, degraded, cycles_requested,
+                    cycles_completed, request_json, summary_json, error, created_at, updated_at
+             FROM decision_cycles WHERE id = ?1",
+            [id],
+            row_to_decision_cycle,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn list_decision_cycles(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<DecisionCycleRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, mode, status, provider, model, degraded, cycles_requested,
+                    cycles_completed, request_json, summary_json, error, created_at, updated_at
+             FROM decision_cycles ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], row_to_decision_cycle)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn list_decision_steps(
+        &self,
+        cycle_id: &str,
+    ) -> Result<Vec<DecisionStepRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, cycle_id, cycle_index, stage, status, action_json, evidence_json, reason, created_at
+             FROM decision_steps WHERE cycle_id = ?1 ORDER BY id ASC",
+        )?;
+        let rows = statement.query_map([cycle_id], |row| {
+            Ok(DecisionStepRecord {
+                id: row.get(0)?,
+                cycle_id: row.get(1)?,
+                cycle_index: row.get(2)?,
+                stage: row.get(3)?,
+                status: row.get(4)?,
+                action_json: row.get(5)?,
+                evidence_json: row.get(6)?,
+                reason: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
     /// Requeue experiments that were running when the process stopped. A
     /// cancel requested before the crash is honored instead of requeued.
     pub fn recover(&self) -> Result<(), StoreError> {
@@ -381,6 +626,12 @@ impl Store {
             "UPDATE experiments
              SET status = 'queued', progress = 0, started_at = NULL, updated_at = ?1
              WHERE status = 'running' AND cancel_requested = 0",
+            params![now],
+        )?;
+        conn.execute(
+            "UPDATE decision_cycles
+             SET status = 'failed', error = 'service restarted before the decision cycle completed', updated_at = ?1
+             WHERE status = 'running'",
             params![now],
         )?;
         Ok(())
@@ -1077,6 +1328,25 @@ fn get_in_tx(tx: &Transaction<'_>, id: &str) -> Result<Option<ExperimentRecord>,
     .map_err(StoreError::from)
 }
 
+fn row_to_decision_cycle(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionCycleRecord> {
+    Ok(DecisionCycleRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        mode: row.get(2)?,
+        status: row.get(3)?,
+        provider: row.get(4)?,
+        model: row.get(5)?,
+        degraded: row.get::<_, i64>(6)? != 0,
+        cycles_requested: row.get(7)?,
+        cycles_completed: row.get(8)?,
+        request_json: row.get(9)?,
+        summary_json: row.get(10)?,
+        error: row.get(11)?,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
+    })
+}
+
 fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExperimentRecord> {
     Ok(ExperimentRecord {
         id: row.get(0)?,
@@ -1117,6 +1387,10 @@ pub fn to_api_error(error: StoreError) -> ApiError {
             tracing::error!(detail = %detail, "stored data failed integrity check");
             ApiError::internal("STORE_CORRUPT", "stored data failed integrity check")
         }
+        StoreError::DecisionCycleBusy => ApiError::conflict(
+            "DECISION_CYCLE_BUSY",
+            "another AI decision cycle is already running",
+        ),
     }
 }
 
@@ -1490,6 +1764,93 @@ mod tests {
         store.recover().expect("recover");
         let loaded = store.get("exp-1").expect("get").expect("record");
         assert_eq!(loaded.status, "cancelled");
+    }
+
+    #[test]
+    fn decision_cycle_roundtrip_blocks_concurrent_and_recovers_running() {
+        let store = store();
+        let now = now_unix();
+        let record = DecisionCycleRecord {
+            id: "cycle-1".to_owned(),
+            name: "loop".to_owned(),
+            mode: "auto".to_owned(),
+            status: "running".to_owned(),
+            provider: "local-policy".to_owned(),
+            model: "deterministic-v1".to_owned(),
+            degraded: false,
+            cycles_requested: 24,
+            cycles_completed: 0,
+            request_json: "{}".to_owned(),
+            summary_json: None,
+            error: None,
+            created_at: now,
+            updated_at: now,
+        };
+        store.create_decision_cycle(&record).expect("create cycle");
+        assert!(matches!(
+            store.create_decision_cycle(&DecisionCycleRecord {
+                id: "cycle-2".to_owned(),
+                ..record.clone()
+            }),
+            Err(StoreError::DecisionCycleBusy)
+        ));
+        let step = store
+            .append_decision_step(
+                "cycle-1",
+                1,
+                "observe",
+                "ok",
+                None,
+                Some("{}"),
+                Some("observed"),
+            )
+            .expect("append step");
+        assert_eq!(step.cycle_index, 1);
+        store
+            .update_decision_cycle(
+                "cycle-1",
+                "succeeded",
+                24,
+                true,
+                None,
+                None,
+                Some("{\"cycles_completed\":24}"),
+                None,
+            )
+            .expect("finish");
+        let loaded = store
+            .get_decision_cycle("cycle-1")
+            .expect("get")
+            .expect("exists");
+        assert_eq!(loaded.status, "succeeded");
+        assert_eq!(loaded.cycles_completed, 24);
+        assert!(loaded.degraded);
+        assert_eq!(store.list_decision_cycles(10).expect("list").len(), 1);
+        assert_eq!(
+            store.list_decision_steps("cycle-1").expect("steps").len(),
+            1
+        );
+
+        let running = DecisionCycleRecord {
+            id: "cycle-running".to_owned(),
+            status: "running".to_owned(),
+            cycles_completed: 3,
+            ..record
+        };
+        store
+            .create_decision_cycle(&running)
+            .expect("running cycle");
+        store.recover().expect("recover");
+        let recovered = store
+            .get_decision_cycle("cycle-running")
+            .expect("get")
+            .expect("exists");
+        assert_eq!(recovered.status, "failed");
+        assert!(recovered
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("service restarted"));
     }
 
     #[test]

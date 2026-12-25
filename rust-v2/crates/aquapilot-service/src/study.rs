@@ -363,7 +363,7 @@ fn validate_controls(controls: &StudyControls, index: usize, errors: &mut Vec<Fi
     }
 }
 
-fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
+pub(crate) fn apply_controls(config: &mut Value, controls: &StudyControls) -> bool {
     if let Some(plant) = config.get_mut("plant") {
         return apply_controls(plant, controls);
     }
