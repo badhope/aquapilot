@@ -1,7 +1,8 @@
 //! HTTP surface for the versioned experiment API.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
@@ -22,14 +23,19 @@ use sha2::{Digest, Sha256};
 use crate::ai::AiProvider;
 use crate::analysis::{analyze, daily_csv, weekly_csv};
 use crate::automation::{spawn_decision_cycle, AutomationRequest};
+use crate::benchmarks::benchmark_reports;
+use crate::calibration::{
+    baseline_drift_pct, AutoCalibrationRequest, CalibrationRequest, CALIBRATABLE,
+};
+use crate::data::{parse_dataset, parse_normalized, synthetic_sample_csv, CsvImportRequest};
 use crate::error::{ApiError, FieldError};
 use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::legacy;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
 use crate::store::{
-    to_api_error, CancelOutcome, DecisionCycleRecord, DecisionStepRecord, ExperimentRecord, Store,
-    StudyChildSpec,
+    to_api_error, CalibrationJobRecord, CancelOutcome, DatasetRecord, DecisionCycleRecord,
+    DecisionStepRecord, ExperimentRecord, Store, StudyChildSpec,
 };
 use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
@@ -106,6 +112,17 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/studies/{id}", get(get_study))
         .route("/api/v1/studies/{id}/cancel", post(cancel_study))
         .route("/api/v1/studies/{id}/report.md", get(get_study_report))
+        .route("/api/v1/benchmarks", get(get_benchmarks))
+        .route("/api/v1/datasets", post(import_dataset).get(list_datasets))
+        .route("/api/v1/datasets/sample", get(get_sample_dataset))
+        .route("/api/v1/datasets/{id}", get(get_dataset))
+        .route(
+            "/api/v1/calibrations",
+            post(create_calibration).get(list_calibrations),
+        )
+        .route("/api/v1/calibrations/auto", post(auto_calibration))
+        .route("/api/v1/calibrations/{id}", get(get_calibration))
+        .route("/api/v1/calibrations/{id}/cancel", post(cancel_calibration))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::map_response(map_http_errors))
@@ -591,6 +608,557 @@ async fn get_ai_cycle(
     let mut view = decision_cycle_view(&record);
     view["steps"] = json!(steps.iter().map(decision_step_view).collect::<Vec<_>>());
     Ok(Json(view))
+}
+
+fn dataset_view(record: &DatasetRecord, include_preview: bool) -> Value {
+    let preview: Option<Vec<&str>> =
+        include_preview.then(|| record.csv_text.lines().take(6).collect::<Vec<_>>());
+    json!({
+        "id": record.id,
+        "name": record.name,
+        "created_at": record.created_at,
+        "row_count": record.row_count,
+        "schema": parse_optional_json(&Some(record.schema_json.clone())),
+        "qc": parse_optional_json(&Some(record.qc_json.clone())),
+        "normalized_csv_preview": preview,
+    })
+}
+
+fn calibration_job_view(record: &CalibrationJobRecord, include_result: bool) -> Value {
+    let result = parse_optional_json(&record.result_json);
+    let summary = if result.is_object() {
+        json!({
+            "recommendation": result.get("recommendation"),
+            "objective": result.get("objective"),
+            "parameters": result.get("parameters"),
+            "auto_applied": result.get("auto_applied"),
+            "requires_approval": result.get("requires_approval"),
+        })
+    } else {
+        Value::Null
+    };
+    json!({
+        "id": record.id,
+        "name": record.name,
+        "status": record.status,
+        "dataset_id": record.dataset_id,
+        "created_at": record.created_at,
+        "updated_at": record.updated_at,
+        "started_at": record.started_at,
+        "finished_at": record.finished_at,
+        "cancel_requested": record.cancel_requested,
+        "request": parse_optional_json(&Some(record.request_json.clone())),
+        "summary": summary,
+        "result": if include_result { result } else { Value::Null },
+        "error": record.error,
+        "auto_applied": false,
+        "requires_approval": true,
+        "production_parameters_changed": false,
+    })
+}
+
+fn validate_calibration_request(request: &CalibrationRequest) -> Result<(), ApiError> {
+    let mut errors = Vec::new();
+    if request.name.trim().is_empty() {
+        errors.push(FieldError {
+            field: "name".to_owned(),
+            code: "empty".to_owned(),
+            detail: "calibration name must not be empty".to_owned(),
+        });
+    }
+    if request.name.chars().count() > 120 {
+        errors.push(FieldError {
+            field: "name".to_owned(),
+            code: "too_long".to_owned(),
+            detail: "calibration name must be at most 120 characters".to_owned(),
+        });
+    }
+    if request.dataset_id.trim().is_empty() {
+        errors.push(FieldError {
+            field: "dataset_id".to_owned(),
+            code: "empty".to_owned(),
+            detail: "dataset_id must not be empty".to_owned(),
+        });
+    }
+    if request.model != "bsm1" {
+        errors.push(FieldError {
+            field: "model".to_owned(),
+            code: "unsupported".to_owned(),
+            detail: "calibration currently supports model `bsm1` only".to_owned(),
+        });
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut unknown = Vec::new();
+    for key in &request.parameters {
+        if !seen.insert(key.as_str()) {
+            errors.push(FieldError {
+                field: "parameters".to_owned(),
+                code: "duplicate".to_owned(),
+                detail: format!("parameter `{key}` is listed more than once"),
+            });
+        }
+        if !CALIBRATABLE.iter().any(|spec| spec.key == key) {
+            unknown.push(key.as_str());
+        }
+    }
+    if !unknown.is_empty() {
+        errors.push(FieldError {
+            field: "parameters".to_owned(),
+            code: "unknown".to_owned(),
+            detail: format!(
+                "parameters not calibratable: {}; allowed: {}",
+                unknown.join(", "),
+                CALIBRATABLE
+                    .iter()
+                    .map(|spec| spec.key)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
+    }
+    if let Some(iterations) = request.max_iterations {
+        if !(1..=20).contains(&iterations) {
+            errors.push(FieldError {
+                field: "max_iterations".to_owned(),
+                code: "out_of_range".to_owned(),
+                detail: "max_iterations must be between 1 and 20".to_owned(),
+            });
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(ApiError::invalid_request(errors))
+    }
+}
+
+fn new_calibration_job(
+    state: &AppState,
+    name: &str,
+    dataset_id: &str,
+    request_json: String,
+    actor: &str,
+    reason: &str,
+) -> Result<CalibrationJobRecord, ApiError> {
+    let id = format!("cal-{}", uuid::Uuid::new_v4().simple());
+    let now = now_seconds();
+    let record = CalibrationJobRecord {
+        id: id.clone(),
+        name: name.trim().to_owned(),
+        status: "queued".to_owned(),
+        dataset_id: dataset_id.to_owned(),
+        request_json,
+        result_json: None,
+        error: None,
+        cancel_requested: false,
+        created_at: now,
+        updated_at: now,
+        started_at: None,
+        finished_at: None,
+    };
+    state
+        .store
+        .create_calibration_job(&record)
+        .map_err(to_api_error)?;
+    state
+        .store
+        .append_audit("calibration.queued", actor, &id, None, None, reason)
+        .map_err(to_api_error)?;
+    Ok(record)
+}
+
+async fn get_benchmarks(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    static CACHE: OnceLock<Value> = OnceLock::new();
+    // Benchmark reports are deterministic locks; compute them once per process.
+    let value = CACHE.get_or_init(|| {
+        json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "benchmarks": benchmark_reports(),
+            "note": "CI-locked reports. BSM1 calibrated candidate closes Table 6 gates; official BSM1 and BSM2 waterline are honestly partial with explicit gaps/missing modules.",
+        })
+    });
+    Ok(Json(value.clone()))
+}
+
+async fn get_sample_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(json!({
+        "name": "示例数据（合成，非真实水厂）",
+        "csv": synthetic_sample_csv(),
+        "note": "内置合成样例，故意包含缺失值、重复时间戳和越界值，仅用于演示 schema/QC 与标定流程，不代表任何真实水厂数据。",
+    })))
+}
+
+async fn import_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: CsvImportRequest = parse_request_json(&body, "dataset import request")?;
+    let name = request.name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 120 {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "name".to_owned(),
+            code: if name.is_empty() { "empty" } else { "too_long" }.to_owned(),
+            detail: "dataset name must be 1-120 characters".to_owned(),
+        }]));
+    }
+    if request.csv.trim().is_empty() {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "csv".to_owned(),
+            code: "empty".to_owned(),
+            detail: "csv must contain a header and data rows".to_owned(),
+        }]));
+    }
+    let parsed = parse_dataset(&request.csv, &request.units).map_err(|message| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "csv".to_owned(),
+            code: "invalid_schema".to_owned(),
+            detail: message,
+        }])
+    })?;
+    let id = format!("ds-{}", uuid::Uuid::new_v4().simple());
+    let record = DatasetRecord {
+        id: id.clone(),
+        name,
+        created_at: now_seconds(),
+        row_count: parsed.row_count as i64,
+        schema_json: serde_json::to_string(&parsed.schema)
+            .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?,
+        qc_json: parsed.qc.to_string(),
+        csv_text: parsed.normalized_csv,
+    };
+    state.store.insert_dataset(&record).map_err(to_api_error)?;
+    let score = parse_optional_json(&Some(record.qc_json.clone()))["score"]
+        .as_f64()
+        .unwrap_or(0.0);
+    let note = request.source_note.unwrap_or_default();
+    let reason = if note.trim().is_empty() {
+        format!(
+            "imported {} valid rows; QC score {:.1}; unit-normalized; csv sha256 prefix {}",
+            record.row_count,
+            score,
+            sha256_hex(request.csv.as_bytes())
+                .chars()
+                .take(12)
+                .collect::<String>()
+        )
+    } else {
+        format!(
+            "imported {} valid rows; QC score {:.1}; source note: {}",
+            record.row_count,
+            score,
+            note.chars().take(160).collect::<String>()
+        )
+    };
+    state
+        .store
+        .append_audit(
+            "dataset.imported",
+            &auth.subject,
+            &record.id,
+            None,
+            None,
+            &reason,
+        )
+        .map_err(to_api_error)?;
+    let mut response = (StatusCode::CREATED, Json(dataset_view(&record, true))).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/datasets/{id}")) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_datasets(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let records = state.store.list_datasets(limit).map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(|record| dataset_view(record, false)).collect::<Vec<_>>(),
+    })))
+}
+
+async fn get_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_dataset(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code(
+                "DATASET_NOT_FOUND",
+                format!("dataset {id} does not exist"),
+            )
+        })?;
+    Ok(Json(dataset_view(&record, true)))
+}
+
+async fn create_calibration(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: CalibrationRequest = parse_request_json(&body, "calibration request")?;
+    validate_calibration_request(&request)?;
+    let dataset = state
+        .store
+        .get_dataset(request.dataset_id.trim())
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::invalid_request(vec![FieldError {
+                field: "dataset_id".to_owned(),
+                code: "not_found".to_owned(),
+                detail: format!("dataset `{}` does not exist", request.dataset_id),
+            }])
+        })?;
+    let qc = parse_optional_json(&Some(dataset.qc_json.clone()));
+    if qc["usable"] != Value::Bool(true) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "dataset_id".to_owned(),
+            code: "not_usable".to_owned(),
+            detail:
+                "dataset QC marked it not usable for calibration; review its quality report first"
+                    .to_owned(),
+        }]));
+    }
+    let request_json = serde_json::to_string(&request)
+        .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
+    let reason = format!(
+        "dataset {}; parameters [{}]; simulation-only candidate; requires manual approval and regression gate; auto-applied=false",
+        dataset.id,
+        if request.parameters.is_empty() {
+            "default".to_owned()
+        } else {
+            request.parameters.join(",")
+        }
+    );
+    let record = new_calibration_job(
+        &state,
+        &request.name,
+        &dataset.id,
+        request_json,
+        &auth.subject,
+        &reason,
+    )?;
+    let mut response = (
+        StatusCode::ACCEPTED,
+        Json(calibration_job_view(&record, false)),
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/calibrations/{}", record.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn auto_calibration(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: AutoCalibrationRequest = parse_request_json(&body, "auto calibration request")?;
+    let threshold = request.threshold_pct.unwrap_or(15.0);
+    if !threshold.is_finite() || !(0.0..=1000.0).contains(&threshold) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "threshold_pct".to_owned(),
+            code: "out_of_range".to_owned(),
+            detail: "threshold_pct must be in [0, 1000]".to_owned(),
+        }]));
+    }
+    if request.dataset_id.trim().is_empty() {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "dataset_id".to_owned(),
+            code: "empty".to_owned(),
+            detail: "dataset_id must not be empty".to_owned(),
+        }]));
+    }
+    let dataset = state
+        .store
+        .get_dataset(request.dataset_id.trim())
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::invalid_request(vec![FieldError {
+                field: "dataset_id".to_owned(),
+                code: "not_found".to_owned(),
+                detail: format!("dataset `{}` does not exist", request.dataset_id),
+            }])
+        })?;
+    let rows = parse_normalized(&dataset.csv_text).map_err(|message| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "dataset_id".to_owned(),
+            code: "corrupt".to_owned(),
+            detail: message,
+        }])
+    })?;
+    let drift = baseline_drift_pct(&rows).map_err(|message| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "dataset_id".to_owned(),
+            code: "not_enough_data".to_owned(),
+            detail: message,
+        }])
+    })?;
+    if drift <= threshold {
+        return Ok((
+            StatusCode::OK,
+            Json(json!({
+                "triggered": false,
+                "drift_pct": drift,
+                "threshold_pct": threshold,
+                "dataset_id": dataset.id,
+                "reason": "baseline deviation is within threshold; no calibration job queued",
+                "auto_applied": false,
+                "requires_approval": true,
+            })),
+        )
+            .into_response());
+    }
+    let name = request
+        .name
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| format!("自动触发标定 · {}", dataset.name));
+    let calibration = CalibrationRequest {
+        name: name.chars().take(120).collect(),
+        dataset_id: dataset.id.clone(),
+        model: "bsm1".to_owned(),
+        parameters: request.parameters.clone(),
+        max_iterations: Some(8),
+        initial_parameters: HashMap::new(),
+    };
+    validate_calibration_request(&calibration)?;
+    let request_json = serde_json::to_string(&calibration)
+        .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
+    let reason = format!(
+        "auto drift trigger: baseline deviation {:.2}% > threshold {:.2}%; dataset {}; simulation-only candidate; requires manual approval and regression gate; auto-applied=false",
+        drift, threshold, dataset.id
+    );
+    let record = new_calibration_job(
+        &state,
+        &calibration.name,
+        &dataset.id,
+        request_json,
+        &auth.subject,
+        &reason,
+    )?;
+    let mut response = (
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "triggered": true,
+            "drift_pct": drift,
+            "threshold_pct": threshold,
+            "dataset_id": dataset.id,
+            "job": calibration_job_view(&record, false),
+            "auto_applied": false,
+            "requires_approval": true,
+        })),
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/calibrations/{}", record.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_calibrations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let records = state
+        .store
+        .list_calibration_jobs(limit)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(|record| calibration_job_view(record, false)).collect::<Vec<_>>(),
+        "auto_applied": false,
+        "requires_approval": true,
+    })))
+}
+
+async fn get_calibration(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_calibration_job(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code(
+                "CALIBRATION_NOT_FOUND",
+                format!("calibration job {id} does not exist"),
+            )
+        })?;
+    Ok(Json(calibration_job_view(&record, true)))
+}
+
+async fn cancel_calibration(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    match state
+        .store
+        .request_calibration_cancel(&id)
+        .map_err(to_api_error)?
+    {
+        CancelOutcome::NotFound => Err(ApiError::not_found_with_code(
+            "CALIBRATION_NOT_FOUND",
+            format!("calibration job {id} does not exist"),
+        )),
+        CancelOutcome::Terminal => Err(ApiError::conflict(
+            "CALIBRATION_TERMINAL",
+            "calibration job has already reached a terminal status",
+        )),
+        CancelOutcome::Cancelled | CancelOutcome::CancelRequested => {
+            let record = state
+                .store
+                .get_calibration_job(&id)
+                .map_err(to_api_error)?
+                .ok_or_else(|| {
+                    ApiError::not_found_with_code(
+                        "CALIBRATION_NOT_FOUND",
+                        format!("calibration job {id} does not exist"),
+                    )
+                })?;
+            Ok((
+                StatusCode::ACCEPTED,
+                Json(calibration_job_view(&record, false)),
+            )
+                .into_response())
+        }
+    }
 }
 
 async fn index() -> Response {
@@ -1399,14 +1967,17 @@ fn period_markdown(periods: &[crate::analysis::PeriodSummary]) -> String {
         return "No samples in this period range.\n".to_owned();
     }
     let mut text = String::from(
-        "| Period | Samples | COD | SS | NH4-N | TN | TP | DO min | Flow |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|\n",
+        "| Period | Samples | COD | BOD5 | SS | NH4-N | TN | TP | DO min | Flow |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n",
     );
     for period in periods {
         text.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |\n",
             period.period,
             period.sample_count,
             period_cell(period.cod_mean, 3),
+            period
+                .bod_mean
+                .map_or_else(|| "—".to_owned(), |value| period_cell(value, 3)),
             period_cell(period.ss_mean, 3),
             period_cell(period.nh4_n_mean, 3),
             period_cell(period.tn_mean, 3),
@@ -1452,6 +2023,7 @@ fn report_markdown(record: &ExperimentRecord) -> String {
     report.push_str("| Metric | Value | Unit |\n|---|---:|---|\n");
     for (key, unit) in [
         ("cod", "mg/L"),
+        ("bod5_mg_l", "mg/L"),
         ("ss", "mg/L"),
         ("nh4_n", "mg/L"),
         ("tn", "mg/L"),
@@ -1463,6 +2035,9 @@ fn report_markdown(record: &ExperimentRecord) -> String {
         if let Some(value) = effluent.get(key).and_then(Value::as_f64) {
             report.push_str(&format!("| {} | {:.4} | {} |\n", key, value, unit));
         }
+    }
+    if effluent.get("bod5_mg_l").and_then(Value::as_f64).is_none() {
+        report.push_str("| bod5_mg_l | n/a (explicitly absent for this model) | mg/L |\n");
     }
     report.push_str("\n## Mass balance\n\n");
     let balance = result
@@ -1541,12 +2116,18 @@ fn report_markdown(record: &ExperimentRecord) -> String {
         report.push_str(&period_markdown(&analysis.weekly));
         report.push_str("\n## Data quality\n\n");
         report.push_str(&format!(
-            "- Samples: {}; finite: {}; duplicate minutes: {}\n- Missing optional fields: `{}`\n",
+            "- Samples: {}; finite: {}; duplicate minutes: {}\n- Missing optional fields: `{}`\n- BOD5 explicit: `{}`\n",
             analysis.data_quality.sample_count,
             analysis.data_quality.finite_sample_count,
             analysis.data_quality.duplicate_minutes,
-            analysis.data_quality.missing_optional_fields.join(", ")
+            analysis.data_quality.missing_optional_fields.join(", "),
+            analysis.data_quality.bod5_explicit
         ));
+        if let Some(method) = &analysis.data_quality.bod5_method {
+            report.push_str(&format!("- BOD5 basis: {}\n", markdown_text(method)));
+        } else {
+            report.push_str("- BOD5 basis: explicitly absent (not fabricated, not zero-filled)\n");
+        }
     } else {
         report.push_str(
             "\n## Scorecard\n\nAnalysis unavailable: stored result or samples are missing/corrupt.\n",
@@ -1573,7 +2154,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 21] = [
+const AUTH_READ_PATHS: [&str; 27] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -1595,6 +2176,12 @@ const AUTH_READ_PATHS: [&str; 21] = [
     "/api/v1/studies",
     "/api/v1/studies/{id}",
     "/api/v1/studies/{id}/report.md",
+    "/api/v1/benchmarks",
+    "/api/v1/datasets",
+    "/api/v1/datasets/sample",
+    "/api/v1/datasets/{id}",
+    "/api/v1/calibrations",
+    "/api/v1/calibrations/{id}",
 ];
 
 fn openapi_document() -> Value {
@@ -1883,6 +2470,103 @@ fn openapi_document() -> Value {
                     "summary": "Study Markdown report",
                     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
                     "responses": {"200": {"description": "Markdown report"}, "404": {"description": "Not found"}}
+                }
+            },
+            "/api/v1/benchmarks": {
+                "get": {
+                    "summary": "Locked BSM1/BSM2 benchmark reports with explicit scope and gaps",
+                    "responses": {"200": {"description": "Benchmark reports (BSM1 calibrated candidate, BSM1 official partial, BSM2 waterline partial)"}}
+                }
+            },
+            "/api/v1/datasets": {
+                "post": {
+                    "summary": "Import a real-data CSV: schema validation, unit normalization and QC report",
+                    "responses": {
+                        "201": {"description": "Dataset imported with QC report"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "CSV schema validation failed"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {
+                    "summary": "List imported datasets",
+                    "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {"200": {"description": "Dataset summaries"}}
+                }
+            },
+            "/api/v1/datasets/sample": {
+                "get": {
+                    "summary": "Built-in synthetic dirty CSV sample (not a real plant)",
+                    "responses": {"200": {"description": "Sample CSV payload with explicit synthetic note"}}
+                }
+            },
+            "/api/v1/datasets/{id}": {
+                "get": {
+                    "summary": "Dataset schema, QC report and normalized CSV preview",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "Dataset detail"}, "404": {"description": "Not found"}}
+                }
+            },
+            "/api/v1/calibrations": {
+                "post": {
+                    "summary": "Queue a bounded Levenberg-Marquardt calibration (simulation candidate only, never auto-applied)",
+                    "responses": {
+                        "202": {"description": "Calibration job queued"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "409": {"description": "Conflict"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed or dataset unusable"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {
+                    "summary": "List calibration jobs",
+                    "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {"200": {"description": "Calibration job summaries"}}
+                }
+            },
+            "/api/v1/calibrations/auto": {
+                "post": {
+                    "summary": "Drift-triggered calibration: queue only when baseline deviation exceeds threshold; still never auto-applied",
+                    "responses": {
+                        "200": {"description": "Drift within threshold; no job queued"},
+                        "202": {"description": "Drift exceeded threshold; calibration job queued"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed or dataset unusable"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                }
+            },
+            "/api/v1/calibrations/{id}": {
+                "get": {
+                    "summary": "Calibration job detail with parameters, residuals, FIM, posterior and correlation",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "Calibration job detail"}, "404": {"description": "Not found"}}
+                }
+            },
+            "/api/v1/calibrations/{id}/cancel": {
+                "post": {
+                    "summary": "Cancel a queued calibration or request cancellation of a running one",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {
+                        "202": {"description": "Cancellation requested"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "404": {"description": "Not found"},
+                        "409": {"description": "Already terminal"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
                 }
             }
         },
@@ -2416,7 +3100,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let detail = body_json(response).await;
         assert_eq!(detail["analysis"]["scorecard"]["grade"], "A");
-        assert_eq!(detail["analysis"]["scorecard"]["passed"], 6);
+        assert_eq!(detail["analysis"]["scorecard"]["passed"], 7);
         assert_eq!(
             detail["analysis"]["daily"].as_array().expect("daily").len(),
             1
@@ -2614,6 +3298,254 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dataset_import_auto_calibration_and_cancel_flow() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+
+        // Benchmark report is readable by viewer, and honestly marks BSM2 as partial.
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/benchmarks")
+                    .body(Body::empty())
+                    .expect("anon benchmarks"),
+            )
+            .await
+            .expect("anon benchmarks response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        let benchmarks = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/benchmarks")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer benchmarks"),
+            )
+            .await
+            .expect("viewer benchmarks response");
+        assert_eq!(benchmarks.status(), StatusCode::OK);
+        let benchmarks = body_json(benchmarks).await;
+        let reports = benchmarks["benchmarks"].as_array().expect("reports");
+        assert_eq!(reports.len(), 3);
+        let bsm2 = reports
+            .iter()
+            .find(|report| report["id"] == "bsm2-waterline")
+            .expect("bsm2 report");
+        assert_eq!(bsm2["official_parity"], false);
+        assert_eq!(bsm2["scope_complete"], false);
+        assert!(!bsm2["missing_modules"]
+            .as_array()
+            .expect("missing modules")
+            .is_empty());
+
+        // Viewer can read the sample but cannot import.
+        let sample = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/datasets/sample")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("sample"),
+            )
+            .await
+            .expect("sample response");
+        assert_eq!(sample.status(), StatusCode::OK);
+        let sample = body_json(sample).await;
+        let csv = sample["csv"].as_str().expect("sample csv").to_owned();
+        let import_body = json!({"name": "API 合成数据", "csv": csv});
+        let raw_import = serde_json::to_vec(&import_body).expect("import json");
+        let viewer_import = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/datasets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(raw_import.clone()))
+                    .expect("viewer import"),
+            )
+            .await
+            .expect("viewer import response");
+        assert_eq!(viewer_import.status(), StatusCode::FORBIDDEN);
+
+        let imported = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/datasets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(raw_import))
+                    .expect("import"),
+            )
+            .await
+            .expect("import response");
+        assert_eq!(imported.status(), StatusCode::CREATED);
+        let location = imported
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .expect("dataset location")
+            .to_owned();
+        let imported = body_json(imported).await;
+        let dataset_id = imported["id"].as_str().expect("dataset id").to_owned();
+        assert_eq!(location, format!("/api/v1/datasets/{dataset_id}"));
+        assert_eq!(imported["qc"]["usable"], true, "{imported}");
+        assert!(
+            imported["normalized_csv_preview"]
+                .as_array()
+                .expect("preview")
+                .len()
+                >= 2
+        );
+        assert!(
+            imported["schema"]["columns"]
+                .as_array()
+                .expect("cols")
+                .len()
+                >= 5
+        );
+
+        let list = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/datasets?limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list datasets"),
+            )
+            .await
+            .expect("list datasets response");
+        assert_eq!(list.status(), StatusCode::OK);
+        let list = body_json(list).await;
+        assert_eq!(list["items"].as_array().expect("items").len(), 1);
+        assert_eq!(list["items"][0]["id"], dataset_id);
+
+        // Auto drift trigger: synthetic sample is intentionally far from the
+        // official BSM1 baseline, so a zero threshold must queue a job.
+        let auto_body = json!({"dataset_id": dataset_id, "threshold_pct": 0.0});
+        let viewer_auto = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/calibrations/auto")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(
+                        serde_json::to_vec(&auto_body).expect("auto json"),
+                    ))
+                    .expect("viewer auto"),
+            )
+            .await
+            .expect("viewer auto response");
+        assert_eq!(viewer_auto.status(), StatusCode::FORBIDDEN);
+
+        let triggered = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/calibrations/auto")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&auto_body).expect("auto json"),
+                    ))
+                    .expect("auto"),
+            )
+            .await
+            .expect("auto response");
+        assert_eq!(triggered.status(), StatusCode::ACCEPTED);
+        let triggered = body_json(triggered).await;
+        assert_eq!(triggered["triggered"], true, "{triggered}");
+        assert_eq!(triggered["auto_applied"], false);
+        assert_eq!(triggered["requires_approval"], true);
+        assert!(triggered["drift_pct"].as_f64().expect("drift") > 0.0);
+        let job_id = triggered["job"]["id"].as_str().expect("job id").to_owned();
+        assert_eq!(triggered["job"]["status"], "queued");
+        assert_eq!(triggered["job"]["auto_applied"], false);
+        assert_eq!(triggered["job"]["production_parameters_changed"], false);
+
+        let detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/calibrations/{job_id}"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("job detail"),
+            )
+            .await
+            .expect("job detail response");
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = body_json(detail).await;
+        assert_eq!(detail["status"], "queued");
+        assert_eq!(detail["auto_applied"], false);
+        assert_eq!(detail["requires_approval"], true);
+        assert_eq!(detail["production_parameters_changed"], false);
+
+        let viewer_cancel = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/calibrations/{job_id}/cancel"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer cancel"),
+            )
+            .await
+            .expect("viewer cancel response");
+        assert_eq!(viewer_cancel.status(), StatusCode::FORBIDDEN);
+
+        let cancelled = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/calibrations/{job_id}/cancel"))
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::empty())
+                    .expect("cancel"),
+            )
+            .await
+            .expect("cancel response");
+        assert_eq!(cancelled.status(), StatusCode::ACCEPTED);
+        let cancelled = body_json(cancelled).await;
+        assert_eq!(cancelled["status"], "cancelled");
+
+        let again = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/calibrations/{job_id}/cancel"))
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::empty())
+                    .expect("cancel again"),
+            )
+            .await
+            .expect("cancel again response");
+        assert_eq!(again.status(), StatusCode::CONFLICT);
+        let again = body_json(again).await;
+        assert_eq!(again["code"], "CALIBRATION_TERMINAL");
+    }
+
+    #[tokio::test]
     async fn web_console_and_presets_are_served() {
         let store = Store::in_memory(2).expect("store");
         let router = build_router(store);
@@ -2695,6 +3627,10 @@ mod tests {
         assert!(document["paths"]["/api/v1/experiments/{id}/weekly.csv"].is_object());
         assert!(document["paths"]["/api/v1/studies"].is_object());
         assert!(document["paths"]["/api/v1/studies/{id}/report.md"].is_object());
+        assert!(document["paths"]["/api/v1/benchmarks"].is_object());
+        assert!(document["paths"]["/api/v1/datasets"].is_object());
+        assert!(document["paths"]["/api/v1/calibrations"].is_object());
+        assert!(document["paths"]["/api/v1/calibrations/auto"].is_object());
 
         let legacy = router
             .clone()
@@ -3773,5 +4709,19 @@ mod tests {
             "token entry must use the inline dialog, not a blocking prompt"
         );
         assert!(html.contains("Bearer Token 已保存到本会话"));
+        // 0.0.42: benchmark/calibration tab, sample CSV import, QC summary,
+        // calibration job polling/cancel, and explicit non-production guardrails.
+        assert!(html.contains("data-tab=\"bench\""));
+        assert!(html.contains("基准标定"));
+        assert!(html.contains("/api/v1/benchmarks"));
+        assert!(html.contains("/api/v1/datasets/sample"));
+        assert!(html.contains("/api/v1/calibrations/auto"));
+        assert!(html.contains("data-cal-job="));
+        assert!(html.contains("data-cal-cancel="));
+        assert!(html.contains("不会自动替换生产参数"));
+        assert!(
+            html.contains("if (name === \"bench\" && state.booted) loadBenchTab({quiet: true});")
+        );
+        assert!(html.contains("if (state.tab === \"bench\") loadBenchTab();"));
     }
 }

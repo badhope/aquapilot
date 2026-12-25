@@ -468,6 +468,9 @@ pub struct Asm2dEffluentSnapshot {
     pub tp: f64,
     pub po4_p: f64,
     pub ss: f64,
+    /// Model-derived BOD5 proxy from ASM2d biodegradable fractions; see
+    /// `Asm2dState::bod5_mg_l`. Not a laboratory measurement.
+    pub bod5_mg_l: f64,
     #[serde(rename = "do")]
     pub dissolved_oxygen: f64,
     pub alkalinity: f64,
@@ -1091,6 +1094,7 @@ impl Asm2dSimulator {
                 tp: effluent.total_phosphorus(),
                 po4_p: effluent.spo4,
                 ss: effluent.suspended_solids(),
+                bod5_mg_l: effluent.bod5_mg_l(),
                 dissolved_oxygen: effluent.so,
                 alkalinity: effluent.salk,
             },

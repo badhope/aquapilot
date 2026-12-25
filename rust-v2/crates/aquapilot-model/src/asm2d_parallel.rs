@@ -162,6 +162,7 @@ fn aggregate_effluent(trains: &[Asm2dPlantSnapshot], total_flow: f64) -> Asm2dEf
         tp: 0.0,
         po4_p: 0.0,
         ss: 0.0,
+        bod5_mg_l: 0.0,
         dissolved_oxygen: 0.0,
         alkalinity: 0.0,
     };
@@ -178,6 +179,7 @@ fn aggregate_effluent(trains: &[Asm2dPlantSnapshot], total_flow: f64) -> Asm2dEf
         result.tp += train.effluent.tp * weight;
         result.po4_p += train.effluent.po4_p * weight;
         result.ss += train.effluent.ss * weight;
+        result.bod5_mg_l += train.effluent.bod5_mg_l * weight;
         result.dissolved_oxygen += train.effluent.dissolved_oxygen * weight;
         result.alkalinity += train.effluent.alkalinity * weight;
     }

@@ -9,7 +9,7 @@
 
 - 24 h soak 尚未跑完（0.0.19 已启动，见 `docs/soak-24h-progress.json`；只有 `completed_24h=true` 的 summary 才算通过）；
 - 六项出水指标没有同时对照：旧 ASM1 不建模 BOD/TP，旧 ASM2d 的 NH 均值 28.19 mg/L、三本账最大残差 70.6%，不能当六项 oracle；
-- 0.0.21 已建立反应器库存与 30 天 COD/N/P 三本账，但同一跑批 COD 85.33、SS 46.30、TP 4.95 mg/L 未过限值，BOD5 无引擎输出，六项仍不成立；
+- 0.0.21 已建立反应器库存与 30 天 COD/N/P 三本账，但同一跑批 COD 85.33、SS 46.30、TP 4.95 mg/L 未过限值，BOD5 无引擎输出，六项仍不成立（0.0.42 已补显式 BOD5 代理与 BSM1/BSM2 部分基准，但仍无真实水厂/30 天六项对照，见 §4.14）；
 - v1 `studies` 与旧 snapshot/topology 只读投影已在 0.0.20 迁移；WebSocket 实时 tick 仍未迁移。
 
 ## 2. 30 天 ASM1 水线包络（通过，但不是 bitwise parity）
@@ -137,12 +137,20 @@
 - 负向：错误 pin、非十六进制 pin、明文 MQTT 配 pin、5 枚 pin、空数组全部 exit 1，证据在 `docs/cutover/gateway-check-mqtt-pin-*.0.0.33.json`。
 - 仍未做 pin 热加载、证书轮换自动化、CRL/OCSP、SPKI pin、加密私钥、MQTT 5/QoS 2/retained/will、broker ACL 与现场 broker/生产 CA 验收；Cutover 仍 NO-GO。
 
+## 4.14 0.0.42 增量（不改变 NO-GO）
+
+- 基准：`GET /api/v1/benchmarks` 三份报告。`bsm1-calibrated`（`eta_h=0.6` 候选参数集）Table 6 20% 门限全部通过（`reference_aligned=true`），但不是官方参数集、`official_parity=false`、`status=partial`；`bsm1-official`（官方参数集）已知 NH4/DO 等门控失败，`reference_aligned=false`、`official_parity=false`、`status=partial`；`bsm2-waterline` 仅水线 + AE/PE（AE 7520 kWh/d，PE 432.212888 kWh/d），9 项缺失模块显式列出（初沉、浓缩、ADM1 消化、脱水、回流储存、609 天动态进水、245–609 天评估窗、默认 DO 控制器、OCI mixing/heating/chemicals/sludge-production/methane），`official_parity=false`、`scope_complete=false`、`status=partial`。
+- BOD5：ASM1/ASM2d 显式 BOD5 代理进入快照、`samples.csv`、周期 CSV/MD、评分卡（BOD5≤10 mg/L）、`report.md` 与 AI 闭环 `final_outcome.bod`；ADM1 路径显式缺失（`n/a (explicitly absent for this model)`，CSV 留空）。BOD5 是 BSM 碳源代理，不是实验室实测，也没有真实水厂实测校验。
+- 数据与标定：CSV 导入 QC（单位统一、非数值/越界/重复/缺口/跳变/卡值，不插值不补零，`usable=rows_valid≥8 && score≥50`）；有界 Levenberg–Marquardt + 弱 Tikhonov 正则、FIM/后验标准差/参数相关/可辨识性、持久队列与取消；自动漂移检查只排队候选，`auto_applied=false`、`requires_approval=true`、`production_parameters_changed=false`，人工审批与回归门流程尚未实现，不能视作生产参数已更新。
+- 验收边界：仓库仍无授权的真实水厂实测数据；0.0.42 release 验收用明确标注的合成脏样例与 BSM1 模型生成的 12 行合成恢复样例（恢复 mu_h=5.0000006 / mu_a=0.6999998，2/2 可辨识）以及脏样例自动触发（drift 117.91%，0/4 可辨识、2 个贴边、FIM 3/4）。没有宣称真实水厂对照或 BSM2 全厂官方 parity。
+- 仍未闭合：24 h soak 无 `completed_24h=true` 的 summary；ASM2d 30 天同一拓扑六项出水（含可用 BOD5 证据）与旧系统对照未完成；BSM2 全厂基准与 BSM1 官方参数集门控未过；现场自动写（0.0.46）与人工审批/回归门未落。**Cutover 结论保持 NO-GO。**
+
 ## 5. 重新评估条件
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：
 
 1. `docs/soak-24h-summary.json` 存在且 `completed_24h=true`、`request_failure=0`、`health_failure=0`；
-2. ASM2d 六项出水（含可用 BOD5 证据，不得用 COD 代替）+ 反应器库存 + COD/N/P 三本账在同一拓扑/进水/初始条件下 30 天对照通过；0.0.21 只完成库存与三本账，出水与 BOD 未过；
+2. ASM2d 六项出水（含可用 BOD5 证据，不得用 COD 代替）+ 反应器库存 + COD/N/P 三本账在同一拓扑/进水/初始条件下 30 天对照通过；0.0.21 只完成库存与三本账，出水与 BOD 未过；0.0.42 已补显式 BOD5 代理与 BSM1/BSM2 部分基准，但未做真实水厂/30 天六项对照，条件仍未满足；
 3. `studies` API 与旧 live 读路径有迁移层或明确下线窗口；
 4. 回滚演练再次通过。
 

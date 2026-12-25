@@ -219,6 +219,7 @@ pub struct ResolvedAutomation {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutcomeMetrics {
     pub cod: f64,
+    pub bod: f64,
     pub ss: f64,
     pub nh4_n: f64,
     pub tn: f64,
@@ -826,6 +827,7 @@ fn outcome_from_snapshot(
             .ok_or_else(|| format!("rollout snapshot is missing finite effluent.{key}"))
     };
     let cod = read("cod")?;
+    let bod = read("bod5_mg_l")?;
     let ss = read("ss")?;
     let nh4_n = read("nh4_n")?;
     let tn = read("tn")?;
@@ -888,6 +890,7 @@ fn outcome_from_snapshot(
         + 0.0005 * balance_residual_pct / 100.0;
     Ok(OutcomeMetrics {
         cod,
+        bod,
         ss,
         nh4_n,
         tn,
@@ -1139,6 +1142,7 @@ fn outcome_json(outcome: &OutcomeMetrics) -> Value {
     json!({
         "feasible": outcome.feasible,
         "cod": outcome.cod,
+        "bod": outcome.bod,
         "ss": outcome.ss,
         "nh4_n": outcome.nh4_n,
         "tn": outcome.tn,
@@ -1154,6 +1158,7 @@ fn outcome_json(outcome: &OutcomeMetrics) -> Value {
 fn delta_json(before: &OutcomeMetrics, after: &OutcomeMetrics) -> Value {
     json!({
         "cod": after.cod - before.cod,
+        "bod": after.bod - before.bod,
         "ss": after.ss - before.ss,
         "nh4_n": after.nh4_n - before.nh4_n,
         "tn": after.tn - before.tn,
@@ -1183,8 +1188,9 @@ fn build_proposal(
         forecast_window_min: resolved.horizon_min,
         expected_effect: json!({
             "summary": format!(
-                "预测出水 COD {:.2}、SS {:.2}、NH4-N {:.2}、TN {:.2}、TP {:.3}；曝气负荷 {:.0}",
+                "预测出水 COD {:.2}、BOD5 {:.2}、SS {:.2}、NH4-N {:.2}、TN {:.2}、TP {:.3}；曝气负荷 {:.0}",
                 candidate.outcome.cod,
+                candidate.outcome.bod,
                 candidate.outcome.ss,
                 candidate.outcome.nh4_n,
                 candidate.outcome.tn,
@@ -2226,6 +2232,9 @@ mod tests {
         assert_eq!(summary["zero_violation_execution"], true);
         assert_eq!(summary["guardrail_blocks"], 0);
         assert_eq!(summary["degraded"], false);
+        assert!(summary["final_outcome"]["bod"]
+            .as_f64()
+            .is_some_and(|v| v > 0.0));
     }
 
     fn now_unix_for_test() -> i64 {

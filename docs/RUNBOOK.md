@@ -47,6 +47,17 @@
 > - 启动闭环需要 operator，读列表/回放需要 viewer；viewer 界面启动按钮禁用是预期行为。Token 改在内联对话框填写，仍只存当前标签页 sessionStorage。
 > - 24 周期验收参考：默认配置（A2O + PAC + 三级过滤，1440 预热 + 60 分/周期）本地策略约数秒完成；不同硬件时长不同，不要据此设死超时。
 
+> **0.0.42 值班补充**
+>
+> - 「基准标定」页签先看两张底账：`bsm1-calibrated` 过 Table 6 门控但不是官方参数集；`bsm1-official` 已知 NH4/DO 等门控失败；`bsm2-waterline` 只有水线 + AE/PE 能耗（`official_parity=false`、`scope_complete=false`），缺初沉/浓缩/ADM1 污泥线/脱水等 9 项，**不要对外称 BSM2 全厂对齐已通过**。
+> - BOD5 为 BSM 碳源代理（ASM1/ASM2d `bod5_mg_l`），不是实验室实测；ADM1 路径没有 BOD5（CSV 留空、报告写 `n/a (explicitly absent for this model)`），不要拿 COD 代填。
+> - 导入 CSV 必须含 time + 指标且至少含 COD/BOD5/SS/NH4-N/TN 之一；体检不插值、不补零。`usable=false`（有效行 <8 或质量分 <50）的数据集不能在 UI/API 发起标定（422 `not_usable`），先修数据再导入；样本里的「合成脏样例（非真实水厂）」只用于演示，不是真实水厂记录。
+> - 标定（`POST /api/v1/calibrations` 或 UI 排队）走 `aquapilot-calibration` 后台线程串行执行；结果只是仿真候选，响应的 `simulation_only=true`、`auto_applied=false`、`requires_approval=true`、`production_parameters_changed=false` 是硬编码护栏，**不会改生产参数，也没有自动应用接口**；人工审批与回归门留后续版本。
+> - 取消标定：queued 立即 cancelled；running 需等 worker 下一检查点，期间 `cancel_requested=true`，终态再取消返回 409 `CALIBRATION_TERMINAL`，不要重复点。重启会把遗留 running 任务重新排队（带取消请求的收尾为 cancelled）。
+> - 自动漂移检查（`POST /api/v1/calibrations/auto`，UI「AI 检查偏差并自动触发」）默认阈值 15%，用官方 BSM1 参数预测对比数据集观测；超阈值只自动排队候选，不自动应用。`drift` 高时先看数据集是否足够长/覆盖动态，再看 `parameters[].identifiability`、`strong_correlation_pairs` 与 FIM 秩/条件数；0 个可辨识或大量贴边是诚实拒绝，不要把它当成“标定失败”强行采用。
+> - 验收样例（均明确为合成数据，不是真实水厂）：12 行观测恢复 `mu_h=5.0000006` / `mu_a=0.6999998`、2/2 可辨识；13 行脏样例自动触发 drift 117.91%、0/4 可辨识、2 个贴边、FIM 3/4、`mu_h↔k_s` 相关 0.993。仓库仍无授权真实水厂实测文件；接入真实数据时按同一导入入口并保留来源说明。
+> - 界面：`#bench` 懒加载，标定运行中每 1.8 s 轮询详情；viewer 只读时导入/标定/自动触发/取消按钮禁用是预期行为（改 Token 后聚焦或等 60 s 重探）。390 px 下已验证无横向溢出。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

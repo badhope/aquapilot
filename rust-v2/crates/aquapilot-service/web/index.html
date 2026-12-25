@@ -299,6 +299,36 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .ai-step summary{cursor:pointer;font-size:13px;color:var(--faint)}
 .ai-step pre{margin:8px 0 0;padding:10px 12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;font-family:var(--mono);font-size:12px;line-height:1.55;overflow:auto;max-height:280px;white-space:pre-wrap;word-break:break-word}
 
+/* ---------- benchmarks & calibration ---------- */
+.bench-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.bench-card{border:1px solid var(--line);border-radius:14px;background:#fff;padding:0 16px}
+.bench-card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0;font-size:16px;font-weight:650}
+.bench-card>summary::-webkit-details-marker{display:none}
+.bench-card>summary::before{content:"＋";color:var(--teal);font-family:var(--mono);font-size:14px;font-weight:700}
+.bench-card[open]>summary::before{content:"－"}
+.bench-card-body{padding:0 0 14px;border-top:1px dashed var(--line)}
+.bench-note{font-size:13.5px;color:var(--muted);line-height:1.65;margin:10px 0 0}
+.bench-missing{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--amber-soft);color:#7a4a08;font-size:13.5px;line-height:1.65}
+.bench-items{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.bench-row{display:grid;grid-template-columns:minmax(120px,1.25fr) repeat(3,minmax(70px,.75fr)) auto;gap:8px;align-items:center;padding:8px 10px;border-radius:9px;background:var(--paper-2);font-size:13.5px}
+.bench-row.head{background:transparent;border-bottom:1px solid var(--line);border-radius:0;color:var(--faint);font-size:12px;font-weight:600;letter-spacing:.03em;padding-bottom:5px}
+.bench-row .mono{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.bench-pill{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:2px 8px;font-size:12px;font-weight:650;white-space:nowrap}
+.bench-pill.ok{background:#e9f7ed;color:#157347}
+.bench-pill.bad{background:var(--red-soft);color:var(--red)}
+.bench-pill.info{background:#eef2f0;color:var(--muted)}
+.dataset-detail{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.dataset-detail pre{margin:0;padding:10px 12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;font-family:var(--mono);font-size:12px;line-height:1.55;overflow:auto;max-height:180px;white-space:pre-wrap;word-break:break-word}
+.issue-chips{display:flex;gap:6px;flex-wrap:wrap}
+.issue-chip{border-radius:999px;padding:3px 9px;font-size:12px;font-weight:600;background:var(--paper-2);border:1px solid var(--line);color:var(--muted)}
+.issue-chip.error{background:var(--red-soft);border-color:#efc2b8;color:var(--red)}
+.issue-chip.warning{background:var(--amber-soft);border-color:#f0d9a8;color:#8a4b05}
+.cal-param{display:grid;grid-template-columns:minmax(70px,.8fr) minmax(120px,1.3fr) minmax(90px,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:11px;background:#fff;padding:9px 11px;font-size:13.5px}
+.cal-param .mono{font-family:var(--mono);font-size:12.5px}
+.cal-param small{display:block;color:var(--faint);font-size:12px}
+.cal-result{display:flex;flex-direction:column;gap:12px}
+.cal-banner{border:1px solid #f0d9a8;background:var(--amber-soft);color:#6d4508;border-radius:11px;padding:10px 12px;font-size:13.5px;line-height:1.65}
+
 /* ---------- industrial gateway ---------- */
 .gw-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .gw-card h3{margin:0 0 4px;font-size:21px}
@@ -540,6 +570,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .study-create-grid{grid-template-columns:1fr}
   .ai-form-grid{grid-template-columns:1fr}
   .ai-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bench-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .bench-row.head{display:none}
+  .bench-row .b-actual,.bench-row .b-ref,.bench-row .b-err{font-size:12.5px}
+  .cal-param{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
   .variant-row{grid-template-columns:1fr 1fr}
   .variant-cell.name{grid-column:1 / -1}
   .objective-row{grid-template-columns:1fr 1fr}
@@ -563,6 +597,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="topology">工艺编排</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="studies">批量研究</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="ai">AI 闭环</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="bench">基准标定</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="industrial">工业网关</button>
   </nav>
   <div class="top-spacer"></div>
@@ -845,6 +880,60 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     </div>
   </section>
 
+  <!-- ====================== 基准与自动标定 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="bench" role="tabpanel" aria-label="基准与自动标定">
+    <div class="page-head">
+      <h2>基准与自动标定</h2>
+      <p>先用公开基准和真实数据把底账核清，再让 AI 自动算参数。标定结果是仿真候选，必须人工审批并通过回归门，绝不会自动替换生产参数。</p>
+    </div>
+
+    <section class="card">
+      <div class="card-step"><h3>1 · 严格基准对照</h3><span class="card-note" id="bench-tag">加载中</span></div>
+      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。</p>
+      <div id="bench-list" class="bench-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>2 · 导入数据并体检</h3></div>
+      <p class="hint" style="margin-top:0">上传水厂 CSV（时间 + 水质列）。系统会校验表头、统一单位、标注缺失/重复/离群/卡值/跳变，并给出可复现的质量报告；缺测不会被补成 0。</p>
+      <div class="form-row one">
+        <div class="field"><label for="ds-name">数据集名称</label><input id="ds-name" class="control" maxlength="120" placeholder="例如：东区 12 月出水监测"></div>
+      </div>
+      <div class="field">
+        <label for="ds-csv">CSV 内容</label>
+        <textarea id="ds-csv" class="control mono" spellcheck="false" placeholder="time_min,flow_m3_h,cod_mg_l,bod5_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,do_mg_l,temperature_c&#10;0,1000,420,180,210,32,44,4.1,1.8,18.0&#10;60,1005,415,176,205,31.5,43.5,4.0,1.9,18.0"></textarea>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn" id="ds-sample" type="button">填入合成样例</button>
+        <button class="btn primary" id="ds-import" type="button">导入并体检</button>
+      </div>
+      <p class="hint">支持 time_min / time_h / time_d；flow m3/h、m3/d、L/s；浓度 mg/L、g/m3、g/L、ug/L 自动换算。当前内置样例为<b>合成数据</b>，不是真实水厂记录。</p>
+      <div class="block-title">已导入数据集</div>
+      <div id="ds-list" class="queue-list"></div>
+      <div id="ds-detail"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>3 · AI 自动标定</h3></div>
+      <div class="cal-banner"><b>护栏：</b>AI 可在仿真偏差超阈值时自动发起标定，也可由你直接排队；结果只写回标定报告（含残差、FIM、后验与参数相关性），<b>不会自动改生产参数</b>，需人工审批与回归门。</div>
+      <div class="form-row" style="margin-top:16px">
+        <div class="field"><label for="cal-dataset">使用数据集</label><select id="cal-dataset" class="control"></select></div>
+        <div class="field"><label for="cal-threshold">自动触发阈值（偏差 %）</label><input id="cal-threshold" class="control" type="number" value="15" min="0" max="1000" step="1"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="cal-name">任务名称（可选）</label><input id="cal-name" class="control" maxlength="120" placeholder="例如：出水 NH4 偏差标定"></div>
+        <div class="field"><label>默认参数（BSM1）</label><div class="tag">mu_h · k_s · b_h · mu_a</div><span class="field-hint">有界 Levenberg–Marquardt + 弱正则；输出可辨识性判断</span></div>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn amber" id="cal-auto" type="button">AI 检查偏差并自动触发</button>
+        <button class="btn primary" id="cal-create" type="button">直接排队标定</button>
+      </div>
+      <div class="block-title">标定任务</div>
+      <div id="cal-list" class="queue-list"></div>
+      <div id="cal-detail" class="ai-detail" style="margin-top:14px"></div>
+    </section>
+  </section>
+
   <!-- ====================== 工业网关 ====================== -->
   <section class="tab-panel hidden" data-tab-panel="industrial" role="tabpanel" aria-label="工业网关">
     <div class="page-head">
@@ -960,6 +1049,18 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     aiFollowLatest: true,
     aiBusy: false,
     aiPollTimer: null,
+    benchmarks: null,
+    benchOpen: "bsm1-calibrated",
+    datasets: [],
+    datasetId: null,
+    datasetDetail: null,
+    datasetsBusy: false,
+    calJobs: [],
+    calJobId: null,
+    calDetail: null,
+    calSeq: 0,
+    calBusy: false,
+    calPollTimer: null,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -1081,8 +1182,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return STATUS_LABELS[status] || String(status ?? "—");
   }
 
-  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "industrial"];
-  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", industrial: "工业网关"};
+  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "bench", "industrial"];
+  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", bench: "基准标定", industrial: "工业网关"};
 
   function switchTab(name, options = {}) {
     if (!TAB_NAMES.includes(name)) name = "run";
@@ -1102,6 +1203,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "studies" && state.booted) renderStudyBase();
     if (name === "ai" && state.booted) loadAiCycles({quiet: true});
+    if (name === "bench" && state.booted) loadBenchTab({quiet: true});
   }
 
   function markQueueActive(id) {
@@ -1219,6 +1321,17 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       aiStart.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，启动 AI 闭环需要 operator`;
       updateAiStartLabel();
     }
+    ["#ds-import", "#cal-create", "#cal-auto"].forEach((selector) => {
+      const button = $(selector);
+      if (button) {
+        button.disabled = state.datasetsBusy === true || state.calBusy === true || !canOperate;
+        button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，此操作需要 operator`;
+      }
+    });
+    $$("[data-cal-cancel]").forEach((button) => {
+      button.disabled = !canOperate;
+      button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，取消标定需要 operator`;
+    });
   }
 
   function setBusy(value) {
@@ -4230,7 +4343,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
         <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value))}</div>
         <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
-        <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
+        <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / BOD5 ${fmt(outcome.bod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
       </div>`;
     }
     const stepCards = steps.length
@@ -4323,6 +4436,396 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  /* ---------- benchmarks & calibration ---------- */
+  const DQ_METRIC_LABELS = {flow: "流量", cod: "COD", bod: "BOD5", ss: "SS", nh4_n: "NH4-N", tn: "TN", tp: "TP", po4_p: "PO4-P", do: "DO", temperature: "水温", ph: "pH", mlss: "MLSS"};
+  const IDENT_LABELS = {identifiable: "可辨识", weak: "较弱", unidentifiable: "不可辨识", at_bound: "贴边"};
+  const BENCH_STATUS_LABELS = {pass: "通过", partial: "部分对齐", fail: "未通过"};
+  const ISSUE_LABELS = {schema: "结构错误", invalid_time: "时间无效", non_numeric: "非数值", non_finite: "非有限值", out_of_range: "越界", duplicate_time: "重复时间", gap: "采样缺口", spike: "单步跳变", stuck_value: "连续卡值", empty_row: "空行"};
+
+  function qcLabel(kind) { return ISSUE_LABELS[kind] || kind || "未知"; }
+  function identLabel(value) { return IDENT_LABELS[value] || value || "—"; }
+
+  function renderBenchmarks() {
+    const root = $("#bench-list");
+    const tag = $("#bench-tag");
+    const payload = state.benchmarks;
+    if (!payload || !Array.isArray(payload.benchmarks)) {
+      root.innerHTML = `<div class="hint">基准报告加载中或暂不可用。</div>`;
+      return;
+    }
+    if (tag) tag.textContent = `CI 锁定 · v${payload.version || "—"}`;
+    root.innerHTML = payload.benchmarks.map((report) => {
+      const status = report.status || "partial";
+      const alignLabel = report.reference_aligned === true ? "Table 6 已对齐" : report.reference_aligned === false ? "存在未通过项" : "无官方参考输出（仅锁定基线）";
+      const alignClass = report.reference_aligned === true ? "good" : report.reference_aligned === false ? "bad" : "warn";
+      const open = state.benchOpen === report.id ? " open" : "";
+      const rows = (report.items || []).map((it) => {
+        const pass = it.passed === null || it.passed === undefined
+          ? `<span class="bench-pill info">记录</span>`
+          : it.passed
+            ? `<span class="bench-pill ok">通过</span>`
+            : `<span class="bench-pill bad">未过</span>`;
+        return `<div class="bench-row">
+          <span class="mono" title="${esc(it.note || "")}">${esc(it.metric)}<small class="faint"> ${esc(it.unit || "")}</small></span>
+          <span class="b-actual mono">实测 ${fmt(it.actual, 3)}</span>
+          <span class="b-ref mono">参考 ${it.reference === null || it.reference === undefined ? "—" : fmt(it.reference, 3)}</span>
+          <span class="b-err mono">误差 ${it.relative_error_pct === null || it.relative_error_pct === undefined ? "—" : `${fmt(it.relative_error_pct, 1)}%`}</span>
+          ${pass}
+        </div>`;
+      }).join("");
+      const missing = (report.missing_modules || []).length
+        ? `<div class="bench-missing"><b>缺失模块（不伪造）：</b>${report.missing_modules.map(esc).join("、")}</div>`
+        : "";
+      const notes = (report.notes || []).map((note) => `<div class="bench-note">· ${esc(note)}</div>`).join("");
+      const pillStatus = status === "pass" ? "succeeded" : status === "fail" ? "failed" : "partial";
+      return `<details class="bench-card" data-bench-id="${esc(report.id)}"${open}>
+        <summary>
+          <span>${esc(report.title || report.id)}</span>
+          <span class="status-pill ${statusClass(pillStatus)}" data-status="${esc(pillStatus)}"><span class="dot"></span><span>${esc(BENCH_STATUS_LABELS[status] || status)}</span></span>
+          <span class="ai-badge ${alignClass}">${esc(alignLabel)}</span>
+          <span class="ai-badge">${report.official_parameter_set ? "官方参数集" : "站点候选参数"}</span>
+          ${report.scope_complete === false ? `<span class="ai-badge warn">范围不完整</span>` : ""}
+        </summary>
+        <div class="bench-card-body">
+          <div class="bench-note"><b>范围：</b>${esc(report.scope || "—")}</div>
+          <div class="bench-note"><b>参考：</b>${esc(report.reference || "—")}</div>
+          <div class="bench-note"><b>官方全厂对齐：</b>${report.official_parity ? "是" : "否（如实标 partial）"}</div>
+          ${missing}
+          ${notes}
+          <div class="bench-items">
+            <div class="bench-row head"><span>指标</span><span>实测</span><span>参考</span><span>相对误差</span><span>判定</span></div>
+            ${rows}
+          </div>
+        </div>
+      </details>`;
+    }).join("");
+  }
+
+  async function loadBenchmarks(options = {}) {
+    if (state.benchmarks && options.quiet) { renderBenchmarks(); return; }
+    try {
+      state.benchmarks = await api("/api/v1/benchmarks");
+      renderBenchmarks();
+    } catch (error) {
+      if (!options.quiet) toast(`加载基准报告失败：${error.message}`, "error");
+      const root = $("#bench-list");
+      if (root) root.innerHTML = `<div class="hint">基准报告加载失败：${esc(error.message)}</div>`;
+    }
+  }
+
+  function renderDatasetList() {
+    const list = $("#ds-list");
+    const items = state.datasets || [];
+    if (!items.length) {
+      list.innerHTML = `<div class="hint" style="margin:0">还没有数据集。可以点上方“填入合成样例”体验体检流程，或粘贴真实 CSV。</div>`;
+    } else {
+      list.innerHTML = items.map((item) => {
+        const qc = item.qc || {};
+        const usable = qc.usable === true;
+        return `<button class="queue-item ${item.id === state.datasetId ? "active" : ""}" type="button" data-dataset="${esc(item.id)}">
+          <span class="q-name">${esc(item.name)}</span>
+          <span class="ai-badge ${usable ? "good" : "warn"}">${usable ? "可用" : "暂不可用"} · ${fmt(qc.score, 0)} 分</span>
+          <span class="q-time">${(item.row_count || 0)} 行</span>
+        </button>`;
+      }).join("");
+    }
+    const select = $("#cal-dataset");
+    if (select) {
+      const previous = state.datasetId || select.value;
+      select.innerHTML = items.length
+        ? items.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}（${item.row_count} 行）</option>`).join("")
+        : `<option value="">先导入数据集</option>`;
+      if (previous && items.some((item) => item.id === previous)) select.value = previous;
+    }
+  }
+
+  function renderDatasetDetail() {
+    const root = $("#ds-detail");
+    const detail = state.datasetDetail;
+    if (!detail) { root.innerHTML = ""; return; }
+    const qc = detail.qc || {};
+    const schema = detail.schema || {};
+    const issues = Array.isArray(qc.issues) ? qc.issues : [];
+    const issueChips = issues.length
+      ? issues.map((issue) => `<span class="issue-chip ${esc(issue.severity || "")}">${esc(qcLabel(issue.kind))} × ${esc(issue.count)}</span>`).join("")
+      : `<span class="issue-chip">未发现质量问题</span>`;
+    const metricRows = Object.entries(qc.metrics || {}).map(([metric, stat]) => `
+      <div class="bench-row">
+        <span class="mono">${esc(DQ_METRIC_LABELS[metric] || metric)}</span>
+        <span class="mono">均值 ${fmt(stat.mean, 2)} ${esc(stat.unit || "")}</span>
+        <span class="mono">范围 ${fmt(stat.min, 2)}–${fmt(stat.max, 2)}</span>
+        <span class="mono">缺失 ${esc(stat.missing ?? 0)}</span>
+        <span class="bench-pill info">${esc(stat.count ?? 0)} 有效</span>
+      </div>`).join("");
+    const cols = (schema.columns || []).map((col) => `<span class="issue-chip">${esc(col.source)} → ${esc(col.canonical)} · ${esc(col.unit)}${col.factor_to_canonical !== 1 ? ` ×${col.factor_to_canonical}` : ""}</span>`).join("");
+    const preview = Array.isArray(detail.normalized_csv_preview) ? detail.normalized_csv_preview.join("\n") : "";
+    root.innerHTML = `<div class="dataset-detail">
+      <div class="ai-head">
+        <div><strong>${esc(detail.name)}</strong><div class="exp-id">${esc(detail.id)} · ${esc(detail.row_count)} 行 · 解析器 ${esc(qc.parser_version || "—")}</div></div>
+        <div class="ai-head-meta">
+          <span class="ai-badge ${qc.usable === true ? "good" : "warn"}">${qc.usable === true ? "可用于标定" : "暂不可用"}</span>
+          <span class="ai-badge">质量分 ${fmt(qc.score, 1)} / 100</span>
+          <span class="ai-badge">${esc(qc.rows_total ?? 0)} 行原始</span>
+          <span class="ai-badge">${esc(qc.rows_skipped ?? 0)} 行跳过</span>
+          <span class="ai-badge">${esc(qc.duplicate_timestamps ?? 0)} 个重复时间</span>
+        </div>
+      </div>
+      <div class="issue-chips">${issueChips}</div>
+      <div class="bench-items">${metricRows}</div>
+      ${cols ? `<div><div class="block-title" style="margin:4px 0 6px">列映射与单位统一</div><div class="issue-chips">${cols}</div></div>` : ""}
+      ${preview ? `<details><summary class="hint" style="margin:0;cursor:pointer">查看规范化 CSV 前 5 行</summary><pre>${esc(preview)}</pre></details>` : ""}
+    </div>`;
+  }
+
+  async function loadDatasetDetail(id) {
+    if (!id) { state.datasetDetail = null; renderDatasetDetail(); return; }
+    try {
+      const detail = await api(`/api/v1/datasets/${encodeURIComponent(id)}`);
+      if (state.datasetId !== id) return;
+      state.datasetDetail = detail;
+      renderDatasetDetail();
+    } catch (error) {
+      toast(`加载数据集详情失败：${error.message}`, "error");
+    }
+  }
+
+  async function loadDatasets(options = {}) {
+    try {
+      const payload = await api("/api/v1/datasets?limit=50");
+      state.datasets = Array.isArray(payload.items) ? payload.items : [];
+      if (state.datasetId && !state.datasets.some((item) => item.id === state.datasetId)) state.datasetId = null;
+      if (!state.datasetId && state.datasets.length) state.datasetId = state.datasets[0].id;
+      renderDatasetList();
+      if (state.datasetId) await loadDatasetDetail(state.datasetId);
+      else { state.datasetDetail = null; renderDatasetDetail(); }
+    } catch (error) {
+      if (!options.quiet) toast(`加载数据集失败：${error.message}`, "error");
+    }
+  }
+
+  async function selectDataset(id) {
+    state.datasetId = id;
+    renderDatasetList();
+    await loadDatasetDetail(id);
+  }
+
+  async function fillSampleDataset() {
+    const button = $("#ds-sample");
+    if (button) button.disabled = true;
+    try {
+      const sample = await api("/api/v1/datasets/sample");
+      $("#ds-name").value = sample.name || "示例数据（合成）";
+      $("#ds-csv").value = sample.csv || "";
+      toast(sample.note || "已填入合成样例");
+    } catch (error) {
+      toast(`读取样例失败：${error.message}`, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function importDataset() {
+    if (state.datasetsBusy) return;
+    const name = ($("#ds-name").value || "").trim();
+    const csv = $("#ds-csv").value || "";
+    if (!name) { toast("请先填写数据集名称", "warn"); return; }
+    if (!csv.trim()) { toast("请粘贴 CSV 内容或先填入样例", "warn"); return; }
+    state.datasetsBusy = true;
+    applyRoleGates();
+    try {
+      const created = await api("/api/v1/datasets", {method: "POST", body: JSON.stringify({name, csv})});
+      state.datasetId = created.id;
+      state.datasetDetail = created;
+      toast(`已导入 ${created.row_count} 行，质量分 ${fmt(created.qc?.score, 1)}`);
+      await loadDatasets({quiet: true});
+    } catch (error) {
+      toast(`导入失败：${error.message}`, "error");
+    } finally {
+      state.datasetsBusy = false;
+      applyRoleGates();
+    }
+  }
+
+  function renderCalList() {
+    const list = $("#cal-list");
+    const jobs = state.calJobs || [];
+    if (!jobs.length) {
+      list.innerHTML = `<div class="hint" style="margin:0">还没有标定任务。选好数据集后，让 AI 检查偏差自动触发，或直接排队标定。</div>`;
+      return;
+    }
+    list.innerHTML = jobs.map((job) => `<button class="queue-item ${job.id === state.calJobId ? "active" : ""}" type="button" data-cal-job="${esc(job.id)}">
+      <span class="q-name">${esc(job.name)}</span>
+      <span class="status-pill ${statusClass(job.status)}" data-status="${esc(job.status)}"><span class="dot"></span><span>${esc(statusLabel(job.status))}</span></span>
+      <span class="q-time">${esc(job.dataset_id || "")}</span>
+    </button>`).join("");
+  }
+
+  function renderCalDetail() {
+    const root = $("#cal-detail");
+    const job = state.calDetail;
+    if (!job) { root.innerHTML = ""; return; }
+    const result = job.result && typeof job.result === "object" ? job.result : null;
+    const params = result && Array.isArray(result.parameters) ? result.parameters : [];
+    const paramRows = params.map((p) => {
+      const ident = p.identifiability || "weak";
+      const cls = ident === "identifiable" ? "good" : ident === "unidentifiable" || ident === "at_bound" ? "bad" : "warn";
+      return `<div class="cal-param">
+        <span class="mono">${esc(p.key)}<small>${esc(p.unit || "")}</small></span>
+        <span class="mono">${fmt(p.initial, 4)} → <b>${fmt(p.calibrated, 4)}</b><small>Δ ${fmt(p.delta, 4)}</small></span>
+        <span class="mono">±${fmt(p.posterior_std, 4)}<small>相对 ${fmt((p.relative_std || 0) * 100, 1)}%</small></span>
+        <span class="ai-badge ${cls}">${esc(identLabel(ident))}</span>
+      </div>`;
+    }).join("");
+    const objective = result?.objective || {};
+    const fim = result?.fim || {};
+    const residualSummary = result?.residual_summary || {};
+    const strongPairs = result?.strong_correlation_pairs || [];
+    const pairsText = strongPairs.length
+      ? strongPairs.map((pair) => `${pair.a} ↔ ${pair.b}（${fmt(pair.correlation, 3)}）`).join("；")
+      : "未发现 |r|≥0.95 的参数对";
+    const residuals = result && Array.isArray(result.residuals) ? result.residuals : [];
+    const residualRows = residuals.slice(0, 8).map((r) => `<div class="bench-row">
+      <span class="mono">${esc(r.metric)} @ ${fmt(r.minute, 0)} min</span>
+      <span class="mono">实测 ${fmt(r.observed, 3)}</span>
+      <span class="mono">预测 ${fmt(r.predicted, 3)}</span>
+      <span class="mono">残差 ${fmt(r.residual, 3)}</span>
+      <span class="bench-pill info">归一 ${fmt(r.normalized_residual, 3)}</span>
+    </div>`).join("");
+    const activeJob = ["queued", "running"].includes(job.status);
+    const resultBlock = result ? `<div class="cal-result">
+      <div class="ai-stats">
+        <div class="ai-stat"><span>目标函数</span><b>${fmt(objective.initial, 4)} → ${fmt(objective.final, 4)}<small>下降 ${fmt(objective.reduction_pct, 1)}%</small></b></div>
+        <div class="ai-stat"><span>残差点数</span><b>${esc(residualSummary.count ?? objective.residual_count ?? 0)}<small>归一 RMSE ${fmt(residualSummary.rmse_normalized, 3)}</small></b></div>
+        <div class="ai-stat"><span>FIM 秩 / 条件数</span><b>${esc(fim.rank ?? "—")} / ${esc(fim.parameter_count ?? "—")}<small>cond ${fmt(fim.condition_number, 1)}</small></b></div>
+        <div class="ai-stat"><span>可辨识参数</span><b>${params.filter((p) => p.identifiability === "identifiable").length} / ${params.length}<small>相对标准差 ≤ 25%</small></b></div>
+      </div>
+      <div class="bench-items">${paramRows}</div>
+      <div class="ai-goal"><b>强相关参数对（|r|≥0.95）：</b>${esc(pairsText)}</div>
+      <div class="ai-goal"><b>AI 建议：</b>${esc(result.recommendation || "—")}</div>
+      <div class="ai-badge warn">auto_applied=${esc(result.auto_applied)} · requires_approval=${esc(result.requires_approval)} · production_parameters_changed=${esc(result.production_parameters_changed)}</div>
+      ${residualRows ? `<details><summary class="hint" style="margin:0;cursor:pointer">查看前 ${Math.min(8, residuals.length)} 条归一残差</summary><div class="bench-items">${residualRows}</div></details>` : ""}
+      <details><summary class="hint" style="margin:0;cursor:pointer">查看完整 JSON（FIM、相关矩阵、后验）</summary><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:280px;overflow:auto">${esc(JSON.stringify(result, null, 2))}</pre></details>
+    </div>` : `<div class="hint">标定任务${job.status === "queued" ? "排队中" : job.status === "running" ? "运行中，正在计算雅可比与参数后验…" : "暂无结果"}。</div>`;
+    root.innerHTML = `<div class="ai-head">
+      <div><strong>${esc(job.name)}</strong><div class="exp-id">${esc(job.id)} · 数据集 ${esc(job.dataset_id)}</div></div>
+      <div class="ai-head-meta">
+        <span class="status-pill ${statusClass(job.status)}" data-status="${esc(job.status)}"><span class="dot"></span><span>${esc(statusLabel(job.status))}</span></span>
+        <span class="ai-badge warn">仅仿真候选</span>
+        <span class="ai-badge">不会自动应用</span>
+        <span class="ai-badge">需人工审批</span>
+        ${activeJob ? `<button class="btn danger" type="button" data-cal-cancel="${esc(job.id)}">取消标定</button>` : ""}
+      </div>
+    </div>
+    ${job.error ? `<div class="ai-goal">失败原因：${esc(job.error)}</div>` : ""}
+    ${resultBlock}`;
+    applyRoleGates();
+  }
+
+  async function loadCalDetail(id) {
+    const seq = ++state.calSeq;
+    if (!id) { state.calDetail = null; renderCalDetail(); return; }
+    try {
+      const detail = await api(`/api/v1/calibrations/${encodeURIComponent(id)}`);
+      if (seq !== state.calSeq || state.calJobId !== id) return;
+      state.calDetail = detail;
+      renderCalDetail();
+    } catch (error) {
+      toast(`加载标定详情失败：${error.message}`, "error");
+    }
+  }
+
+  function scheduleCalPoll() {
+    if (state.calPollTimer) { clearTimeout(state.calPollTimer); state.calPollTimer = null; }
+    const job = state.calDetail;
+    if (state.tab !== "bench" || !job || !["queued", "running"].includes(job.status)) return;
+    const id = job.id;
+    state.calPollTimer = setTimeout(async () => {
+      state.calPollTimer = null;
+      if (state.tab !== "bench") return;
+      await loadCalJobs({quiet: true, keepDetail: true});
+      if (state.calJobId === id) scheduleCalPoll();
+    }, 1800);
+  }
+
+  async function loadCalJobs(options = {}) {
+    try {
+      const payload = await api("/api/v1/calibrations?limit=50");
+      state.calJobs = Array.isArray(payload.items) ? payload.items : [];
+      if (state.calJobId && !state.calJobs.some((job) => job.id === state.calJobId)) state.calJobId = null;
+      if (!state.calJobId && state.calJobs.length) state.calJobId = state.calJobs[0].id;
+      renderCalList();
+      if (state.calJobId) await loadCalDetail(state.calJobId);
+      else { state.calDetail = null; renderCalDetail(); }
+      scheduleCalPoll();
+    } catch (error) {
+      if (!options.quiet) toast(`加载标定任务失败：${error.message}`, "error");
+    }
+  }
+
+  async function selectCalJob(id) {
+    state.calJobId = id;
+    renderCalList();
+    await loadCalDetail(id);
+    scheduleCalPoll();
+  }
+
+  async function submitCalibration(auto) {
+    if (state.calBusy) return;
+    const datasetId = $("#cal-dataset")?.value || state.datasetId || "";
+    if (!datasetId) { toast("请先导入并选择一个可用数据集", "warn"); return; }
+    const name = ($("#cal-name")?.value || "").trim();
+    state.calBusy = true;
+    applyRoleGates();
+    try {
+      let job;
+      if (auto) {
+        const threshold = Math.max(0, Math.min(1000, num($("#cal-threshold").value, 15)));
+        const body = {dataset_id: datasetId, threshold_pct: threshold};
+        if (name) body.name = name;
+        const response = await api("/api/v1/calibrations/auto", {method: "POST", body: JSON.stringify(body)});
+        if (!response.triggered) {
+          toast(`偏差 ${fmt(response.drift_pct, 2)}% 未超过阈值 ${fmt(response.threshold_pct, 1)}%，未触发标定`);
+          return;
+        }
+        job = response.job;
+        toast(`偏差 ${fmt(response.drift_pct, 2)}% 超过阈值，已自动排队标定（仅仿真候选）`);
+      } else {
+        const body = {
+          name: name || `手动标定 · ${new Date().toLocaleString("zh-CN", {hour12: false})}`,
+          dataset_id: datasetId,
+          model: "bsm1",
+          parameters: [],
+        };
+        job = await api("/api/v1/calibrations", {method: "POST", body: JSON.stringify(body)});
+        toast("标定任务已排队（仅仿真候选，不会自动替换生产参数）");
+      }
+      if ($("#cal-name")) $("#cal-name").value = "";
+      state.calJobId = job.id;
+      await loadCalJobs({quiet: true});
+      await selectCalJob(job.id);
+      scheduleCalPoll();
+    } catch (error) {
+      toast(`提交标定失败：${error.message}`, "error");
+    } finally {
+      state.calBusy = false;
+      applyRoleGates();
+    }
+  }
+
+  async function cancelCalJob(id) {
+    try {
+      await api(`/api/v1/calibrations/${encodeURIComponent(id)}/cancel`, {method: "POST", body: "{}"});
+      toast("已请求取消标定");
+      await loadCalJobs({quiet: true});
+    } catch (error) {
+      toast(`取消标定失败：${error.message}`, "error");
+    }
+  }
+
+  async function loadBenchTab(options = {}) {
+    await Promise.all([loadBenchmarks(options), loadDatasets(options), loadCalJobs(options)]);
+  }
+
   async function init() {
     bindEvents();
     await checkAuth();
@@ -4362,6 +4865,26 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         renderAiDetail();
       }
     });
+    $("#ds-sample").addEventListener("click", fillSampleDataset);
+    $("#ds-import").addEventListener("click", importDataset);
+    $("#ds-list").addEventListener("click", (event) => {
+      const item = event.target.closest("[data-dataset]");
+      if (item) selectDataset(item.dataset.dataset);
+    });
+    $("#bench-list").addEventListener("toggle", (event) => {
+      const card = event.target.closest?.("details[data-bench-id]");
+      if (card) state.benchOpen = card.open ? card.dataset.benchId : null;
+    }, true);
+    $("#cal-create").addEventListener("click", () => submitCalibration(false));
+    $("#cal-auto").addEventListener("click", () => submitCalibration(true));
+    $("#cal-list").addEventListener("click", (event) => {
+      const item = event.target.closest("[data-cal-job]");
+      if (item) selectCalJob(item.dataset.calJob);
+    });
+    $("#cal-detail").addEventListener("click", (event) => {
+      const cancel = event.target.closest("[data-cal-cancel]");
+      if (cancel) cancelCalJob(cancel.dataset.calCancel);
+    });
     let initialTab = "run";
     try { initialTab = location.hash.replace("#", "") || sessionStorage.getItem("aquapilot-tab") || "run"; } catch (_) { initialTab = location.hash.replace("#", "") || "run"; }
     switchTab(initialTab, {keepHash: true, keepScroll: true});
@@ -4370,6 +4893,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
     if (state.tab === "ai") loadAiCycles();
+    if (state.tab === "bench") loadBenchTab();
     pollHealth();
     refreshQueue();
     refreshStudies();
@@ -4378,6 +4902,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     setInterval(refreshStudies, 12000);
     setInterval(() => loadIndustrial(), 10000);
     setInterval(() => { if (state.tab === "ai") loadAiCycles({quiet: true}); }, 10000);
+    setInterval(() => { if (state.tab === "bench") loadCalJobs({quiet: true}); }, 12000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 

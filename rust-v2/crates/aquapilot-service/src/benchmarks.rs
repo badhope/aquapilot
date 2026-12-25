@@ -1,0 +1,517 @@
+//! Locked benchmark reports for BSM1 and the BSM2 waterline scope.
+//!
+//! These reports are intentionally honest about scope: BSM1 Table 6 is the
+//! official steady-state reference, while the BSM2 report covers only the
+//! waterline + aeration/pumping energy with an explicit list of missing
+//! sludge-line modules (`official_parity = false`). Nothing here fabricates
+//! reference values that the public BSM reports do not provide.
+
+use aquapilot_domain::PlantTopology;
+use aquapilot_engine::{simulate, SimulationConfig};
+use aquapilot_model::Asm1Params;
+use serde::Serialize;
+
+/// One reference-vs-actual row in a benchmark report.
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchmarkItem {
+    pub metric: String,
+    pub reference: Option<f64>,
+    pub actual: f64,
+    pub unit: String,
+    pub tolerance_pct: Option<f64>,
+    pub relative_error_pct: Option<f64>,
+    /// `Some(true/false)` when this row is part of the CI gate, `None` when
+    /// it is informational only (e.g. trace anaerobic DO).
+    pub passed: Option<bool>,
+    pub note: String,
+}
+
+/// Complete benchmark report for one plant/scope.
+#[derive(Debug, Clone, Serialize)]
+pub struct BenchmarkReport {
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    /// True only when official parameters, complete scope and every gated
+    /// reference row all line up. BSM1 calibrated candidate and BSM2 waterline
+    /// are explicitly false.
+    pub official_parity: bool,
+    pub official_parameter_set: bool,
+    /// `None` when this scope has no published reference output to align to.
+    pub reference_aligned: Option<bool>,
+    pub scope_complete: bool,
+    pub scope: String,
+    pub reference: String,
+    pub missing_modules: Vec<String>,
+    pub items: Vec<BenchmarkItem>,
+    pub notes: Vec<String>,
+}
+
+fn item(
+    metric: &str,
+    reference: f64,
+    actual: f64,
+    unit: &str,
+    tolerance_pct: f64,
+    gate: bool,
+    note: &str,
+) -> BenchmarkItem {
+    let relative_error_pct = if reference.abs() > 1.0e-12 {
+        Some((actual - reference).abs() / reference.abs() * 100.0)
+    } else {
+        None
+    };
+    let passed = gate.then(|| match relative_error_pct {
+        Some(error) => error <= tolerance_pct,
+        None => (actual - reference).abs() <= 1.0e-9,
+    });
+    BenchmarkItem {
+        metric: metric.to_owned(),
+        reference: Some(reference),
+        actual,
+        unit: unit.to_owned(),
+        tolerance_pct: Some(tolerance_pct),
+        relative_error_pct,
+        passed,
+        note: note.to_owned(),
+    }
+}
+
+fn info(metric: &str, actual: f64, unit: &str, note: &str) -> BenchmarkItem {
+    BenchmarkItem {
+        metric: metric.to_owned(),
+        reference: None,
+        actual,
+        unit: unit.to_owned(),
+        tolerance_pct: None,
+        relative_error_pct: None,
+        passed: None,
+        note: note.to_owned(),
+    }
+}
+
+fn bsm1_report(
+    id: &str,
+    title: &str,
+    topology_json: &str,
+    params: Asm1Params,
+    official_parameter_set: bool,
+) -> BenchmarkReport {
+    let topology: PlantTopology =
+        serde_json::from_str(topology_json).expect("bundled BSM1 fixture must parse");
+    let snapshot = simulate(
+        &topology,
+        SimulationConfig {
+            dt_min: 1.0,
+            duration_min: 30.0 * 1440.0,
+        },
+        params,
+    )
+    .expect("bundled BSM1 fixture must simulate");
+
+    let effluent = &snapshot.effluent;
+    let clarifier = &snapshot.clarifiers[0];
+    let mut items = vec![item(
+        "effluent.S_S",
+        0.889,
+        effluent.s_s,
+        "mg COD/L",
+        20.0,
+        true,
+        "BSM1 Table 6, 30 d steady state",
+    )];
+    items.push(item(
+        "effluent.S_NH",
+        1.733,
+        effluent.nh4_n,
+        "mg N/L",
+        20.0,
+        true,
+        "BSM1 Table 6, 30 d steady state",
+    ));
+    items.push(item(
+        "effluent.S_NO",
+        10.415,
+        effluent.no3_n,
+        "mg N/L",
+        20.0,
+        true,
+        "BSM1 Table 6, 30 d steady state",
+    ));
+    items.push(item(
+        "effluent.S_O",
+        0.491,
+        effluent.dissolved_oxygen,
+        "mg O2/L",
+        20.0,
+        true,
+        "BSM1 Table 6, 30 d steady state",
+    ));
+    items.push(item(
+        "effluent.TSS",
+        12.50,
+        effluent.ss,
+        "mg TSS/L",
+        20.0,
+        true,
+        "BSM1 Table 6, 30 d steady state",
+    ));
+    items.push(item(
+        "clarifier.underflow_TSS",
+        6394.0,
+        clarifier.underflow_tss,
+        "mg TSS/L",
+        20.0,
+        true,
+        "BSM1 Table 6 underflow solids",
+    ));
+    items.push(info(
+        "effluent.COD",
+        effluent.cod,
+        "mg COD/L",
+        "computed aggregate; no Table 6 row locked",
+    ));
+    items.push(info(
+        "effluent.BOD5",
+        effluent.bod5_mg_l,
+        "mg BOD5/L",
+        "model-derived CBOD5: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); not a lab measurement",
+    ));
+
+    let table6_s_s = [2.81, 1.46, 1.15, 0.995, 0.889];
+    let table6_s_no = [5.37, 3.66, 6.54, 9.30, 10.4];
+    let table6_s_nh = [7.92, 8.34, 5.55, 2.97, 1.73];
+    let table6_s_o = [0.00430, 0.0000631, 1.72, 2.43, 0.491];
+    for (index, reactor) in snapshot.reactors.iter().enumerate() {
+        let tag = reactor.id.clone();
+        items.push(item(
+            &format!("{tag}.S_S"),
+            table6_s_s[index],
+            reactor.s_s,
+            "mg COD/L",
+            20.0,
+            true,
+            "BSM1 Table 6 reactor profile",
+        ));
+        items.push(item(
+            &format!("{tag}.S_NO"),
+            table6_s_no[index],
+            reactor.no3_n,
+            "mg N/L",
+            20.0,
+            true,
+            "BSM1 Table 6 reactor profile",
+        ));
+        items.push(item(
+            &format!("{tag}.S_NH"),
+            table6_s_nh[index],
+            reactor.nh4_n,
+            "mg N/L",
+            20.0,
+            true,
+            "BSM1 Table 6 reactor profile",
+        ));
+        let gate = table6_s_o[index] > 0.1;
+        items.push(item(
+            &format!("{tag}.S_O"),
+            table6_s_o[index],
+            reactor.dissolved_oxygen,
+            "mg O2/L",
+            20.0,
+            gate,
+            if gate {
+                "BSM1 Table 6 reactor profile"
+            } else {
+                "trace anaerobic DO: informational only, relative tolerance is not meaningful near zero"
+            },
+        ));
+        items.push(info(
+            &format!("{tag}.MLSS"),
+            reactor.mlss,
+            "mg TSS/L",
+            "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+        ));
+    }
+
+    let gated: Vec<&BenchmarkItem> = items.iter().filter(|row| row.passed.is_some()).collect();
+    let failed: Vec<&str> = gated
+        .iter()
+        .filter(|row| row.passed == Some(false))
+        .map(|row| row.metric.as_str())
+        .collect();
+    let reference_aligned = failed.is_empty();
+    let official_parity = official_parameter_set && reference_aligned;
+    let status = if official_parity { "pass" } else { "partial" };
+    let mut notes = vec![
+        "Reference: IWA BSM1 Technical Report Table 6 (30-day steady state, temperature 15 C).".to_owned(),
+        "Gate: 20% relative tolerance on every gated row; trace anaerobic DO rows are informational only.".to_owned(),
+        "BOD5 is a BSM carbonaceous proxy derived from ASM1 fractions; it is not an independent lab measurement.".to_owned(),
+    ];
+    if !reference_aligned {
+        notes.push(format!(
+            "This parameter set does not close every Table 6 gate; failed rows: {}.",
+            failed.join(", ")
+        ));
+    }
+    if !official_parameter_set {
+        notes.push(
+            "This is the documented site-calibrated candidate (eta_h = 0.6), not the official BSM1 parameter set."
+                .to_owned(),
+        );
+    }
+    if official_parameter_set && !reference_aligned {
+        notes.push(
+            "The official BSM1 parameter set is reported honestly as partial: NH4/DO are known gaps against Table 6."
+                .to_owned(),
+        );
+    }
+
+    BenchmarkReport {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        status: status.to_owned(),
+        official_parity,
+        official_parameter_set,
+        reference_aligned: Some(reference_aligned),
+        scope_complete: true,
+        scope: "BSM1 waterline: 5 reactors + secondary clarifier, 30 d, 1 min step".to_owned(),
+        reference: "IWA BSM1 Table 6 steady-state reference".to_owned(),
+        missing_modules: Vec::new(),
+        items,
+        notes,
+    }
+}
+
+/// BSM2 waterline report: official BSM2 volumes, flows, constant influent and
+/// ASM1 15 C parameters, with aeration/pumping energy per BSM2 evaluation
+/// criteria. Sludge line is deliberately out of scope and listed missing.
+pub fn bsm2_waterline_report() -> BenchmarkReport {
+    let topology: PlantTopology =
+        serde_json::from_str(include_str!("../../../fixtures/bsm2-waterline.json"))
+            .expect("bundled BSM2 waterline fixture must parse");
+    let snapshot = simulate(
+        &topology,
+        SimulationConfig {
+            dt_min: 1.0,
+            duration_min: 30.0 * 1440.0,
+        },
+        Asm1Params::bsm1_15c(),
+    )
+    .expect("bundled BSM2 waterline fixture must simulate");
+
+    // BSM2 evaluation criteria: Qint = 61944 m3/d, Qr = Q = 20648.361 m3/d,
+    // Qw = 385 m3/d. The seeded fixture uses these exact flows.
+    let q_internal = 61944.0_f64;
+    let q_recycle = 20648.361_f64;
+    let q_waste = 385.0_f64;
+    let pumping_kwh_d = 0.004 * q_internal + 0.008 * q_recycle + 0.05 * q_waste;
+    // Fixed open-loop KLa (10, 10, 3.5 h^-1) over 3 x 3000 m3 aerated tanks.
+    // AE = S_O_sat / (1.8 * 1000) * sum(V_i * KLa_i[d^-1]) [kWh/d].
+    // S_O_sat = 8 g O2/m3 for 15 C per ASM1 BSM set.
+    let kla_d_sum = 3000.0 * (10.0 * 24.0 + 10.0 * 24.0 + 3.5 * 24.0);
+    let aeration_kwh_d = 8.0 / (1.8 * 1000.0) * kla_d_sum;
+    let total_energy_kwh_d = aeration_kwh_d + pumping_kwh_d;
+
+    let effluent = &snapshot.effluent;
+    let items = vec![
+        info(
+            "effluent.COD",
+            effluent.cod,
+            "mg COD/L",
+            "seeded 30 d waterline baseline; no published BSM2 reference row locked",
+        ),
+        info(
+            "effluent.BOD5",
+            effluent.bod5_mg_l,
+            "mg BOD5/L",
+            "model-derived CBOD5 proxy from ASM1 fractions; not a lab measurement",
+        ),
+        info(
+            "effluent.S_S",
+            effluent.s_s,
+            "mg COD/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "effluent.S_NH",
+            effluent.nh4_n,
+            "mg N/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "effluent.S_NO",
+            effluent.no3_n,
+            "mg N/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "effluent.TN",
+            effluent.tn,
+            "mg N/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "effluent.TSS",
+            effluent.ss,
+            "mg TSS/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "effluent.S_O",
+            effluent.dissolved_oxygen,
+            "mg O2/L",
+            "seeded 30 d waterline baseline",
+        ),
+        info(
+            "energy.aeration",
+            aeration_kwh_d,
+            "kWh/d",
+            "BSM2 AE = S_O_sat/(1.8*1000) * sum(V_i*KLa_i[d^-1]); fixed open-loop KLa (10, 10, 3.5 h^-1)",
+        ),
+        info(
+            "energy.pumping",
+            pumping_kwh_d,
+            "kWh/d",
+            "BSM2 PE = 0.004*Qint + 0.008*Qr + 0.05*Qw; Qpu/Qtu/Qdo absent on the waterline",
+        ),
+        info(
+            "energy.aeration_plus_pumping",
+            total_energy_kwh_d,
+            "kWh/d",
+            "partial cost scope: mixing, heating, chemicals, sludge production and methane are absent",
+        ),
+    ];
+
+    BenchmarkReport {
+        id: "bsm2-waterline".to_owned(),
+        title: "BSM2 waterline + aeration/pumping energy (partial scope)".to_owned(),
+        status: "partial".to_owned(),
+        official_parity: false,
+        official_parameter_set: true,
+        reference_aligned: None,
+        scope_complete: false,
+        scope: "BSM2 waterline (5 reactors 1500/1500/3000/3000/3000 m3 + clarifier) + AE/PE energy; 30 d; seeded initial state".to_owned(),
+        reference: "IWA BSM2 General Description + Evaluation Criteria (AE/PE equations)".to_owned(),
+        missing_modules: vec![
+            "primary clarifier".to_owned(),
+            "thickener".to_owned(),
+            "ADM1 anaerobic digester".to_owned(),
+            "dewatering".to_owned(),
+            "recycle storage".to_owned(),
+            "dynamic 609-day influent".to_owned(),
+            "245-609 day evaluation window".to_owned(),
+            "default DO controllers".to_owned(),
+            "mixing/heating/chemicals/sludge-production/methane terms in OCI".to_owned(),
+        ],
+        items,
+        notes: vec![
+            "Partial scope by design: official_parity is false and no BSM2 full-plant parity is claimed.".to_owned(),
+            "Official BSM2 influent, tank volumes, clarifier geometry, recycle/waste flows and AE/PE coefficients are used.".to_owned(),
+            "Initial reactor state is seeded from the stabilized BSM1 Table 5 profile, not the official BSM2 dynamic start-up; values are a deterministic CI baseline, not official reference outputs.".to_owned(),
+            "KLa is fixed open-loop (no default DO controller); this is not the default BSM2 control strategy.".to_owned(),
+            "Missing items above are reported explicitly and are never zero-filled or hidden.".to_owned(),
+        ],
+    }
+}
+
+/// All locked benchmark reports (used by the API and CI tests).
+pub fn benchmark_reports() -> Vec<BenchmarkReport> {
+    vec![
+        bsm1_report(
+            "bsm1-calibrated",
+            "BSM1 Table 6 — calibrated candidate",
+            include_str!("../../../fixtures/bsm1-calibrated.json"),
+            Asm1Params::bsm1_calibrated(),
+            false,
+        ),
+        bsm1_report(
+            "bsm1-official",
+            "BSM1 Table 6 — official parameter set",
+            include_str!("../../../fixtures/bsm1-official.json"),
+            Asm1Params::bsm1_15c(),
+            true,
+        ),
+        bsm2_waterline_report(),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(id: &str) -> BenchmarkReport {
+        benchmark_reports()
+            .into_iter()
+            .find(|report| report.id == id)
+            .expect("report id")
+    }
+
+    #[test]
+    fn bsm1_calibrated_candidate_closes_every_table6_gate() {
+        let report = report("bsm1-calibrated");
+        assert_eq!(report.reference_aligned, Some(true));
+        assert!(!report.official_parameter_set);
+        assert!(!report.official_parity);
+        let failed: Vec<&str> = report
+            .items
+            .iter()
+            .filter(|item| item.passed == Some(false))
+            .map(|item| item.metric.as_str())
+            .collect();
+        assert!(failed.is_empty(), "failed rows: {failed:?}");
+    }
+
+    #[test]
+    fn bsm1_official_is_reported_partial_not_fabricated() {
+        let report = report("bsm1-official");
+        assert!(report.official_parameter_set);
+        assert!(!report.official_parity);
+        // The known NH4 / DO gap against Table 6 must remain visible.
+        let failed = report
+            .items
+            .iter()
+            .filter(|item| item.passed == Some(false))
+            .count();
+        assert!(failed > 0, "official set should honestly report gaps");
+        assert!(!report.notes.is_empty());
+    }
+
+    #[test]
+    fn bsm2_waterline_is_partial_and_declares_missing_modules() {
+        let report = report("bsm2-waterline");
+        assert!(!report.official_parity);
+        assert!(!report.scope_complete);
+        assert!(report.missing_modules.iter().any(|m| m.contains("ADM1")));
+        assert!(report
+            .items
+            .iter()
+            .any(|item| item.metric == "energy.aeration"));
+        assert!(report
+            .items
+            .iter()
+            .any(|item| item.metric == "energy.pumping"));
+    }
+
+    #[test]
+    fn bsm2_waterline_values_are_locked_for_ci() {
+        let report = report("bsm2-waterline");
+        let actual = |metric: &str| {
+            report
+                .items
+                .iter()
+                .find(|item| item.metric == metric)
+                .map(|item| item.actual)
+                .expect("metric")
+        };
+        let within = |value: f64, expected: f64, tolerance: f64| {
+            (value - expected).abs() <= expected.abs() * tolerance
+        };
+        // Locked deterministic baseline from 0.0.42 (30 d, seeded initial state).
+        assert!(
+            within(actual("effluent.COD"), 53.0, 0.10),
+            "BSM2 waterline COD baseline changed"
+        );
+        assert!(within(actual("energy.aeration"), 7520.0, 1.0e-9));
+        assert!(within(actual("energy.pumping"), 432.212888, 1.0e-6));
+    }
+}

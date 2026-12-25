@@ -13,11 +13,15 @@ use crate::store::ExperimentRecord;
 
 const EFFLUENT_LIMITS: &[(&str, &str, f64)] = &[
     ("cod", "COD", 50.0),
+    ("bod", "BOD5", 10.0),
     ("ss", "SS", 10.0),
     ("nh4_n", "NH4-N", 5.0),
     ("tn", "TN", 15.0),
     ("tp", "TP", 0.5),
 ];
+
+pub const BOD5_METHOD: &str =
+    "model-derived carbonaceous BOD5 proxy (BSM definition: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); ASM2d adapted, nitrification inhibited); not a laboratory measurement";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LimitCheck {
@@ -69,6 +73,7 @@ pub struct PeriodSummary {
     pub end_minute: f64,
     pub sample_count: usize,
     pub cod_mean: f64,
+    pub bod_mean: Option<f64>,
     pub ss_mean: f64,
     pub nh4_n_mean: f64,
     pub tn_mean: f64,
@@ -86,6 +91,11 @@ pub struct DataQuality {
     pub finite_sample_count: usize,
     pub duplicate_minutes: usize,
     pub missing_optional_fields: Vec<String>,
+    /// True when every sample carries a finite BOD5 value; false means the
+    /// field is explicitly absent for this model, never zero-filled.
+    pub bod5_explicit: bool,
+    /// Formula/basis when present; `null` when BOD5 is absent.
+    pub bod5_method: Option<String>,
     pub note: String,
 }
 
@@ -154,6 +164,7 @@ pub fn analyze_parts(model: &str, result: &Value, samples: &[Sample]) -> Experim
     let check_metrics: &[(&str, &str, f64)] = match model {
         "asm2d" | "asm2d-parallel" | "asm2d-adm1-loop" => &[
             ("cod", "COD", 50.0),
+            ("bod", "BOD5", 10.0),
             ("ss", "SS", 10.0),
             ("nh4_n", "NH4-N", 5.0),
             ("tn", "TN", 15.0),
@@ -163,6 +174,7 @@ pub fn analyze_parts(model: &str, result: &Value, samples: &[Sample]) -> Experim
         // ASM1 does not model phosphorus. Scoring TP=0 would be a fake pass.
         "asm1" => &[
             ("cod", "COD", 50.0),
+            ("bod", "BOD5", 10.0),
             ("ss", "SS", 10.0),
             ("nh4_n", "NH4-N", 5.0),
             ("tn", "TN", 15.0),
@@ -633,6 +645,7 @@ fn balance_view(result: &Value) -> Option<BalanceView> {
 fn metric_value(sample: &Sample, metric: &str) -> Option<f64> {
     match metric {
         "cod" => finite_non_negative(sample.cod),
+        "bod" => sample.bod.and_then(finite_non_negative),
         "ss" => finite_non_negative(sample.ss),
         "nh4_n" => finite_non_negative(sample.nh4_n),
         "tn" => finite_non_negative(sample.tn),
@@ -672,6 +685,11 @@ fn data_quality(samples: &[Sample]) -> DataQuality {
         })
         .count();
     let mut missing = Vec::new();
+    let bod5_explicit = samples.iter().all(|sample| {
+        sample
+            .bod
+            .is_some_and(|value| value.is_finite() && value >= 0.0)
+    });
     if samples.iter().all(|sample| sample.bod.is_none()) {
         missing.push("bod".to_owned());
     }
@@ -689,8 +707,9 @@ fn data_quality(samples: &[Sample]) -> DataQuality {
         finite_sample_count,
         duplicate_minutes,
         missing_optional_fields: missing,
-        note: "Missing optional fields are not treated as zero; duplicate minute keys are counted on read."
-            .to_owned(),
+        bod5_explicit,
+        bod5_method: bod5_explicit.then(|| BOD5_METHOD.to_owned()),
+        note: "Missing optional fields are not treated as zero; duplicate minute keys are counted on read. BOD5 is a model-derived CBOD5 proxy when present and explicitly absent otherwise.".to_owned(),
     }
 }
 
@@ -746,6 +765,7 @@ fn aggregate(samples: &[Sample], period_min: f64, prefix: &str) -> Vec<PeriodSum
                 end_minute: (index + 1) as f64 * period_min,
                 sample_count: rows.len(),
                 cod_mean: mean(|sample| sample.cod),
+                bod_mean: mean_opt(|sample| sample.bod),
                 ss_mean: mean(|sample| sample.ss),
                 nh4_n_mean: mean(|sample| sample.nh4_n),
                 tn_mean: mean(|sample| sample.tn),
@@ -783,16 +803,17 @@ fn period_number(value: f64) -> String {
 
 fn period_csv(periods: &[PeriodSummary]) -> String {
     let mut text = String::from(
-        "period,start_minute,end_minute,samples,cod_mean,ss_mean,nh4_n_mean,tn_mean,tp_mean,po4_p_mean,do_min,do_mean,flow_mean,energy_kw_mean\n",
+        "period,start_minute,end_minute,samples,cod_mean,bod_mean,ss_mean,nh4_n_mean,tn_mean,tp_mean,po4_p_mean,do_min,do_mean,flow_mean,energy_kw_mean\n",
     );
     for period in periods {
         text.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             period.period,
             period.start_minute,
             period.end_minute,
             period.sample_count,
             period_number(period.cod_mean),
+            period.bod_mean.map_or_else(String::new, period_number),
             period_number(period.ss_mean),
             period_number(period.nh4_n_mean),
             period_number(period.tn_mean),
@@ -818,7 +839,7 @@ mod tests {
             minute,
             flow_m3_h: 1000.0,
             cod: 32.0,
-            bod: None,
+            bod: Some(6.0),
             ss: 1.0,
             nh4_n: 0.7,
             tn: 9.2,
@@ -995,7 +1016,12 @@ mod tests {
     #[test]
     fn asm1_does_not_score_unmodelled_phosphorus() {
         let analysis = analyze_parts("asm1", &serde_json::Value::Null, &[sample(60.0)]);
-        assert_eq!(analysis.scorecard.total, 4);
+        assert_eq!(analysis.scorecard.total, 5);
+        assert!(analysis
+            .scorecard
+            .limits
+            .iter()
+            .any(|limit| limit.metric == "bod"));
         assert!(!analysis
             .scorecard
             .limits

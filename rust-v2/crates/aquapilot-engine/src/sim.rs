@@ -101,6 +101,10 @@ pub struct EffluentSnapshot {
     pub tn: f64,
     pub tp: f64,
     pub ss: f64,
+    /// BSM carbonaceous BOD5 proxy computed from effluent biodegradable
+    /// fractions (`0.25 * (S_S + X_S + (1 - f_P) * (X_BH + X_BA))`), mg/L.
+    /// Model-derived, nitrification inhibited; not a lab measurement.
+    pub bod5_mg_l: f64,
     #[serde(rename = "do")]
     pub dissolved_oxygen: f64,
     pub alkalinity: f64,
@@ -503,6 +507,7 @@ impl Simulator {
                 tn: effluent.total_nitrogen(),
                 tp: 0.0,
                 ss: effluent.suspended_solids(),
+                bod5_mg_l: effluent.bod5_mg_l(self.params.f_p),
                 dissolved_oxygen: effluent.so,
                 alkalinity: effluent.salk,
             },

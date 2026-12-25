@@ -12,8 +12,12 @@
 
 pub mod ai;
 pub mod analysis;
+pub use benchmarks::{benchmark_reports, BenchmarkItem, BenchmarkReport};
 pub mod api;
 pub mod automation;
+pub mod benchmarks;
+pub mod calibration;
+pub mod data;
 pub mod error;
 pub mod gateway;
 pub mod industrial;

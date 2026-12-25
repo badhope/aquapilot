@@ -180,6 +180,16 @@ impl Asm1State {
         self.snh + self.sno + self.snd + self.xnd + 0.086 * (self.xbh + self.xba)
     }
 
+    /// Carbonaceous BOD5 per the IWA BSM evaluation definition:
+    /// `0.25 * (S_S + X_S + (1 - f_P) * (X_BH + X_BA))`, in mg BOD5/L.
+    /// This is a model-derived CBOD5 proxy (nitrification inhibited), not a
+    /// laboratory BOD5 measurement. `f_p` is the ASM1 inert fraction (0.08
+    /// in the BSM1/BSM2 parameter set).
+    pub fn bod5_mg_l(&self, f_p: f64) -> f64 {
+        let fp = f_p.clamp(0.0, 1.0);
+        0.25 * (self.ss + self.xs + (1.0 - fp) * (self.xbh + self.xba)).max(0.0)
+    }
+
     /// Map a product-level aggregate characterization onto the 13 ASM1
     /// components. This is an initialization aid, not a calibrated
     /// fractionation: it preserves COD, NH4-N, NO3-N and DO, and places the

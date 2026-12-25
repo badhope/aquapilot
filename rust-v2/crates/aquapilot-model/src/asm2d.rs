@@ -186,6 +186,19 @@ impl Asm2dState {
             + 0.07 * (self.xh + self.xpao + self.xaut)
     }
 
+    /// Model-derived carbonaceous BOD5 (mg BOD5/L) using the BSM BOD5
+    /// structure adapted to ASM2d organic fractions:
+    /// `0.25 * (S_F + S_A + X_S + (1 - 0.08) * (X_H + X_PAO + X_PHA + X_AUT))`.
+    /// It is a model proxy with nitrification inhibited, not a lab measurement.
+    pub fn bod5_mg_l(&self) -> f64 {
+        const BSM_FP: f64 = 0.08;
+        0.25 * (self.sf
+            + self.sa
+            + self.xs
+            + (1.0 - BSM_FP) * (self.xh + self.xpao + self.xpha + self.xaut))
+            .max(0.0)
+    }
+
     /// Total phosphorus bound in the state. Uses the default ASM2d P contents.
     pub fn total_phosphorus(&self) -> f64 {
         self.spo4

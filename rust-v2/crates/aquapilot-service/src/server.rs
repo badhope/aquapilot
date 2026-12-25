@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use tokio::net::TcpListener;
 
 use crate::api::build_router_with;
+use crate::calibration::spawn_calibration_worker;
 use crate::security::Security;
 use crate::store::Store;
 use crate::watchdog::Watchdog;
@@ -151,6 +152,7 @@ pub fn serve(config: ServiceConfig) -> Result<(), Box<dyn Error + Send + Sync>> 
         let store = Store::open(&config.db_path, config.queue_capacity)?;
         store.recover()?;
         let _worker = spawn_worker(store.clone());
+        spawn_calibration_worker(store.clone());
         let watchdog = Watchdog::new(store.clone());
         watchdog.spawn();
         let security = Security::from_env();

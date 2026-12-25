@@ -63,6 +63,16 @@
 > - **Token 输入改内联 `<dialog id="auth-dialog">`**：替换 0.0.37 的 `window.prompt`，含密码框、取消/清除 Token/保存并重新加载；令牌仍只写 `sessionStorage["aquapilot-token"]`。顶栏 Token 与横幅「填写 Token」都打开该对话框。
 > - 回归：`web_console_tabs_and_ids_are_consistent` 增加 `ai` 页签与面板、`ai-*` ids、AI 对话框 ids、`loadAiCycles/loadAiDetail/startAiCycle/renderAiDetail/aiStepSummary/openTokenDialog/applyTokenFromDialog` 等断言与 `!contains("window.prompt(")`；`cargo test --workspace` 167 passed；release 0.0.41 实机验过 24 周期闭环、8 阶段回放、上一周期切换、LLM 不可达降级标识、viewer 禁用、内联 Token 对话框、390 px 无溢出。截图：`docs/screenshots/v2-ui-audit-0.0.41-token-dialog.png`、`v2-ui-audit-0.0.41-ai-24cycles.png`、`v2-ui-audit-0.0.41-ai-replay-steps.png`、`v2-ui-audit-0.0.41-ai-replay-audit.png`、`v2-ui-audit-0.0.41-ai-degraded.png`、`v2-ui-audit-0.0.41-viewer-gated.png`、`v2-ui-audit-0.0.41-mobile-ai-detail.png`。详见 `docs/V2-0.0.41.md`。
 
+> **0.0.42 第七页签「基准标定」+ 导入体检 + AI 自动标定（2026-12-25）**：
+>
+> - **基准与自动标定**（`#bench`，`data-tab="bench"`，TAB_NAMES/TAB_TITLES/switchTab 同步，hash/sessionStorage 记忆、懒加载）：页面标题「基准与自动标定」，三步纵向卡片，手机单列。
+> - **1 严格基准对照**：三份折叠报告（`bsm1-calibrated` 默认展开；`bsm1-official`/`bsm2-waterline` 默认折叠避免刷屏）；标题显示状态胶囊、对齐徽标、参数集/范围完整性标签；展开有点评 notes、作用域、`missing_modules` 琥珀提示（BSM2 列 9 项）与逐项指标行（实测/参考/误差/门限/判定）；BSM2 基线行含 COD/BOD5/NH4/N03/TN/TSS/DO 与 AE 7520 / PE 432.213 / 合计 7952.213 kWh/d。
+> - **2 导入数据并体检**：名称、CSV 文本框、「填入合成样例」（只读 GET，703 字节）「导入并体检」；说明明确合成样例非真实水厂；数据集列表显示「可用/暂不可用 · QC 分 · 行数」与原始行/有效/跳过/重复计数；详情含质量分/可用徽标、issue chips（重复时间/采样缺口/越界/连续卡值等）、每指标均值/范围/缺失/有效、列映射与单位统一、可折叠规范化 CSV 预览，导入后自动选中。问题示例：重复时间×1、采样缺口×1、越界×1、连续卡值×1。
+> - **3 AI 自动标定**：护栏横幅写明「标定结果仅用于仿真候选，不会自动改生产参数，需人工审批与回归门」；数据集下拉（标出不可用项）、阈值（默认 15%）、任务名、默认参数标签；「AI 检查偏差并自动触发」「直接排队标定」；任务列表中文状态+数据集名；详情显示仅仿真候选/不会自动应用/需人工审批三个徽标、目标函数与残差归一 RMSE/残差条数、FIM 秩与条件数、可辨识统计、参数行（初值→标定值、Δ、±后验、相对标准差%、贴边/较弱/可辨识徽标）、强相关参数对、AI 建议、`auto_applied=false · requires_approval=true · production_parameters_changed=false`、前 8 条残差与完整 JSON 折叠；queued/running 显示「取消标定」，前端 1.8 s 轮询详情、12 s 静默刷新列表，终态停止快速轮询。
+> - **角色门控**：`applyRoleGates` 对 viewer 禁用 `#ds-import/#cal-create/#cal-auto/[data-cal-cancel]` 并写 title「当前角色 viewer 只读，此操作需要 operator」；`#ds-sample` 作为只读样例拉取保持可用；已有数据与标定结果仍只读可见。
+> - **样式与响应式**：新增 `.bench-list/.bench-card/.bench-row/.bench-pill/.dataset-detail/.issue-chip/.cal-param/.cal-result/.cal-banner` 等；≤1080 px 折行、≤820 px 单列；390×844 CDP 实测 `scrollWidth == innerWidth`、面板无横向溢出元素，桌面 1920 scrollWidth 1905。
+> - **回归**：`web_console_tabs_and_ids_are_consistent` 增加 `bench` 页签与面板、`data-cal-job=`、`data-cal-cancel=`、非生产护栏文案、懒加载与初始化断言；`cargo test --workspace` 179 passed；`node --check` 通过（内联 script 3,925 行 / 212,126 bytes，`new EventSource(` 0 处）。release 0.0.42 实机验过：BSM1 Table 6 行、BSM2 9 项缺失模块、合成样例导入（13 行 / 88.7 分）、脏样例页面内自动触发（drift 117.91%，0/4 可辨识如实展示）、12 行恢复任务（2/2 可辨识，mu_h 5.0000 / mu_a 0.7000）、viewer 禁用、390×844 无溢出。截图：`docs/screenshots/v2-ui-audit-0.0.42-bench-top.png`、`v2-ui-audit-0.0.42-bsm2-partial.png`、`v2-ui-audit-0.0.42-dataset-qc.png`、`v2-ui-audit-0.0.42-calibration-recovery.png`、`v2-ui-audit-0.0.42-calibration-auto-trigger.png`、`v2-ui-audit-0.0.42-viewer-gated.png`、`v2-ui-audit-0.0.42-mobile-bench.png`、`v2-ui-audit-0.0.42-mobile-calibration.png`。详见 `docs/V2-0.0.42.md`。
+
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。

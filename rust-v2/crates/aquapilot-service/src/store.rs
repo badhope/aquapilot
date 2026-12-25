@@ -166,6 +166,34 @@ pub struct DecisionStepRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DatasetRecord {
+    pub id: String,
+    pub name: String,
+    pub created_at: i64,
+    pub row_count: i64,
+    pub schema_json: String,
+    pub qc_json: String,
+    #[serde(skip_serializing)]
+    pub csv_text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CalibrationJobRecord {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub dataset_id: String,
+    pub request_json: String,
+    pub result_json: Option<String>,
+    pub error: Option<String>,
+    pub cancel_requested: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -316,7 +344,34 @@ impl Store {
                  created_at INTEGER NOT NULL
              );
              CREATE INDEX IF NOT EXISTS idx_decision_steps_cycle
-                 ON decision_steps(cycle_id, id);",
+                 ON decision_steps(cycle_id, id);
+             CREATE TABLE IF NOT EXISTS datasets (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 row_count INTEGER NOT NULL,
+                 schema_json TEXT NOT NULL,
+                 qc_json TEXT NOT NULL,
+                 csv_text TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_datasets_created
+                 ON datasets(created_at DESC);
+             CREATE TABLE IF NOT EXISTS calibration_jobs (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 dataset_id TEXT NOT NULL,
+                 request_json TEXT NOT NULL,
+                 result_json TEXT,
+                 error TEXT,
+                 cancel_requested INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL,
+                 started_at INTEGER,
+                 finished_at INTEGER
+             );
+             CREATE INDEX IF NOT EXISTS idx_calibration_jobs_created
+                 ON calibration_jobs(created_at DESC);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -611,6 +666,222 @@ impl Store {
             .map_err(StoreError::from)
     }
 
+    /// Insert an immutable imported CSV dataset and its computed QC report.
+    pub fn insert_dataset(&self, record: &DatasetRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO datasets (id, name, created_at, row_count, schema_json, qc_json, csv_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                record.id,
+                record.name,
+                record.created_at,
+                record.row_count,
+                record.schema_json,
+                record.qc_json,
+                record.csv_text,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_datasets(&self, limit: usize) -> Result<Vec<DatasetRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, created_at, row_count, schema_json, qc_json, csv_text
+             FROM datasets ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], |row| {
+            Ok(DatasetRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                created_at: row.get(2)?,
+                row_count: row.get(3)?,
+                schema_json: row.get(4)?,
+                qc_json: row.get(5)?,
+                csv_text: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_dataset(&self, id: &str) -> Result<Option<DatasetRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, created_at, row_count, schema_json, qc_json, csv_text
+             FROM datasets WHERE id = ?1",
+            params![id],
+            dataset_from_row,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn create_calibration_job(&self, record: &CalibrationJobRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO calibration_jobs
+             (id, name, status, dataset_id, request_json, result_json, error, cancel_requested,
+              created_at, updated_at, started_at, finished_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                record.id,
+                record.name,
+                record.status,
+                record.dataset_id,
+                record.request_json,
+                record.result_json,
+                record.error,
+                i64::from(record.cancel_requested),
+                record.created_at,
+                record.updated_at,
+                record.started_at,
+                record.finished_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_calibration_jobs(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<CalibrationJobRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, status, dataset_id, request_json, result_json, error, cancel_requested,
+                    created_at, updated_at, started_at, finished_at
+             FROM calibration_jobs ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], calibration_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_calibration_job(
+        &self,
+        id: &str,
+    ) -> Result<Option<CalibrationJobRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, status, dataset_id, request_json, result_json, error, cancel_requested,
+                    created_at, updated_at, started_at, finished_at
+             FROM calibration_jobs WHERE id = ?1",
+            params![id],
+            calibration_from_row,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    /// Claim the oldest queued calibration job, marking it running.
+    pub fn claim_next_calibration_job(&self) -> Result<Option<CalibrationJobRecord>, StoreError> {
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id: Option<String> = tx
+            .query_row(
+                "SELECT id FROM calibration_jobs WHERE status = 'queued'
+                 ORDER BY created_at ASC, id ASC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(id) = id else {
+            tx.commit()?;
+            return Ok(None);
+        };
+        let now = now_unix();
+        tx.execute(
+            "UPDATE calibration_jobs
+             SET status = 'running', started_at = ?2, updated_at = ?2
+             WHERE id = ?1 AND status = 'queued'",
+            params![id, now],
+        )?;
+        let record = tx.query_row(
+            "SELECT id, name, status, dataset_id, request_json, result_json, error, cancel_requested,
+                    created_at, updated_at, started_at, finished_at
+             FROM calibration_jobs WHERE id = ?1",
+            params![id],
+            calibration_from_row,
+        )?;
+        tx.commit()?;
+        Ok(Some(record))
+    }
+
+    pub fn update_calibration_job(
+        &self,
+        id: &str,
+        status: &str,
+        result_json: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        let now = now_unix();
+        let finished_at = if is_terminal_job_status(status) {
+            Some(now)
+        } else {
+            None
+        };
+        let updated = conn.execute(
+            "UPDATE calibration_jobs
+             SET status = ?2, result_json = COALESCE(?3, result_json), error = ?4,
+                 updated_at = ?5, finished_at = COALESCE(?6, finished_at)
+             WHERE id = ?1",
+            params![id, status, result_json, error, now, finished_at],
+        )?;
+        if updated == 0 {
+            return Err(StoreError::Corrupt(format!(
+                "calibration job {id} disappeared during update"
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn request_calibration_cancel(&self, id: &str) -> Result<CancelOutcome, StoreError> {
+        let conn = self.locked();
+        let status: Option<String> = conn
+            .query_row(
+                "SELECT status FROM calibration_jobs WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(status) = status else {
+            return Ok(CancelOutcome::NotFound);
+        };
+        if status == "queued" {
+            conn.execute(
+                "UPDATE calibration_jobs
+                 SET status = 'cancelled', cancel_requested = 1, updated_at = ?2, finished_at = ?2
+                 WHERE id = ?1 AND status = 'queued'",
+                params![id, now_unix()],
+            )?;
+            return Ok(CancelOutcome::Cancelled);
+        }
+        if status == "running" {
+            conn.execute(
+                "UPDATE calibration_jobs
+                 SET cancel_requested = 1, updated_at = ?2
+                 WHERE id = ?1",
+                params![id, now_unix()],
+            )?;
+            return Ok(CancelOutcome::CancelRequested);
+        }
+        Ok(CancelOutcome::Terminal)
+    }
+
+    pub fn calibration_cancel_requested(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let flag: Option<i64> = conn
+            .query_row(
+                "SELECT cancel_requested FROM calibration_jobs WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(flag.unwrap_or(0) != 0)
+    }
+
     /// Requeue experiments that were running when the process stopped. A
     /// cancel requested before the crash is honored instead of requeued.
     pub fn recover(&self) -> Result<(), StoreError> {
@@ -632,6 +903,18 @@ impl Store {
             "UPDATE decision_cycles
              SET status = 'failed', error = 'service restarted before the decision cycle completed', updated_at = ?1
              WHERE status = 'running'",
+            params![now],
+        )?;
+        conn.execute(
+            "UPDATE calibration_jobs
+             SET status = 'cancelled', error = 'service restarted before calibration completed', updated_at = ?1, finished_at = ?1
+             WHERE status = 'running' AND cancel_requested = 1",
+            params![now],
+        )?;
+        conn.execute(
+            "UPDATE calibration_jobs
+             SET status = 'queued', started_at = NULL, updated_at = ?1
+             WHERE status = 'running' AND cancel_requested = 0",
             params![now],
         )?;
         Ok(())
@@ -1363,6 +1646,39 @@ fn row_to_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<ExperimentRecord> 
         samples_json: row.get(11)?,
         idempotency_key_hash: row.get(12)?,
         request_hash: row.get(13)?,
+    })
+}
+
+fn is_terminal_job_status(status: &str) -> bool {
+    matches!(status, "succeeded" | "failed" | "cancelled")
+}
+
+fn dataset_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DatasetRecord> {
+    Ok(DatasetRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        created_at: row.get(2)?,
+        row_count: row.get(3)?,
+        schema_json: row.get(4)?,
+        qc_json: row.get(5)?,
+        csv_text: row.get(6)?,
+    })
+}
+
+fn calibration_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CalibrationJobRecord> {
+    Ok(CalibrationJobRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        status: row.get(2)?,
+        dataset_id: row.get(3)?,
+        request_json: row.get(4)?,
+        result_json: row.get(5)?,
+        error: row.get(6)?,
+        cancel_requested: row.get::<_, i64>(7)? != 0,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+        started_at: row.get(10)?,
+        finished_at: row.get(11)?,
     })
 }
 

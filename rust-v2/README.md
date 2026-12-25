@@ -8,7 +8,7 @@
 - Clean-room 规则：`../docs/CLEAN-ROOM.md`
 - 旧 `rust/` 已冻结为 v0.11.23 的历史 checkpoint，v2 不读取、不复制它的源码。
 
-## 当前状态：V2-1、V2-2、V2-3 服务与 V2-4 编排台（含 ASM1 自由拓扑、ASM2d 自定义工况、ASM2d 多系列画布、工业网关与长模型取消）已落地；0.0.41 AI 全程自动化闭环骨架（仿真内 24 周期无人值守）已落地；24 h soak 未完成，Cutover Gate 判定 NO-GO（双轨）
+## 当前状态：V2-1、V2-2、V2-3 服务与 V2-4 编排台已落地；0.0.41 AI 全程自动化闭环骨架（仿真内 24 周期无人值守）与 0.0.42 严格基准、BOD5、数据体检与自动标定（`docs/V2-0.0.42.md`）已完成并在 release 实机验收；24 h soak 未完成，Cutover Gate 判定 NO-GO（双轨）
 
 V2-1 已完成并推送：ASM1 五池整厂、Takács 10 层二沉池、RAS/内回流/WAS、DO 控制、BSM1-like 与官方 BSM1 对照、22 项测试。
 
@@ -27,6 +27,7 @@ V2-2 当前已落：
 - V2-3 服务主体：`aquapilot-service` 已实现 Axum HTTP、SSE 状态流、SQLite 持久实验队列、OpenAPI 3.1、RFC 9457、幂等键、取消/恢复、CSV/Markdown 报告；CLI `serve` 启动单二进制服务、`backup` 写一致 SQLite 快照；请求步数/采样预算与 ADM1 时间步保护已加；
 - V2-4 编排台：`GET /` 同源托管单文件页面，`GET /api/v1/presets` 提供 9 个场景预设；A2O 画布支持反应器增删/拖拽/参数编辑、二沉池、内回流、PAC、三级过滤、进水边界和 6 类工况注入；ASM1 自由拓扑画布支持增删节点/连接、回流边和参数编辑；ADM1/泥线通过高级 JSON 从同一页面提交；详见 `../docs/V2-UI.md`；
 - 0.0.41 AI 全程自动化闭环骨架（仿真内）：人定目标/边界（默认 GB18918 一级 A + 曝气负荷上限），AI Conductor 在数字孪生里自动跑 `observe → estimate → forecast → plan → verify → execute → audit → review` 八阶段；每周期真实评估候选并过硬约束/速率/目标护栏，零越界执行；远端 OpenAI-compatible LLM 不可用时熔断回退本地确定性策略并标 `degraded`；`POST/GET /api/v1/ai/cycles` + SQLite 决策链 + 「AI 闭环」页签逐周期回放（8 阶段 + 证据 JSON）；0.0.41 全部 `simulation_only=true`、`field_write=false`；详见 `../docs/V2-0.0.41.md`；
+- 0.0.42 严格基准、BOD5 与自动标定：BSM1 calibrated Table 6 门控通过、BSM1 official 诚实锁定失败（NH4/DO 等）、BSM2 水线 + AE/PE 范围报告（`official_parity=false`，显式列 9 项缺失模块）；ASM1/ASM2d 显式 BOD5 代理口径贯通快照/CSV/评分卡/报告/AI outcome，ADM1 明确缺失；CSV 导入 QC（别名/单位/重复/缺口/越界/卡值，不插值不补零）；有界 Levenberg–Marquardt + 弱 Tikhonov 正则自动标定（FIM、后验标准差、参数相关、可辨识性判定、持久队列/取消/重启恢复）；自动漂移检查超阈值只排队标定候选，`auto_applied=false`、`requires_approval=true`，不自动替换生产参数；新增 `GET /api/v1/benchmarks`、`/api/v1/datasets*`、`/api/v1/calibrations*` 与第七页签「基准标定」；详见 `../docs/V2-0.0.42.md`；
 - 0.0.8 结果决策层：`analysis.rs` 出水评分卡/告警/数据质量/日周聚合，detail 的 `analysis`、`daily.csv`、`weekly.csv`、报告章节和 UI 评分卡已接；评分卡只对出水限值打分，短时三本账未闭合单独告警；
 - 0.0.14 自定义工况：ASM1 自由拓扑可按倍率/DO/KLa/温度注入工况，范围校验、可撤销，空字段跳过；
 - 0.0.19 长模型取消与边界收口：ADM1、独立泥线、ASM2d+ADM1 回流闭环支持运行中取消（每积分步/每次迭代检查），取消映射为 `RunError::Cancelled`，不再把半截结果当成功；ADM1 与泥线在画布上提供只读物流摘要，自定义工况增加“将应用/空字段跳过”实时预览；新增旧版只读 API 别名 `/api/auth-required`、`/api/standards`、`/api/limits`，OpenAPI 22 paths；Cutover Gate 判定见 `../docs/CUTOVER.md`；
