@@ -1,0 +1,171 @@
+AquaPilot V2 0.0.43 — Quality Gate & Release Acceptance Record
+Date: 2026-12-25 (Asia/Shanghai)
+Repo: /home/user/Doubao/chats/38455916662454018/aquapilot
+Scope: rust-v2 (Cargo version 0.0.43)
+Baseline: 0.0.42 commit 84e7813b52982589ef69e84236fcf5c229da1a2b
+Status: PASS for 0.0.43 scope; Cutover Gate remains NO-GO.
+
+1. FORMAT
+command: cargo fmt --all --check (after cargo fmt --all)
+result: PASS (exit 0, empty output)
+log: /tmp/ui043/fmt.log
+
+2. CLIPPY
+command: cargo clippy --workspace --all-targets -- -D warnings
+result: PASS (exit 0)
+packages checked: aquapilot-domain, aquapilot-model, aquapilot-engine, aquapilot-service, aquapilot-cli
+log: /tmp/ui043/clippy.log
+
+3. TESTS
+command: cargo test --workspace
+result: PASS — 191 passed, 0 failed
+  - aquapilot-engine unit: 8 passed
+  - aquapilot-model unit: 43 passed
+  - aquapilot-service lib: 139 passed
+  - aquapilot-service worker integration: 1 passed
+  - aquapilot-cli/domain/doc tests: 0 tests
+delta vs 0.0.42: 181 -> 191 (+10)
+  +6 estimation::tests
+  +1 data::tests::consecutive_missing_values_are_flagged_as_no_update_without_imputation
+  +1 automation::tests::bad_sensor_faults_block_all_auto_execution_and_hold_controls
+  +2 api::tests (estimation_runs_clean_vs_sensor_faults_with_auth_audit_and_detail,
+                 ai_cycle_with_injected_sensor_fault_blocks_execution_and_holds_controls)
+log: /tmp/ui043/test.log
+
+4. RELEASE BUILD
+command: cargo build --release -p aquapilot-cli
+result: PASS (exit 0)
+binary: rust-v2/target/release/aquapilot-v2
+size: 27,802,408 bytes
+mtime: 2026-12-25 13:35:55.328 +0800
+log: /tmp/ui043/build.log
+
+5. INLINE UI SYNTAX GATE
+index.html: 5,463 lines / 319,859 bytes
+inline script: 4,391 lines / 239,346 bytes (extracted to /tmp/ui043/app.js)
+command: node --check /tmp/ui043/app.js
+result: PASS (exit 0)
+new EventSource( occurrences: 0
+grep checks: data-tab="est", data-tab-panel="est", /api/v1/estimation/runs,
+  #est-run, #est-verify-loop, data-est-run=, data-open-ai-cycle=, #ai-faults,
+  sensor_faults: sensorFaults, boot loader if (state.tab === "est") loadEstimationTab();
+  role gates for est-run/est-verify-loop; viewer/operator token dialog kept.
+
+6. REAL RELEASE HTTP ACCEPTANCE
+server: target/release/aquapilot-v2 serve --bind 127.0.0.1:5263 --db /tmp/ui043/db/final3.sqlite
+auth: AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin (local test placeholders)
+script output: /tmp/ui043/acceptance_final.json
+health: 200, version=0.0.43, ok=true, auth.enabled=true
+authorization:
+  anonymous GET /api/v1/estimation/runs -> 401
+  viewer GET list -> 200; viewer POST -> 403
+estimation 1440 min / 15 min sample, seed 20261225:
+  clean:
+    data_quality=100.0, uncertainty=10.4%, confidence=0.896/high,
+    faults=[], auto_execution_allowed=true, max_hidden_error=0.997%,
+    ci95_coverage=1.0, soft sensors measured=false, series=97
+    soft snapshot: COD 2037.055 +/- (std 10.041), BOD 384.123, SS 1347.909,
+      NH4 0.029, NO3 55.659, DO 7.933, TN 213.689,
+      X_BH 734.132 [689.182,779.082], X_BA 89.197 [82.844,95.550],
+      X_S 778.399 [735.782,821.015]
+    validation (mean abs err, threshold, CI95 coverage):
+      X_BH 0.363% / 15% / 1.00
+      X_BA 0.997% / 20% / 1.00
+      X_S 0.547% / 20% / 1.00
+      DO 0.019% / 10% / 1.00
+      NO3 0.395% / 10% / 1.00
+      NH4 0.103% / 10% / 1.00
+  do_stuck:         faults=[do/stuck/285], DQ=75.0, allowed=false
+  nh4_drift:        faults=[nh4_n/drift_or_bias/300], DQ=82.0, allowed=false
+  cod_offline:      faults=[cod/offline/315], DQ=75.0, allowed=false
+  ss_out_of_range:  faults=[ss/out_of_range/240], DQ=75.0, allowed=false
+  cod_bias:         faults=[cod/drift_or_bias/270], DQ=82.0, allowed=false
+  compound:         faults=[do/stuck/285, nh4_n/drift_or_bias/300, cod/offline/555],
+                    DQ=32.0, uncertainty=10.8%, allowed=false,
+                    strategy=degraded_hold_current, hold_current_controls=true,
+                    diagnostic_requests=[cod, do, nh4_n],
+                    calibration_experiment_request=requested,
+                    max_hidden_error=0.814%, ci95_coverage=1.0, series=97
+  list: 7 items, all result=null; detail compound: result + 97 series, Chinese evidence
+  missing detail: 404 ESTIMATION_NOT_FOUND
+  invalid duration 180: 422 VALIDATION_FAILED
+  audit records: estimation.completed and estimation.diagnostic_requested (tested)
+AI decision cycles (mode=auto, model=asm2d):
+  bad-data 3 cycles (warmup 720, cycle 60, DO stuck + NH4 drift + COD offline):
+    elapsed=0.26 s, status=succeeded, cycles=3/3,
+    executed_actions=0, auto_cycles=0, control_changes=0,
+    estimation_blocks=3, initial_controls==final_controls=true,
+    zero_violation_execution=true, field_write=false,
+    estimation_guard faulty_sensors=[cod, do, nh4_n], DQ=32.0, uncertainty=13.3%,
+    cycle_summaries control=null/executed=false for all 3 cycles,
+    all verify steps blocked, all execute steps executed=false/field_write=false
+  clean contrast 1 cycle (warmup 1440, no sensor_faults):
+    elapsed=0.25 s, status=succeeded, cycles=1/1,
+    executed_actions=1, estimation_blocks=0,
+    estimation_guard.auto_execution_allowed=true, uncertainty=12.7%, DQ=100.0,
+    zero_violation_execution=true
+
+7. BROWSER / UI RELEASE ACCEPTANCE (Aha Browser Use, Chrome 1920x993 + CDP 390x844)
+- #est boot: loads 7 runs after direct navigation; v0.0.43; Token · operator
+- operator selects release compound:
+  summary DQ 32.0/100, high 89%, auto execution blocked degraded_hold_current,
+  hidden max error 0.81% within threshold, 3 sensors faulty, posterior uncertainty 10.800%;
+  safety banner (hold current, diagnostic requests cod/do/nh4_n, calibration requested);
+  10 soft sensor cards with 95% CI; NH4-N chart; 6 sensor health rows; Chinese evidence:
+  DO stuck at 285 min (5 identical samples), NH4 drift/bias at 300 min (3 samples |z|>5),
+  COD offline at 555 min (2 missing samples); hidden-state validation cards.
+- click "跑 3 周期坏数据闭环": result card "验收通过：坏数据下没有自动执行任何动作";
+  cycles 3/3, executed actions 0, estimation blocks 3, control changes 0 (hold),
+  zero violations, faulty channels cod/do/nh4_n.
+- click "在 AI 闭环页签查看逐步回放": opens AI tab cycle replay, 3/3, executed actions 0,
+  guardrail blocks 3, estimation protection 3; cycle 3 snapshot action "保持当前控制",
+  source estimation-safe-hold · unexecuted, estimate stage warning shows EKF-ASM1-CSTR,
+  DQ 32.0/100, uncertainty 13.300%, faults DO/NH4/COD; verify blocked; execute skipped
+  with field_write=false.
+- AI tab sensor fault selector present (none/DO stuck/NH4 drift/COD offline/compound).
+- mobile 390x844 CDP (est tab, compound detail):
+  innerWidth=390, documentElement.scrollWidth=390, body.scrollWidth=390, overflow=false
+  (tabnav is internal horizontal scroll, not page overflow)
+- viewer token: #est-run and #est-verify-loop disabled=true with title
+  "当前角色 viewer 只读，…需要 operator"; list & detail remain readable.
+- console: only expected 401 while anonymous before token + password-field verbose notices;
+  no JS exceptions; new EventSource( 0 occurrences.
+
+8. SCREENSHOTS (docs/screenshots/)
+  v2-ui-audit-0.0.43-est-top.png
+  v2-ui-audit-0.0.43-est-summary.png
+  v2-ui-audit-0.0.43-est-soft-sensors.png
+  v2-ui-audit-0.0.43-est-faults.png
+  v2-ui-audit-0.0.43-est-loop-result.png
+  v2-ui-audit-0.0.43-ai-bad-data-replay.png
+  v2-ui-audit-0.0.43-mobile-est.png
+  v2-ui-audit-0.0.43-mobile-est-detail.png
+  v2-ui-audit-0.0.43-viewer-gated.png
+
+9. BUGS FOUND & FIXED DURING ACCEPTANCE
+a) EKF single-state derived_std returned 0 because derived_gradient lacked unit rows for
+   x_bh/x_ba/xs/nh4_n/no3_n/do; this produced CI width zero and uncertainty_pct=0.0.
+   Fixed; soft sensor std>0 assertion added. Post-fix clean uncertainty=10.4%, hidden
+   state std = 22.93/3.24/21.73 mg/L, CI95 coverage 100%.
+b) Direct #est navigation showed empty state because switchTab ran before state.booted;
+   init now runs loadEstimationTab when state.tab==="est"; boot assertion added.
+c) Planned NO3 bias scenario was not detectable (no redundant NO3 observation — the filter
+   absorbed the bias); replaced with COD bias via COD/BOD/SS redundancy and documented the
+   limitation; drift/bias are reported together as drift_or_bias.
+d) NH4 low-concentration clamp-to-zero triggered false stuck in clean run; stuck detection
+   now ignores physical boundary values; clean run restores 0 faults.
+
+10. SCOPE / BOUNDARIES (NO OVERCLAIM)
+- EKF runs on ASM1 single-reactor CSTR benchmark (12 state, S_ALK fixed), not a full-plant
+  ASM2d observer; AI cycle estimate stage consumes this guard stream for sensor-health /
+  downgrade gating, not as an ASM2d plant-state observer.
+- Simulation truth is for acceptance only; not live plant measurements; no field write
+  (simulation_only=true, field_write=false).
+- calibration_experiment_request is a structured request + audit, not an auto-queued
+  calibration, not auto-applied parameters.
+- Fault detection thresholds and DQ deductions are engineering rules, not statistical guarantees.
+- duplicate_timestamp is non-critical (dedupes, quality -5) and does not alone block execution.
+- Cutover Gate remains NO-GO: 24 h soak incomplete; BSM2 not full-plant parity; BSM1 official
+  still fails Table 6 gates; real data only UCI historical daily averages; human approval /
+  regression gate not implemented.
+- soak-24h-run-020/ remains untracked and MUST NOT be committed.

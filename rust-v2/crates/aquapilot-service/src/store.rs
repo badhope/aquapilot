@@ -194,6 +194,18 @@ pub struct CalibrationJobRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EstimationRunRecord {
+    pub id: String,
+    pub name: String,
+    pub scenario: String,
+    pub status: String,
+    pub request_json: String,
+    pub summary_json: String,
+    pub result_json: Option<String>,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -371,7 +383,19 @@ impl Store {
                  finished_at INTEGER
              );
              CREATE INDEX IF NOT EXISTS idx_calibration_jobs_created
-                 ON calibration_jobs(created_at DESC);",
+                 ON calibration_jobs(created_at DESC);
+             CREATE TABLE IF NOT EXISTS estimation_runs (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 scenario TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 request_json TEXT NOT NULL,
+                 summary_json TEXT NOT NULL,
+                 result_json TEXT,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_estimation_runs_created
+                 ON estimation_runs(created_at DESC);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -880,6 +904,76 @@ impl Store {
             )
             .optional()?;
         Ok(flag.unwrap_or(0) != 0)
+    }
+
+    /// Persist a completed synchronous state-estimation run. The full series
+    /// stays in `result_json`; list queries use only `summary_json`.
+    pub fn insert_estimation_run(&self, record: &EstimationRunRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO estimation_runs
+             (id, name, scenario, status, request_json, summary_json, result_json, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.name,
+                record.scenario,
+                record.status,
+                record.request_json,
+                record.summary_json,
+                record.result_json,
+                record.created_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_estimation_runs(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<EstimationRunRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, scenario, status, request_json, summary_json, created_at
+             FROM estimation_runs ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map([limit as i64], |row| {
+            Ok(EstimationRunRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                scenario: row.get(2)?,
+                status: row.get(3)?,
+                request_json: row.get(4)?,
+                summary_json: row.get(5)?,
+                result_json: None,
+                created_at: row.get(6)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_estimation_run(&self, id: &str) -> Result<Option<EstimationRunRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, scenario, status, request_json, summary_json, result_json, created_at
+             FROM estimation_runs WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(EstimationRunRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    scenario: row.get(2)?,
+                    status: row.get(3)?,
+                    request_json: row.get(4)?,
+                    summary_json: row.get(5)?,
+                    result_json: row.get(6)?,
+                    created_at: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
     }
 
     /// Requeue experiments that were running when the process stopped. A

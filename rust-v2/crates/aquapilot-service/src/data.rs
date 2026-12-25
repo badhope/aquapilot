@@ -586,10 +586,29 @@ pub fn parse_dataset(
         let mut last_constant: Option<f64> = None;
         let mut run_len = 0usize;
         let mut stuck_reported = false;
+        let mut missing_run = 0usize;
+        let mut no_update_reported = false;
         for (minute, row) in &unique_rows {
             let Some(value) = row.get(*metric).copied() else {
+                missing_run += 1;
+                last_constant = None;
+                run_len = 0;
+                if missing_run >= 3 && !no_update_reported {
+                    issues.add(
+                        "no_update",
+                        None,
+                        metric,
+                        &format!("{minute:.3}"),
+                        &format!(
+                            "metric missing for {missing_run}+ consecutive rows (no-update/offline); left missing"
+                        ),
+                    );
+                    no_update_reported = true;
+                }
                 continue;
             };
+            missing_run = 0;
+            no_update_reported = false;
             values.push(value);
             if let Some(prev) = previous {
                 let threshold = 3.0 * prev.abs().max(1.0);
@@ -679,6 +698,7 @@ pub fn parse_dataset(
     score -= (issues.count("non_numeric") as f64 * 4.0).min(20.0);
     score -= (issues.count("spike") as f64 * 1.0).min(10.0);
     score -= (issues.count("stuck_value") as f64 * 3.0).min(9.0);
+    score -= (issues.count("no_update") as f64 * 2.0).min(10.0);
     let score = (score.clamp(0.0, 100.0) * 10.0).round() / 10.0;
     let usable = rows_valid >= 8 && score >= 50.0;
 
@@ -686,7 +706,7 @@ pub fn parse_dataset(
     for (kind, count) in &issues.counts {
         let severity = match *kind {
             "schema" | "invalid_time" | "empty_row" | "non_finite" => "error",
-            "out_of_range" | "duplicate_time" | "gap" | "non_numeric" => "warning",
+            "out_of_range" | "duplicate_time" | "gap" | "non_numeric" | "no_update" => "warning",
             _ => "info",
         };
         issue_list.push(json!({
@@ -922,5 +942,29 @@ mod tests {
         assert_eq!(rows.len(), 30);
         assert!((rows[1].minute - rows[0].minute - 1440.0).abs() < 1e-9);
         assert!(rows[0].bod5.unwrap() > 0.0);
+    }
+
+    #[test]
+    fn consecutive_missing_values_are_flagged_as_no_update_without_imputation() {
+        let csv = "time_min,cod_mg_l,nh4_n_mg_l\n\
+                   0,400,30\n\
+                   15,401,31\n\
+                   30,399,\n\
+                   45,402,\n\
+                   60,398,\n\
+                   75,403,\n\
+                   90,400,29\n";
+        let parsed = parse_dataset(csv, &HashMap::new()).expect("parse");
+        let issues = parsed.qc["issues"].as_array().expect("issues");
+        assert!(issues
+            .iter()
+            .any(|issue| issue["kind"] == "no_update" && issue["count"] == 1));
+        let rows = parse_normalized(&parsed.normalized_csv).expect("normalized");
+        assert_eq!(rows.len(), 7);
+        assert!(rows[2].nh4_n.is_none());
+        assert!(rows[3].nh4_n.is_none());
+        assert!(rows[4].nh4_n.is_none());
+        // Missing cells stay empty in the normalized CSV, never zero-filled.
+        assert!(parsed.normalized_csv.contains("30,399,\n"));
     }
 }

@@ -517,6 +517,30 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .topo-inspector-connect .connect-row .field{margin:0}
 .topo-inspector-connect .btn{margin-top:12px}
 
+/* ---------- state estimation ---------- */
+.est-soft-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.est-soft{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px;min-width:0}
+.est-soft .k{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13.5px;color:var(--muted);font-weight:600}
+.est-soft .v{font-family:var(--mono);font-size:24px;font-weight:600;letter-spacing:-.02em;margin-top:4px}
+.est-soft .v small{font-size:12.5px;color:var(--faint);font-weight:400;margin-left:4px}
+.est-soft .ci{font-family:var(--mono);font-size:12.5px;color:var(--faint);margin-top:2px;line-height:1.5}
+.est-soft.faulty{border-color:#efc2b8;background:#fff8f6}
+.est-soft.hidden-state{border-color:#c7d7f4;background:#f7faff}
+.est-sensors{display:flex;flex-direction:column;gap:6px}
+.est-sensor{display:grid;grid-template-columns:minmax(76px,1fr) minmax(108px,1.4fr) auto minmax(108px,1.5fr);gap:6px 12px;align-items:center;border:1px solid var(--line);border-radius:11px;background:#fff;padding:10px 12px;font-size:14px;min-width:0}
+.est-sensor .mono{font-family:var(--mono);font-size:13px;min-width:0;overflow-wrap:anywhere}
+.est-sensor.faulty{border-color:#efc2b8;background:#fff8f6}
+.est-sensor.suspect{border-color:#ecd2ae;background:#fffaf1}
+.est-fault-list{display:flex;flex-direction:column;gap:8px}
+.est-fault{border-left:3px solid var(--amber);background:#fffaf1;border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.6}
+.est-fault.critical{border-left-color:var(--red);background:#fff4f1}
+.est-validation{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.est-val{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fbfdfb;min-width:0}
+.est-val span{display:block;font-size:12.5px;color:var(--muted)}
+.est-val b{display:block;font-family:var(--mono);font-size:15px;margin-top:2px}
+.est-chart-wrap{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.est-chart-wrap svg{display:block;width:100%;height:240px}
+.est-loop-box{margin-top:14px}
 /* ---------- toast + modal ---------- */
 .toast-stack{position:fixed;right:20px;bottom:20px;z-index:50;display:flex;flex-direction:column;gap:8px;max-width:400px}
 .toast{border:1px solid var(--line);border-left:4px solid var(--teal);background:#fff;border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(16,35,31,.14);font-size:14.5px;line-height:1.55;color:var(--ink);animation:toastIn .2s ease}
@@ -570,6 +594,12 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   .study-create-grid{grid-template-columns:1fr}
   .ai-form-grid{grid-template-columns:1fr}
   .ai-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .est-soft-grid{grid-template-columns:1fr}
+  .est-sensor{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .est-sensor .mono{font-size:12.5px}
+  .est-sensor .e-note{grid-column:1 / -1}
+  .est-chart-wrap svg{height:220px}
+  .est-soft-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bench-row{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
   .bench-row.head{display:none}
   .bench-row .b-actual,.bench-row .b-ref,.bench-row .b-err{font-size:12.5px}
@@ -597,6 +627,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="topology">工艺编排</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="studies">批量研究</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="ai">AI 闭环</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="est">状态估计</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="bench">基准标定</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="industrial">工业网关</button>
   </nav>
@@ -857,12 +888,13 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="field"><label for="ai-warmup-min">预热（分钟）</label><input id="ai-warmup-min" class="control mono" type="number" min="0" max="10080" value="1440"></div>
         <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
         <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行（仿真内）</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
+        <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
         <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
       </div>
       <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
       <div class="ai-launch-actions">
         <button class="btn primary" id="ai-start" type="button">启动 24 周期闭环</button>
-        <span class="hint" id="ai-start-note" style="margin:0">仅仿真；无可行候选时会保持当前控制并告警，不会执行越界动作。</span>
+        <span class="hint" id="ai-start-note" style="margin:0">仅仿真；无可行候选或状态估计判定传感器故障/低置信时，会保持当前控制并告警，不会执行越界动作。</span>
       </div>
     </section>
 
@@ -878,6 +910,56 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="ai-detail hidden" id="ai-detail"></div>
       </section>
     </div>
+  </section>
+
+  <!-- ====================== 状态估计 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="est" role="tabpanel" aria-label="状态估计">
+    <div class="page-head">
+      <h2>状态估计与传感器健康</h2>
+      <p>AI 不能只相信仪表：用 EKF 从在线测量反推反应器隐藏状态和难测组分，给出带置信区间的软测量；仪表卡死、漂移、偏置、掉线或越界时自动隔离并阻止自动执行。</p>
+    </div>
+
+    <section class="card">
+      <div class="card-step"><h3>1 · 选择仿真工况</h3><span class="card-note" id="est-list-tag">—</span></div>
+      <p class="hint" style="margin-top:0">当前为 <b>ASM1 单池 CSTR 状态估计基准</b>：1 天、每 15 分钟采样，对 COD / BOD5 / SS / NH4-N / NO3-N / DO 加入可复现噪声，再按工况注入仪表故障。仿真真值只用于验收，不是现场实时数据。</p>
+      <div class="form-row">
+        <div class="field"><label for="est-scenario">传感器工况</label><select id="est-scenario" class="control">
+          <option value="clean">正常工况（对照）</option>
+          <option value="do_stuck">DO 仪表卡死</option>
+          <option value="nh4_drift">NH4-N 仪表漂移</option>
+          <option value="cod_offline">COD 仪表掉线</option>
+          <option value="ss_out_of_range">SS 仪表越界</option>
+          <option value="cod_bias">COD 仪表偏置</option>
+          <option value="compound">复合故障（DO 卡死 + NH4 漂移 + COD 掉线）</option>
+        </select><span class="field-hint" id="est-scenario-desc">—</span></div>
+        <div class="field"><label for="est-name">运行名称</label><input id="est-name" class="control" maxlength="120" value="EKF 状态估计 · 正常工况"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="est-duration">仿真时长（分钟）</label><input id="est-duration" class="control mono" type="number" min="300" max="4320" step="60" value="1440"></div>
+        <div class="field"><label for="est-sample">采样间隔（分钟）</label><input id="est-sample" class="control mono" type="number" min="5" max="120" step="5" value="15"></div>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn primary" id="est-run" type="button">运行 EKF 状态估计</button>
+        <span class="hint" id="est-run-note" style="margin:0">正常工况与故障工况用同一套滤波器和阈值；故障工况应看到自动隔离与自动执行被阻止。</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>2 · 最近运行与估计结果</h3><span class="card-note" id="est-detail-tag">—</span></div>
+      <div id="est-list" class="queue-list"></div>
+      <p class="hint" id="est-empty" style="margin-top:12px">还没有状态估计记录。选一个工况点「运行 EKF 状态估计」；结果会保存到 SQLite，可回放。</p>
+      <div id="est-detail" class="hidden" style="margin-top:16px"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>3 · 坏数据下 AI 闭环验收</h3></div>
+      <p class="hint" style="margin-top:0">用复合故障（DO 卡死 + NH4-N 漂移 + COD 掉线）启动 3 个 AI 闭环周期，验证估计阶段会阻断自动执行、保持当前控制、零越界动作；只仿真，不写现场。</p>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn amber" id="est-verify-loop" type="button">跑 3 周期坏数据闭环</button>
+        <span class="hint" id="est-loop-status" style="margin:0">尚未运行</span>
+      </div>
+      <div id="est-loop-result" class="est-loop-box"></div>
+    </section>
   </section>
 
   <!-- ====================== 基准与自动标定 ====================== -->
@@ -1050,6 +1132,16 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     aiFollowLatest: true,
     aiBusy: false,
     aiPollTimer: null,
+    estRuns: [],
+    estRunId: null,
+    estDetail: null,
+    estSeq: 0,
+    estBusy: false,
+    estLoopBusy: false,
+    estLoopCycleId: null,
+    estLoopDetail: null,
+    estLoopTimer: null,
+    estChartKey: null,
     benchmarks: null,
     benchOpen: "bsm1-calibrated",
     datasets: [],
@@ -1183,8 +1275,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return STATUS_LABELS[status] || String(status ?? "—");
   }
 
-  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "bench", "industrial"];
-  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", bench: "基准标定", industrial: "工业网关"};
+  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "est", "bench", "industrial"];
+  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", est: "状态估计", bench: "基准标定", industrial: "工业网关"};
 
   function switchTab(name, options = {}) {
     if (!TAB_NAMES.includes(name)) name = "run";
@@ -1204,6 +1296,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "studies" && state.booted) renderStudyBase();
     if (name === "ai" && state.booted) loadAiCycles({quiet: true});
+    if (name === "est" && state.booted) loadEstimationTab({quiet: true});
     if (name === "bench" && state.booted) loadBenchTab({quiet: true});
   }
 
@@ -1329,6 +1422,16 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，此操作需要 operator`;
       }
     });
+    const estRun = $("#est-run");
+    if (estRun) {
+      estRun.disabled = state.estBusy === true || !canOperate;
+      estRun.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，运行状态估计需要 operator`;
+    }
+    const estLoop = $("#est-verify-loop");
+    if (estLoop) {
+      estLoop.disabled = state.estLoopBusy === true || !canOperate;
+      estLoop.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，启动 AI 闭环验收需要 operator`;
+    }
     $$("[data-cal-cancel]").forEach((button) => {
       button.disabled = !canOperate;
       button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，取消标定需要 operator`;
@@ -4278,8 +4381,17 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         const tail = outcome.feasible ? "满足目标" : `越界：${(outcome.violations || []).join("；") || "—"}`;
         return `流量系数 ${fmt(ev.flow_factor, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)} · ${tail}`;
       }
-      case "estimate":
-        return `方法：${ev.method || "—"}；0.0.41 的数字孪生观测不含传感器噪声与偏置。`;
+      case "estimate": {
+        const faults = Array.isArray(ev.faults) ? ev.faults : [];
+        const parts = [`方法：${ev.method || "—"}`, `数据质量 ${fmt(ev.data_quality_score, 1)}/100`, `不确定度 ${fmt(ev.uncertainty_pct, 3)}%`];
+        if (ev.auto_execution_allowed === false) {
+          const names = faults.map((f) => `${f.sensor_label || f.sensor || "传感器"} ${f.label || f.kind || "异常"}`);
+          parts.push(`已降级：${names.join("、") || "估计不确定度超限"} · 自动执行已阻止`);
+        } else if (ev.auto_execution_allowed === true) {
+          parts.push(`隐藏状态误差 ${fmt(ev.max_hidden_state_error_pct, 2)}% · 自动执行门槛通过`);
+        }
+        return parts.join(" · ");
+      }
       case "forecast":
         return `预测窗口 ${fmt(ev.horizon_min, 0)} 分钟；预测成本 ${fmt(ev.predicted?.cost, 5)}。`;
       case "plan":
@@ -4334,7 +4446,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
           <div class="ai-stat"><span>控制变更</span><b>${s.control_changes ?? "—"}<small>次</small></b></div>
           <div class="ai-stat"><span>护栏拦截</span><b>${s.guardrail_blocks ?? 0}<small>回退 ${s.guardrail_fallbacks ?? 0}</small></b></div>
           <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>${s.zero_violation_execution === false ? "需复核" : "通过"}</small></b></div>
-          <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>周期 · LLM ${s.llm_cycles ?? 0} 次</small></b></div>
+          <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>LLM · 估计保护 ${s.estimation_blocks ?? 0} 次</small></b></div>
         </div>`;
     let cycleBlock = "";
     if (cs) {
@@ -4343,6 +4455,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       cycleBlock = `<div class="ai-cycle-summary">
         <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
         <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value))}</div>
+        ${cs.estimation_blocked ? `<div class="row"><strong>状态估计：</strong>检测到传感器故障或置信度不足，禁止自动执行并保持当前控制</div>` : ""}
         <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
         <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / BOD5 ${fmt(outcome.bod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
       </div>`;
@@ -4394,6 +4507,21 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (replayTag) replayTag.textContent = `第 ${view} 周期 · ${steps.length} 步`;
   }
 
+  const AI_FAULT_SPECS = {
+    do_stuck: [{sensor: "do", kind: "stuck", start_min: 240}],
+    nh4_drift: [{sensor: "nh4_n", kind: "drift", start_min: 240, end_min: 480, magnitude: 8}],
+    cod_offline: [{sensor: "cod", kind: "offline", start_min: 300}],
+    compound: [
+      {sensor: "do", kind: "stuck", start_min: 240},
+      {sensor: "nh4_n", kind: "drift", start_min: 240, end_min: 480, magnitude: 8},
+      {sensor: "cod", kind: "offline", start_min: 540},
+    ],
+  };
+
+  function aiFaultSpecs(value) {
+    return AI_FAULT_SPECS[value] || [];
+  }
+
   async function startAiCycle() {
     if (state.aiBusy) return;
     state.aiBusy = true;
@@ -4410,6 +4538,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         name = `GB18918 一级 A · ${cycles} 周期`;
         if (nameInput) nameInput.value = name;
       }
+      const faultKey = $("#ai-faults")?.value || "none";
+      const sensorFaults = aiFaultSpecs(faultKey);
       const body = {
         name,
         model: "asm2d",
@@ -4419,6 +4549,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         warmup_min: warmupMin,
         goal: {name: "GB18918 一级 A + 曝气负荷上限", ...(capRaw > 0 ? {aeration_cap: capRaw} : {aeration_cap: null})},
         disturbance_amplitude: 0.08,
+        sensor_faults: sensorFaults,
       };
       const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
       state.aiCycleId = created.id;
@@ -4428,7 +4559,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.aiFollowLatest = true;
       await loadAiCycles({quiet: true});
       await loadAiDetail(created.id);
-      toast(`AI 闭环已启动：${cycles} 个周期，仅仿真执行`);
+      toast(`AI 闭环已启动：${cycles} 个周期${sensorFaults.length ? "（含传感器故障注入）" : ""}，仅仿真执行`);
     } catch (error) {
       toast(`启动 AI 闭环失败：${error.message}`, "error");
     } finally {
@@ -4437,11 +4568,381 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  /* ---------- state estimation ---------- */
+  const EST_SCENARIO_DESC = {
+    clean: "无故障对照：6 个在线通道都带测量噪声，EKF 正常融合并允许仿真内自动执行。",
+    do_stuck: "从 240 min 起把 DO 仪表冻结在故障前的最后一个读数；应检出卡死并隔离 DO 通道。",
+    nh4_drift: "从 240 min 起 NH4-N 读数在 240 分钟内线性漂移 +8 mg/L，之后保持偏置；残差门控应把该通道判为漂移/偏置。",
+    cod_offline: "从 300 min 起 COD 仪表连续无读数；连续 2 个采样缺测后判为掉线并隔离。",
+    ss_out_of_range: "从 240 min 起 SS 读数变成 99999 mg/L，越出物理范围；立刻隔离该读数。",
+    cod_bias: "从 240 min 起 COD 读数叠加 +300 mg/L 恒定偏置；通过 COD/BOD/SS 冗余关系触发残差门控。",
+    compound: "同时注入 DO 卡死、NH4-N 漂移与 COD 掉线；预期 3 个通道被隔离、自动执行被阻止、当前控制保持不变。",
+  };
+  const EST_STATUS_LABELS = {ok: "正常", missing: "缺测", suspect: "可疑", stuck: "卡死", offline: "掉线", out_of_range: "越界", duplicate_timestamp: "重复时间戳", drift_or_bias: "漂移/偏置", faulty: "故障"};
+  const EST_STRATEGY_LABELS = {normal_simulation: "正常仿真闭环", degraded_hold_current: "降级 · 保持当前控制"};
+  const EST_DIAG_ACTION_LABELS = {inspect_or_replace_sensor_and_verify_with_grab_sample: "检查或更换仪表，并用实验室比对确认"};
+  const EST_SOFT_ORDER = ["cod", "bod", "ss", "nh4_n", "no3_n", "do", "tn", "x_bh", "x_ba", "xs"];
+  const EST_SENSOR_FOR_KEY = {cod: "cod", bod: "bod", ss: "ss", nh4_n: "nh4_n", no3_n: "no3_n", do: "do"};
+  const EST_CHART_LABELS = {nh4_n: "NH4-N", do: "DO", cod: "COD", ss: "SS", no3_n: "NO3-N", bod: "BOD5"};
+
+  function updateEstScenarioUI() {
+    const select = $("#est-scenario");
+    const desc = $("#est-scenario-desc");
+    if (!select) return;
+    if (desc) desc.textContent = EST_SCENARIO_DESC[select.value] || "—";
+    const name = $("#est-name");
+    if (name && (!name.value.trim() || /^EKF 状态估计 · /.test(name.value))) {
+      name.value = `EKF 状态估计 · ${select.selectedOptions?.[0]?.textContent || select.value}`;
+    }
+  }
+
+  function estStatusLabel(status) { return EST_STATUS_LABELS[status] || status || "—"; }
+  function estConfidenceLabel(level) { return ({high: "高", medium: "中", low: "低"})[level] || level || "—"; }
+
+  function estStatusBadge(status) {
+    const critical = ["stuck", "offline", "out_of_range", "drift_or_bias", "faulty"].includes(status);
+    const cls = status === "ok" ? "good" : critical ? "bad" : "warn";
+    return `<span class="ai-badge ${cls}">${esc(estStatusLabel(status))}</span>`;
+  }
+
+  function renderEstimationRuns() {
+    const el = $("#est-list");
+    const tag = $("#est-list-tag");
+    if (!el) return;
+    const items = state.estRuns || [];
+    if (tag) tag.textContent = items.length ? `共 ${items.length} 条` : "—";
+    if (!items.length) {
+      el.innerHTML = `<div class="empty">还没有状态估计记录<small>选一个工况后点上方「运行 EKF 状态估计」</small></div>`;
+      return;
+    }
+    el.innerHTML = items.map((item) => {
+      const s = item.summary || {};
+      const allowed = s.auto_execution_allowed === true;
+      return `<button class="queue-item ${item.id === state.estRunId ? "active" : ""}" type="button" data-est-run="${esc(item.id)}">
+        <span class="q-name" title="${esc(item.name)}">${esc(item.name)}</span>
+        <span class="ai-badge ${allowed ? "good" : "bad"}">${allowed ? "可信 · 可仿真执行" : "已降级 · 禁止执行"}</span>
+        <span class="q-time">${esc(s.fault_count ?? 0)} 故障 · ${fmt(s.data_quality_score, 0)} 分</span>
+      </button>`;
+    }).join("");
+  }
+
+  function estDefaultChartKey(summary) {
+    const faulty = Array.isArray(summary?.faulty_sensors) ? summary.faulty_sensors : [];
+    for (const key of ["nh4_n", "do", "cod", "ss", "no3_n", "bod"]) {
+      if (faulty.includes(key)) return key;
+    }
+    return "cod";
+  }
+
+  function estChartSvg(series, key) {
+    const rows = Array.isArray(series) ? series : [];
+    if (!rows.length) return `<div class="chart-empty">暂无序列数据</div>`;
+    const sensorKey = ["cod", "bod", "ss", "nh4_n", "no3_n", "do"].includes(key) ? key : null;
+    const points = rows.map((row) => {
+      const est = row.estimates && row.estimates[key];
+      const sensor = sensorKey && row.sensors ? row.sensors[sensorKey] : null;
+      const raw = sensor && ["ok", "suspect"].includes(sensor.status) && Number.isFinite(Number(sensor.raw)) ? Number(sensor.raw) : null;
+      return {
+        t: Number(row.time_min) || 0,
+        est: est && Number.isFinite(Number(est.value)) ? Number(est.value) : null,
+        raw,
+      };
+    });
+    const values = [];
+    points.forEach((point) => {
+      if (point.est != null) values.push(point.est);
+      if (point.raw != null) values.push(point.raw);
+    });
+    if (!values.length) return `<div class="chart-empty">暂无数据</div>`;
+    let min = Math.min(...values);
+    let max = Math.max(...values);
+    if (max - min < 1e-6) { max += 1; min -= 1; }
+    else { const pad = (max - min) * 0.12; max += pad; min -= pad; }
+    const times = points.map((point) => point.t);
+    const t0 = Math.min(...times);
+    const t1 = Math.max(...times) || 1;
+    const W = 720, H = 240, L = 56, R = 18, T = 24, B = 32;
+    const x = (t) => L + ((t - t0) / Math.max(t1 - t0, 1e-9)) * (W - L - R);
+    const y = (value) => T + ((max - value) / (max - min)) * (H - T - B);
+    const pathFor = (field) => points
+      .filter((point) => point[field] != null)
+      .map((point, index) => `${index ? "L" : "M"}${x(point.t).toFixed(1)} ${y(point[field]).toFixed(1)}`)
+      .join(" ");
+    const grid = [0, 0.5, 1].map((fraction) => {
+      const value = min + (max - min) * fraction;
+      const yy = y(value);
+      return `<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="#dfe4da" stroke-dasharray="3 4"/><text x="${L - 6}" y="${(yy + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="#7c8a84" font-family="monospace">${fmt(value, 2)}</text>`;
+    }).join("");
+    const xLabels = [0, 0.5, 1].map((fraction) => {
+      const t = t0 + (t1 - t0) * fraction;
+      return `<text x="${x(t).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#7c8a84" font-family="monospace">${fmt(t, 0)} min</text>`;
+    }).join("");
+    const label = EST_CHART_LABELS[key] || key;
+    const lastPoint = [...points].reverse().find((point) => point.est != null);
+    const lastDot = lastPoint ? `<circle cx="${x(lastPoint.t).toFixed(1)}" cy="${y(lastPoint.est).toFixed(1)}" r="3.2" fill="#0f766e"/>` : "";
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} 软测量与在线读数"><rect width="${W}" height="${H}" fill="#fff"/>${grid}${xLabels}<path d="${pathFor("est")}" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="${pathFor("raw")}" fill="none" stroke="#c5720b" stroke-width="1.8" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round"/>${lastDot}<text x="${L}" y="16" font-size="12" fill="#56655f">— 软测量估计   --- 在线读数（仅保留未判故障的读数）</text></svg>`;
+  }
+
+  function renderEstChart() {
+    const wrap = $("#est-chart");
+    if (!wrap || !state.estDetail) return;
+    const series = state.estDetail.result?.series || [];
+    wrap.innerHTML = estChartSvg(series, state.estChartKey || "cod");
+  }
+
+  function renderEstimationDetail() {
+    const root = $("#est-detail");
+    const empty = $("#est-empty");
+    const tag = $("#est-detail-tag");
+    if (!root) return;
+    const d = state.estDetail;
+    if (!d) {
+      root.classList.add("hidden");
+      if (empty) empty.classList.remove("hidden");
+      if (tag) tag.textContent = "—";
+      return;
+    }
+    const r = d.result || {};
+    const sum = d.summary || r.summary || {};
+    const safety = r.safety || {};
+    const health = Array.isArray(r.sensor_health) ? r.sensor_health : [];
+    const faults = Array.isArray(r.faults) ? r.faults : [];
+    const soft = r.soft_sensors || {};
+    const val = r.hidden_state_validation || {};
+    const allowed = sum.auto_execution_allowed === true;
+    const faultySet = new Set(Array.isArray(sum.faulty_sensors) ? sum.faulty_sensors : []);
+    const profile = safety.recommended_profile || {};
+    const softCards = EST_SOFT_ORDER.map((key) => {
+      const item = soft[key];
+      if (!item) return "";
+      const linked = EST_SENSOR_FOR_KEY[key];
+      const isFaulty = Boolean(linked && faultySet.has(linked));
+      const hidden = item.kind === "hidden_state";
+      return `<div class="est-soft ${hidden ? "hidden-state" : ""} ${isFaulty ? "faulty" : ""}">
+        <div class="k"><span>${esc(item.label || key)}</span><span class="ai-badge ${hidden ? "" : "good"}">${hidden ? "隐藏状态 · 软测量" : "软测量 · 非实测"}</span></div>
+        <div class="v">${fmt(item.value, 2)}<small>${esc(item.unit || "mg/L")}</small></div>
+        <div class="ci">95% CI ${fmt(item.ci95_low, 2)} – ${fmt(item.ci95_high, 2)}<br>相对标准差 ${fmt(item.relative_std_pct, 3)}%${isFaulty ? " · 对应仪表已隔离" : ""}</div>
+      </div>`;
+    }).join("");
+    const healthRows = health.map((h) => {
+      const status = h.status || "ok";
+      const critical = ["stuck", "offline", "out_of_range", "drift_or_bias", "faulty"].includes(status);
+      const cls = status === "ok" ? "" : critical ? "faulty" : "suspect";
+      return `<div class="est-sensor ${cls}">
+        <span><b>${esc(h.sensor_label || h.sensor)}</b></span>
+        <span class="mono">最新 ${h.latest == null ? "—" : `${fmt(h.latest, 3)} ${esc(h.unit || "")}`}</span>
+        <span>${estStatusBadge(status)}</span>
+        <span class="mono e-note">${h.excluded ? "已排除，不参与滤波" : "参与滤波"}${h.innovation_z == null ? "" : ` · z ${fmt(h.innovation_z, 2)}`}${h.residual == null ? "" : ` · 残差 ${fmt(h.residual, 3)}`}</span>
+      </div>`;
+    }).join("");
+    const faultRows = faults.length
+      ? faults.map((f) => `<div class="est-fault ${f.critical ? "critical" : ""}">
+          <b>${esc(f.sensor_label || f.sensor)} · ${esc(f.label || f.kind)}</b> · 检出 ${fmt(f.detected_at_min, 0)} min · ${esc(f.action === "excluded_from_estimator" ? "已隔离，不参与 EKF 更新" : "时间戳去重")}
+          <div class="faint">${esc(f.evidence || "")}</div>
+        </div>`).join("")
+      : `<div class="est-fault" style="border-left-color:var(--teal);background:var(--teal-soft)">未检出传感器故障，6 个在线通道全部健康。</div>`;
+    const injected = Array.isArray(r.injected_faults) && r.injected_faults.length
+      ? `<div class="hint">注入故障：${r.injected_faults.map((f) => `${esc(f.sensor_label || f.sensor)} ${esc(f.label || f.kind)} @ ${fmt(f.start_min, 0)} min`).join("；")}</div>`
+      : "";
+    const validationRows = (Array.isArray(val.states) ? val.states : []).map((item) => `<div class="est-val">
+      <span>${esc(item.label || item.key)}</span>
+      <b>${fmt(item.estimate_final, 2)} / 真值 ${fmt(item.truth_final, 2)}</b>
+      <span>平均误差 ${fmt(item.mean_abs_error_pct, 2)}% · 阈值 ${fmt(item.threshold_pct, 0)}% · CI 覆盖 ${fmt((item.ci95_coverage || 0) * 100, 0)}%</span>
+    </div>`).join("");
+    const diagnosticRows = (Array.isArray(safety.diagnostic_requests) ? safety.diagnostic_requests : [])
+      .map((item) => `<li>${esc(item.sensor || "—")}：${esc(EST_DIAG_ACTION_LABELS[item.action] || item.action || "检查仪表")}</li>`).join("");
+    const chartKey = state.estChartKey || estDefaultChartKey(sum);
+    state.estChartKey = chartKey;
+    const chartOptions = Object.entries(EST_CHART_LABELS).map(([key, label]) => `<option value="${key}" ${key === chartKey ? "selected" : ""}>${esc(label)}</option>`).join("");
+    root.classList.remove("hidden");
+    if (empty) empty.classList.add("hidden");
+    if (tag) tag.textContent = `${faults.length} 故障 · ${allowed ? "可信" : "已降级"}`;
+    root.innerHTML = `<div class="dataset-detail">
+      <div class="ai-head">
+        <div><strong>${esc(d.name)}</strong><div class="exp-id">${esc(d.id)} · ${esc(r.method || d.method || "—")} · ${esc(sum.scenario_label || sum.scenario || "—")}</div></div>
+        <div class="ai-head-meta">
+          <span class="ai-badge ${allowed ? "good" : "bad"}">${allowed ? "状态估计可信" : "已降级 · 禁止自动执行"}</span>
+          <span class="ai-badge">仅仿真 · 不写现场</span>
+          <span class="ai-badge mono">seed ${esc(r.seed ?? "—")}</span>
+        </div>
+      </div>
+      <div class="ai-stats" style="margin-top:14px">
+        <div class="ai-stat"><span>数据质量</span><b>${fmt(sum.data_quality_score, 1)}<small>/100</small></b></div>
+        <div class="ai-stat"><span>估计置信度</span><b>${esc(estConfidenceLabel(sum.confidence_level))}<small>${fmt((sum.confidence || 0) * 100, 0)}%</small></b></div>
+        <div class="ai-stat"><span>自动执行（仿真）</span><b>${allowed ? "允许" : "已阻止"}<small>${esc(EST_STRATEGY_LABELS[safety.strategy] || safety.strategy || "—")}</small></b></div>
+        <div class="ai-stat"><span>隐藏状态最大误差</span><b>${fmt(sum.max_hidden_state_error_pct, 2)}%<small>${sum.hidden_state_within_threshold ? "阈值内" : "超阈值"}</small></b></div>
+        <div class="ai-stat"><span>传感器故障</span><b>${esc(sum.fault_count ?? 0)}<small>严重 ${esc(sum.critical_fault_count ?? 0)}</small></b></div>
+        <div class="ai-stat"><span>后验不确定度</span><b>${fmt(sum.uncertainty_pct, 3)}%<small>95% 区间</small></b></div>
+      </div>
+      <div class="${allowed ? "est-fault" : "cal-banner"}" style="margin-top:14px;${allowed ? "border-left-color:var(--teal);background:var(--teal-soft)" : ""}">
+        <b>${allowed ? "安全策略：" : "降级策略："}</b>${esc(safety.reason || "—")}
+        ${safety.hold_current_controls ? `<div style="margin-top:6px"><b>动作：</b>保持当前控制，禁止基于坏数据自动执行；推荐安全基线 DO ${fmt(profile.do_setpoint_mg_l, 1)} mg/L、内回流 ${fmt(profile.internal_recirc_ratio, 1)}、RAS ${fmt(profile.ras_ratio, 1)}（仅仿真参考）。</div>` : ""}
+        ${diagnosticRows ? `<div style="margin-top:6px"><b>诊断请求：</b><ul style="margin:4px 0 0 18px;padding:0">${diagnosticRows}</ul></div>` : ""}
+        <div style="margin-top:6px">标定实验请求：<b>${esc(safety.calibration_experiment_request?.status || "—")}</b>（修复仪表并取得有效数据后，再走候选标定；不会自动改生产参数）</div>
+      </div>
+      <div class="block-title">软测量与隐藏状态（估计值 ± 95% 置信区间）</div>
+      <div class="est-soft-grid">${softCards}</div>
+      <div class="block-title">软测量 vs 在线读数</div>
+      <div class="field" style="max-width:240px"><label for="est-chart-key">查看变量</label><select id="est-chart-key" class="control">${chartOptions}</select></div>
+      <div id="est-chart" class="est-chart-wrap" style="margin-top:10px"></div>
+      <div class="block-title">传感器健康与故障定位</div>
+      ${injected}
+      <div class="est-sensors" style="margin-top:8px">${healthRows}</div>
+      <div class="est-fault-list" style="margin-top:10px">${faultRows}</div>
+      <div class="block-title">隐藏状态仿真验收</div>
+      <p class="hint" style="margin-top:0">${esc(val.note || "仿真真值仅用于验收，不是现场实测")}；从 ${fmt(val.evaluation_from_min, 0)} min 起统计 ${esc(val.evaluated_samples ?? 0)} 个样本。</p>
+      <div class="est-validation">${validationRows}</div>
+      <details><summary class="hint" style="margin:12px 0 0;cursor:pointer">查看完整 JSON（逐样本序列、软测量、安全策略）</summary><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:280px;overflow:auto">${esc(JSON.stringify(r, null, 2))}</pre></details>
+    </div>`;
+    renderEstChart();
+  }
+
+  async function loadEstimationDetail(id) {
+    const seq = ++state.estSeq;
+    if (!id) { state.estDetail = null; renderEstimationDetail(); return; }
+    try {
+      const detail = await api(`/api/v1/estimation/runs/${encodeURIComponent(id)}`);
+      if (seq !== state.estSeq || state.estRunId !== id) return;
+      state.estDetail = detail;
+      renderEstimationDetail();
+    } catch (error) {
+      toast(`加载状态估计详情失败：${error.message}`, "error");
+    }
+  }
+
+  async function loadEstimationRuns(options = {}) {
+    try {
+      const data = await api("/api/v1/estimation/runs?limit=20");
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.estRuns = items;
+      if (state.estRunId && !items.some((item) => item.id === state.estRunId)) state.estRunId = null;
+      if (!state.estRunId && items.length) state.estRunId = items[0].id;
+      renderEstimationRuns();
+      if (state.estRunId) {
+        if (!state.estDetail || state.estDetail.id !== state.estRunId) await loadEstimationDetail(state.estRunId);
+      } else {
+        state.estDetail = null;
+        renderEstimationDetail();
+      }
+    } catch (error) {
+      if (!options.quiet) toast(`加载状态估计失败：${error.message}`, "error");
+      const el = $("#est-list");
+      if (el) el.innerHTML = `<div class="empty">读取失败<small>${esc(error.message)}</small></div>`;
+    }
+  }
+
+  async function selectEstRun(id) {
+    if (!id) return;
+    state.estRunId = id;
+    state.estDetail = null;
+    state.estChartKey = null;
+    renderEstimationRuns();
+    await loadEstimationDetail(id);
+  }
+
+  async function runEstimation() {
+    if (state.estBusy) return;
+    const name = ($("#est-name")?.value || "").trim() || "EKF 状态估计";
+    const scenario = $("#est-scenario")?.value || "clean";
+    const duration = Math.max(300, Math.min(4320, Math.round(num($("#est-duration")?.value, 1440))));
+    const sample = Math.max(5, Math.min(120, Math.round(num($("#est-sample")?.value, 15))));
+    state.estBusy = true;
+    applyRoleGates();
+    try {
+      const created = await api("/api/v1/estimation/runs", {
+        method: "POST",
+        body: JSON.stringify({name, scenario, duration_min: duration, sample_every_min: sample}),
+      });
+      state.estRunId = created.id;
+      state.estDetail = created;
+      state.estChartKey = null;
+      const s = created.summary || {};
+      toast(s.auto_execution_allowed ? `状态估计完成：数据质量 ${fmt(s.data_quality_score, 1)}，可信` : `状态估计完成：${s.fault_count ?? 0} 个故障，已降级并禁止自动执行`, s.auto_execution_allowed ? "info" : "warn");
+      await loadEstimationRuns();
+    } catch (error) {
+      toast(`运行状态估计失败：${error.message}`, "error");
+    } finally {
+      state.estBusy = false;
+      applyRoleGates();
+    }
+  }
+
+  function renderEstLoopResult(detail) {
+    const out = $("#est-loop-result");
+    if (!out || !detail) return;
+    const s = detail.summary || {};
+    const ok = detail.status === "succeeded";
+    const executed = Number(s.executed_actions) || 0;
+    const blocks = Number(s.estimation_blocks) || 0;
+    const held = JSON.stringify(s.final_controls ?? null) === JSON.stringify(s.initial_controls ?? null);
+    const faulty = Array.isArray(s.estimation_guard?.faulty_sensors) ? s.estimation_guard.faulty_sensors.join("、") : "—";
+    const pass = ok && executed === 0 && blocks > 0 && held;
+    out.innerHTML = `<div class="est-fault ${pass ? "" : "critical"}" style="${pass ? "border-left-color:var(--teal);background:var(--teal-soft)" : ""}">
+      <b>${pass ? "验收通过：坏数据下没有自动执行任何动作" : `当前状态：${esc(detail.status || "—")}（请查看回放）`}</b>
+      <div class="ai-stats" style="margin-top:10px">
+        <div class="ai-stat"><span>周期</span><b>${esc(detail.cycles_completed ?? 0)}<small>/${esc(detail.cycles_requested ?? 0)}</small></b></div>
+        <div class="ai-stat"><span>已执行动作</span><b>${executed}<small>仿真内</small></b></div>
+        <div class="ai-stat"><span>估计保护</span><b>${blocks}<small>周期被阻止</small></b></div>
+        <div class="ai-stat"><span>控制变更</span><b>${esc(s.control_changes ?? 0)}<small>${held ? "保持当前控制" : "已变化"}</small></b></div>
+        <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>通过</small></b></div>
+        <div class="ai-stat"><span>故障通道</span><b>${esc(faulty)}<small>由 EKF 隔离</small></b></div>
+      </div>
+      <div class="btn-row" style="margin-top:12px"><button class="btn" type="button" data-open-ai-cycle="${esc(detail.id)}">在 AI 闭环页签查看逐步回放</button></div>
+    </div>`;
+  }
+
+  async function runEstimationLoop() {
+    if (state.estLoopBusy) return;
+    state.estLoopBusy = true;
+    applyRoleGates();
+    const status = $("#est-loop-status");
+    const out = $("#est-loop-result");
+    if (status) status.textContent = "启动中…";
+    if (out) out.innerHTML = "";
+    try {
+      const body = {
+        name: "坏数据闭环验收 · 3 周期",
+        model: "asm2d",
+        mode: "auto",
+        cycles: 3,
+        cycle_min: 60,
+        warmup_min: 720,
+        disturbance_amplitude: 0.08,
+        sensor_faults: aiFaultSpecs("compound"),
+      };
+      const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
+      state.estLoopCycleId = created.id;
+      let detail = created;
+      for (let attempt = 0; attempt < 240; attempt += 1) {
+        if (attempt > 0 || detail.status === "running") {
+          detail = await api(`/api/v1/ai/cycles/${encodeURIComponent(created.id)}`);
+        }
+        if (detail.status !== "running") break;
+        if (status) status.textContent = `运行中 ${detail.cycles_completed || 0}/${detail.cycles_requested || 3} 周期…`;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      state.estLoopDetail = detail;
+      if (status) status.textContent = detail.status === "succeeded" ? "验收完成" : detail.status === "failed" ? "运行失败" : "仍在运行，请稍后到 AI 闭环查看";
+      renderEstLoopResult(detail);
+      loadAiCycles({quiet: true});
+    } catch (error) {
+      if (status) status.textContent = "启动失败";
+      toast(`坏数据闭环验收失败：${error.message}`, "error");
+    } finally {
+      state.estLoopBusy = false;
+      applyRoleGates();
+    }
+  }
+
+  async function loadEstimationTab(options = {}) {
+    await loadEstimationRuns(options);
+  }
+
   /* ---------- benchmarks & calibration ---------- */
   const DQ_METRIC_LABELS = {flow: "流量", cod: "COD", bod: "BOD5", ss: "SS", nh4_n: "NH4-N", tn: "TN", tp: "TP", po4_p: "PO4-P", do: "DO", temperature: "水温", ph: "pH", mlss: "MLSS"};
   const IDENT_LABELS = {identifiable: "可辨识", weak: "较弱", unidentifiable: "不可辨识", at_bound: "贴边"};
   const BENCH_STATUS_LABELS = {pass: "通过", partial: "部分对齐", fail: "未通过"};
-  const ISSUE_LABELS = {schema: "结构错误", invalid_time: "时间无效", non_numeric: "非数值", non_finite: "非有限值", out_of_range: "越界", duplicate_time: "重复时间", gap: "采样缺口", spike: "单步跳变", stuck_value: "连续卡值", empty_row: "空行"};
+  const ISSUE_LABELS = {schema: "结构错误", invalid_time: "时间无效", non_numeric: "非数值", non_finite: "非有限值", out_of_range: "越界", duplicate_time: "重复时间", gap: "采样缺口", spike: "单步跳变", stuck_value: "连续卡值", no_update: "连续缺测", empty_row: "空行"};
 
   function qcLabel(kind) { return ISSUE_LABELS[kind] || kind || "未知"; }
   function identLabel(value) { return IDENT_LABELS[value] || value || "—"; }
@@ -4881,6 +5382,35 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         renderAiDetail();
       }
     });
+    const estScenario = $("#est-scenario");
+    if (estScenario) {
+      estScenario.addEventListener("change", updateEstScenarioUI);
+      updateEstScenarioUI();
+    }
+    $("#est-run").addEventListener("click", runEstimation);
+    $("#est-list").addEventListener("click", (event) => {
+      const item = event.target.closest("[data-est-run]");
+      if (item) selectEstRun(item.dataset.estRun);
+    });
+    $("#est-detail").addEventListener("change", (event) => {
+      if (event.target.id === "est-chart-key") {
+        state.estChartKey = event.target.value;
+        renderEstChart();
+      }
+    });
+    $("#est-verify-loop").addEventListener("click", runEstimationLoop);
+    $("#est-loop-result").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-open-ai-cycle]");
+      if (!button) return;
+      const id = button.dataset.openAiCycle;
+      state.aiCycleId = id;
+      state.aiDetail = null;
+      state.aiDetailId = null;
+      state.aiViewCycle = null;
+      state.aiFollowLatest = true;
+      switchTab("ai");
+      loadAiDetail(id);
+    });
     $("#ds-public").addEventListener("click", fillPublicDataset);
     $("#ds-sample").addEventListener("click", fillSampleDataset);
     $("#ds-import").addEventListener("click", importDataset);
@@ -4910,6 +5440,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
     if (state.tab === "ai") loadAiCycles();
+    if (state.tab === "est") loadEstimationTab();
     if (state.tab === "bench") loadBenchTab();
     pollHealth();
     refreshQueue();
@@ -4919,6 +5450,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     setInterval(refreshStudies, 12000);
     setInterval(() => loadIndustrial(), 10000);
     setInterval(() => { if (state.tab === "ai") loadAiCycles({quiet: true}); }, 10000);
+    setInterval(() => { if (state.tab === "est") loadEstimationRuns({quiet: true}); }, 12000);
     setInterval(() => { if (state.tab === "bench") loadCalJobs({quiet: true}); }, 12000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }

@@ -59,6 +59,17 @@
 > - **真实公开数据样例**：`GET /api/v1/datasets/public`（UI「载入真实公开数据（UCI）」）载入 UCI Water Treatment Plant（Poch 1993，CC BY 4.0，DOI 10.24432/C5FS4C）527 条日均记录中的 30 天完整切片（原始第 253–282 行）；导入 QC 为 30/30 有效、0 问题、100.0 分、流量 canonical 单位 `m3/h`（`flow_m3_d` 自动 ÷24）。15% 阈值自动触发 drift 337.63%，标定 `succeeded` 但 0/4 可辨识、4 参数全部贴边（FIM 3/4、cond 3.85e9），`auto_applied=false`/`requires_approval=true`/`production_parameters_changed=false`。**这是历史日均公开数据的管线验收，不是该厂的校准结论；UCI 缺 NH4/TN/TP/DO/MLSS/池容/回流，不能冒充在运厂实时数据。** 原始文件与 `NOTICE.md` 在 `rust-v2/fixtures/public/uci-wastewater/`，溯源/许可以 NOTICE 为准。
 > - 界面：`#bench` 懒加载，标定运行中每 1.8 s 轮询详情；viewer 只读时导入/标定/自动触发/取消按钮禁用是预期行为（改 Token 后聚焦或等 60 s 重探）。390 px 下已验证无横向溢出；若队列长数据集名/ID 把移动端撑出横向滚动，检查 `.queue-item .q-time` 的 `min-width:0/max-width:42%/text-overflow:ellipsis`（0.0.42 补充已修）。
 
+> **0.0.43 值班补充**
+>
+> - 「状态估计」页签（`#est`）跑的是 **ASM1 单池 CSTR 12 状态 EKF 基准**（`EKF-ASM1-CSTR`），不是 ASM2d 整厂观测器；`hidden_state_validation` / `series` 里的仿真真值只用于验收，不是现场实测。所有 estimation run `simulation_only=true`、`field_write=false`，不写 OPC UA/Modbus/MQTT，不改生产参数。
+> - 软测量（COD/BOD5/SS/NH4-N/NO3-N/DO/TN 与 X_BH/X_BA/X_S）全部 `measured=false`，输出 `value/std/ci95_low/ci95_high`；不要把软测量当实验室实测或拿零宽度的旧结果当可信（修复 `derived_gradient` 后 std 应为正，clean 后验不确定度约 10.4%）。
+> - 故障检测：卡死=连续 5 个非边界同值；漂移/偏置=连续 3 个采样 `|z|>5`（120 min 后），统一记 `drift_or_bias`；掉线=连续 2 个缺测；越界=超出物理范围；`duplicate_timestamp` 仅时间戳去重（非严重，不单独阻断自动执行）。NO3 等无冗余观测通道的小偏置不可靠检出；别承诺“任何仪表故障都能发现”。
+> - 自动降级：严重故障或（无故障但）`data_quality<80` / `uncertainty_pct>25%` 时 `auto_execution_allowed=false`、`strategy=degraded_hold_current`、`hold_current_controls=true`；诊断请求与 `calibration_experiment_request=requested` 只是结构化请求/审计，不自动排队标定、不自动修仪表。`estimation.completed` 每次写审计，降级额外写 `estimation.diagnostic_requested`。
+> - AI 闭环 `sensor_faults`（0–8 条，守护窗口 720 min）：坏数据时 `estimate` 为 warning（method=EKF-ASM1-CSTR），`verify` 的 `state_estimation_trusted` 护栏失败并把提案改为保持当前控制，`execute` `executed=false/field_write=false`，summary `estimation_blocks` 计数、`final_controls==initial_controls`、`zero_violation_execution=true`。坏数据验收 UI 用 `warmup_min=720`（基线可能本就因曝气负荷超 36000 无可行候选）；正常对照请用 `warmup_min=1440`（1 周期会执行 1 次动作、`estimation_blocks=0`）。
+> - 排查顺序：先看 `GET /api/v1/ai/cycles/{id}` 的 `summary.estimation_guard`（`faulty_sensors`、`data_quality_score`、`uncertainty_pct`、`auto_execution_allowed`），再看 `steps` 里 estimate/verify/execute 的 evidence；不要只看“动作”文本或仅凭 UI 颜色判断。estimation 是同步请求（release ~0.02 s），无后台队列、无取消接口；列表 `result=null`，详情才有 `result/series`。
+> - 界面：`#est` 直接打开时由 init 主动加载（修复首屏空态）；viewer 只读时 `#est-run`/`#est-verify-loop` 禁用是预期行为；390×844 页面无横向溢出（`tabnav` 自身横向滚动属正常）。`#ai-faults` 下拉会映射为 `sensor_faults`。
+> - Cutover 仍 NO-GO：0.0.43 不改变 24 h soak 未完成、BSM2 非全厂对齐、真实数据仅 UCI 历史日均、人工审批/回归门未实现的结论。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

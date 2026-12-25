@@ -31,13 +31,14 @@ use crate::data::{
     parse_dataset, parse_normalized, public_case_csv, synthetic_sample_csv, CsvImportRequest,
 };
 use crate::error::{ApiError, FieldError};
+use crate::estimation::{self, EstimationRequest, METHOD as ESTIMATION_METHOD};
 use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::legacy;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
 use crate::store::{
     to_api_error, CalibrationJobRecord, CancelOutcome, DatasetRecord, DecisionCycleRecord,
-    DecisionStepRecord, ExperimentRecord, Store, StudyChildSpec,
+    DecisionStepRecord, EstimationRunRecord, ExperimentRecord, Store, StudyChildSpec,
 };
 use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
@@ -126,6 +127,11 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/calibrations/auto", post(auto_calibration))
         .route("/api/v1/calibrations/{id}", get(get_calibration))
         .route("/api/v1/calibrations/{id}/cancel", post(cancel_calibration))
+        .route(
+            "/api/v1/estimation/runs",
+            post(create_estimation_run).get(list_estimation_runs),
+        )
+        .route("/api/v1/estimation/runs/{id}", get(get_estimation_run))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::map_response(map_http_errors))
@@ -1197,6 +1203,145 @@ async fn cancel_calibration(
     }
 }
 
+fn estimation_run_view(record: &EstimationRunRecord, include_result: bool) -> Value {
+    let result = if include_result {
+        parse_optional_json(&record.result_json)
+    } else {
+        Value::Null
+    };
+    json!({
+        "id": record.id,
+        "name": record.name,
+        "scenario": record.scenario,
+        "status": record.status,
+        "created_at": record.created_at,
+        "method": ESTIMATION_METHOD,
+        "simulation_only": true,
+        "field_write": false,
+        "request": parse_optional_json(&Some(record.request_json.clone())),
+        "summary": parse_optional_json(&Some(record.summary_json.clone())),
+        "result": result,
+    })
+}
+
+async fn create_estimation_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: EstimationRequest = parse_request_json(&body, "state estimation request")?;
+    let output = estimation::run_estimation(&request).map_err(ApiError::invalid_request)?;
+    let id = format!("est-{}", uuid::Uuid::new_v4().simple());
+    let record = EstimationRunRecord {
+        id: id.clone(),
+        name: request.name.trim().to_owned(),
+        scenario: output.scenario.clone(),
+        status: "succeeded".to_owned(),
+        request_json: serde_json::to_string(&request)
+            .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?,
+        summary_json: serde_json::to_string(&output.summary)
+            .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?,
+        result_json: Some(
+            serde_json::to_string(&output.result)
+                .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?,
+        ),
+        created_at: now_seconds(),
+    };
+    state
+        .store
+        .insert_estimation_run(&record)
+        .map_err(to_api_error)?;
+    let summary = &output.summary;
+    let reason = format!(
+        "scenario={} data_quality={} critical_faults={} auto_execution_allowed={} degraded={} simulation_only=true field_write=false",
+        output.scenario,
+        summary["data_quality_score"],
+        summary["critical_fault_count"],
+        summary["auto_execution_allowed"],
+        summary["degraded"],
+    );
+    state
+        .store
+        .append_audit(
+            "estimation.completed",
+            &auth.subject,
+            &id,
+            None,
+            None,
+            &reason,
+        )
+        .map_err(to_api_error)?;
+    if summary["degraded"] == Value::Bool(true) {
+        let failure_reason = output.result["safety"]["reason"]
+            .as_str()
+            .unwrap_or("state estimation degraded; automatic execution blocked");
+        state
+            .store
+            .append_audit(
+                "estimation.diagnostic_requested",
+                &auth.subject,
+                &id,
+                None,
+                None,
+                &format!(
+                    "{failure_reason}; calibration_experiment_request=requested; field_write=false"
+                ),
+            )
+            .map_err(to_api_error)?;
+    }
+    let mut response = (
+        StatusCode::CREATED,
+        Json(estimation_run_view(&record, true)),
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/estimation/runs/{id}")) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_estimation_runs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let records = state
+        .store
+        .list_estimation_runs(limit)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(|record| estimation_run_view(record, false)).collect::<Vec<_>>(),
+        "method": ESTIMATION_METHOD,
+        "simulation_only": true,
+        "field_write": false,
+    })))
+}
+
+async fn get_estimation_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_estimation_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            ApiError::not_found_with_code(
+                "ESTIMATION_NOT_FOUND",
+                format!("state estimation run {id} does not exist"),
+            )
+        })?;
+    Ok(Json(estimation_run_view(&record, true)))
+}
+
 async fn index() -> Response {
     let mut response = Html(include_str!("../web/index.html")).into_response();
     response
@@ -2190,7 +2335,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 28] = [
+const AUTH_READ_PATHS: [&str; 30] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2219,6 +2364,8 @@ const AUTH_READ_PATHS: [&str; 28] = [
     "/api/v1/datasets/{id}",
     "/api/v1/calibrations",
     "/api/v1/calibrations/{id}",
+    "/api/v1/estimation/runs",
+    "/api/v1/estimation/runs/{id}",
 ];
 
 fn openapi_document() -> Value {
@@ -2315,7 +2462,23 @@ fn openapi_document() -> Value {
                             "max_iterations": {"type": "integer", "minimum": 0, "maximum": 64, "default": 0},
                             "relaxation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
                             "initial_controls": {"type": "object", "description": "Optional overrides for do_setpoint / internal_recirc / ras_ratio / was_ratio / pac_dose"},
-                            "disturbance_amplitude": {"type": "number", "minimum": 0, "maximum": 0.3, "default": 0.08}
+                            "disturbance_amplitude": {"type": "number", "minimum": 0, "maximum": 0.3, "default": 0.08},
+                            "sensor_faults": {
+                                "type": "array",
+                                "maxItems": 8,
+                                "description": "0.0.43 EKF-ASM1-CSTR guard: injected sensor faults. A critical fault or low-confidence estimate blocks automatic execution and holds current controls.",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["sensor", "kind"],
+                                    "properties": {
+                                        "sensor": {"type": "string", "enum": ["cod", "bod", "ss", "nh4_n", "no3_n", "do"]},
+                                        "kind": {"type": "string", "enum": ["stuck", "drift", "bias", "offline", "out_of_range", "duplicate_timestamp"]},
+                                        "start_min": {"type": "number", "minimum": 0, "maximum": 720},
+                                        "end_min": {"type": "number", "minimum": 0, "maximum": 720},
+                                        "magnitude": {"type": "number"}
+                                    }
+                                }
+                            }
                         }
                     }}}},
                     "responses": {
@@ -2610,6 +2773,58 @@ fn openapi_document() -> Value {
                         "409": {"description": "Already terminal"},
                         "429": {"description": "Rate limit exceeded"}
                     }
+                }
+            },
+            "/api/v1/estimation/runs": {
+                "post": {
+                    "summary": "Run the 0.0.43 EKF-ASM1-CSTR state estimation benchmark with optional injected sensor faults (simulation only, synchronous)",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 128},
+                            "scenario": {"type": "string", "enum": ["clean", "do_stuck", "nh4_drift", "cod_offline", "ss_out_of_range", "cod_bias", "compound"], "default": "clean"},
+                            "faults": {
+                                "type": "array",
+                                "maxItems": 8,
+                                "items": {
+                                    "type": "object",
+                                    "required": ["sensor", "kind"],
+                                    "properties": {
+                                        "sensor": {"type": "string", "enum": ["cod", "bod", "ss", "nh4_n", "no3_n", "do"]},
+                                        "kind": {"type": "string", "enum": ["stuck", "drift", "bias", "offline", "out_of_range", "duplicate_timestamp"]},
+                                        "start_min": {"type": "number", "minimum": 0},
+                                        "end_min": {"type": "number", "minimum": 0},
+                                        "magnitude": {"type": "number"}
+                                    }
+                                }
+                            },
+                            "duration_min": {"type": "number", "minimum": 300, "maximum": 4320, "default": 1440},
+                            "sample_every_min": {"type": "number", "minimum": 5, "maximum": 120, "default": 15},
+                            "seed": {"type": "integer", "minimum": 0}
+                        }
+                    }}}},
+                    "responses": {
+                        "201": {"description": "State estimation run stored with soft sensors, faults and safe strategy"},
+                        "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role (operator required)"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {
+                    "summary": "List state estimation runs",
+                    "parameters": [{"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+                    "responses": {"200": {"description": "Newest state estimation summaries first"}}
+                }
+            },
+            "/api/v1/estimation/runs/{id}": {
+                "get": {
+                    "summary": "State estimation detail: soft sensors with 95% intervals, sensor health, detected faults, validation and safe strategy",
+                    "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "Full estimation run"}, "404": {"description": "Not found"}}
                 }
             }
         },
@@ -3725,6 +3940,311 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn estimation_runs_clean_vs_sensor_faults_with_auth_audit_and_detail() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store.clone(), security, None);
+
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/estimation/runs")
+                    .body(Body::empty())
+                    .expect("anon list"),
+            )
+            .await
+            .expect("anon list response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+
+        let clean_body = json!({
+            "name": "API 正常工况 EKF",
+            "scenario": "clean",
+            "duration_min": 720.0,
+            "sample_every_min": 15,
+            "seed": 7
+        });
+        let raw_clean = serde_json::to_vec(&clean_body).expect("json");
+        let forbidden = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/estimation/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(raw_clean.clone()))
+                    .expect("viewer create"),
+            )
+            .await
+            .expect("viewer create response");
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/estimation/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(raw_clean))
+                    .expect("operator clean"),
+            )
+            .await
+            .expect("clean response");
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let location = created
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .expect("location")
+            .to_owned();
+        let clean = body_json(created).await;
+        let clean_id = clean["id"].as_str().expect("clean id").to_owned();
+        assert_eq!(clean["method"], ESTIMATION_METHOD);
+        assert_eq!(clean["simulation_only"], true);
+        assert_eq!(clean["field_write"], false);
+        assert_eq!(clean["summary"]["fault_count"], 0);
+        assert_eq!(clean["summary"]["auto_execution_allowed"], true);
+        assert_eq!(clean["summary"]["hidden_state_within_threshold"], true);
+        assert_eq!(clean["result"]["soft_sensors"]["x_bh"]["measured"], false);
+        assert!(clean["result"]["soft_sensors"]["x_bh"]["ci95_low"]
+            .as_f64()
+            .is_some());
+        assert!(clean["result"]["series"]
+            .as_array()
+            .is_some_and(|s| s.len() >= 40));
+        assert!(!location.is_empty());
+
+        let compound_body = json!({
+            "name": "API 复合传感器故障 EKF",
+            "scenario": "compound",
+            "duration_min": 720.0,
+            "sample_every_min": 15
+        });
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/estimation/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&compound_body).expect("compound json"),
+                    ))
+                    .expect("compound create"),
+            )
+            .await
+            .expect("compound response");
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let compound = body_json(created).await;
+        let compound_id = compound["id"].as_str().expect("compound id").to_owned();
+        assert_eq!(compound["summary"]["degraded"], true);
+        assert_eq!(compound["summary"]["auto_execution_allowed"], false);
+        assert!(compound["summary"]["data_quality_score"]
+            .as_f64()
+            .is_some_and(|score| score < 80.0));
+        let faulty = compound["summary"]["faulty_sensors"]
+            .as_array()
+            .expect("faulty sensors");
+        for sensor in ["do", "nh4_n", "cod"] {
+            assert!(faulty.iter().any(|item| item == sensor), "{faulty:?}");
+        }
+        assert_eq!(compound["result"]["safety"]["hold_current_controls"], true);
+        assert_eq!(
+            compound["result"]["safety"]["calibration_experiment_request"]["status"],
+            "requested"
+        );
+        assert!(compound["result"]["safety"]["diagnostic_requests"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty()));
+        assert_eq!(
+            compound["result"]["hidden_state_validation"]["within_threshold"],
+            true
+        );
+
+        let detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/estimation/runs/{compound_id}"))
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer detail"),
+            )
+            .await
+            .expect("detail response");
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = body_json(detail).await;
+        assert_eq!(detail["id"], compound_id);
+        assert_eq!(detail["result"]["method"], ESTIMATION_METHOD);
+        assert!(detail["result"]["faults"]
+            .as_array()
+            .is_some_and(|f| f.len() >= 3));
+
+        let list = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/estimation/runs?limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list"),
+            )
+            .await
+            .expect("list response");
+        assert_eq!(list.status(), StatusCode::OK);
+        let list = body_json(list).await;
+        let list_items = list["items"].as_array().expect("items");
+        assert_eq!(list_items.len(), 2);
+        let list_ids: Vec<&str> = list_items
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect();
+        assert!(list_ids.contains(&compound_id.as_str()), "{list_ids:?}");
+        assert!(list_ids.contains(&clean_id.as_str()), "{list_ids:?}");
+        assert!(list_items.iter().all(|item| item["result"] == Value::Null));
+
+        let missing = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/estimation/runs/est-missing")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("missing"),
+            )
+            .await
+            .expect("missing response");
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let missing = body_json(missing).await;
+        assert_eq!(missing["code"], "ESTIMATION_NOT_FOUND");
+
+        let invalid_body = json!({
+            "name": "bad duration",
+            "duration_min": 30.0,
+            "sample_every_min": 15
+        });
+        let invalid = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/estimation/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&invalid_body).expect("invalid json"),
+                    ))
+                    .expect("invalid create"),
+            )
+            .await
+            .expect("invalid response");
+        assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let audits = store.list_audit(50).expect("audits");
+        assert!(audits
+            .iter()
+            .any(|audit| audit.action == "estimation.completed" && audit.target == clean_id));
+        assert!(audits.iter().any(|audit| {
+            audit.action == "estimation.diagnostic_requested" && audit.target == compound_id
+        }));
+    }
+
+    #[tokio::test]
+    async fn ai_cycle_with_injected_sensor_fault_blocks_execution_and_holds_controls() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store.clone(), security, None);
+        let body = json!({
+            "name": "api-cycle-bad-sensor",
+            "model": "asm2d",
+            "mode": "auto",
+            "cycles": 1,
+            "warmup_min": 60.0,
+            "cycle_min": 60.0,
+            "sensor_faults": [{"sensor": "do", "kind": "stuck", "start_min": 240.0}]
+        });
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&body).expect("json")))
+                    .expect("create"),
+            )
+            .await
+            .expect("create response");
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let created = body_json(created).await;
+        let id = created["id"].as_str().expect("cycle id").to_owned();
+        let mut detail = Value::Null;
+        for _ in 0..200 {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/ai/cycles/{id}"))
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("detail"),
+                )
+                .await
+                .expect("detail response");
+            assert_eq!(response.status(), StatusCode::OK);
+            detail = body_json(response).await;
+            if detail["status"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(detail["status"], "succeeded", "{detail}");
+        assert_eq!(detail["cycles_completed"], 1);
+        let steps = detail["steps"].as_array().expect("steps");
+        assert_eq!(steps.len(), 8);
+        assert_eq!(steps[1]["stage"], "estimate");
+        assert_eq!(steps[1]["status"], "warning");
+        assert_eq!(steps[1]["evidence"]["method"], ESTIMATION_METHOD);
+        assert_eq!(steps[1]["evidence"]["auto_execution_allowed"], false);
+        assert_eq!(steps[4]["stage"], "verify");
+        assert_eq!(steps[4]["status"], "blocked");
+        assert_eq!(steps[4]["evidence"]["estimation_blocked"], true);
+        assert_eq!(steps[5]["stage"], "execute");
+        assert_eq!(steps[5]["evidence"]["executed"], false);
+        assert_eq!(steps[5]["evidence"]["field_write"], false);
+        let summary = &detail["summary"];
+        assert_eq!(summary["executed_actions"], 0);
+        assert_eq!(summary["auto_cycles"], 0);
+        assert_eq!(summary["control_changes"], 0);
+        assert_eq!(summary["estimation_blocks"], 1);
+        assert_eq!(summary["zero_violation_execution"], true);
+        assert_eq!(summary["final_controls"], summary["initial_controls"]);
+        assert_eq!(summary["field_write"], false);
+        assert!(summary["estimation_guard"]["faulty_sensors"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|item| item == "do")));
+    }
+
+    #[tokio::test]
     async fn web_console_and_presets_are_served() {
         let store = Store::in_memory(2).expect("store");
         let router = build_router(store);
@@ -3810,6 +4330,8 @@ mod tests {
         assert!(document["paths"]["/api/v1/datasets"].is_object());
         assert!(document["paths"]["/api/v1/calibrations"].is_object());
         assert!(document["paths"]["/api/v1/calibrations/auto"].is_object());
+        assert!(document["paths"]["/api/v1/estimation/runs"].is_object());
+        assert!(document["paths"]["/api/v1/estimation/runs/{id}"].is_object());
 
         let legacy = router
             .clone()
@@ -4882,7 +5404,7 @@ mod tests {
         assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles({quiet: true});"));
         assert!(html.contains("if (state.tab === \"ai\") loadAiCycles();"));
         assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
-        assert!(html.contains("仅仿真；无可行候选时会保持当前控制并告警，不会执行越界动作。"));
+        assert!(html.contains("仅仿真；无可行候选或状态估计判定传感器故障/低置信时，会保持当前控制并告警，不会执行越界动作。"));
         assert!(
             !html.contains("window.prompt("),
             "token entry must use the inline dialog, not a blocking prompt"
@@ -4905,5 +5427,26 @@ mod tests {
             html.contains("if (name === \"bench\" && state.booted) loadBenchTab({quiet: true});")
         );
         assert!(html.contains("if (state.tab === \"bench\") loadBenchTab();"));
+        // 0.0.43: EKF state estimation tab, soft sensors, sensor fault health,
+        // safe downgrade and bad-data AI-cycle verification.
+        assert!(html.contains("data-tab=\"est\""));
+        assert!(html.contains("data-tab-panel=\"est\""));
+        assert!(html.contains("状态估计"));
+        assert!(html.contains("/api/v1/estimation/runs"));
+        assert!(html.contains("id=\"est-run\""));
+        assert!(html.contains("id=\"est-verify-loop\""));
+        assert!(html.contains("data-est-run="));
+        assert!(html.contains("data-open-ai-cycle="));
+        assert!(html.contains("EKF-ASM1-CSTR") || html.contains("EKF"));
+        assert!(html.contains("软测量"));
+        assert!(html.contains("id=\"ai-faults\""));
+        assert!(html
+            .contains("if (name === \"est\" && state.booted) loadEstimationTab({quiet: true});"));
+        assert!(html.contains("if (state.tab === \"est\") loadEstimationTab();"));
+        assert!(html.contains("function runEstimation("));
+        assert!(html.contains("function runEstimationLoop("));
+        assert!(html.contains("function renderEstimationDetail("));
+        assert!(html.contains("sensor_faults: sensorFaults"));
+        assert!(html.contains("estRun.disabled = state.estBusy === true || !canOperate;"));
     }
 }

@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use crate::ai::AiProvider;
 use crate::error::FieldError;
+use crate::estimation::{self, EstimateGuard, SensorFaultSpec};
 use crate::runner::{run, ExperimentRequest, ModelKind};
 use crate::store::{DecisionCycleRecord, Store};
 use crate::study::{apply_controls, StudyControls};
@@ -175,6 +176,11 @@ pub struct AutomationRequest {
     /// Diurnal influent-flow amplitude, e.g. 0.08 = ±8% around the fixture flow.
     #[serde(default = "default_disturbance_amplitude")]
     pub disturbance_amplitude: f64,
+    /// Optional sensor faults applied to the EKF guard stream every cycle.
+    /// When the estimator detects a critical fault or loses confidence, the
+    /// loop blocks automatic execution and holds the current controls.
+    #[serde(default)]
+    pub sensor_faults: Vec<SensorFaultSpec>,
 }
 
 fn default_automation_name() -> String {
@@ -356,6 +362,17 @@ impl AutomationRequest {
                 "RANGE",
                 "disturbance_amplitude must be within [0, 0.30]",
             ));
+        }
+        if !self.sensor_faults.is_empty() {
+            if let Err(fault_errors) = estimation::validate_faults(&self.sensor_faults, 720.0) {
+                for error in fault_errors {
+                    errors.push(FieldError {
+                        field: format!("sensor_faults.{}", error.field),
+                        code: error.code,
+                        detail: error.detail,
+                    });
+                }
+            }
         }
 
         let goal = &self.goal;
@@ -1495,8 +1512,16 @@ fn run_loop(
     let mut control_changes = 0_usize;
     let mut executed_actions = 0_usize;
     let mut auto_cycles = 0_usize;
+    let mut estimation_blocks = 0_usize;
     let mut cycle_summaries = Vec::new();
     let mut final_outcome: Option<OutcomeMetrics> = None;
+    // 0.0.43: run the EKF/sensor-health guard once for this cycle series. The
+    // same injected fault stream is used for every cycle; when the estimate
+    // is untrusted, automatic execution is blocked in every cycle.
+    let guard: EstimateGuard = estimation::estimation_guard(&resolved.request.sensor_faults)
+        .map_err(|error| format!("EKF state estimation guard failed: {error}"))?;
+    let auto_blocked = !guard.auto_execution_allowed;
+    let guard_evidence = guard.evidence_json();
 
     for index in 0..resolved.request.cycles {
         let cycle_no = index + 1;
@@ -1548,7 +1573,7 @@ fn run_loop(
                 "warmup_min": resolved.request.warmup_min,
                 "controls": current_controls,
                 "outcome": outcome_json(&baseline),
-                "note": "0.0.41 用确定性 ASM2d 数字孪生终态作为观测；尚未接入传感器噪声/偏置模型（0.0.43）",
+                "note": "0.0.43 的 observe 使用确定性 ASM2d 数字孪生终态；传感器健康与隐藏状态不确定性由下一步 EKF-ASM1-CSTR 基准守护提供，不是 ASM2d 整厂观测器",
             }),
             &format!(
                 "观测：流量系数 {flow_factor:.3}，当前控制下曝气负荷 {:.0}，{}",
@@ -1562,17 +1587,36 @@ fn run_loop(
         )?;
 
         // 2. estimate
+        let mut estimate_evidence = guard_evidence.clone();
+        estimate_evidence["cycle"] = json!(cycle_no);
+        estimate_evidence["estimated"] = outcome_json(&baseline);
+        estimate_evidence["guard_window_min"] = json!(720.0);
         step(
             "estimate",
-            "ok",
+            if auto_blocked { "warning" } else { "ok" },
             None,
-            &json!({
-                "method": "deterministic-snapshot",
-                "estimated": outcome_json(&baseline),
-                "uncertainty": "not-modeled-in-0.0.41",
-                "note": "状态估计与软测量在 0.0.43 接入 EKF/UKF/MHE；当前使用确定性的数字孪生终态",
-            }),
-            "估计：直接读取数字孪生终态（确定性基线，不含传感器不确定性）",
+            &estimate_evidence,
+            &if auto_blocked {
+                format!(
+                    "估计：EKF 守护检测到传感器异常（{}），数据质量 {:.1}，禁止基于坏数据自动执行并保持当前控制",
+                    if guard.faulty_sensors.is_empty() {
+                        "估计不确定度超限".to_owned()
+                    } else {
+                        guard.faulty_sensors.join("、")
+                    },
+                    guard.data_quality_score
+                )
+            } else {
+                format!(
+                    "估计：EKF-ASM1-CSTR 收敛，数据质量 {:.1}，后验不确定度 {:.3}%，隐藏状态误差 {}%，自动执行门槛通过",
+                    guard.data_quality_score,
+                    guard.uncertainty_pct,
+                    guard
+                        .max_hidden_state_error_pct
+                        .map(|value| format!("{value:.2}%"))
+                        .unwrap_or_else(|| "—".to_owned())
+                )
+            },
         )?;
 
         // 3. forecast
@@ -1771,7 +1815,51 @@ fn run_loop(
                 guardrail = Some(result);
             }
         }
-        let guardrail_passed = guardrail.as_ref().is_some_and(|result| result.passed);
+        let mut guardrail_passed = guardrail.as_ref().is_some_and(|result| result.passed);
+        if auto_blocked {
+            estimation_blocks += 1;
+            let check = GuardrailCheck {
+                name: "state_estimation_trusted".to_owned(),
+                passed: false,
+                detail: if guard.faulty_sensors.is_empty() {
+                    format!(
+                        "EKF guard degraded (uncertainty {:.3}% / data quality {:.1}); automatic execution blocked and current controls held",
+                        guard.uncertainty_pct, guard.data_quality_score
+                    )
+                } else {
+                    format!(
+                        "sensor fault(s) {} excluded by EKF guard; automatic execution blocked and current controls held",
+                        guard.faulty_sensors.join(", ")
+                    )
+                },
+            };
+            match guardrail.as_mut() {
+                Some(result) => {
+                    result.passed = false;
+                    result.checks.push(check);
+                }
+                None => {
+                    guardrail = Some(GuardrailResult {
+                        passed: false,
+                        checks: vec![check],
+                    });
+                }
+            }
+            guardrail_passed = false;
+            executable = None;
+            proposal.applied = false;
+            proposal.control = None;
+            proposal.target_value = None;
+            proposal.previous_value = None;
+            proposal.rollback_value = None;
+            proposal.rationale = "状态估计降级：保持当前控制，不基于坏数据自动执行".to_owned();
+            selection_source = "estimation-safe-hold";
+            verify_blocked = Some(json!({
+                "estimation_blocked": true,
+                "reason": guard.safe_strategy["reason"],
+                "faulty_sensors": guard.faulty_sensors,
+            }));
+        }
         if executable.is_none() {
             proposal.applied = false;
         }
@@ -1784,9 +1872,13 @@ fn run_loop(
                 "blocked": verify_blocked,
                 "fallback_used": verify_fallback_used,
                 "executable_candidate_index": executable.map(|candidate| candidate.index),
-                "note": "执行前必须通过控制白名单、硬上下限、单周期速率、配置形状、步数预算与目标可行性检查",
+                "estimation_blocked": auto_blocked,
+                "estimation_guard": if auto_blocked { guard_evidence.clone() } else { Value::Null },
+                "note": "执行前必须通过控制白名单、硬上下限、单周期速率、配置形状、步数预算、目标可行性与状态估计可信度检查",
             }),
-            if guardrail_passed {
+            if auto_blocked {
+                "护栏：状态估计降级或传感器故障，禁止基于坏数据自动执行；保持当前控制"
+            } else if guardrail_passed {
                 "护栏：候选通过全部硬约束，可进入执行阶段"
             } else if executable.is_none() {
                 "护栏：没有可执行候选，保持当前控制（不执行越界动作）"
@@ -1825,6 +1917,8 @@ fn run_loop(
         final_outcome = executed_outcome.clone().or(final_outcome);
         let execute_reason = if executed {
             format!("执行：已在仿真内应用 {}", action_text(&proposal))
+        } else if auto_blocked {
+            "执行：状态估计降级或传感器故障，禁止基于坏数据自动执行，保持当前控制".to_owned()
         } else if mode == AutomationMode::Auto {
             "执行：没有通过护栏的候选，本轮保持当前控制，不执行动作".to_owned()
         } else {
@@ -1849,8 +1943,10 @@ fn run_loop(
                 "outcome": executed_outcome.as_ref().map(outcome_json),
                 "rollback_value": proposal.rollback_value,
                 "error": execution_error,
+                "estimation_blocked": auto_blocked,
+                "estimation_guard": if auto_blocked { guard_evidence.clone() } else { Value::Null },
                 "note": match mode {
-                    AutomationMode::Auto => "在数字孪生内执行；0.0.41 不写现场，现场执行闭环在 0.0.46",
+                    AutomationMode::Auto => "在数字孪生内执行；0.0.43 不写现场，现场执行闭环在 0.0.46",
                     AutomationMode::Advise => "advise 模式只记录建议，不应用控制",
                     AutomationMode::Explain => "explain 模式只生成解释与证据",
                 },
@@ -1870,7 +1966,7 @@ fn run_loop(
                 proposal.previous_value,
                 proposal.target_value,
                 &format!(
-                    "cycle={cycle_no} mode={} control={} executed={executed} source={selection_source} feasible={}",
+                    "cycle={cycle_no} mode={} control={} executed={executed} estimation_blocked={auto_blocked} source={selection_source} feasible={}",
                     mode.as_str(),
                     proposal.control.as_deref().unwrap_or("hold"),
                     executed_outcome
@@ -1959,6 +2055,7 @@ fn run_loop(
             "executed": executed,
             "guardrail_passed": guardrail_passed,
             "guardrail_fallbacks": guardrail_fallbacks,
+            "estimation_blocked": auto_blocked,
             "outcome": outcome_json(review_outcome),
             "controls_after": current_controls,
         }));
@@ -1970,6 +2067,7 @@ fn run_loop(
             "degraded": *degraded_any,
             "guardrail_blocks": guardrail_blocks,
             "guardrail_fallbacks": guardrail_fallbacks,
+            "estimation_blocks": estimation_blocks,
             "executed_actions": executed_actions,
         });
         store
@@ -2000,6 +2098,9 @@ fn run_loop(
         "fallback_reason": conductor.last_error,
         "guardrail_blocks": guardrail_blocks,
         "guardrail_fallbacks": guardrail_fallbacks,
+        "estimation_blocks": estimation_blocks,
+        "estimation_guard": guard_evidence.clone(),
+        "sensor_faults_requested": resolved.request.sensor_faults,
         "auto_cycles": auto_cycles,
         "executed_actions": executed_actions,
         "control_changes": control_changes,
@@ -2014,7 +2115,7 @@ fn run_loop(
         "final_controls": current_controls,
         "final_outcome": final_outcome.as_ref().map(outcome_json),
         "cycle_summaries": cycle_summaries,
-        "note": "0.0.41 在 ASM2d 数字孪生内无人值守运行；感知/估计为确定性快照，现场写入与设备联锁在 0.0.46，24 h soak 在 0.0.47。",
+        "note": "0.0.43 在 ASM2d 数字孪生内无人值守运行，estimate 阶段接入 EKF-ASM1-CSTR 状态估计/传感器故障门控：坏数据或低置信时禁止自动执行并保持当前控制；现场写入与设备联锁在 0.0.46，24 h soak 在 0.0.47。",
     });
     Ok(summary)
 }
@@ -2051,6 +2152,7 @@ mod tests {
             relaxation: 0.0,
             initial_controls: None,
             disturbance_amplitude: 0.08,
+            sensor_faults: Vec::new(),
         }
     }
 
@@ -2235,6 +2337,95 @@ mod tests {
         assert!(summary["final_outcome"]["bod"]
             .as_f64()
             .is_some_and(|v| v > 0.0));
+    }
+
+    #[test]
+    fn bad_sensor_faults_block_all_auto_execution_and_hold_controls() {
+        let store = Store::in_memory(8).expect("store");
+        let ai = AiProvider::new(store.clone());
+        let mut req = request(2);
+        req.sensor_faults = crate::estimation::EstimationScenario::Compound.specs();
+        let resolved = req.resolve(&ai).expect("resolve faults");
+        let now = now_unix_for_test();
+        let record = DecisionCycleRecord {
+            id: "cycle-test-sensor-faults".to_owned(),
+            name: "bad-sensor-loop".to_owned(),
+            mode: "auto".to_owned(),
+            status: "running".to_owned(),
+            provider: resolved.provider.clone(),
+            model: resolved.model.clone(),
+            degraded: false,
+            cycles_requested: 2,
+            cycles_completed: 0,
+            request_json: "{}".to_owned(),
+            summary_json: None,
+            error: None,
+            created_at: now,
+            updated_at: now,
+        };
+        store.create_decision_cycle(&record).expect("create cycle");
+        run_decision_cycle(&store, &ai, &record, &resolved, "test-actor");
+        let saved = store
+            .get_decision_cycle(&record.id)
+            .expect("load")
+            .expect("cycle exists");
+        assert_eq!(saved.status, "succeeded", "error: {:?}", saved.error);
+        assert_eq!(saved.cycles_completed, 2);
+        let steps = store.list_decision_steps(&record.id).expect("steps");
+        assert_eq!(steps.len(), 2 * 8);
+        for cycle in 1..=2 {
+            let cycle_steps: Vec<_> = steps
+                .iter()
+                .filter(|step| step.cycle_index == cycle)
+                .collect();
+            let estimate = cycle_steps
+                .iter()
+                .find(|step| step.stage == "estimate")
+                .expect("estimate");
+            let est_evidence: Value = serde_json::from_str(
+                estimate
+                    .evidence_json
+                    .as_deref()
+                    .expect("estimate evidence"),
+            )
+            .expect("json");
+            assert_eq!(est_evidence["method"], estimation::METHOD);
+            assert_eq!(est_evidence["auto_execution_allowed"], false);
+            assert_eq!(est_evidence["simulation_only"], true);
+            let verify = cycle_steps
+                .iter()
+                .find(|step| step.stage == "verify")
+                .expect("verify");
+            assert_eq!(verify.status, "blocked");
+            let verify_evidence: Value =
+                serde_json::from_str(verify.evidence_json.as_deref().expect("verify evidence"))
+                    .expect("json");
+            assert_eq!(verify_evidence["estimation_blocked"], true);
+            assert_eq!(verify_evidence["executable_candidate_index"], Value::Null);
+            let execute = cycle_steps
+                .iter()
+                .find(|step| step.stage == "execute")
+                .expect("execute");
+            let execute_evidence: Value =
+                serde_json::from_str(execute.evidence_json.as_deref().expect("execute evidence"))
+                    .expect("json");
+            assert_eq!(execute_evidence["executed"], false);
+            assert_eq!(execute_evidence["field_write"], false);
+        }
+        let summary: Value =
+            serde_json::from_str(saved.summary_json.as_deref().expect("summary")).expect("json");
+        assert_eq!(summary["cycles_completed"], 2);
+        assert_eq!(summary["executed_actions"], 0);
+        assert_eq!(summary["auto_cycles"], 0);
+        assert_eq!(summary["control_changes"], 0);
+        assert_eq!(summary["estimation_blocks"], 2);
+        assert_eq!(summary["zero_violation_execution"], true);
+        assert_eq!(summary["final_controls"], summary["initial_controls"]);
+        assert_eq!(summary["estimation_guard"]["auto_execution_allowed"], false);
+        assert!(summary["estimation_guard"]["faulty_sensors"]
+            .as_array()
+            .is_some_and(|items| items.len() >= 3));
+        assert_eq!(summary["field_write"], false);
     }
 
     fn now_unix_for_test() -> i64 {

@@ -19,6 +19,7 @@ pub mod benchmarks;
 pub mod calibration;
 pub mod data;
 pub mod error;
+pub mod estimation;
 pub mod gateway;
 pub mod industrial;
 pub mod legacy;

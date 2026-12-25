@@ -110,7 +110,9 @@
   - 合成观测能恢复已知参数在约定容差内（✅ 12 行合成观测恢复 mu_h=5.0000006 / mu_a=0.6999998，2/2 identifiable）；真实公开数据样例产出残差与可辨识性报告（✅ 0.0.42 补充：UCI Water Treatment Plant 30 天真实公开数据导入 QC 100.0、drift 337.63% 自动触发 succeeded，FIM 3/4、0/4 可辨识、4 参数贴边如实报告；历史日均数据，非在运厂实时）；
   - BOD5 在结果/评分卡/报告/API 全链路显式存在或显式缺失，不伪造。
 
-### 0.0.43 状态估计、软测量与数据质量
+### 0.0.43 状态估计、软测量与数据质量 ✅ 已完成（2026-12-25）
+
+> 交付：`docs/V2-0.0.43.md`、`docs/cutover/quality-gate-0.0.43.txt`。交付内容：ASM1 单池 CSTR 12 状态 EKF（`EKF-ASM1-CSTR`，显式过程/测量噪声、Joseph 形式协方差、95% CI 软测量）；卡死/漂移偏置/掉线/越界/重复时间戳检测与中文定位；CSV 体检新增连续缺测 `no_update`；严重故障或低置信时输出 `degraded_hold_current`、请求诊断/标定实验并写审计；AI 闭环 `estimate` 阶段接入 EKF 守护，`verify` 增加 `state_estimation_trusted` 护栏，坏数据时禁止自动执行并保持当前控制；新增 `POST/GET /api/v1/estimation/runs`、`GET /api/v1/estimation/runs/{id}`（`AUTH_READ_PATHS` 28→30）、SQLite `estimation_runs`、第 8 页签「状态估计」与 AI 页签故障注入下拉。release 实测：clean DQ 100/uncertainty 10.4%/hidden max error 0.997%/CI 覆盖 100%；DO 卡死 285 min、NH4 漂移 300 min、COD 掉线 315 min、SS 越界 240 min、COD 偏置 270 min、复合三故障 285/300/555 min 均定位并阻止自动执行；坏数据 3 周期 AI 闭环 `executed_actions=0`、`estimation_blocks=3`、`final_controls==initial_controls`、零越界；正常 1 周期对照 `executed_actions=1`、守护允许；191 tests、fmt/clippy/release/`node --check` 全过；390×844 无横向溢出，viewer 只读禁用。**范围边界**：EKF 在 ASM1 CSTR 单池基准上运行，不是 ASM2d 整厂观测器；仿真真值仅验收、非现场实测；不写现场、不自动改生产参数；`calibration_experiment_request` 只是结构化请求，不自动排队标定；Cutover 仍 NO-GO。
 
 **目标**：AI 能自动“看清现在”，而不是只相信仪表读数。
 
@@ -188,7 +190,7 @@
 |---|---|---|---|
 | 0.0.41 | DecisionCycle 状态机 + ActionProposal + AI Conductor + 仿真内自动闭环 + 决策链 API/UI | 0.0.40 | 已完成（2026-12-25） |
 | 0.0.42 | BSM1/BSM2 官方基准 + BOD5 + 数据导入/质检 + 自动标定（灵敏度/可辨识性/正则最小二乘） | 0.0.41 可并行 | 已完成（2026-12-25） |
-| 0.0.43 | EKF/UKF/MHE + 软测量 + 传感器故障检测 + 自动降级 | 0.0.42 | 待开始 |
+| 0.0.43 | EKF 状态估计 + 软测量 + 传感器故障检测 + 自动降级 | 0.0.42 | 已完成（2026-12-25） |
 | 0.0.44 | 24–72 h 滚动 MPC + 多目标/Pareto + 情景树/鲁棒评估 | 0.0.43 | 待开始 |
 | 0.0.45 | 自动实验设计 + 研究复盘 + 知识库 + 策略候选回归门 | 0.0.44 | 待开始 |
 | 0.0.46 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计 | 0.0.45（可先仿真网关） | 待开始 |
