@@ -55,8 +55,9 @@
 > - 标定（`POST /api/v1/calibrations` 或 UI 排队）走 `aquapilot-calibration` 后台线程串行执行；结果只是仿真候选，响应的 `simulation_only=true`、`auto_applied=false`、`requires_approval=true`、`production_parameters_changed=false` 是硬编码护栏，**不会改生产参数，也没有自动应用接口**；人工审批与回归门留后续版本。
 > - 取消标定：queued 立即 cancelled；running 需等 worker 下一检查点，期间 `cancel_requested=true`，终态再取消返回 409 `CALIBRATION_TERMINAL`，不要重复点。重启会把遗留 running 任务重新排队（带取消请求的收尾为 cancelled）。
 > - 自动漂移检查（`POST /api/v1/calibrations/auto`，UI「AI 检查偏差并自动触发」）默认阈值 15%，用官方 BSM1 参数预测对比数据集观测；超阈值只自动排队候选，不自动应用。`drift` 高时先看数据集是否足够长/覆盖动态，再看 `parameters[].identifiability`、`strong_correlation_pairs` 与 FIM 秩/条件数；0 个可辨识或大量贴边是诚实拒绝，不要把它当成“标定失败”强行采用。
-> - 验收样例（均明确为合成数据，不是真实水厂）：12 行观测恢复 `mu_h=5.0000006` / `mu_a=0.6999998`、2/2 可辨识；13 行脏样例自动触发 drift 117.91%、0/4 可辨识、2 个贴边、FIM 3/4、`mu_h↔k_s` 相关 0.993。仓库仍无授权真实水厂实测文件；接入真实数据时按同一导入入口并保留来源说明。
-> - 界面：`#bench` 懒加载，标定运行中每 1.8 s 轮询详情；viewer 只读时导入/标定/自动触发/取消按钮禁用是预期行为（改 Token 后聚焦或等 60 s 重探）。390 px 下已验证无横向溢出。
+> - 合成验收样例（明确非真实水厂）：12 行观测恢复 `mu_h=5.0000006` / `mu_a=0.6999998`、2/2 可辨识；13 行脏样例自动触发 drift 117.91%、0/4 可辨识、2 个贴边、FIM 3/4、`mu_h↔k_s` 相关 0.993。
+> - **真实公开数据样例**：`GET /api/v1/datasets/public`（UI「载入真实公开数据（UCI）」）载入 UCI Water Treatment Plant（Poch 1993，CC BY 4.0，DOI 10.24432/C5FS4C）527 条日均记录中的 30 天完整切片（原始第 253–282 行）；导入 QC 为 30/30 有效、0 问题、100.0 分、流量 canonical 单位 `m3/h`（`flow_m3_d` 自动 ÷24）。15% 阈值自动触发 drift 337.63%，标定 `succeeded` 但 0/4 可辨识、4 参数全部贴边（FIM 3/4、cond 3.85e9），`auto_applied=false`/`requires_approval=true`/`production_parameters_changed=false`。**这是历史日均公开数据的管线验收，不是该厂的校准结论；UCI 缺 NH4/TN/TP/DO/MLSS/池容/回流，不能冒充在运厂实时数据。** 原始文件与 `NOTICE.md` 在 `rust-v2/fixtures/public/uci-wastewater/`，溯源/许可以 NOTICE 为准。
+> - 界面：`#bench` 懒加载，标定运行中每 1.8 s 轮询详情；viewer 只读时导入/标定/自动触发/取消按钮禁用是预期行为（改 Token 后聚焦或等 60 s 重探）。390 px 下已验证无横向溢出；若队列长数据集名/ID 把移动端撑出横向滚动，检查 `.queue-item .q-time` 的 `min-width:0/max-width:42%/text-overflow:ellipsis`（0.0.42 补充已修）。
 
 ---
 

@@ -73,6 +73,13 @@
 > - **样式与响应式**：新增 `.bench-list/.bench-card/.bench-row/.bench-pill/.dataset-detail/.issue-chip/.cal-param/.cal-result/.cal-banner` 等；≤1080 px 折行、≤820 px 单列；390×844 CDP 实测 `scrollWidth == innerWidth`、面板无横向溢出元素，桌面 1920 scrollWidth 1905。
 > - **回归**：`web_console_tabs_and_ids_are_consistent` 增加 `bench` 页签与面板、`data-cal-job=`、`data-cal-cancel=`、非生产护栏文案、懒加载与初始化断言；`cargo test --workspace` 179 passed；`node --check` 通过（内联 script 3,925 行 / 212,126 bytes，`new EventSource(` 0 处）。release 0.0.42 实机验过：BSM1 Table 6 行、BSM2 9 项缺失模块、合成样例导入（13 行 / 88.7 分）、脏样例页面内自动触发（drift 117.91%，0/4 可辨识如实展示）、12 行恢复任务（2/2 可辨识，mu_h 5.0000 / mu_a 0.7000）、viewer 禁用、390×844 无溢出。截图：`docs/screenshots/v2-ui-audit-0.0.42-bench-top.png`、`v2-ui-audit-0.0.42-bsm2-partial.png`、`v2-ui-audit-0.0.42-dataset-qc.png`、`v2-ui-audit-0.0.42-calibration-recovery.png`、`v2-ui-audit-0.0.42-calibration-auto-trigger.png`、`v2-ui-audit-0.0.42-viewer-gated.png`、`v2-ui-audit-0.0.42-mobile-bench.png`、`v2-ui-audit-0.0.42-mobile-calibration.png`。详见 `docs/V2-0.0.42.md`。
 
+> **0.0.42 补充：公开真实数据入口与移动端溢出修复（2026-12-25）**：
+>
+> - 第 2 步新增按钮「载入真实公开数据（UCI）」（`#ds-public`，只读 `GET /api/v1/datasets/public`），一键填入 **UCI Water Treatment Plant**（CC BY 4.0，DOI 10.24432/C5FS4C）30 天连续日均切片（30 行，1,014 字符/1,014 字节），说明文字区分真实公开数据与合成样例；导入后 QC 100.0、issues 0，指标显示 BOD5 15.40 / COD 83.87 / SS 18.53 / pH 7.78 / 流量 1667.18 **m3/h**（修正 QC 单位曾显示源列 `m3/d` 的问题）。
+> - 真实数据在页面内点「AI 检查偏差并自动触发」→ 轮询到已完成：drift 337.63%，目标 15704.7600→15695.3260，FIM 3/4 cond 3,851,583,909.2，0/4 可辨识、4 参数全部贴边，非生产三标志如实显示。
+> - 移动端修复：`.queue-item .q-time` 增加 `min-width:0; max-width:42%; overflow:hidden; text-overflow:ellipsis`，390×844 CDP 实测 `innerWidth=390`、`scrollWidth=390`、无右边界超视口元素（修复前面板队列里长数据集名/ID 撑出 20 px 的问题）；桌面 1920 无溢出。
+> - 回归复跑：`web_console_tabs_and_ids_are_consistent` 增补 `/api/v1/datasets/public`、`id="ds-public"`、UCI 文案断言；`cargo test --workspace` **181 passed**；`node --check` 通过（内联 script 3,941 行 / 212,751 bytes，`new EventSource(` 0 处）。新增截图：`v2-ui-audit-0.0.42-public-uci.png`、`v2-ui-audit-0.0.42-public-calibration.png`、`v2-ui-audit-0.0.42-mobile-public-uci.png`。详见 `docs/V2-0.0.42.md` §4.1、§9。
+
 > **下面第 1–6 节的正文写于 0.0.19，讲的是各项能力“是什么、怎么改”；其中“左侧 / 右侧 / 下方”的位置描述已过时——这些控件现在分别位于「工艺编排」「运行实验」「实验结果」等页签内。**
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。

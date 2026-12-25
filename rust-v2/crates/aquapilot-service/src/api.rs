@@ -27,7 +27,9 @@ use crate::benchmarks::benchmark_reports;
 use crate::calibration::{
     baseline_drift_pct, AutoCalibrationRequest, CalibrationRequest, CALIBRATABLE,
 };
-use crate::data::{parse_dataset, parse_normalized, synthetic_sample_csv, CsvImportRequest};
+use crate::data::{
+    parse_dataset, parse_normalized, public_case_csv, synthetic_sample_csv, CsvImportRequest,
+};
 use crate::error::{ApiError, FieldError};
 use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::legacy;
@@ -115,6 +117,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/benchmarks", get(get_benchmarks))
         .route("/api/v1/datasets", post(import_dataset).get(list_datasets))
         .route("/api/v1/datasets/sample", get(get_sample_dataset))
+        .route("/api/v1/datasets/public", get(get_public_dataset))
         .route("/api/v1/datasets/{id}", get(get_dataset))
         .route(
             "/api/v1/calibrations",
@@ -793,6 +796,39 @@ async fn get_sample_dataset(
         "name": "示例数据（合成，非真实水厂）",
         "csv": synthetic_sample_csv(),
         "note": "内置合成样例，故意包含缺失值、重复时间戳和越界值，仅用于演示 schema/QC 与标定流程，不代表任何真实水厂数据。",
+    })))
+}
+
+async fn get_public_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(json!({
+        "name": "UCI 城市污水处理厂真实公开数据（30 天连续日均值）",
+        "csv": public_case_csv(),
+        "note": "真实公开数据：UCI Water Treatment Plant（Poch 1993，DOI 10.24432/C5FS4C，CC BY 4.0），原始 527 条日均记录中的连续 30 天完整切片；不是模拟数据。时间轴按原始行序编号（原日期字符串保留在 source_date 列）。",
+        "source": {
+            "dataset": "UCI Machine Learning Repository ID 106 — Water Treatment Plant",
+            "creator": "Manel Poch (Universitat Autonoma de Barcelona, 1993)",
+            "url": "https://archive.ics.uci.edu/dataset/106/water+",
+            "doi": "https://doi.org/10.24432/C5FS4C",
+            "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+            "retrieved_at": "2026-12-25",
+            "original_rows": 527,
+            "window_rows_zero_based": [253, 282],
+            "rows": 30,
+            "columns": {
+                "time_d": "day index by source row order (1 day = 1440 min)",
+                "flow_m3_d": "Q-E input flow to plant (m3/d), converted to flow_m3_h internally",
+                "cod": "DQO-S effluent COD (mg/L)",
+                "bod": "DBO-S effluent BOD (mg/L; measured BOD, not BSM proxy)",
+                "ss": "SS-S effluent suspended solids (mg/L)",
+                "ph": "PH-S effluent pH",
+                "source_date": "original UCI date string, ignored by importer"
+            },
+            "caveat": "Historic daily means from an urban WWTP (1990-1991). No NH4/TN/TP/DO/MLSS/temperature and no plant configuration; BSM1 calibration output on this window is a pipeline/drift demonstration, not a plant-specific calibration conclusion."
+        },
     })))
 }
 
@@ -2154,7 +2190,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 27] = [
+const AUTH_READ_PATHS: [&str; 28] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2179,6 +2215,7 @@ const AUTH_READ_PATHS: [&str; 27] = [
     "/api/v1/benchmarks",
     "/api/v1/datasets",
     "/api/v1/datasets/sample",
+    "/api/v1/datasets/public",
     "/api/v1/datasets/{id}",
     "/api/v1/calibrations",
     "/api/v1/calibrations/{id}",
@@ -2502,6 +2539,12 @@ fn openapi_document() -> Value {
                 "get": {
                     "summary": "Built-in synthetic dirty CSV sample (not a real plant)",
                     "responses": {"200": {"description": "Sample CSV payload with explicit synthetic note"}}
+                }
+            },
+            "/api/v1/datasets/public": {
+                "get": {
+                    "summary": "Built-in real public WWTP dataset (UCI Water Treatment Plant, CC BY 4.0, 30-day complete slice)",
+                    "responses": {"200": {"description": "Public real data CSV payload with attribution, DOI, license and caveats"}}
                 }
             },
             "/api/v1/datasets/{id}": {
@@ -3543,6 +3586,142 @@ mod tests {
         assert_eq!(again.status(), StatusCode::CONFLICT);
         let again = body_json(again).await;
         assert_eq!(again["code"], "CALIBRATION_TERMINAL");
+    }
+
+    #[tokio::test]
+    async fn public_uci_real_dataset_endpoint_and_import_flow() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/datasets/public")
+                    .body(Body::empty())
+                    .expect("anon public"),
+            )
+            .await
+            .expect("anon public response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+
+        let public = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/datasets/public")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer public"),
+            )
+            .await
+            .expect("viewer public response");
+        assert_eq!(public.status(), StatusCode::OK);
+        let public = body_json(public).await;
+        assert_eq!(
+            public["source"]["dataset"],
+            "UCI Machine Learning Repository ID 106 — Water Treatment Plant"
+        );
+        assert_eq!(
+            public["source"]["license"],
+            "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+        );
+        assert_eq!(public["source"]["rows"], 30);
+        assert_eq!(public["source"]["original_rows"], 527);
+        assert!(public["csv"]
+            .as_str()
+            .expect("public csv")
+            .contains("source_date"));
+        let csv = public["csv"].as_str().expect("public csv").to_owned();
+
+        // Viewer can preview the public data but cannot import it.
+        let body = json!({"name": "UCI 城市污水处理厂真实公开数据（30 天）", "csv": csv});
+        let raw = serde_json::to_vec(&body).expect("json");
+        let denied = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/datasets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(raw.clone()))
+                    .expect("viewer import"),
+            )
+            .await
+            .expect("viewer import response");
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+        let imported = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/datasets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(raw))
+                    .expect("import"),
+            )
+            .await
+            .expect("import response");
+        assert_eq!(imported.status(), StatusCode::CREATED);
+        let imported = body_json(imported).await;
+        let dataset_id = imported["id"].as_str().expect("dataset id").to_owned();
+        assert_eq!(imported["row_count"], 30);
+        assert_eq!(imported["qc"]["rows_total"], 30);
+        assert_eq!(imported["qc"]["rows_valid"], 30);
+        assert_eq!(
+            imported["qc"]["issues"].as_array().expect("issues").len(),
+            0
+        );
+        assert_eq!(imported["qc"]["usable"], true);
+        assert_eq!(imported["qc"]["score"], 100.0);
+        assert!((imported["qc"]["metrics"]["bod"]["mean"].as_f64().unwrap() - 15.4).abs() < 0.01);
+        assert!(
+            (imported["qc"]["metrics"]["cod"]["mean"].as_f64().unwrap() - 83.8667).abs() < 0.01
+        );
+        assert!(
+            imported["normalized_csv_preview"]
+                .as_array()
+                .expect("preview")
+                .len()
+                >= 2
+        );
+
+        // A real 30-day window is far from the BSM1 built-in influent baseline,
+        // so the 15% drift check must queue a candidate calibration (never auto-apply).
+        let auto_body = json!({"dataset_id": dataset_id, "threshold_pct": 15.0});
+        let triggered = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/calibrations/auto")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&auto_body).expect("auto json"),
+                    ))
+                    .expect("auto"),
+            )
+            .await
+            .expect("auto response");
+        assert_eq!(triggered.status(), StatusCode::ACCEPTED);
+        let triggered = body_json(triggered).await;
+        assert_eq!(triggered["triggered"], true, "{triggered}");
+        assert!(triggered["drift_pct"].as_f64().expect("drift") > 15.0);
+        assert_eq!(triggered["auto_applied"], false);
+        assert_eq!(triggered["requires_approval"], true);
+        assert_eq!(triggered["job"]["status"], "queued");
+        assert_eq!(triggered["job"]["production_parameters_changed"], false);
     }
 
     #[tokio::test]
@@ -4715,6 +4894,9 @@ mod tests {
         assert!(html.contains("基准标定"));
         assert!(html.contains("/api/v1/benchmarks"));
         assert!(html.contains("/api/v1/datasets/sample"));
+        assert!(html.contains("/api/v1/datasets/public"));
+        assert!(html.contains("id=\"ds-public\""));
+        assert!(html.contains("UCI 城市污水处理厂真实公开数据"));
         assert!(html.contains("/api/v1/calibrations/auto"));
         assert!(html.contains("data-cal-job="));
         assert!(html.contains("data-cal-cancel="));

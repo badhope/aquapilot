@@ -2,7 +2,7 @@ AquaPilot V2 0.0.42 严格基准、BOD5、数据体检与自动标定 质量门
 日期：2026-12-25
 基线：0.0.41 43153ae2ffd608d389c1dece55cdfeb8535c6dfe
 源码：rust-v2/
-变更：
+变更（含 2026-12-25 公开真实数据补充）：
   crates/aquapilot-model/src/lib.rs（ASM1 bod5_mg_l(f_p) = 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA))，注释为 BSM 碳源 BOD5 代理、非实验室实测）
   crates/aquapilot-model/src/asm2d.rs（ASM2d bod5_mg_l()：f_P=0.08 适配式 0.25*(S_F+S_A+X_S+(1-0.08)*(X_H+X_PAO+X_PHA+X_AUT))）
   crates/aquapilot-model/src/{asm2d_plant.rs,asm2d_parallel.rs}（Asm2dEffluentSnapshot.bod5_mg_l；多系列按流量加权汇总）
@@ -11,14 +11,15 @@ AquaPilot V2 0.0.42 严格基准、BOD5、数据体检与自动标定 质量门
   crates/aquapilot-service/src/analysis.rs（EFFLUENT_LIMITS 增 BOD5≤10；ASM2d/parallel/loop 7 项、ASM1 5 项；BOD5_METHOD；DataQuality.bod5_explicit/bod5_method；PeriodSummary.bod_mean；period CSV/MD 增 BOD5 列）
   crates/aquapilot-service/src/benchmarks.rs（新增：三份 CI 基准报告 bsm1-calibrated / bsm1-official / bsm2-waterline；Table 6 20% 门限、missing_modules 显式披露、AE/PE 公式与 CI 锁定；4 单测）
   crates/aquapilot-service/fixtures/bsm2-waterline.json（新增：官方 BSM2 恒定进水/池容/回流/WAS，借用 BSM1 Table 5 稳定初态，仅作确定性 CI 基线）
-  crates/aquapilot-service/src/data.rs（新增：CSV 别名/单位覆盖/手写解析/物理范围与时间 QC/不补零；normalized CSV；合成脏样例；4 单测）
+  crates/aquapilot-service/src/data.rs（新增：CSV 别名/单位覆盖/手写解析/物理范围与时间 QC/不补零；normalized CSV；合成脏样例；公开 UCI 30 天切片 include；QC metrics 单位统一 canonical m3/h；5 单测）
+  rust-v2/fixtures/public/uci-wastewater/{water-treatment.data,water-treatment.names,uci-wastewater-daily.csv,uci-wastewater-30d.csv,NOTICE.md}（UCI Water Treatment Plant 真实公开数据，CC BY 4.0，DOI 10.24432/C5FS4C；30 天窗原始第 253–282 行）
   crates/aquapilot-service/src/calibration.rs（新增：11 个可标定 BSM1 参数；有界 LM + 弱 Tikhonov 正则；中心差分 Jacobian；FIM/后验/可辨识性/强相关对；持久队列 worker、取消、重启恢复；自动 drift 触发；3 单测）
   crates/aquapilot-service/src/store.rs（datasets / calibration_jobs 表与索引；insert/list/get；job create/list/get/claim/update/cancel；recover 重排队/running 取消请求收口）
-  crates/aquapilot-service/src/api.rs（8 path / 10 operation：GET benchmarks；POST/GET datasets；GET datasets/sample；GET datasets/{id}；POST/GET calibrations；POST calibrations/auto；GET calibrations/{id}；POST calibrations/{id}/cancel；OpenAPI 补路径/请求 schema；AUTH_READ_PATHS 21→27；dataset_import_auto_calibration_and_cancel_flow 集成测试；扩展 web_console_tabs_and_ids_are_consistent）
+  crates/aquapilot-service/src/api.rs（9 path / 11 operation：GET benchmarks；POST/GET datasets；GET datasets/sample；GET datasets/public；GET datasets/{id}；POST/GET calibrations；POST calibrations/auto；GET calibrations/{id}；POST calibrations/{id}/cancel；OpenAPI 补路径/请求 schema；AUTH_READ_PATHS 21→28；dataset_import_auto_calibration_and_cancel_flow + public_uci_real_dataset_endpoint_and_import_flow 集成测试；扩展 web_console_tabs_and_ids_are_consistent）
   crates/aquapilot-service/src/automation.rs（OutcomeMetrics 增 bod；outcome_json/delta_json/预测摘要/final_outcome 带 BOD5；单测锁定 final_outcome.bod > 0）
   crates/aquapilot-service/src/server.rs（启动 spawn_calibration_worker）
   crates/aquapilot-service/src/lib.rs（pub mod data/calibration；pub use benchmarks）
-  crates/aquapilot-service/web/index.html（新增第七页签「基准标定」与 CSS/JS：三份基准折叠卡、CSV 导入与 QC 详情、AI 自动标定/直接排队/取消/1.8s 轮询/结果可视化；viewer 门控；≤820px 响应式；390×844 无横向溢出）
+  crates/aquapilot-service/web/index.html（新增第七页签「基准标定」与 CSS/JS：三份基准折叠卡、CSV 导入与 QC 详情、UCI 公开数据一键载入、AI 自动标定/直接排队/取消/1.8s 轮询/结果可视化；viewer 门控；≤820px 响应式；.q-time ellipsis 修复；390×844 无横向溢出）
   Cargo.toml / Cargo.lock 版本 0.0.42
 
 1. 格式
@@ -36,22 +37,23 @@ cargo test --workspace
 结果：PASS
   aquapilot-engine：8 passed
   aquapilot-model：43 passed
-  aquapilot-service lib：127 passed
+  aquapilot-service lib：129 passed
   aquapilot-service tests/worker.rs：1 passed
-  合计：179 passed，0 failed
+  合计：181 passed，0 failed
 日志：/tmp/ui042/test.log
 
 新增/扩展测试覆盖：
   - benchmarks::tests 4 个：三报告结构、bsm1-calibrated Table 6 全部门控通过、bsm1-official 至少存在 failed gated、bsm2-waterline scope_complete=false + 9 项 missing_modules + COD 53.0±10% / AE 7520±1e-9 / PE 432.212888±1e-6 基线锁定
-  - data::tests 4 个：单位归一化与脏行、缺 time/坏 schema 拒绝与 row skipped、合成样例脏且含 BOD5、unit override
+  - data::tests 5 个：单位归一化与脏行、缺 time/坏 schema 拒绝与 row skipped、合成样例脏且含 BOD5、unit override、public_uci_case_is_real_30_day_complete_csv（30 行全有效/0 问题/QC 100/均值/BOD/1440min 步长/flow 单位 m3/h）
   - calibration::tests 3 个：合成观测恢复 mu_h=5.0/mu_a=0.7（FIM rank 2、相关 −0.094、条件数 10186）、拒绝未知参数/短数据、取消标记
   - api::tests::dataset_import_auto_calibration_and_cancel_flow：匿名 401 → viewer benchmarks 200（BSM2 missing_modules 非空）→ viewer import 403 → operator import 201 + Location + QC usable + preview → list → viewer auto 403 → operator auto 202 triggered + drift>0 + flags → detail queued → viewer cancel 403 → operator cancel 202 cancelled → 再取消 409 CALIBRATION_TERMINAL
-  - web_console_tabs_and_ids_are_consistent：bench 页签/路由/data-cal-job/data-cal-cancel/非生产护栏/懒加载/初始化断言
+  - api::tests::public_uci_real_dataset_endpoint_and_import_flow：匿名 401 → viewer public 200（UCI/CC BY 4.0/30 行/527 原始行）→ viewer 导入 403 → operator 导入 201（30 行/0 问题/QC 100/均值/flow m3/h）→ 15% 自动触发 202 triggered + drift>15 + 非生产标志 + queued
+  - web_console_tabs_and_ids_are_consistent：bench 页签/路由/public & sample 端点/ds-public/UCI 文案/data-cal-job/data-cal-cancel/非生产护栏/懒加载/初始化断言
   - automation::tests::local_conductor_runs_twenty_four_cycles_without_llm：final_outcome.bod > 0
   - 旧断言保持通过：web_console_and_presets_are_served、原有 UI/鉴权/工业/研究测试
 
 4. UI 语法门
-从 index.html 提取内联 script（3925 行 / 212,126 bytes）-> node --check /tmp/ui042/app.js
+从 index.html 提取内联 script（3941 行 / 212,751 bytes）-> node --check /tmp/ui043/app.js
 结果：PASS（收尾复跑 PASS）
 grep "new EventSource(" index.html：0 处
 
@@ -59,14 +61,14 @@ grep "new EventSource(" index.html：0 处
 cargo build --release -p aquapilot-cli
 结果：PASS
 二进制：rust-v2/target/release/aquapilot-v2
-大小：27,293,296 bytes
-时间：2026-12-25 11:18:09 +0800
-日志：/tmp/ui042/build.log
-index.html：4913 行，285,625 bytes
+大小：27,310,048 bytes
+时间：2026-12-25 12:06:01 +0800
+日志：/tmp/ui043/build.log
+index.html：4931 行，286,503 bytes
 
 6. 运行实例（开启鉴权）与接口验收
 主实例：127.0.0.1:5260，DB /tmp/ui042/db/aquapilot.sqlite，release 0.0.42（未配置远端 LLM）
-最终 release 冒烟：127.0.0.1:5261，DB /tmp/ui042/db/final.sqlite，GET /api/health version 0.0.42 ok true，GET /api/v1/benchmarks 3 份报告，GET / 含 data-tab="bench" 与「基准与自动标定」；随后停止。
+最终 release 冒烟：127.0.0.1:5261，DB /tmp/ui042/db/final.sqlite（0.0.42 首轮）；补充后的最终构建冒烟见 6.1（127.0.0.1:5262 / verify.sqlite，version 0.0.42 ok true）。
 环境变量：AQUAPILOT_TOKENS=viewer-token:viewer,operator-token:operator,admin-token:admin（本地测试占位令牌，非真实凭据）
 HTTP / Python urllib：
 - GET /api/v1/benchmarks（viewer）-> 200，version 0.0.42；bsm1-calibrated 33 项、reference_aligned=true、official_parity=false；bsm1-official 33 项、official_parity=false（有 gated failed）；bsm2-waterline 11 项、official_parity=false、reference_aligned=null、scope_complete=false、missing_modules 9 项
@@ -97,10 +99,21 @@ HTTP / Python urllib：
   docs/screenshots/v2-ui-audit-0.0.42-mobile-bench.png
   docs/screenshots/v2-ui-audit-0.0.42-mobile-calibration.png
 
+6.1 公开真实数据补充验收（release 最终构建 27,310,048 bytes，2026-12-25 12:06:01 +0800；LF 规范化 fixture）
+实例：最终冒烟 127.0.0.1:5262，fresh DB /tmp/ui043/db/verify.sqlite（此前 UI 验收使用同一 HTML/CSS 的 11:57 构建 + DB /tmp/ui043/db/final.sqlite；两次浏览器验收固件一致，仅派生 CSV 行尾与注释有差异）；AQUAPILOT_TOKENS 为本地测试占位。
+- GET /api/health -> 200 version 0.0.42 ok true
+- GET /api/v1/datasets/public（viewer）-> 200，name「UCI 城市污水处理厂真实公开数据（30 天连续日均值）」，CSV 1,014 bytes，source rows=30 / original_rows=527 / window_rows_zero_based=[253,282] / license CC BY 4.0 / DOI 10.24432/C5FS4C
+- POST /api/v1/datasets（viewer）-> 403 ROLE_FORBIDDEN；operator -> 201，30 行，rows_valid=30，issues=0，QC score=100.0，usable=true；flow mean=1667.1806 m3/h（canonical），bod mean=15.4，cod mean=83.8667，ss mean=18.5333，ph mean=7.7833；列映射 flow_m3_d×1/24
+- POST /api/v1/calibrations/auto（operator，threshold=15）-> 202 triggered=true，drift_pct=337.6330，job queued；轮询 succeeded（2 iterations）：objective initial 15704.7600 → final 15695.3260（−0.0601%），residual_count=90，FIM rank 3/4，condition_number=3851583909.2，4 参数全部 at_bound、0/4 identifiable，strong_correlation_pairs=[]，result flags simulation_only=true / auto_applied=false / requires_approval=true / production_parameters_changed=false
+- UI（Aha Browser Use release 5262）：operator 点「载入真实公开数据（UCI）」→ 名称自动填入、CSV textarea 1,014 字符 →「导入并体检」→ 30 行 / QC 100.0 / 可用 / 未发现质量问题 / 流量 1667.18 m3/h；点「AI 检查偏差并自动触发」→ 轮询「已完成」，0/4 可辨识、4 贴边、FIM 3/4 cond 3851583909.2、非生产三标志如实显示
+- 移动端 390×844 CDP：修复 .q-time 溢出前 scrollWidth=410>clientWidth=390；修复后 innerWidth=390 / scrollWidth=390 / overflow=false，无元素右边界超视口；clearDeviceMetricsOverride 恢复 1920
+- 公开数据验收截图：docs/screenshots/v2-ui-audit-0.0.42-public-uci.png、v2-ui-audit-0.0.42-public-calibration.png、v2-ui-audit-0.0.42-mobile-public-uci.png
+- 边界：UCI 为 1990–1991 城市污水厂日均公开数据（Poch 1993），缺 NH4/TN/TP/DO/MLSS/温度/池容/回流，不是 BSM 模拟输出、不是该厂校准结论、不是运厂实时数据；标定仍固定不自动应用。
+
 8. 收尾
-验收用 5260 实例与最终 5261 冒烟实例均已停止；未跟踪 soak-24h-run-020/ 未纳入提交。
+验收用 5260 实例、最终 5261 冒烟实例与 5262 公开数据验收实例均已停止；未跟踪 soak-24h-run-020/ 未纳入提交。
 合成恢复样例 CSV 由临时 example 生成后即删除临时文件，未新增示例源码；文档与界面均明确标注合成/非真实水厂。
 
 9. 结论
-0.0.42 质量门 PASS：BSM1 calibrated Table 6 门控、BSM1 official 诚实失败、BSM2 水线+AE/PE 部分范围与缺失模块披露；BOD5 代理口径进入模型/快照/CSV/评分/报告/AI outcome，ADM1 显式缺失；CSV 导入与 QC（不补零）；有界 LM 自动标定在 12 行合成观测上精确恢复 mu_h=5.0/mu_a=0.7 并通过 API 持久队列完成；脏样例自动漂移触发 117.91% 并诚实给出 0/4 可辨识、不自动应用；UI 新页签、导入、自动触发、viewer 门控、390px 无溢出均实测；fmt/clippy/179 tests/release/node --check 全过。
-Cutover 仍为 NO-GO：BSM2 非全厂官方对齐、BSM1 官方参数集未过 Table 6、无真实水厂实测数据、人工审批/回归门流程未实现、24 h soak 未完成。
+0.0.42 质量门 PASS（含公开真实数据补充）：BSM1 calibrated Table 6 门控、BSM1 official 诚实失败、BSM2 水线+AE/PE 部分范围与缺失模块披露；BOD5 代理口径进入模型/快照/CSV/评分/报告/AI outcome，ADM1 显式缺失；CSV 导入与 QC（不补零，canonical 单位）；有界 LM 自动标定在 12 行合成观测上精确恢复 mu_h=5.0/mu_a=0.7 并通过 API 持久队列完成；脏样例自动漂移触发 117.91% 并诚实给出 0/4 可辨识、不自动应用；**UCI 真实公开数据 30 天切片导入 201（QC 100.0、0 问题）、drift 337.63% 自动触发 succeeded（FIM 3/4、0/4 可辨识、4 贴边、不自动应用）**；UI 新页签、公开数据一键载入、导入、自动触发、viewer 门控、390×844 严格无溢出均实测；fmt/clippy/**181 tests**/release/node --check 全过。
+Cutover 仍为 NO-GO：BSM2 非全厂官方对齐、BSM1 官方参数集未过 Table 6、真实数据仅公开历史日均非在运厂实时、人工审批/回归门流程未实现、24 h soak 未完成。

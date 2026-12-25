@@ -12,6 +12,13 @@ use serde_json::{json, Value};
 
 pub const PARSER_VERSION: &str = "aquapilot-dq-1";
 
+/// Public real-world case: UCI Water Treatment Plant (Poch 1993, CC BY 4.0,
+/// DOI 10.24432/C5FS4C). 30 consecutive daily rows (source rows 253-282) with
+/// complete flow/BOD/COD/SS/pH, used to exercise real-data import + QC and the
+/// 30-day calibration window. Not BSM output and not a current plant record.
+pub const PUBLIC_CASE_UCI_30D_CSV: &str =
+    include_str!("../../../fixtures/public/uci-wastewater/uci-wastewater-30d.csv");
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CsvImportRequest {
@@ -635,17 +642,13 @@ pub fn parse_dataset(
         let max = values.iter().fold(None, |acc: Option<f64>, value| {
             Some(acc.map_or(*value, |current| current.max(*value)))
         });
-        let unit = {
-            let col_unit = columns
-                .iter()
-                .find(|column| column.canonical == *metric)
-                .map_or("", |column| column.unit.as_str());
-            if col_unit == "g/m3" {
-                "mg/L"
-            } else {
-                col_unit
-            }
-        };
+        // QC statistics are computed on canonicalized values, so the unit
+        // shown alongside them must be the canonical unit (e.g. flow is
+        // m3/h even when the source column was flow_m3_d).
+        let unit = CANONICAL_UNITS
+            .iter()
+            .find(|(name, _)| name == metric)
+            .map_or("", |(_, canonical)| *canonical);
         metrics_json.insert(
             (*metric).to_owned(),
             json!({
@@ -806,6 +809,11 @@ pub fn parse_normalized(csv: &str) -> Result<Vec<SampleRow>, String> {
     Ok(samples)
 }
 
+/// Real public UCI Water Treatment Plant 30-day slice (CC BY 4.0).
+pub fn public_case_csv() -> &'static str {
+    PUBLIC_CASE_UCI_30D_CSV
+}
+
 /// Sample CSV used by the UI/demo: clearly synthetic, with deliberately dirty
 /// rows so the QC report is visible without pretending to be a real plant.
 pub fn synthetic_sample_csv() -> &'static str {
@@ -889,5 +897,30 @@ mod tests {
             parse_dataset("time_min,flow,cod\n0,24000,400\n1,24000,400\n", &units).expect("parse");
         let rows = parse_normalized(&parsed.normalized_csv).expect("normalized");
         assert!((rows[0].flow_m3_h.unwrap() - 1000.0).abs() < 1e-9);
+        assert_eq!(parsed.qc["metrics"]["flow"]["unit"], "m3/h");
+    }
+    #[test]
+    fn public_uci_case_is_real_30_day_complete_csv() {
+        let parsed = parse_dataset(public_case_csv(), &HashMap::new()).expect("public uci case");
+        let qc = &parsed.qc;
+        assert_eq!(parsed.row_count, 30);
+        assert_eq!(qc["rows_total"], 30);
+        assert_eq!(qc["rows_valid"], 30);
+        assert_eq!(qc["rows_skipped"], 0);
+        assert_eq!(qc["duplicate_timestamps"], 0);
+        assert_eq!(qc["usable"], true);
+        assert!(qc["issues"].as_array().expect("issues").is_empty(), "{qc}");
+        let mean = |metric: &str| qc["metrics"][metric]["mean"].as_f64().unwrap();
+        assert!((mean("cod") - 83.8667).abs() < 0.01);
+        assert!((mean("bod") - 15.4).abs() < 0.01);
+        assert!((mean("ss") - 18.5333).abs() < 0.01);
+        assert!((mean("flow") - 40012.3333 / 24.0).abs() < 0.01);
+        assert_eq!(qc["metrics"]["ph"]["min"].as_f64().unwrap(), 7.5);
+        assert_eq!(qc["metrics"]["flow"]["unit"], "m3/h");
+        // Time grid is 1 day apart and maps time_d to minutes.
+        let rows = parse_normalized(&parsed.normalized_csv).expect("normalized");
+        assert_eq!(rows.len(), 30);
+        assert!((rows[1].minute - rows[0].minute - 1440.0).abs() < 1e-9);
+        assert!(rows[0].bod5.unwrap() > 0.0);
     }
 }

@@ -221,7 +221,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .queue-item:hover{border-color:#9fc5b8;background:#f8fffc}
 .queue-item.active{border-color:var(--teal);background:var(--teal-soft)}
 .queue-item .q-name{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
-.queue-item .q-time{font-family:var(--mono);font-size:13px;color:var(--muted);white-space:nowrap}
+.queue-item .q-time{font-family:var(--mono);font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;max-width:42%}
 .queue-item .status-pill{padding:3px 9px;font-size:12.5px}
 .empty{padding:18px 6px;text-align:center;color:var(--muted);font-size:15px}
 .empty small{display:block;font-size:13.5px;color:var(--faint);margin-top:6px;line-height:1.5}
@@ -904,10 +904,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <textarea id="ds-csv" class="control mono" spellcheck="false" placeholder="time_min,flow_m3_h,cod_mg_l,bod5_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,do_mg_l,temperature_c&#10;0,1000,420,180,210,32,44,4.1,1.8,18.0&#10;60,1005,415,176,205,31.5,43.5,4.0,1.9,18.0"></textarea>
       </div>
       <div class="btn-row" style="margin-top:14px">
+        <button class="btn" id="ds-public" type="button">载入真实公开数据（UCI）</button>
         <button class="btn" id="ds-sample" type="button">填入合成样例</button>
         <button class="btn primary" id="ds-import" type="button">导入并体检</button>
       </div>
-      <p class="hint">支持 time_min / time_h / time_d；flow m3/h、m3/d、L/s；浓度 mg/L、g/m3、g/L、ug/L 自动换算。当前内置样例为<b>合成数据</b>，不是真实水厂记录。</p>
+      <p class="hint">支持 time_min / time_h / time_d；flow m3/h、m3/d、L/s；浓度 mg/L、g/m3、g/L、ug/L 自动换算。可载入 <b>UCI 城市污水处理厂真实公开数据</b>（CC BY 4.0，30 天连续日均值），或填入明确标注的合成脏样例。</p>
       <div class="block-title">已导入数据集</div>
       <div id="ds-list" class="queue-list"></div>
       <div id="ds-detail"></div>
@@ -4624,6 +4625,21 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  async function fillPublicDataset() {
+    const button = $("#ds-public");
+    if (button) button.disabled = true;
+    try {
+      const item = await api("/api/v1/datasets/public");
+      $("#ds-name").value = item.name || "UCI 城市污水处理厂真实公开数据（30 天）";
+      $("#ds-csv").value = item.csv || "";
+      toast("已填入 UCI 真实公开数据（30 天，CC BY 4.0）");
+    } catch (error) {
+      toast(`读取公开数据失败：${error.message}`, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function importDataset() {
     if (state.datasetsBusy) return;
     const name = ($("#ds-name").value || "").trim();
@@ -4865,6 +4881,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         renderAiDetail();
       }
     });
+    $("#ds-public").addEventListener("click", fillPublicDataset);
     $("#ds-sample").addEventListener("click", fillSampleDataset);
     $("#ds-import").addEventListener("click", importDataset);
     $("#ds-list").addEventListener("click", (event) => {
