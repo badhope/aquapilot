@@ -168,3 +168,9 @@
 
 - 0.0.45 修正 ASM1 TSS 换算（`0.75*(X_I+X_S+X_BH+X_BA+X_P)`，旧 `COD/1.42` 低估 5.8%）与二沉池 `X_ND` 缩放；官方 BSM1 参数集在 30 d、1 min、20% 门限下 **24/24 门控行通过**（`bsm1-official`: `status="pass"`、`reference_aligned=true`、`official_parity=true`），`bsm1-calibrated` 仍 withdrawn，BSM2 仍 partial（9 模块缺失）。标准台账更新为 4 aligned / 5 partial / 6 gap。
 - 仍不改变 Cutover：BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、24 h soak 未完成。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.45.md`。
+
+## 4.17 0.0.46 增量（MPC 内核与数值栈，不改变 NO-GO）
+
+- 0.0.46 交付 24–72 h 多目标约束 MPC（5 控制量、上下限/速率/软出水约束、Clarabel QP）、Pareto 四预设非支配对比、normal/storm(+25% 流量)/low_temp(-5°C) 情景树 + CVaR50 复核、全厂 ASM2d 首步复核与安全回退；数值栈进口 `clarabel 0.11.1`、`nalgebra 0.35.0`、`uom 0.38.0`。标准台账 7 aligned / 5 partial / 6 gap；201 tests；release API/UI 实测通过，全部 `simulation_only=true`、`field_write=false`。
+- 仍不改变 Cutover：AI Conductor 自动选权与 24 周期闭环情景基准未完成；BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做、24 h soak 未完成。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.46.md`。
+

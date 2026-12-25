@@ -40,7 +40,7 @@
 
 > **0.0.41 值班补充**
 >
-> - 「AI 闭环」页签只做**仿真内**决策：`summary.simulation_only=true`、`field_write=false`，不会写 OPC UA/Modbus/MQTT 现场点位。要真正自动写现场，等 0.0.46 的安全执行器。
+> - 「AI 闭环」页签只做**仿真内**决策：`summary.simulation_only=true`、`field_write=false`，不会写 OPC UA/Modbus/MQTT 现场点位。要真正自动写现场，等 0.0.48 的安全执行器。
 > - 一次只允许一个决策周期在跑；第二个提交返回 409 `DECISION_CYCLE_BUSY`。服务重启会把遗留 `running` 周期标 `failed`（步骤仍可回放），需要重新提交，不要把它当成功。
 > - 远端 LLM 连不上/超时/返回非法 index 时，周期不会失败：summary 标 `degraded=true`，`fallback_reason` 写错误原因（只含 URL 与原因，不含 key），后续周期走本地确定性策略。界面徽标显示“已降级 · 本地策略”；排障先看 `GET /api/v1/ai/cycles/{id}` 的 `fallback_reason`。
 > - 0.0.41 的“曝气负荷”是 `Σ(反应池体积×KLa)` 代理指标，不是电表；目标不满足时保持当前控制并告警，不会越界执行。`estimate` 直接读数字孪生终态，不含传感器噪声/偏置（0.0.43 才补状态估计）。
@@ -78,6 +78,12 @@
 > - `rust-v2/fixtures/reference/bsm2-python/` 是 BSD-3-Clause 第三方参考表（`bsm2-python 0.0.19`），只作后续 parity oracle，不链接不执行、不是运行依赖；`asm1_values_ss_ps.csv` 是闭环 2 mg/L DO 稳态，不能当开环 Table 6。
 > - 排障：如果看到官方 BSM1 `S_NH`/`S_O` 超过 20%，这是已知尾端缺口（当前 32.6%/38.7%），不要靠调 `eta_h`/KLa 把表做绿；下一步用 bsm2-python oracle 查 RAS 可溶物/二沉池动态迁移与收敛。BSM1 失败 4 行、legacy withdrawn、BSM2 缺失项都由 API/UI 显式展示。
 > - `study.rs` 默认 ASM1 配置与 CLI `--params bsm1-cal` 暂时保留历史 `bsm1-calibrated` 兼容，但已被 benchmark 标 withdrawn；不要把它当新项目默认参数。Cutover 仍 NO-GO。
+
+> **0.0.46 值班补充**
+>
+> - 「AI 闭环」页签新增 MPC 卡：`POST /api/v1/mpc/solve`（单权重场景求解）与 `POST /api/v1/mpc/pareto`（四权重预设）。默认 48 h/4 段，带上下限、每步限幅、软出水约束与 normal/storm(+25% 流量)/low_temp(-5°C) 情景复核；`status=solved` 才表示首步通过全厂仿真并改善目标，`fallback_*` 时保持当前控制并记录原因。
+> - 48 h 默认实测：目标改善 9.25%、robust=true、QP 44 变量/128 约束、求解约 0.5 ms、整请求约 0.14 s；24 h 默认改善 17.71%。Pareto 48 h 推荐药耗优先（2 个非支配点、3/4 预设通过），energy 预设复核失败会安全回退，不要把它当现场指令。
+> - 依赖与台账：`clarabel 0.11.1`、`nalgebra 0.35.0`、`uom 0.38.0` 已进口；`GET /api/v1/standards/industrial` 为 7 aligned / 5 partial / 6 gap（新增 `num-clarabel`、`num-nalgebra`、`num-uom`）。数值栈 aligned 不是安全 PLC/IWA 认证。MPC 仍 `simulation_only=true`、`field_write=false`；AI Conductor 自动选权/闭环情景基准、BSM2 全厂与 ISO/IEC 门仍未完成，Cutover 仍 NO-GO。
 
 > **0.0.45 值班补充**
 >

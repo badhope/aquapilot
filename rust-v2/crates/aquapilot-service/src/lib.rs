@@ -23,6 +23,7 @@ pub mod estimation;
 pub mod gateway;
 pub mod industrial;
 pub mod legacy;
+pub mod mpc;
 pub mod opcua;
 pub mod runner;
 pub mod security;

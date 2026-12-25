@@ -97,6 +97,8 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
             post(create_ai_cycle).get(list_ai_cycles),
         )
         .route("/api/v1/ai/cycles/{id}", get(get_ai_cycle))
+        .route("/api/v1/mpc/solve", post(solve_mpc))
+        .route("/api/v1/mpc/pareto", post(solve_mpc_pareto))
         .route("/api/v1/topologies/validate", post(validate_topology))
         .route(
             "/api/v1/experiments",
@@ -588,6 +590,81 @@ async fn create_ai_cycle(
         response.headers_mut().insert(header::LOCATION, value);
     }
     Ok(response)
+}
+
+async fn solve_mpc(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: crate::mpc::MpcRequest = parse_request_json(&body, "MPC solve request")?;
+    if let Err(errors) = request.validate() {
+        return Err(ApiError::invalid_request(errors));
+    }
+    let response = crate::mpc::solve(&request)
+        .map_err(|error| ApiError::internal("MPC_SOLVE_FAILED", error))?;
+    let reason = format!(
+        "status={} solved={} horizon_h={} stages={} simulation_only=true field_write=false",
+        response.status, response.solved, response.horizon_h, response.qp.stages
+    );
+    state
+        .store
+        .append_audit(
+            if response.solved {
+                "mpc.solved"
+            } else {
+                "mpc.fallback"
+            },
+            &auth.subject,
+            &format!("mpc:{}", request.name.trim()),
+            None,
+            None,
+            &reason,
+        )
+        .map_err(to_api_error)?;
+    let value = serde_json::to_value(response)
+        .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
+    Ok(Json(value))
+}
+
+async fn solve_mpc_pareto(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: crate::mpc::MpcRequest = parse_request_json(&body, "MPC Pareto request")?;
+    if let Err(errors) = request.validate() {
+        return Err(ApiError::invalid_request(errors));
+    }
+    let response = crate::mpc::solve_pareto(&request)
+        .map_err(|error| ApiError::internal("MPC_PARETO_FAILED", error))?;
+    let solved_points = response.points.iter().filter(|point| point.solved).count();
+    let reason = format!(
+        "recommended_preset={} solved_points={} total_points={} simulation_only=true field_write=false",
+        response.recommended_preset.unwrap_or("none"),
+        solved_points,
+        response.points.len()
+    );
+    state
+        .store
+        .append_audit(
+            "mpc.pareto_solved",
+            &auth.subject,
+            &format!("mpc-pareto:{}", request.name.trim()),
+            None,
+            None,
+            &reason,
+        )
+        .map_err(to_api_error)?;
+    let value = serde_json::to_value(response)
+        .map_err(|error| ApiError::internal("SERIALIZE_ERROR", error.to_string()))?;
+    Ok(Json(value))
 }
 
 async fn list_ai_cycles(
@@ -2522,6 +2599,74 @@ fn openapi_document() -> Value {
                     "summary": "Decision cycle detail with full step chain for replay",
                     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
                     "responses": {"200": {"description": "Cycle summary and ordered decision steps"}, "404": {"description": "Not found"}}
+                }
+            },
+            "/api/v1/mpc/solve": {
+                "post": {
+                    "summary": "Solve a 24-72 h constrained multi-objective MPC plan for the ASM2d plant",
+                    "description": "0.0.46 linearized-gain MPC: finite-difference plant identification, Clarabel QP with bounds/move limits/soft effluent constraints, full-plant verification of the first move, and safe fallback to current controls. Simulation only; field_write=false.",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 128},
+                            "model": {"type": "string", "enum": ["asm2d"], "default": "asm2d"},
+                            "config": {"type": "object", "description": "Optional ASM2d plant config; omit for bundled A2O + PAC + tertiary"},
+                            "horizon_h": {"type": "number", "minimum": 24, "maximum": 72, "default": 48},
+                            "stages": {"type": "integer", "minimum": 2, "maximum": 8, "default": 4},
+                            "objective": {"type": "object", "properties": {
+                                "effluent_weight": {"type": "number", "default": 1.0},
+                                "energy_weight": {"type": "number", "default": 0.15},
+                                "chemical_weight": {"type": "number", "default": 0.10},
+                                "sludge_weight": {"type": "number", "default": 0.05},
+                                "move_weight": {"type": "number", "default": 0.20}
+                            }},
+                            "effluent_limits": {"type": "object", "properties": {
+                                "cod": {"type": "number", "default": 50}, "bod5": {"type": "number", "default": 10},
+                                "ss": {"type": "number", "default": 10}, "nh4_n": {"type": "number", "default": 5},
+                                "tn": {"type": "number", "default": 15}, "tp": {"type": "number", "default": 0.5}
+                            }},
+                            "initial_controls": {"type": "object", "description": "Optional partial override of current controls within the MPC safe envelope"}
+                        }
+                    }}}},
+                    "responses": {
+                        "200": {"description": "MPC plan, QP metadata, baseline/candidate outcomes and verification status"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"},
+                        "500": {"description": "MPC simulation or solver failure"}
+                    }
+                }
+            },
+            "/api/v1/mpc/pareto": {
+                "post": {
+                    "summary": "Solve four objective-weight presets and return a verified Pareto comparison",
+                    "description": "Runs the 0.0.46 MPC solver for quality, balanced, energy and chemical presets, evaluates default-weight full-plant objectives and chooses the lowest verified point. Simulation only; field_write=false.",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string", "maxLength": 128},
+                            "model": {"type": "string", "enum": ["asm2d"], "default": "asm2d"},
+                            "config": {"type": "object"},
+                            "horizon_h": {"type": "number", "minimum": 24, "maximum": 72, "default": 48},
+                            "stages": {"type": "integer", "minimum": 2, "maximum": 8, "default": 4},
+                            "effluent_limits": {"type": "object"},
+                            "initial_controls": {"type": "object"},
+                            "scenarios": {"type": "array", "items": {"type": "string", "enum": ["normal", "storm", "low_temp", "shock_load"]}}
+                        }
+                    }}}},
+                    "responses": {
+                        "200": {"description": "Four preset points, recommended preset/controls and selection reason"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"},
+                        "500": {"description": "MPC simulation or solver failure"}
+                    }
                 }
             },
             "/api/v1/topologies/validate": {
@@ -5522,5 +5667,100 @@ mod tests {
         assert!(html.contains("function renderEstimationDetail("));
         assert!(html.contains("sensor_faults: sensorFaults"));
         assert!(html.contains("estRun.disabled = state.estBusy === true || !canOperate;"));
+        // 0.0.46: constrained multi-objective MPC and Pareto comparison in the AI tab.
+        assert!(html.contains("id=\"mpc-card\""));
+        assert!(html.contains("id=\"mpc-solve\""));
+        assert!(html.contains("id=\"mpc-pareto\""));
+        assert!(html.contains("/api/v1/mpc/solve"));
+        assert!(html.contains("/api/v1/mpc/pareto"));
+        assert!(html.contains("function solveMpc("));
+        assert!(html.contains("function solveMpcPareto("));
+        assert!(html.contains("mpcSolve.disabled") || html.contains("#mpc-solve"));
+    }
+
+    #[tokio::test]
+    async fn mpc_endpoint_requires_operator_and_returns_safe_plan() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store, security, None);
+        let body = json!({
+            "name": "api-mpc",
+            "model": "asm2d",
+            "horizon_h": 24,
+            "stages": 2
+        });
+        let payload = serde_json::to_vec(&body).expect("json");
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/mpc/solve")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(payload.clone()))
+                    .expect("anon mpc"),
+            )
+            .await
+            .expect("anon mpc response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        let viewer = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/mpc/solve")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(payload.clone()))
+                    .expect("viewer mpc"),
+            )
+            .await
+            .expect("viewer mpc response");
+        assert_eq!(viewer.status(), StatusCode::FORBIDDEN);
+        let invalid = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/mpc/solve")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"horizon_h": 1})).expect("json"),
+                    ))
+                    .expect("invalid mpc"),
+            )
+            .await
+            .expect("invalid mpc response");
+        assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let ok = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/mpc/solve")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(payload))
+                    .expect("operator mpc"),
+            )
+            .await
+            .expect("operator mpc response");
+        assert_eq!(ok.status(), StatusCode::OK);
+        let value = body_json(ok).await;
+        assert_eq!(value["method"], "linearized-gain-mpc-clarabel");
+        assert_eq!(value["simulation_only"], true);
+        assert_eq!(value["field_write"], false);
+        assert_eq!(value["qp"]["stages"], 2);
+        assert!(value["robustness"]["scenarios"].is_array());
+        assert!(value["recommended_controls"].is_object());
+        assert!(value["plan"].as_array().unwrap().len() == 2);
     }
 }

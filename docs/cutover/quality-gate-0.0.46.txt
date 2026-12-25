@@ -1,0 +1,54 @@
+AquaPilot V2 0.0.46 quality gate
+Date: 2026-12-26 +0800
+Baseline: 0.0.45 4bc9266786b0116bb7cc46f76b9e37644e324312
+Scope: crate aquapilot-service mpc.rs; API /api/v1/mpc/solve and /api/v1/mpc/pareto; AI tab MPC card; Cargo dependencies nalgebra/clarabel/uom; standards registry +3 aligned; docs/screenshots.
+
+Source checks
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (201 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 145 passed (includes 3 mpc tests + API mpc auth/validation test + UI assertions)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5627 lines / 331045 bytes
+- inline JS: 4541 lines / 248845 bytes; new EventSource( count = 0
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 28,561,192 bytes
+- mtime: 2026-12-26 01:12 +0800
+- sha256: d751ef6b846b29107209221580fced3c41f762e4ffc1ecdee1cdcc07f35d4247
+
+Release acceptance server
+- bind: 127.0.0.1:5286
+- db: /tmp/ui046/db/accept.sqlite
+- tokens: local placeholder viewer/operator/admin tokens (not production)
+- GET /api/health: 200, version=0.0.46, ok=true
+
+API probes
+- POST /api/v1/mpc/solve anonymous: 401
+- POST /api/v1/mpc/solve viewer: 403
+- POST /api/v1/mpc/solve operator invalid horizon=2: 422 VALIDATION_FAILED (horizon_h must be between 24 and 72 hours)
+- POST /api/v1/mpc/pareto anonymous: 401; viewer: 403
+- POST /api/v1/mpc/solve 24h/2 stages: 200, status=solved, robust=true, improvement=17.71% (1.05300 -> 0.86655), QP 22 vars/64 constraints/12 iterations/0.33 ms, 6 linearization simulations
+- POST /api/v1/mpc/solve 48h/4 stages: 200, status=solved, robust=true, improvement=9.25% (1.09991 -> 0.99812), QP 44 vars/128 constraints/12 iterations/0.54 ms, 6 linearization simulations, wall clock ~0.14 s; scenarios normal 9.25%, storm 11.54%, low_temp 10.82%; CVaR50 1.1008 -> 0.9903; worst degradation -9.25%
+- POST /api/v1/mpc/pareto 24h: 200, 4/4 presets verified, 1 non-dominated point (balanced), recommended=balanced, score 0.8665
+- POST /api/v1/mpc/pareto 48h: 200, 3/4 presets verified (energy fallback_verification_failed), 2 non-dominated points (quality, chemical), recommended=chemical, score 0.9429, improvement 18.22%
+- GET /api/v1/standards/industrial viewer: 200, version=0.0.46, summary {aligned:7, partial:5, gap:6}; added num-clarabel/num-nalgebra/num-uom aligned
+- GET /api/v1/benchmarks viewer: bsm1-official pass; bsm1-calibrated withdrawn/partial; bsm2-waterline partial (9 missing modules)
+- audit log: mpc.solved, mpc.pareto_solved present; reasons include simulation_only=true field_write=false
+
+Browser acceptance
+- Desktop operator: top bar v0.0.46, Token · operator; AI tab MPC card present; 48h solve renders solved/full-plant verified, 9.25% objective decrease, 1.09991 -> 0.99812, controls table and 4-stage plan; Pareto renders 2 front / 3 of 4 verified, recommended chemical; no JS exceptions in console (only expected anonymous 401 and password-field verbose)
+- Viewer: Token · viewer; #mpc-solve and #mpc-pareto disabled
+- CDP 390x844: innerWidth=390, documentElement.scrollWidth=390, body.scrollWidth=390, overflow=false (top and MPC card)
+- Screenshots: docs/screenshots/v2-ui-audit-0.0.46-mpc-solved.png, v2-ui-audit-0.0.46-mpc-pareto.png, v2-ui-audit-0.0.46-viewer-gated.png, v2-ui-audit-0.0.46-mobile-ai.png, v2-ui-audit-0.0.46-mobile-mpc.png
+
+Honest boundary
+- 0.0.46 delivery is simulation-only advisory (simulation_only=true, field_write=false).
+- Not done: AI Conductor auto weight/scenario selection and 24-cycle MPC decision-chain integration; closed-loop baseline comparison across storm/low-temperature/shock/fan-fault scenarios; Monte Carlo sampling; full BSM2 plant; GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3; OPC UA/Modbus/MQTT remain partial; field auto-write; 24 h soak.
+- Cutover remains NO-GO.
+- Untracked soak-24h-run-020/ must not be committed.

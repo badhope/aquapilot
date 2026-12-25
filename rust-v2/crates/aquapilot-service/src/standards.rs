@@ -290,6 +290,42 @@ pub fn industrial_standards_report() -> StandardsReport {
             ],
             next_action: "Evaluate an FMI 3.0 Rust/C-ABI wrapper as an optional sidecar after model parity closes",
         },
+        IndustrialStandard {
+            id: "num-clarabel",
+            standard: "Clarabel 0.11.1 (Apache-2.0) conic interior-point solver",
+            scope: "MPC quadratic program: bounds, move limits, soft effluent constraints and multi-objective cost",
+            status: "aligned",
+            evidence: vec![
+                "0.0.46 imports Clarabel 0.11.1 from crates.io as a runtime optimizer for the ASM2d MPC module".to_owned(),
+                "CI MPC test solves a constrained QP and records solver status/iterations/solve time; a non-solved status falls back to holding current controls".to_owned(),
+            ],
+            gaps: vec![
+                "Not a certified safety PLC solver; MPC remains a simulation-only advisory layer and does not write field actuators".to_owned(),
+            ],
+            next_action: "Keep solve fallback tests in CI; revisit solver assurance only if automatic field execution is approved",
+        },
+        IndustrialStandard {
+            id: "num-nalgebra",
+            standard: "nalgebra 0.35.0 (Apache-2.0) linear algebra",
+            scope: "MPC normalized gain matrices, Hessian assembly and QP vector construction",
+            status: "aligned",
+            evidence: vec![
+                "0.0.46 imports nalgebra 0.35.0 and uses DMatrix/DVector for the MPC QP and finite-difference gain matrix".to_owned(),
+            ],
+            gaps: vec![],
+            next_action: "Keep the linear algebra stack on the imported crate; no hand-rolled dense solver",
+        },
+        IndustrialStandard {
+            id: "num-uom",
+            standard: "uom 0.38.0 (Apache-2.0 OR MIT) SI units",
+            scope: "Typed time, mass-concentration and ratio units at the MPC request boundary",
+            status: "aligned",
+            evidence: vec![
+                "0.0.46 imports uom 0.38.0 and validates the 24-72 h horizon, mg/L DO/effluent limits and recycle ratios through typed quantities".to_owned(),
+            ],
+            gaps: vec![],
+            next_action: "Extend typed units to calibration and reporting boundaries as those modules are touched",
+        },
     ];
 
     standards.sort_by_key(|item| item.id);

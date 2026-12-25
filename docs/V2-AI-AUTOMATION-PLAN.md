@@ -133,7 +133,9 @@
 
 > 交付：`docs/V2-0.0.45.md`、`docs/cutover/quality-gate-0.0.45.txt`。在 0.0.44 纠偏基础上继续用 `bsm2-python 0.0.19` 参考值逐项对照，定位并修复三处残余标准偏差：① `suspended_solids()` 用 `COD/1.42` 低估 TSS 约 5.8%，改为 BSM1 标准 `0.75*(X_I+X_S+X_BH+X_BA+X_P)`；② 二沉池 `with_particulate_tss` 漏缩放颗粒有机氮 `X_ND`，改为与颗粒组分同比缩放；③ 用参考 oracle 复核供氧/硝化/反硝化动力学后，官方 BSM1 参数集在 30 d、1 min、20% 门限下 **24/24 门控行全部通过**（`status=pass`、`reference_aligned=true`、`official_parity=true`），旧 `bsm1-calibrated` 仍撤回。标准台账更新为 **4 aligned / 5 partial / 6 gap**（`iwa-asm1`、`iwa-takacs`、`iwa-bsm1`、`openapi-3-1` 为 aligned）。197 tests；fmt/clippy/release/JS/实机验收全过。**边界**：BSM1 通过不等于 BSM2 全厂/ISO/IEC 认证；BSM2 仍缺 9 模块、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、OPC UA/Modbus/MQTT partial；Cutover 仍 NO-GO。
 
-### 0.0.46 多目标约束优化与滚动 MPC
+### 0.0.46 多目标约束优化与滚动 MPC（内核+数值栈已交付 2026-12-26；AI 联动/闭环情景基准待续）
+
+> 交付：`docs/V2-0.0.46.md`、`docs/cutover/quality-gate-0.0.46.txt`。本版已交付：ASM2d 线性化增益 MPC（24–72 h、5 控制量、上下限/速率/软出水约束）、Clarabel 0.11.1 QP + nalgebra 0.35.0 + uom 0.38.0 进口、Pareto 四预设非支配对比、normal/storm/low_temp(/shock_load) 情景树 + CVaR50、全厂首步复核与安全回退、API `/api/v1/mpc/solve|pareto`、AI 页签 MPC 卡、审计；48 h/4 段 release 实测目标改善 9.25%、robust=true、QP 12 迭代/0.54 ms；201 tests；台账 7 aligned / 5 partial / 6 gap。**仍欠**：AI Conductor 自动选权/情景并纳入 24 周期决策链、与固定规则基线的闭环达标率/能耗对比、风机故障与蒙特卡洛、BSM2 全厂；仍仅仿真 `field_write=false`。
 
 **目标**：让 AI 真正“算得比人全”，自动协调多变量、多时间尺度。
 
@@ -201,7 +203,7 @@
 | 0.0.43 | EKF 状态估计 + 软测量 + 传感器故障检测 + 自动降级 | 0.0.42 | 已完成（2026-12-25） |
 | 0.0.44 | 工业标准对齐 I（IWA 模型纠偏 + Takács + bsm2-python 参考 oracle + 标准台账） | 0.0.43 | 已完成（2026-12-25） |
 | 0.0.45 | BSM1 官方 Table 6 全门控闭合（TSS 0.75、X_ND 沉降、参考 oracle 复核） | 0.0.43 | 已完成（2026-12-25） |
-| 0.0.46 | 24–72 h 滚动 MPC + 多目标/Pareto + 情景树/鲁棒评估（引入 nalgebra/clarabel/uom；继续全厂 BSM2） | 0.0.45 | 待开始 |
+| 0.0.46 | 24–72 h 滚动 MPC + 多目标/Pareto + 情景树/鲁棒评估（引入 nalgebra/clarabel/uom；继续全厂 BSM2） | 0.0.45 | 进行中：MPC 内核/Pareto/情景 CVaR/数值栈已交付；AI Conductor 联动、闭环情景基准、BSM2 全厂待续 |
 | 0.0.47 | 自动实验设计 + 研究复盘 + 知识库 + 策略候选回归门 | 0.0.46 | 待开始 |
 | 0.0.48 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计（含 IEC 62443 差距评估） | 0.0.47（可先仿真网关） | 待开始 |
 | 0.0.49 | 24 h 无人值守 soak + 故障注入 + Cutover 复评 | 0.0.48 | 待开始 |
