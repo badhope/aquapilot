@@ -1,0 +1,65 @@
+AquaPilot V2 0.0.47 quality gate
+Date: 2026-12-26 +0800
+Baseline: 0.0.46 8b15661a201e63e0a17df4aa6d22251e6c2325d5
+Scope: automation.rs AI Conductor x MPC integration; mpc.rs scenario transforms (fan_fault, public apply_scenario_config); AutomationRequest mpc_enabled/scenario; API OpenAPI fields; AI tab scenario/MPC controls and replay stats; docs/screenshots.
+
+Source checks
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (203 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 147 passed (new scenario transform test, automation scenario/mpc toggle test, 24-cycle MPC assertions, UI assertions)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5640 lines / 332713 bytes
+- inline JS: 4552 lines / 249812 bytes; new EventSource( count = 0
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 28,664,688 bytes
+- mtime: 2026-12-26 01:34 +0800
+- sha256: f3675b2d824204f533b5ea50ef93ad35ec68382fb951081f6072dee2c9df6df3
+
+Release acceptance server
+- bind: 127.0.0.1:5288
+- db: /tmp/ui047db/accept.sqlite
+- tokens: local placeholder viewer/operator/admin tokens (not production)
+- GET /api/health: 200, version=0.0.47, ok=true
+- GET /api/v1/standards/industrial: version 0.0.47, summary {aligned:7, partial:5, gap:6}
+
+24-cycle AI loop (normal, mpc_enabled=true, release)
+- POST /api/v1/ai/cycles -> 202, final status succeeded, elapsed 2.15 s
+- cycles_completed=24, executed_actions=24, control_changes=17, guardrail_blocks=0
+- mpc_enabled=true, scenario=normal
+- mpc_candidates_generated=10, mpc_executed=4
+- zero_violation_execution=true, violation_cycles=0, final_outcome.feasible=true
+- mean_cost=0.93269, final_cost=0.94408, final_tn=5.45 mg/L, final_aeration=33079.3
+- final_controls: do_setpoint=1.049, internal_recirc=4.5, ras_ratio=1.4, was_ratio=0.005, pac_dose=0.0
+- decision-chain replay exposes multi_control/rollback_controls; 24-cycle test asserts MPC generated>=1, executed>=1 and multi_control in executed cycle + step action_json
+
+Closed-loop scenario comparison (12 cycles, release, 3 groups: mpc / single / hold)
+normal:     mpc mean=0.94778 final=0.95390 viol=0 TN=6.23 exec=4/10 | single 0.91719/0.81086 viol=0 TN=11.05 | hold 1.03518/1.00700 viol=4 TN=9.85
+storm:      mpc 1.10282/1.01907 viol=8 final_feasible=true TN=10.30 exec=0/12 guardrail=8 | single same values | hold 1.13685/1.09747 viol=12 final_feasible=false TN=10.89
+low_temp:   mpc 0.90618/0.76461 viol=0 TN=8.07 exec=3/5 | single 0.84260/0.75881 viol=0 TN=8.36 | hold 0.95214/0.92696 viol=0 TN=9.93
+shock_load: mpc 1.01239/0.91926 viol=3 final_feasible=true TN=7.29 exec=2/11 guardrail=3 | single 1.02574/0.99332 viol=4 TN=11.50 | hold 1.07265/1.09954 viol=8 final_feasible=false TN=11.66
+fan_fault:  mpc 0.69215/0.69059 viol=0 TN=4.63 exec=3/8 | single 0.68829/0.66343 viol=0 TN=4.95 | hold 0.69613/0.69584 viol=0 TN=8.48
+
+Interpretation recorded honestly:
+- vs fixed-hold baseline (explain, no actions): MPC-enabled AI loop improves mean cost, violation cycles and final TN in all 5 scenarios; storm and shock_load move from final infeasible to final feasible.
+- vs adaptive single-control ablation (mpc_enabled=false): mixed; shock_load clearly better; normal/low_temp/fan_fault slightly higher cost proxy but lower TN; storm identical (MPC candidates rejected/not selected).
+- Not claimed: dominance over adaptive single-control baseline.
+
+Browser acceptance
+- Operator: AI tab shows closed-loop scenario selector and MPC toggle; form screenshot with v0.0.47; started 12-cycle UI loop, status succeeded; replay shows "MPC 联动 4 执行 / 生成 10" and cycle 12 action "MPC 多变量协同（DO 1.05 · 内回流 4.00 · RAS 1.00 · WAS 0.005 · PAC 15.0）", source local deterministic policy, executed simulation-only; plan/verify/execute/review carry MPC action; guardrail blocks 0.
+- Viewer: Token · viewer; #ai-start, #mpc-solve, #mpc-pareto disabled.
+- CDP 390x844: innerWidth=390, documentElement.scrollWidth=390, body.scrollWidth=390, overflow=false (top and form); screenshots captured.
+- Console: only expected anonymous 401 and password-field verbose; no JS exceptions.
+- Screenshots: docs/screenshots/v2-ui-audit-0.0.47-ai-form.png, v2-ui-audit-0.0.47-ai-mpc-replay.png, v2-ui-audit-0.0.47-mobile-ai.png, v2-ui-audit-0.0.47-mobile-form.png
+
+Honest boundary
+- simulation_only=true, field_write=false everywhere.
+- Not done: Monte Carlo sampling; auto experiments/knowledge base (shifted to 0.0.48); field auto-write (0.0.49); 24 h soak/Cutover re-evaluation (0.0.50); full BSM2 plant; GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3; OPC UA/Modbus/MQTT remain partial; adaptive single-control comparison mixed.
+- Cutover remains NO-GO.
+- Untracked soak-24h-run-020/ must not be committed.

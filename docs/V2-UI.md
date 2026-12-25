@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **0.0.47 AI 闭环联动 MPC（2026-12-26）**：AI 发起卡新增「闭环情景」（正常/暴雨/低温/冲击负荷/风机故障）与「MPC 多变量候选」（启用 AI 选权重/情景；关闭单变量基线）两个下拉，`startAiCycle` 提交 `scenario`、`mpc_enabled`；回放概览新增「MPC 联动」指标（执行/生成），周期快照“动作”与规划/护栏/执行/复盘文本显示 `MPC 多变量协同（DO · 内回流 · RAS · WAS · PAC）`，证据 JSON 带 `multi_control`/`rollback_controls`。保留 0.0.46 MPC/Pareto 卡，不新增页签；390×844 无横向溢出（`scrollWidth=390`），Viewer 下启动/MPC 按钮 disabled。release 截图：`v2-ui-audit-0.0.47-ai-form.png`、`v2-ui-audit-0.0.47-ai-mpc-replay.png`、`v2-ui-audit-0.0.47-mobile-ai.png`、`v2-ui-audit-0.0.47-mobile-form.png`。
+
 > **0.0.46 AI 页签 MPC 卡（2026-12-26）**：在「AI 闭环」页签既有“发起无人值守闭环”卡下新增紧凑卡「2 · 滚动 MPC 多目标优化」：预测时域 24/48/72 h、目标偏好（均衡/水质优先/节能优先），按钮「求解并验证 MPC」与「对比 Pareto 前沿」（均需 operator，Viewer 禁用）；不新增页签。求解结果展示状态、全厂目标变化、求解/线性化耗时（3 指标卡）、当前 vs 建议首步控制表、4 段计划摘要与折叠完整 JSON；Pareto 展示 4 个权重预设的前沿/被支配状态、改善率、均衡评分、首步建议与推荐点。页头与结果均标明仅仿真 `field_write=false`。390×844 实测无横向溢出（`innerWidth=scrollWidth=bodyScrollWidth=390`）；release 截图：`v2-ui-audit-0.0.46-mpc-solved.png`、`v2-ui-audit-0.0.46-mpc-pareto.png`、`v2-ui-audit-0.0.46-viewer-gated.png`、`v2-ui-audit-0.0.46-mobile-ai.png`、`v2-ui-audit-0.0.46-mobile-mpc.png`。
 
 > **0.0.45 基准页更新（2026-12-25）**：「基准标定」页签默认展开的 `bsm1-official` 现显示“通过 / 官方全厂对齐 / 官方参数集”，Table 6 行全部为“通过”（如 `effluent.S_NH 1.407 vs 1.733 误差 18.8% 通过`、`effluent.S_O 0.517 vs 0.491 5.2% 通过`）；旧 `bsm1-calibrated` 仍显示 `(withdrawn)` 与未过项；BSM2 仍显示 9 项缺失模块。无新增控件，界面结构与 0.0.44 一致；release 截图：`v2-ui-audit-0.0.45-bench-official.png`、`v2-ui-audit-0.0.45-bench-legacy.png`、`v2-ui-audit-0.0.45-mobile-bench.png`。

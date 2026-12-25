@@ -79,6 +79,12 @@
 > - 排障：如果看到官方 BSM1 `S_NH`/`S_O` 超过 20%，这是已知尾端缺口（当前 32.6%/38.7%），不要靠调 `eta_h`/KLa 把表做绿；下一步用 bsm2-python oracle 查 RAS 可溶物/二沉池动态迁移与收敛。BSM1 失败 4 行、legacy withdrawn、BSM2 缺失项都由 API/UI 显式展示。
 > - `study.rs` 默认 ASM1 配置与 CLI `--params bsm1-cal` 暂时保留历史 `bsm1-calibrated` 兼容，但已被 benchmark 标 withdrawn；不要把它当新项目默认参数。Cutover 仍 NO-GO。
 
+> **0.0.47 值班补充**
+>
+> - AI 闭环现在真会调用 MPC：`POST /api/v1/ai/cycles` 的 `mpc_enabled`（默认 true）与 `scenario`（normal/storm/low_temp/shock_load/fan_fault）可在 UI 或 API 设置；plan 阶段生成 24 h 多变量首步候选（AI 按目标选 quality/balanced/energy），与单变量候选同场过护栏。回放概览看「MPC 联动 执行/生成」，动作行会显示 `MPC 多变量协同（DO/内回流/RAS/WAS/PAC）`，证据 JSON 含 `multi_control`/`rollback_controls`。24 h soak 与现场写仍不在本版（顺延 0.0.50 / 0.0.49）。
+> - release 24 周期实测：MPC 生成 10/执行 4、护栏 0、零越界、最终达标、2.15 s；12 周期 5 情景对比：相对固定保持基线（explain 不执行）平均成本/违规周期/最终 TN 全改善；相对自适应单变量基线是混合结果（shock_load 明显更好，normal/low_temp 成本略高但 TN 更低，storm 相同）。不要把“MPC 已接入”说成“全面碾压单变量”。
+> - 0.0.47 顺延原计划：自动实验/知识库→0.0.48，现场自动写→0.0.49，24 h soak→0.0.50。Cutover 仍 NO-GO；BSM2 仍缺 9 模块；GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3 仍 gap。
+
 > **0.0.46 值班补充**
 >
 > - 「AI 闭环」页签新增 MPC 卡：`POST /api/v1/mpc/solve`（单权重场景求解）与 `POST /api/v1/mpc/pareto`（四权重预设）。默认 48 h/4 段，带上下限、每步限幅、软出水约束与 normal/storm(+25% 流量)/low_temp(-5°C) 情景复核；`status=solved` 才表示首步通过全厂仿真并改善目标，`fallback_*` 时保持当前控制并记录原因。

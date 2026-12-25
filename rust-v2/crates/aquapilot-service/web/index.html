@@ -877,7 +877,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
     <div class="page-head">
       <h2>AI 闭环</h2>
-      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；0.0.46 加入 24–72 h 多目标约束 MPC（Clarabel/nalgebra/uom），首步经全厂仿真复核，仍只做仿真内执行，不写现场控制器。</p>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；0.0.47 把 0.0.46 的 MPC 多变量候选接入 AI Conductor：AI 按目标选权重与情景，MPC 首步与其他候选一起过护栏，仍只做仿真内执行，不写现场控制器。</p>
     </div>
 
     <section class="card ai-launch" id="ai-launch">
@@ -889,6 +889,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
         <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行（仿真内）</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
         <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
+        <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
+        <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>
         <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
       </div>
       <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
@@ -4293,8 +4295,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     return ({llm: "远端 LLM", "local-policy": "本地确定性策略", "local-fallback": "LLM 不可用 · 本地回退", "local-guardrail-fallback": "护栏拦截 · 本地回退", hold: "保持当前控制"})[source] || source || "—";
   }
 
-  function aiActionText(control, previous, target) {
+  function aiActionText(control, previous, target, multiControl) {
     const labels = {do_setpoint: "好氧区 DO 设定", internal_recirc: "内回流比", ras_ratio: "RAS 回流比", was_ratio: "WAS 排放比", pac_dose: "PAC 投加量"};
+    if (multiControl && typeof multiControl === "object") {
+      return `MPC 多变量协同（DO ${fmt(multiControl.do_setpoint, 2)} · 内回流 ${fmt(multiControl.internal_recirc, 2)} · RAS ${fmt(multiControl.ras_ratio, 2)} · WAS ${fmt(multiControl.was_ratio, 3)} · PAC ${fmt(multiControl.pac_dose, 1)}）`;
+    }
     if (!control) return "保持当前控制";
     const name = labels[control] || control;
     if (previous == null || target == null) return name;
@@ -4470,6 +4475,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
           <div class="ai-stat"><span>护栏拦截</span><b>${s.guardrail_blocks ?? 0}<small>回退 ${s.guardrail_fallbacks ?? 0}</small></b></div>
           <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>${s.zero_violation_execution === false ? "需复核" : "通过"}</small></b></div>
           <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>LLM · 估计保护 ${s.estimation_blocks ?? 0} 次</small></b></div>
+          <div class="ai-stat"><span>MPC 联动</span><b>${s.mpc_executed ?? 0}<small>执行 / 生成 ${s.mpc_candidates_generated ?? 0}</small></b></div>
         </div>`;
     let cycleBlock = "";
     if (cs) {
@@ -4477,7 +4483,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       const outcome = cs.outcome || {};
       cycleBlock = `<div class="ai-cycle-summary">
         <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
-        <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value))}</div>
+        <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value, cs.multi_control))}</div>
         ${cs.estimation_blocked ? `<div class="row"><strong>状态估计：</strong>检测到传感器故障或置信度不足，禁止自动执行并保持当前控制</div>` : ""}
         <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
         <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / BOD5 ${fmt(outcome.bod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
@@ -4530,6 +4536,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (replayTag) replayTag.textContent = `第 ${view} 周期 · ${steps.length} 步`;
   }
 
+  const AI_SCENARIO_LABELS = {normal: "正常", storm: "暴雨", low_temp: "低温", shock_load: "冲击负荷", fan_fault: "风机故障"};
+  function scenarioLabel(value) { return AI_SCENARIO_LABELS[value] || value; }
+
   const AI_FAULT_SPECS = {
     do_stuck: [{sensor: "do", kind: "stuck", start_min: 240}],
     nh4_drift: [{sensor: "nh4_n", kind: "drift", start_min: 240, end_min: 480, magnitude: 8}],
@@ -4563,6 +4572,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       }
       const faultKey = $("#ai-faults")?.value || "none";
       const sensorFaults = aiFaultSpecs(faultKey);
+      const scenario = $("#ai-scenario")?.value || "normal";
+      const mpcEnabled = ($("#ai-mpc")?.value || "on") !== "off";
       const body = {
         name,
         model: "asm2d",
@@ -4573,6 +4584,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         goal: {name: "GB18918 一级 A + 曝气负荷上限", ...(capRaw > 0 ? {aeration_cap: capRaw} : {aeration_cap: null})},
         disturbance_amplitude: 0.08,
         sensor_faults: sensorFaults,
+        scenario,
+        mpc_enabled: mpcEnabled,
       };
       const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
       state.aiCycleId = created.id;
@@ -4582,7 +4595,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.aiFollowLatest = true;
       await loadAiCycles({quiet: true});
       await loadAiDetail(created.id);
-      toast(`AI 闭环已启动：${cycles} 个周期${sensorFaults.length ? "（含传感器故障注入）" : ""}，仅仿真执行`);
+      toast(`AI 闭环已启动：${cycles} 个周期${scenario !== "normal" ? `（${scenarioLabel(scenario)}）` : ""}${mpcEnabled ? " · MPC 联动" : " · 单变量基线"}，仅仿真执行`);
     } catch (error) {
       toast(`启动 AI 闭环失败：${error.message}`, "error");
     } finally {

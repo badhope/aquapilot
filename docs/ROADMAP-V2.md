@@ -2,7 +2,7 @@
 
 > **2026-12-25 方向确认（用户明确）**：AquaPilot 与传统工业软件的核心区别是 **AI 全程自动化**——人只定目标、划边界、接管异常，感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。0.0.41–0.0.47 的落地计划见 `docs/V2-AI-AUTOMATION-PLAN.md`；本文的 V2-3/V2-4 是底座交付，不代表产品终点。
 
-> **2026-12-26 进度**：0.0.41–0.0.45 已完成；**0.0.46 MPC 内核 + 成熟数值栈已交付**（`docs/V2-0.0.46.md`、质量门 `docs/cutover/quality-gate-0.0.46.txt`）：ASM2d 24–72 h 多目标约束 MPC（Clarabel 0.11.1 / nalgebra 0.35.0 / uom 0.38.0）、Pareto 四预设非支配对比、暴雨/低温/冲击负荷情景树 + CVaR50、全厂首步复核与安全回退、API/UI/审计；release 实测 48 h 目标改善 9.25%、robust=true，201 tests。标准台账 `GET /api/v1/standards/industrial` 更新为 **7 aligned / 5 partial / 6 gap**（新增 `num-clarabel`、`num-nalgebra`、`num-uom`；不是认证）。仍**未**完成全部边界：AI Conductor 自动选权/闭环情景基准、BSM2 全厂（缺 9 模块）、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3、OPC UA/Modbus/MQTT partial；现场自动写未做，Cutover 仍 NO-GO（24 h soak 未完成、BSM2 未齐、人工审批/回归门未实现）。总册 `docs/INDUSTRIAL-STANDARDS.md`。
+> **2026-12-26 进度**：0.0.41–0.0.46 已完成；**0.0.47 AI Conductor 联动 MPC + 闭环情景回归已完成**（`docs/V2-0.0.47.md`、`docs/cutover/quality-gate-0.0.47.txt`）：MPC 进入 24 周期决策链（生成 10/执行 4、护栏 0、零越界、最终达标、2.15 s），新增 `mpc_enabled`/`scenario`（normal/storm/low_temp/shock_load/fan_fault），5 情景相对固定保持基线全部改善，自适应单变量对照为混合结果；203 tests；标准台账 7 aligned / 5 partial / 6 gap。仍**未**完成全部边界：BSM2 全厂（缺 9 模块）、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3、OPC UA/Modbus/MQTT partial；现场自动写未做、24 h soak 未完成，Cutover 仍 NO-GO；原 0.0.47–0.0.49 顺延为 0.0.48–0.0.50。总册 `docs/INDUSTRIAL-STANDARDS.md`。
 
 > 决策日期：2026-11-26  
 > 决策：放弃“逐模块 parity 迁移”，旧 Rust 线冻结；v2 从产品规格与领域模型出发，在 `rust-v2/` 新建一套干净实现。  

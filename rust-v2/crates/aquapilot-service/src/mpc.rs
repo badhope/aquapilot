@@ -126,13 +126,15 @@ impl MpcEffluentLimits {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MpcScenarioKind {
+    #[default]
     Normal,
     Storm,
     LowTemp,
     ShockLoad,
+    FanFault,
 }
 
 impl MpcScenarioKind {
@@ -142,6 +144,7 @@ impl MpcScenarioKind {
             Self::Storm => "storm",
             Self::LowTemp => "low_temp",
             Self::ShockLoad => "shock_load",
+            Self::FanFault => "fan_fault",
         }
     }
 }
@@ -990,7 +993,7 @@ fn add_squared_term(
     *q += row * (2.0 * weight * constant);
 }
 
-fn scenario_config(config: &Value, scenario: MpcScenarioKind) -> Result<Value, String> {
+pub fn apply_scenario_config(config: &Value, scenario: MpcScenarioKind) -> Result<Value, String> {
     let mut next = config.clone();
     match scenario {
         MpcScenarioKind::Normal => {}
@@ -1031,6 +1034,29 @@ fn scenario_config(config: &Value, scenario: MpcScenarioKind) -> Result<Value, S
                 }
             }
         }
+        MpcScenarioKind::FanFault => {
+            let reactors = next
+                .get_mut("reactors")
+                .and_then(Value::as_array_mut)
+                .ok_or_else(|| "scenario fan_fault requires reactors array".to_owned())?;
+            let mut adjusted = 0usize;
+            for reactor in reactors {
+                if reactor.get("kind").and_then(Value::as_str) == Some("aerobic") {
+                    if let Some(kla) = reactor.get_mut("kla_h") {
+                        if let Some(value) = kla.as_f64() {
+                            *kla = json!(value * 0.5);
+                            adjusted += 1;
+                        }
+                    }
+                }
+            }
+            if adjusted == 0 {
+                return Err(
+                    "scenario fan_fault requires at least one aerobic reactor with kla_h"
+                        .to_owned(),
+                );
+            }
+        }
     }
     Ok(next)
 }
@@ -1049,7 +1075,7 @@ fn evaluate_robustness(
         let (baseline, mut candidate) = if *scenario == MpcScenarioKind::Normal {
             (nominal_baseline.clone(), nominal_candidate.clone())
         } else {
-            let scoped = scenario_config(config, *scenario)?;
+            let scoped = apply_scenario_config(config, *scenario)?;
             let mut baseline = simulate_outcome(&scoped, current, horizon_min, request)?;
             baseline.objective = score_outcome(&baseline, &baseline, request);
             let mut candidate = simulate_outcome(&scoped, recommended, horizon_min, request)?;
@@ -1569,6 +1595,30 @@ mod tests {
             effluent_limits: MpcEffluentLimits::default(),
             initial_controls: None,
             scenarios: default_scenarios(),
+        }
+    }
+
+    #[test]
+    fn scenario_transforms_change_only_the_expected_fields() {
+        let base: Value = serde_json::from_str(DEFAULT_CONFIG).expect("fixture");
+        let storm = apply_scenario_config(&base, MpcScenarioKind::Storm).expect("storm");
+        assert!((storm["influent"]["flow_m3_h"].as_f64().unwrap() - 1250.0).abs() < 1e-9);
+        let low = apply_scenario_config(&base, MpcScenarioKind::LowTemp).expect("low");
+        for reactor in low["reactors"].as_array().unwrap() {
+            assert_eq!(reactor["temperature_c"].as_f64().unwrap(), 15.0);
+        }
+        let shock = apply_scenario_config(&base, MpcScenarioKind::ShockLoad).expect("shock");
+        assert!((shock["influent"]["state"]["snh4"].as_f64().unwrap() - 37.5).abs() < 1e-9);
+        let fan = apply_scenario_config(&base, MpcScenarioKind::FanFault).expect("fan");
+        let aerobic = fan["reactors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|reactor| reactor["kind"] == "aerobic")
+            .collect::<Vec<_>>();
+        assert!(!aerobic.is_empty());
+        for reactor in aerobic {
+            assert!((reactor["kla_h"].as_f64().unwrap() - 4.0).abs() < 1e-9);
         }
     }
 

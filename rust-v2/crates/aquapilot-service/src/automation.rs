@@ -6,7 +6,7 @@
 //! rollout, lets the configured LLM pick among pre-verified candidates (or
 //! falls back to a local policy), verifies the action again with hard bounds,
 //! executes a rollout, writes the hash-chained audit record, and reviews the
-//! result. No field write is performed here; the field executor is 0.0.46.
+//! result. No field write is performed here; the field executor is 0.0.48.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use crate::ai::AiProvider;
 use crate::error::FieldError;
 use crate::estimation::{self, EstimateGuard, SensorFaultSpec};
+use crate::mpc::{self, MpcEffluentLimits, MpcObjective, MpcRequest, MpcScenarioKind};
 use crate::runner::{run, ExperimentRequest, ModelKind};
 use crate::store::{DecisionCycleRecord, Store};
 use crate::study::{apply_controls, StudyControls};
@@ -181,6 +182,13 @@ pub struct AutomationRequest {
     /// loop blocks automatic execution and holds the current controls.
     #[serde(default)]
     pub sensor_faults: Vec<SensorFaultSpec>,
+    /// Let the AI plan stage generate a 24 h MPC candidate (default true).
+    #[serde(default = "default_mpc_enabled")]
+    pub mpc_enabled: bool,
+    /// Synthetic closed-loop stress scenario: normal | storm | low_temp |
+    /// shock_load | fan_fault. Only model=asm2d supports non-normal scenarios.
+    #[serde(default)]
+    pub scenario: MpcScenarioKind,
 }
 
 fn default_automation_name() -> String {
@@ -209,6 +217,9 @@ fn default_sludge_dt_days() -> f64 {
 }
 fn default_disturbance_amplitude() -> f64 {
     0.08
+}
+fn default_mpc_enabled() -> bool {
+    true
 }
 
 #[derive(Debug, Clone)]
@@ -252,6 +263,12 @@ pub struct ActionProposal {
     pub rationale: String,
     pub candidate_index: usize,
     pub applied: bool,
+    /// Multi-control first move proposed by MPC; absent for single-control candidates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_control: Option<Value>,
+    /// Previous controls for rolling back a multi-control MPC move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollback_controls: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -276,6 +293,9 @@ struct Candidate {
     previous_value: Option<f64>,
     target_value: Option<f64>,
     outcome: OutcomeMetrics,
+    mpc_controls: Option<Value>,
+    rollback_controls: Option<Value>,
+    mpc_preset: Option<String>,
 }
 
 impl AutomationRequest {
@@ -375,6 +395,13 @@ impl AutomationRequest {
             }
         }
 
+        if self.scenario != MpcScenarioKind::Normal && self.model != ModelKind::Asm2d {
+            errors.push(field(
+                "scenario",
+                "UNSUPPORTED",
+                "non-normal closed-loop scenario requires model=asm2d",
+            ));
+        }
         let goal = &self.goal;
         if goal.name.trim().is_empty() || goal.name.chars().count() > 128 {
             errors.push(field(
@@ -417,7 +444,7 @@ impl AutomationRequest {
             }
         }
 
-        let config = match &self.config {
+        let mut config = match &self.config {
             Some(value) if value.is_object() => value.clone(),
             Some(_) => {
                 errors.push(field("config", "TYPE", "config must be a JSON object"));
@@ -437,6 +464,14 @@ impl AutomationRequest {
         };
         if !errors.is_empty() {
             return Err(errors);
+        }
+        if self.scenario != MpcScenarioKind::Normal {
+            match mpc::apply_scenario_config(&config, self.scenario) {
+                Ok(scoped) => config = scoped,
+                Err(error) => {
+                    return Err(vec![field("scenario", "SHAPE", error)]);
+                }
+            }
         }
 
         let derived = derive_controls(&config, self.model);
@@ -975,6 +1010,9 @@ fn generate_candidates(
         previous_value: None,
         target_value: None,
         outcome: baseline.clone(),
+        mpc_controls: None,
+        rollback_controls: None,
+        mpc_preset: None,
     }];
     let mut rejected = Vec::new();
     for (name, min, max, step, _) in CONTROL_RULES {
@@ -999,6 +1037,9 @@ fn generate_candidates(
                         previous_value: Some(previous),
                         target_value: Some(target),
                         outcome,
+                        mpc_controls: None,
+                        rollback_controls: None,
+                        mpc_preset: None,
                     });
                 }
                 Err(error) => rejected.push(json!({
@@ -1010,7 +1051,146 @@ fn generate_candidates(
             }
         }
     }
+    if resolved.request.mpc_enabled && resolved.request.model == ModelKind::Asm2d {
+        match generate_mpc_candidate(resolved, current, baseline, flow_factor) {
+            Ok(Some(mut candidate)) => {
+                candidate.index = candidates.len();
+                candidates.push(candidate);
+            }
+            Ok(None) => {}
+            Err(detail) => rejected.push(detail),
+        }
+    }
     (candidates, rejected)
+}
+
+fn mpc_preset_label(preset: &str) -> &'static str {
+    match preset {
+        "quality" => "水质优先",
+        "energy" => "节能优先",
+        _ => "均衡",
+    }
+}
+
+fn select_mpc_policy(
+    goal: &AutomationGoal,
+    baseline: &OutcomeMetrics,
+    amplitude: f64,
+) -> (&'static str, MpcObjective, Vec<MpcScenarioKind>) {
+    // AI policy chooses the objective weighting from the goal and current state:
+    // quality first when the baseline is infeasible; an energy-biased mix when
+    // the aeration cap is nearly or already binding; balanced otherwise.
+    let preset = if goal
+        .aeration_cap
+        .is_some_and(|cap| cap > 0.0 && baseline.aeration_load > cap)
+    {
+        "energy"
+    } else if !baseline.feasible {
+        "quality"
+    } else {
+        "balanced"
+    };
+    let objective = match preset {
+        "quality" => MpcObjective {
+            effluent_weight: 2.0,
+            energy_weight: 0.05,
+            chemical_weight: 0.05,
+            sludge_weight: 0.02,
+            move_weight: 0.20,
+        },
+        "energy" => MpcObjective {
+            effluent_weight: 1.2,
+            energy_weight: 0.60,
+            chemical_weight: 0.10,
+            sludge_weight: 0.05,
+            move_weight: 0.20,
+        },
+        _ => MpcObjective::default(),
+    };
+    let mut scenarios = vec![
+        MpcScenarioKind::Normal,
+        MpcScenarioKind::Storm,
+        MpcScenarioKind::LowTemp,
+    ];
+    if amplitude >= 0.15 {
+        scenarios.push(MpcScenarioKind::ShockLoad);
+    }
+    (preset, objective, scenarios)
+}
+
+fn generate_mpc_candidate(
+    resolved: &ResolvedAutomation,
+    current: &StudyControls,
+    baseline: &OutcomeMetrics,
+    flow_factor: f64,
+) -> Result<Option<Candidate>, Value> {
+    let (preset, objective, scenarios) = select_mpc_policy(
+        &resolved.request.goal,
+        baseline,
+        resolved.request.disturbance_amplitude,
+    );
+    let eff = &resolved.request.goal.effluent_limits;
+    let request = MpcRequest {
+        name: format!("AI MPC preset={preset}"),
+        model: ModelKind::Asm2d,
+        config: Some(resolved.config.clone()),
+        horizon_h: 24.0,
+        stages: 4,
+        objective,
+        effluent_limits: MpcEffluentLimits {
+            cod: eff.cod,
+            bod5: 10.0,
+            ss: eff.ss,
+            nh4_n: eff.nh4_n,
+            tn: eff.tn,
+            tp: eff.tp,
+        },
+        initial_controls: Some(current.clone()),
+        scenarios,
+    };
+    match mpc::solve(&request) {
+        Ok(response) if response.solved => {
+            let controls: StudyControls =
+                serde_json::from_value(response.recommended_controls.clone()).map_err(|error| {
+                    json!({
+                        "kind": "mpc",
+                        "preset": preset,
+                        "error": format!("MPC controls could not be converted: {error}"),
+                    })
+                })?;
+            let outcome = evaluate_controls(resolved, &controls, flow_factor).map_err(|error| {
+                json!({
+                    "kind": "mpc",
+                    "preset": preset,
+                    "error": format!("MPC candidate simulation failed: {error}"),
+                })
+            })?;
+            Ok(Some(Candidate {
+                index: 0,
+                label: format!("MPC 多变量协同（{}，首步）", mpc_preset_label(preset)),
+                controls,
+                changed_control: None,
+                previous_value: None,
+                target_value: None,
+                outcome,
+                mpc_controls: Some(response.recommended_controls),
+                rollback_controls: serde_json::to_value(current).ok(),
+                mpc_preset: Some(preset.to_owned()),
+            }))
+        }
+        Ok(response) => Err(json!({
+            "kind": "mpc",
+            "preset": preset,
+            "status": response.status,
+            "reasons": response.reasons,
+            "detail": "MPC did not pass full-plant/scenario verification; candidate skipped",
+        })),
+        Err(error) => Err(json!({
+            "kind": "mpc",
+            "preset": preset,
+            "error": error,
+        })),
+    }
 }
 
 fn best_effort(candidates: &[Candidate]) -> Option<&Candidate> {
@@ -1036,6 +1216,21 @@ fn verify_candidate(
         if !CONTROL_NAMES.contains(&changed.as_str()) {
             whitelist_ok = false;
             whitelist_detail = format!("control {changed} is outside the allowlist");
+        }
+    }
+    if let Some(controls) = &candidate.mpc_controls {
+        if let Some(map) = controls.as_object() {
+            if let Some(unknown) = map
+                .keys()
+                .find(|name| !CONTROL_NAMES.contains(&name.as_str()))
+            {
+                whitelist_ok = false;
+                whitelist_detail = format!("MPC control {unknown} is outside the allowlist");
+            } else {
+                whitelist_detail =
+                    "MPC multi-control candidate uses only whitelisted control quantities"
+                        .to_owned();
+            }
         }
     }
     checks.push(GuardrailCheck {
@@ -1184,6 +1379,21 @@ fn delta_json(before: &OutcomeMetrics, after: &OutcomeMetrics) -> Value {
     })
 }
 
+fn controls_differ(a: &StudyControls, b: &StudyControls) -> bool {
+    let pairs = [
+        (a.do_setpoint, b.do_setpoint),
+        (a.internal_recirc, b.internal_recirc),
+        (a.ras_ratio, b.ras_ratio),
+        (a.was_ratio, b.was_ratio),
+        (a.pac_dose, b.pac_dose),
+    ];
+    pairs.iter().any(|(left, right)| match (left, right) {
+        (Some(left), Some(right)) => (left - right).abs() > 1.0e-9,
+        (None, None) => false,
+        _ => true,
+    })
+}
+
 fn build_proposal(
     candidate: &Candidate,
     baseline: &OutcomeMetrics,
@@ -1191,17 +1401,22 @@ fn build_proposal(
     rationale: &str,
 ) -> ActionProposal {
     let feasible = candidate.outcome.feasible;
+    let is_mpc = candidate.mpc_controls.is_some();
     ActionProposal {
         control: candidate.changed_control.clone(),
         target_value: candidate.target_value,
         previous_value: candidate.previous_value,
         rollback_value: candidate.previous_value,
-        scope: candidate
-            .changed_control
-            .as_deref()
-            .map(control_scope)
-            .unwrap_or("不改变控制量")
-            .to_owned(),
+        scope: if is_mpc {
+            "多变量协同（MPC 首步：DO/内回流/RAS/WAS/PAC）".to_owned()
+        } else {
+            candidate
+                .changed_control
+                .as_deref()
+                .map(control_scope)
+                .unwrap_or("不改变控制量")
+                .to_owned()
+        },
         forecast_window_min: resolved.horizon_min,
         expected_effect: json!({
             "summary": format!(
@@ -1217,18 +1432,39 @@ fn build_proposal(
             "baseline": outcome_json(baseline),
             "predicted": outcome_json(&candidate.outcome),
             "delta": delta_json(baseline, &candidate.outcome),
+            "mpc_preset": candidate.mpc_preset,
+            "multi_control": candidate.mpc_controls,
+            "rollback_controls": candidate.rollback_controls,
         }),
         confidence: if feasible { 0.95 } else { 0.35 },
         confidence_basis:
-            "确定性 ASM2d 数值滚动 + 硬护栏；0.0.41 尚未接入传感器不确定性与噪声模型（0.0.43）"
+            "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议"
                 .to_owned(),
         rationale: rationale.to_owned(),
         candidate_index: candidate.index,
         applied: false,
+        multi_control: candidate.mpc_controls.clone(),
+        rollback_controls: candidate.rollback_controls.clone(),
     }
 }
 
 fn action_text(proposal: &ActionProposal) -> String {
+    if let Some(controls) = &proposal.multi_control {
+        let value = |key: &str| controls.get(key).and_then(Value::as_f64);
+        if let (Some(do_s), Some(rec), Some(ras), Some(was), Some(pac)) = (
+            value("do_setpoint"),
+            value("internal_recirc"),
+            value("ras_ratio"),
+            value("was_ratio"),
+            value("pac_dose"),
+        ) {
+            return format!(
+                "MPC 多变量协同（DO {:.2} · 内回流 {:.2} · RAS {:.2} · WAS {:.3} · PAC {:.1}）",
+                do_s, rec, ras, was, pac
+            );
+        }
+        return "MPC 多变量协同（首步）".to_owned();
+    }
     match (
         &proposal.control,
         proposal.previous_value,
@@ -1333,6 +1569,8 @@ impl<'a> Conductor<'a> {
                 "label": candidate.label,
                 "control": candidate.changed_control,
                 "target_value": candidate.target_value,
+                "mpc_preset": candidate.mpc_preset,
+                "multi_control": candidate.mpc_controls,
                 "outcome": outcome_json(&candidate.outcome),
             })).collect::<Vec<_>>(),
             "note": "只能从 candidates 列表中选择 candidate_index；0 表示保持当前控制。",
@@ -1512,6 +1750,8 @@ fn run_loop(
     let mut control_changes = 0_usize;
     let mut executed_actions = 0_usize;
     let mut auto_cycles = 0_usize;
+    let mut mpc_candidates_generated = 0_usize;
+    let mut mpc_executed = 0_usize;
     let mut estimation_blocks = 0_usize;
     let mut cycle_summaries = Vec::new();
     let mut final_outcome: Option<OutcomeMetrics> = None;
@@ -1644,15 +1884,24 @@ fn run_loop(
         // 4. plan
         let (candidates, rejected_candidates) =
             generate_candidates(resolved, &current_controls, &baseline, flow_factor);
+        mpc_candidates_generated += candidates
+            .iter()
+            .filter(|candidate| candidate.mpc_controls.is_some())
+            .count();
         let feasible_candidates = candidates
             .iter()
             .filter(|candidate| candidate.outcome.feasible)
             .collect::<Vec<_>>();
         let mut feasible_ranked = feasible_candidates.clone();
         feasible_ranked.sort_by(|a, b| {
-            a.outcome
-                .cost
-                .total_cmp(&b.outcome.cost)
+            // Local AI policy: prefer a scenario-verified multi-variable MPC
+            // move when it improves the current baseline; otherwise rank by
+            // the scalar surrogate cost, then by candidate order.
+            let a_mpc = a.mpc_controls.is_some() && a.outcome.cost < baseline.cost;
+            let b_mpc = b.mpc_controls.is_some() && b.outcome.cost < baseline.cost;
+            b_mpc
+                .cmp(&a_mpc)
+                .then_with(|| a.outcome.cost.total_cmp(&b.outcome.cost))
                 .then_with(|| a.index.cmp(&b.index))
         });
         let local_feasible = feasible_ranked.first().copied();
@@ -1728,6 +1977,9 @@ fn run_loop(
                     "control": candidate.changed_control,
                     "previous_value": candidate.previous_value,
                     "target_value": candidate.target_value,
+                    "mpc_preset": candidate.mpc_preset,
+                    "multi_control": candidate.mpc_controls,
+                    "rollback_controls": candidate.rollback_controls,
                     "outcome": outcome_json(&candidate.outcome),
                 })).collect::<Vec<_>>(),
                 "rejected_candidates": rejected_candidates,
@@ -1852,6 +2104,8 @@ fn run_loop(
             proposal.target_value = None;
             proposal.previous_value = None;
             proposal.rollback_value = None;
+            proposal.multi_control = None;
+            proposal.rollback_controls = None;
             proposal.rationale = "状态估计降级：保持当前控制，不基于坏数据自动执行".to_owned();
             selection_source = "estimation-safe-hold";
             verify_blocked = Some(json!({
@@ -1903,8 +2157,11 @@ fn run_loop(
                     executed_actions += 1;
                     executed_outcome = Some(outcome);
                     executed_controls = candidate.controls.clone();
-                    if candidate.changed_control.is_some() {
+                    if controls_differ(&current_controls, &candidate.controls) {
                         control_changes += 1;
+                    }
+                    if candidate.mpc_controls.is_some() {
+                        mpc_executed += 1;
                     }
                     proposal.applied = true;
                     current_controls = candidate.controls.clone();
@@ -1946,7 +2203,7 @@ fn run_loop(
                 "estimation_blocked": auto_blocked,
                 "estimation_guard": if auto_blocked { guard_evidence.clone() } else { Value::Null },
                 "note": match mode {
-                    AutomationMode::Auto => "在数字孪生内执行；0.0.43 不写现场，现场执行闭环在 0.0.46",
+                    AutomationMode::Auto => "在数字孪生内执行；不写现场，现场执行闭环在 0.0.48",
                     AutomationMode::Advise => "advise 模式只记录建议，不应用控制",
                     AutomationMode::Explain => "explain 模式只生成解释与证据",
                 },
@@ -1968,7 +2225,7 @@ fn run_loop(
                 &format!(
                     "cycle={cycle_no} mode={} control={} executed={executed} estimation_blocked={auto_blocked} source={selection_source} feasible={}",
                     mode.as_str(),
-                    proposal.control.as_deref().unwrap_or("hold"),
+                    proposal.control.as_deref().unwrap_or(if proposal.multi_control.is_some() { "mpc" } else { "hold" }),
                     executed_outcome
                         .as_ref()
                         .or(final_outcome.as_ref())
@@ -2052,6 +2309,9 @@ fn run_loop(
             "control": proposal.control,
             "previous_value": proposal.previous_value,
             "target_value": proposal.target_value,
+            "multi_control": proposal.multi_control,
+            "rollback_controls": proposal.rollback_controls,
+            "mpc_preset": proposal.multi_control.as_ref().map(|_| "mpc"),
             "executed": executed,
             "guardrail_passed": guardrail_passed,
             "guardrail_fallbacks": guardrail_fallbacks,
@@ -2104,6 +2364,10 @@ fn run_loop(
         "auto_cycles": auto_cycles,
         "executed_actions": executed_actions,
         "control_changes": control_changes,
+        "mpc_enabled": resolved.request.mpc_enabled,
+        "mpc_candidates_generated": mpc_candidates_generated,
+        "mpc_executed": mpc_executed,
+        "scenario": resolved.request.scenario.as_str(),
         "zero_violation_execution": true,
         "simulation_only": true,
         "field_write": false,
@@ -2115,7 +2379,7 @@ fn run_loop(
         "final_controls": current_controls,
         "final_outcome": final_outcome.as_ref().map(outcome_json),
         "cycle_summaries": cycle_summaries,
-        "note": "0.0.43 在 ASM2d 数字孪生内无人值守运行，estimate 阶段接入 EKF-ASM1-CSTR 状态估计/传感器故障门控：坏数据或低置信时禁止自动执行并保持当前控制；现场写入与设备联锁在 0.0.46，24 h soak 在 0.0.47。",
+        "note": "在 ASM2d 数字孪生内无人值守运行：0.0.47 把 0.0.46 MPC（24 h 多变量首步、情景树复核）纳入 AI Conductor 候选与决策链；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；现场写入与设备联锁在 0.0.48，24 h soak 在 0.0.49。",
     });
     Ok(summary)
 }
@@ -2153,7 +2417,40 @@ mod tests {
             initial_controls: None,
             disturbance_amplitude: 0.08,
             sensor_faults: Vec::new(),
+            mpc_enabled: true,
+            scenario: MpcScenarioKind::Normal,
         }
+    }
+
+    #[test]
+    fn scenario_and_mpc_toggle_resolve_for_asm2d() {
+        let store = Store::in_memory(2).expect("store");
+        let ai = AiProvider::new(store);
+        let mut storm = request(1);
+        storm.scenario = MpcScenarioKind::Storm;
+        let resolved = storm.resolve(&ai).expect("resolve storm");
+        assert_eq!(resolved.request.scenario.as_str(), "storm");
+        assert!(
+            (resolved
+                .config
+                .pointer("/influent/flow_m3_h")
+                .and_then(Value::as_f64)
+                .unwrap()
+                - 1250.0)
+                .abs()
+                < 1e-9
+        );
+        let mut disabled = request(1);
+        disabled.mpc_enabled = false;
+        let resolved = disabled.resolve(&ai).expect("resolve disabled mpc");
+        assert!(!resolved.request.mpc_enabled);
+        let mut unsupported = request(1);
+        unsupported.model = ModelKind::Asm2dParallel;
+        unsupported.scenario = MpcScenarioKind::FanFault;
+        let errors = unsupported
+            .resolve(&ai)
+            .expect_err("parallel scenario must fail");
+        assert!(errors.iter().any(|error| error.field == "scenario"));
     }
 
     #[test]
@@ -2229,6 +2526,9 @@ mod tests {
             previous_value: Some(2.0),
             target_value: Some(20.0),
             outcome: baseline.clone(),
+            mpc_controls: None,
+            rollback_controls: None,
+            mpc_preset: None,
         };
         let result = verify_candidate(&resolved.initial_controls, &candidate, &resolved, true);
         assert!(!result.passed);
@@ -2247,6 +2547,9 @@ mod tests {
             previous_value: Some(20.0),
             target_value: Some(200.0),
             outcome: baseline,
+            mpc_controls: None,
+            rollback_controls: None,
+            mpc_preset: None,
         };
         let result = verify_candidate(&resolved.initial_controls, &candidate, &resolved, true);
         assert!(!result.passed);
@@ -2271,6 +2574,9 @@ mod tests {
             previous_value: None,
             target_value: None,
             outcome: baseline,
+            mpc_controls: None,
+            rollback_controls: None,
+            mpc_preset: None,
         };
         let feasible = vec![&candidate];
         assert_eq!(
@@ -2332,6 +2638,31 @@ mod tests {
             serde_json::from_str(saved.summary_json.as_deref().expect("summary")).expect("json");
         assert_eq!(summary["cycles_completed"], 24);
         assert_eq!(summary["zero_violation_execution"], true);
+        assert!(
+            summary["mpc_candidates_generated"].as_u64().unwrap_or(0) >= 1,
+            "the AI plan should include at least one verified MPC candidate"
+        );
+        assert!(
+            summary["mpc_executed"].as_u64().unwrap_or(0) >= 1,
+            "the AI conductor should execute at least one scenario-verified MPC move"
+        );
+        assert!(
+            summary["cycle_summaries"]
+                .as_array()
+                .is_some_and(|cycles| cycles.iter().any(|cycle| {
+                    cycle["multi_control"].is_object() && cycle["executed"] == Value::Bool(true)
+                })),
+            "at least one executed cycle must expose its multi-control MPC first move"
+        );
+        assert!(
+            steps.iter().any(|step| {
+                step.action_json
+                    .as_deref()
+                    .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                    .is_some_and(|action| action["multi_control"].is_object())
+            }),
+            "decision-chain replay must expose the MPC multi_control proposal"
+        );
         assert_eq!(summary["guardrail_blocks"], 0);
         assert_eq!(summary["degraded"], false);
         assert!(summary["final_outcome"]["bod"]

@@ -2558,6 +2558,8 @@ fn openapi_document() -> Value {
                             "relaxation": {"type": "number", "minimum": 0, "maximum": 1, "default": 0},
                             "initial_controls": {"type": "object", "description": "Optional overrides for do_setpoint / internal_recirc / ras_ratio / was_ratio / pac_dose"},
                             "disturbance_amplitude": {"type": "number", "minimum": 0, "maximum": 0.3, "default": 0.08},
+                            "mpc_enabled": {"type": "boolean", "default": true, "description": "0.0.47: include a 24 h scenario-verified MPC candidate in the AI plan stage"},
+                            "scenario": {"type": "string", "enum": ["normal", "storm", "low_temp", "shock_load", "fan_fault"], "default": "normal", "description": "Synthetic closed-loop stress scenario (asm2d only)"},
                             "sensor_faults": {
                                 "type": "array",
                                 "maxItems": 8,
@@ -2654,7 +2656,7 @@ fn openapi_document() -> Value {
                             "stages": {"type": "integer", "minimum": 2, "maximum": 8, "default": 4},
                             "effluent_limits": {"type": "object"},
                             "initial_controls": {"type": "object"},
-                            "scenarios": {"type": "array", "items": {"type": "string", "enum": ["normal", "storm", "low_temp", "shock_load"]}}
+                            "scenarios": {"type": "array", "items": {"type": "string", "enum": ["normal", "storm", "low_temp", "shock_load", "fan_fault"]}}
                         }
                     }}}},
                     "responses": {
@@ -5676,6 +5678,13 @@ mod tests {
         assert!(html.contains("function solveMpc("));
         assert!(html.contains("function solveMpcPareto("));
         assert!(html.contains("mpcSolve.disabled") || html.contains("#mpc-solve"));
+        // 0.0.47: AI Conductor x MPC integration and closed-loop scenario controls.
+        assert!(html.contains("id=\"ai-scenario\""));
+        assert!(html.contains("id=\"ai-mpc\""));
+        assert!(html.contains("scenario,"));
+        assert!(html.contains("mpc_enabled: mpcEnabled"));
+        assert!(html.contains("MPC 联动"));
+        assert!(html.contains("const scenario = $(\"#ai-scenario\")"));
     }
 
     #[tokio::test]

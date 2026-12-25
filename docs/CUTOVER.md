@@ -174,3 +174,8 @@
 - 0.0.46 交付 24–72 h 多目标约束 MPC（5 控制量、上下限/速率/软出水约束、Clarabel QP）、Pareto 四预设非支配对比、normal/storm(+25% 流量)/low_temp(-5°C) 情景树 + CVaR50 复核、全厂 ASM2d 首步复核与安全回退；数值栈进口 `clarabel 0.11.1`、`nalgebra 0.35.0`、`uom 0.38.0`。标准台账 7 aligned / 5 partial / 6 gap；201 tests；release API/UI 实测通过，全部 `simulation_only=true`、`field_write=false`。
 - 仍不改变 Cutover：AI Conductor 自动选权与 24 周期闭环情景基准未完成；BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做、24 h soak 未完成。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.46.md`。
 
+## 4.18 0.0.47 增量（AI Conductor 联动 MPC 与闭环情景回归，不改变 NO-GO）
+
+- 0.0.47 把 0.0.46 MPC 候选真接入 AI Conductor 24 周期决策链（AI 选权重/情景、护栏/EKF 守护、多变量首步与回滚进决策链回放）；新增 `mpc_enabled` ablation 与 `scenario`（normal/storm/low_temp/shock_load/fan_fault）。release 24 周期：MPC 生成 10/执行 4、护栏 0、零越界、最终达标、2.15 s；203 tests。12 周期 5 情景回归相对固定保持基线全部改善平均成本/违规周期/最终 TN；相对自适应单变量基线为混合结果（shock_load 更好；normal/low_temp 成本略高但 TN 更低；storm 相同），不宣称全面胜出。
+- 仍不改变 Cutover：BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做（顺延 0.0.49）、24 h soak 未完成（顺延 0.0.50）、人工审批/回归门未实现。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-0.0.47.md`。
+
