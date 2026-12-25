@@ -79,6 +79,12 @@
 > - 排障：如果看到官方 BSM1 `S_NH`/`S_O` 超过 20%，这是已知尾端缺口（当前 32.6%/38.7%），不要靠调 `eta_h`/KLa 把表做绿；下一步用 bsm2-python oracle 查 RAS 可溶物/二沉池动态迁移与收敛。BSM1 失败 4 行、legacy withdrawn、BSM2 缺失项都由 API/UI 显式展示。
 > - `study.rs` 默认 ASM1 配置与 CLI `--params bsm1-cal` 暂时保留历史 `bsm1-calibrated` 兼容，但已被 benchmark 标 withdrawn；不要把它当新项目默认参数。Cutover 仍 NO-GO。
 
+> **0.0.45 值班补充**
+>
+> - BSM1 官方参数集现已通过 Table 6 全部 24 个门控行（`bsm1-official`: `status=pass`、`official_parity=true`）；关键值：`S_S 0.8783 vs 0.889`、`S_NH 1.4066 vs 1.733`（18.8%）、`S_NO 11.0728 vs 10.415`、`S_O 0.5168 vs 0.491`、`TSS 12.6547 vs 12.5`、底流 TSS `6574.9 vs 6394`。若回归失败，优先查 `Asm1State::suspended_solids` 的 0.75 换算与 `with_particulate_tss` 是否缩放 `xnd`，再查 CSTR 氧传递解析积分与 Takács 参数。
+> - 0.0.45 修了两个隐蔽问题：ASM1 的 TSS 旧用 `COD/1.42` 低估 ~5.8%，以及二沉池缩放颗粒物时漏了 `X_ND`（颗粒有机氮）。两者都会让 RAS 回流组成偏离 BSM1，表现为尾端 NH4/DO 偏高。
+> - 标准台账 `GET /api/v1/standards/industrial` 现为 4 aligned / 5 partial / 6 gap；`iwa-asm1`、`iwa-takacs`、`iwa-bsm1`、`openapi-3-1` 为 aligned。**这不等于 BSM2 全厂对齐，也不等于任何 IWA/ISO/IEC 认证**；BSM2 仍缺 9 模块、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap。`study.rs` 默认 ASM1 配置与 CLI `--params bsm1-cal` 仍是历史兼容项，不当新默认。Cutover 仍 NO-GO。
+
 ---
 
 ## 一、日常巡检（每班一次，5 分钟）

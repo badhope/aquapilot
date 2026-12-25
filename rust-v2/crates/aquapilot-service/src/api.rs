@@ -792,7 +792,7 @@ async fn get_benchmarks(
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "benchmarks": benchmark_reports(),
-            "note": "Honest benchmark reports. BSM1 official passes 20/24 gated Table 6 rows after 0.0.44 IWA corrections; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
+            "note": "Honest benchmark reports. BSM1 official passes all 24 gated Table 6 rows after 0.0.45 IWA alignment; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
         })
     });
     Ok(Json(value.clone()))
@@ -3634,7 +3634,9 @@ mod tests {
             .find(|report| report["id"] == "bsm1-official")
             .expect("bsm1 official report");
         assert_eq!(official["official_parameter_set"], true);
-        assert_eq!(official["official_parity"], false);
+        assert_eq!(official["official_parity"], true);
+        assert_eq!(official["reference_aligned"], true);
+        assert_eq!(official["status"], "pass");
         let withdrawn = reports
             .iter()
             .find(|report| report["id"] == "bsm1-calibrated")

@@ -153,8 +153,12 @@ impl Asm1State {
     }
 
     /// Suspended solids at the conventional 1.42 g COD/g VSS conversion.
+    /// BSM1/IWA particulate-to-TSS conversion: all five particulate ASM1
+    /// components use 0.75 g TSS/g COD (X_I2TSS = X_S2TSS = X_BH2TSS =
+    /// X_BA2TSS = X_P2TSS = 0.75). The previous COD/1.42 shortcut understated
+    /// MLSS by ~5.8%, which shifted clarifier recycle and the BSM1 tail.
     pub fn suspended_solids(&self) -> f64 {
-        self.particulate_cod() / 1.42
+        0.75 * (self.xi + self.xs + self.xbh + self.xba + self.xp).max(0.0)
     }
 
     /// Return a copy with the particulate fraction scaled to a target TSS.
@@ -173,6 +177,9 @@ impl Asm1State {
         next.xbh *= factor;
         next.xba *= factor;
         next.xp *= factor;
+        // Particulate organic nitrogen (X_ND) is also a particulate ASM1 state
+        // and must settle with the solids (BSM1 settler scales X_ND too).
+        next.xnd *= factor;
         next
     }
 
@@ -605,6 +612,41 @@ mod tests {
         assert!(rates.snh < 0.0);
         assert!(rates.so < 0.0);
         assert!(rates.xba > 0.0);
+    }
+
+    #[test]
+    fn bsm1_tss_uses_point_75_conversion_and_excludes_xnd() {
+        let mut state = Asm1State {
+            xi: 51.2,
+            xs: 202.32,
+            xbh: 28.17,
+            xnd: 10.59,
+            ..Asm1State::zeros()
+        };
+        // Influent BSM1 TSS = 0.75*(51.2+202.32+28.17) = 211.27 mg/L.
+        assert!((state.suspended_solids() - 211.2675).abs() < 1e-9);
+        let without_xnd = state.suspended_solids();
+        state.xnd = 1000.0;
+        assert_eq!(state.suspended_solids(), without_xnd);
+    }
+
+    #[test]
+    fn with_particulate_tss_scales_xnd_with_solids() {
+        let state = Asm1State {
+            xi: 100.0,
+            xs: 100.0,
+            xbh: 200.0,
+            xba: 50.0,
+            xp: 50.0,
+            xnd: 4.0,
+            so: 2.0,
+            ..Asm1State::zeros()
+        };
+        let target = state.suspended_solids() * 2.0;
+        let scaled = state.with_particulate_tss(target);
+        assert!((scaled.suspended_solids() - target).abs() < 1e-9);
+        assert!((scaled.xnd - 8.0).abs() < 1e-9);
+        assert_eq!(scaled.so, state.so);
     }
 
     #[test]

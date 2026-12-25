@@ -1,0 +1,110 @@
+AquaPilot V2 0.0.45 — Quality Gate & Release Acceptance Record
+Date: 2026-12-25 (Asia/Shanghai)
+Repo: /home/user/Doubao/chats/38455916662454018/aquapilot
+Scope: rust-v2 (Cargo version 0.0.45) — BSM1 official Table 6 full closure
+Baseline: 0.0.44 commit a73314b22596d3bcddb32c6bbdc76957e8269d0b
+Status: PASS for 0.0.45 scope; BSM1 boundary closed; Cutover still NO-GO.
+
+1. FORMAT
+command: cargo fmt --all --check
+result: PASS (exit 0)
+log: /tmp/ui045/fmt.log
+
+2. CLIPPY
+command: cargo clippy --workspace --all-targets -- -D warnings
+result: PASS (exit 0)
+log: /tmp/ui045/clippy.log
+
+3. TESTS
+command: cargo test --workspace
+result: PASS — 197 passed, 0 failed
+  - aquapilot-engine: 8
+  - aquapilot-model: 47 (was 45; +2 TSS/XND regression tests)
+  - aquapilot-service lib: 141
+  - aquapilot-service worker: 1
+delta vs 0.0.44: 195 -> 197 (+2)
+log: /tmp/ui045/test.log
+
+4. RELEASE BUILD
+command: cargo build --release -p aquapilot-cli
+result: PASS (exit 0)
+binary: rust-v2/target/release/aquapilot-v2
+size: 27,921,792 bytes
+mtime: 2026-12-25 14:25:19.172 +0800
+log: /tmp/ui045/build.log
+
+5. INLINE UI SYNTAX GATE
+index.html: 5,463 lines / 319,857 bytes
+inline script: 4,391 lines / 239,344 bytes (extracted to /tmp/ui045/app.js)
+node --check /tmp/ui045/app.js: PASS (exit 0)
+new EventSource( occurrences: 0
+UI code unchanged from 0.0.44; dynamic data now renders official BSM1 pass.
+
+6. MODEL FIXES (0.0.45)
+- Asm1State::suspended_solids(): 0.75*(X_I + X_S + X_BH + X_BA + X_P)
+  (old particulate_cod/1.42 understated TSS by ~5.8%; X_ND excluded from TSS).
+- Asm1State::with_particulate_tss(): now also scales X_ND with particulates
+  (BSM1 settler scales particulate organic nitrogen with TSS ratio).
+- Regression tests added:
+  bsm1_tss_uses_point_75_conversion_and_excludes_xnd
+  with_particulate_tss_scales_xnd_with_solids
+
+7. BENCHMARKS (GET /api/v1/benchmarks, viewer, release)
+version: 0.0.45
+bsm1-official: status="pass", official_parameter_set=true, official_parity=true,
+  reference_aligned=true; gated=24, passed=24, failed=[]:
+    effluent.S_S 0.8783 vs 0.889 (1.21%, pass)
+    effluent.S_NH 1.4066 vs 1.733 (18.84%, pass)
+    effluent.S_NO 11.0728 vs 10.415 (6.32%, pass)
+    effluent.S_O 0.5168 vs 0.491 (5.24%, pass)
+    effluent.TSS 12.6547 vs 12.50 (1.24%, pass)
+    clarifier.underflow_TSS 6574.8747 vs 6394.0 (2.83%, pass)
+  notes include: "All gated Table 6 rows pass with the official BSM1 parameter
+  set after 0.0.45 IWA alignment (ASM1 stoichiometry, analytic oxygen
+  integration, Takacs settler, X_ND settling and 0.75 TSS conversion)."
+bsm1-calibrated: title "BSM1 Table 6 — legacy calibration candidate (withdrawn)",
+  status="partial", reference_aligned=false, official_parity=false.
+bsm2-waterline: status="partial", official_parity=false, scope_complete=false,
+  missing_modules = 9 items (primary clarifier, thickener, ADM1 anaerobic
+  digester, dewatering, recycle storage, dynamic 609-day influent, 245-609 day
+  evaluation window, default DO controllers, mixing/heating/chemicals/
+  sludge-production/methane terms in OCI); COD 49.398, TSS 15.971,
+  AE 7520, PE 432.2129, sum 7952.2129 kWh/d.
+raw JSON: /tmp/ui045/acceptance.json
+
+8. STANDARDS REGISTRY (GET /api/v1/standards/industrial)
+anonymous 401; viewer 200; version 0.0.45
+summary: {aligned: 4, partial: 5, gap: 6}; total 15
+aligned: iwa-asm1, iwa-takacs, iwa-bsm1, openapi-3-1
+partial: iwa-asm2d, iwa-adm1, iec-62541-opcua, modbus-tcp, mqtt
+gap: iwa-bsm2, iwa-gmp, iso-15839, iec-62443, iec-61508-61511, fmi-3
+iwa-bsm1 evidence: "Official parameter set passes 24/24 gated Table 6 rows
+  (status=pass)"; iwa-asm1 evidence: 24/24 pass, failed none.
+AUTH_READ_PATHS remains 31; no new API path.
+
+9. BROWSER / UI RELEASE ACCEPTANCE (Aha Browser Use, Chrome 1920x993 + CDP 390x844)
+- operator token saved via inline dialog; #bench loaded; topbar v0.0.45,
+  Token · operator.
+- bsm1-official expanded by default: "通过 / Table 6 已对齐 / 官方参数集";
+  "官方全厂对齐：是"; rows render S_S 0.878/0.889/1.2%/通过,
+  S_NH 1.407/1.733/18.8%/通过, S_NO 11.073/10.415/6.3%/通过 (more rows below).
+- legacy card "BSM1 Table 6 — legacy calibration candidate (withdrawn)" expands;
+  BSM2 missing modules remain.
+- mobile 390x844 CDP: innerWidth=390, documentElement.scrollWidth=390,
+  body.scrollWidth=390, overflow=false.
+- console: only anonymous-first-screen 401s and password-field verbose; no JS exceptions.
+
+10. SCREENSHOTS (docs/screenshots/)
+  v2-ui-audit-0.0.45-bench-official.png
+  v2-ui-audit-0.0.45-bench-legacy.png
+  v2-ui-audit-0.0.45-mobile-bench.png
+
+11. SCOPE / BOUNDARIES (NO OVERCLAIM)
+- 0.0.45 closes the BSM1 official Table 6 boundary only. BSM2 full plant remains
+  gap (9 missing modules); GMP, ISO 15839, IEC 62443, IEC 61508/61511, FMI 3
+  remain gaps; OPC UA/Modbus/MQTT remain partial.
+- No IWA/ISO/IEC/OPC Foundation certification. Official BSM1 pass is a
+  deterministic Table 6 gate, not a site calibration.
+- MPC (was 0.0.45) moved to 0.0.46; nalgebra/clarabel/uom not yet imported.
+- No field writes, no production parameter changes; Cutover remains NO-GO.
+- soak-24h-run-020/ untracked and must not be committed.

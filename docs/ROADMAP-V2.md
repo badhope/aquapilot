@@ -2,7 +2,7 @@
 
 > **2026-12-25 方向确认（用户明确）**：AquaPilot 与传统工业软件的核心区别是 **AI 全程自动化**——人只定目标、划边界、接管异常，感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。0.0.41–0.0.47 的落地计划见 `docs/V2-AI-AUTOMATION-PLAN.md`；本文的 V2-3/V2-4 是底座交付，不代表产品终点。
 
-> **2026-12-25 进度**：0.0.41 AI 全程自动化闭环骨架、0.0.42 严格基准/数据体检/自动标定（含 UCI 真实公开数据）、0.0.43 状态估计、软测量与传感器故障降级、**0.0.44 工业标准对齐 I（IWA 模型纠偏、Takács 二沉池、参考 oracle 与标准台账）** 均已完成并通过 release 实机验收，交付说明见 `docs/V2-0.0.41.md`、`docs/V2-0.0.42.md`、`docs/V2-0.0.43.md`、`docs/V2-0.0.44.md`（质量门 `docs/cutover/quality-gate-0.0.42.txt`、`quality-gate-0.0.43.txt`、`quality-gate-0.0.44.txt`）。0.0.44 是“按标准纠偏 + 引进参考 + 明确欠账”，**不是**全部工业标准已达成：机器可读台账 `GET /api/v1/standards/industrial` 为 2 aligned / 7 partial / 6 gap，BSM1 官方仍有 4 行 Table 6 尾端未过、BSM2 缺 9 模块、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍为 gap。原 0.0.44 MPC 顺延为 0.0.45；总册见 `docs/INDUSTRIAL-STANDARDS.md`。Cutover 仍为 NO-GO（24 h soak 未完成、BSM2 非全厂官方对齐、真实数据仅公开历史日均非在运厂实时、人工审批/回归门未实现）。
+> **2026-12-25 进度**：0.0.41–0.0.44 已完成；**0.0.45 BSM1 官方 Table 6 全门控闭合**已完成并通过 release 实机验收（修复 TSS 0.75 换算、X_ND 沉降缩放后，`bsm1-official` 24/24 门控通过、`official_parity=true`、`status=pass`；旧 `bsm1-calibrated` 仍 withdrawn），交付说明 `docs/V2-0.0.45.md`、质量门 `docs/cutover/quality-gate-0.0.45.txt`。标准台账 `GET /api/v1/standards/industrial` 为 **4 aligned / 5 partial / 6 gap**（ASM1、Takács、BSM1、OpenAPI 为 aligned）；仍**不是**全部工业标准/认证：BSM2 缺 9 模块、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 为 gap、OPC UA/Modbus/MQTT partial。原 MPC 顺延为 0.0.46；总册 `docs/INDUSTRIAL-STANDARDS.md`。Cutover 仍 NO-GO（24 h soak 未完成、BSM2 全厂未齐、人工审批/回归门未实现）。
 
 > 决策日期：2026-11-26  
 > 决策：放弃“逐模块 parity 迁移”，旧 Rust 线冻结；v2 从产品规格与领域模型出发，在 `rust-v2/` 新建一套干净实现。  

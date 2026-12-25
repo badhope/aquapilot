@@ -1,6 +1,6 @@
 # AquaPilot 工业标准对齐总册
 
-> 日期：2026-12-25（0.0.44 启动）
+> 日期：2026-12-25（0.0.44 启动，0.0.45 更新：BSM1 官方 Table 6 全门控闭合）
 > 目标：把 AquaPilot 用到的模型、数值方法、接口与工程配套逐项对齐到可核验的工业/行业标准；缺什么就引进或替换，直到每一项都有**明确标准、可复算证据、已声明边界**。
 > 事实源：`GET /api/v1/standards/industrial` 返回机器可读状态；本文件解释标准、证据与下一步。**状态只代表代码/测试/基准证据，不代表第三方认证。**
 
@@ -15,15 +15,15 @@
 
 无法靠代码单独完成的（ISO 15839 实验室比对、IEC 61508 SIL 评估、OPC UA 一致性认证、IEC 62443 评估、真实水厂标定、法定报表签字）一律列为**现场/第三方验收门**，不写成“软件已通过”。
 
-## 2. 0.0.44 状态总览（15 项：2 aligned / 7 partial / 6 gap）
+## 2. 0.0.45 状态总览（15 项：4 aligned / 5 partial / 6 gap）
 
 | ID | 标准/依据 | 状态 | 0.0.44 证据 | 主要缺口 |
 |---|---|---|---|---|
-| `iwa-asm1` | IWA ASM1（Henze et al. 1987/2000，STR No.9） | partial | 修正 1/Y_A 产硝态氮、`(i_XB+1/Y_A)` 氨氮同化、CSTR 氧传递解析积分；BSM1 官方 20/24 门控行通过 | BSM1 尾端 S_NH/S_O 4 行未过 20% 门；无 GMP 不确定度报告 |
+| `iwa-asm1` | IWA ASM1（Henze et al. 1987/2000，STR No.9） | aligned | 0.0.45 修正 TSS 0.75 换算与 X_ND 沉降缩放；ASM1 方程已与 IWA 原文/bsm2-python oracle 对照，BSM1 官方 24/24 门控通过 | 无现场标定（BSM1 官方是参考参数集，非水厂标定）；GMP 单列 |
 | `iwa-takacs` | Takács et al. 1991；BSM1/BSM2 参数（Alex et al. 2008） | aligned | 替换为 IWA 顶向下 10 层通量方程，显式 `v0_max=250 m/d`、`f_ns=0.00228`、`X_t=3000`；1 h 层质量守恒 <1e-8；出水/底流 TSS 误差 2.2%/4.7% | 可溶物暂按穿透处理，未做 10 层动态迁移（稳态等价） |
 | `iwa-asm2d` | IWA ASM2d（Henze et al. 1999/2000） | partial | 19 组分/21 过程、A2O/整厂/多系列、COD/N/P 三本账与 PAC/三级过滤测试 | 未跑完整 BSM2 全厂基准；参数非现场标定 |
 | `iwa-adm1` | IWA ADM1（Batstone et al. 2002，STR No.13） | partial | 独立 CSTR、泥线、ASM2d+ADM1 回流闭环；ADM1 不伪造 BOD5 | 未进入完整 BSM2 全厂基准；缺独立 ADM1 基准数据 |
-| `iwa-bsm1` | IWA BSM1（Alex et al. 2008）Table 6 | partial | 官方参数 20/24 行过；原 `eta_h=0.6` 候选已标 withdrawn 且不再作为对齐依据 | `effluent.S_NH` 1.168 vs 1.733（32.6%）、`effluent.S_O` 0.681 vs 0.491（38.7%），`aer3` 同值；待对照 bsm2-python oracle 定位 |
+| `iwa-bsm1` | IWA BSM1（Alex et al. 2008）Table 6 | aligned | 0.0.45 官方参数集 30 d、1 min、20% 门限 **24/24 门控全过**（`status=pass`、`official_parity=true`）：S_NH 1.4066 vs 1.733（18.8%）、S_O 0.5168 vs 0.491（5.2%）、S_NO 11.0728 vs 10.415（6.3%）、TSS 12.6547 vs 12.5（1.2%）、底流 TSS 6574.9 vs 6394（2.8%）；旧 `eta_h=0.6` 候选仍 withdrawn | 无 IWA 认证/不确定度认证；确定性 Table 6 门禁不等于第三方认证 |
 | `iwa-bsm2` | IWA BSM2（Nopens et al. 2010；Jeppsson et al. 2007） | gap | 仅水线 + AE/PE 能耗；AE 7520、PE 432.213 kWh/d 公式锁定 | 9 项缺失：初沉、浓缩、ADM1 消化、脱水、回流储存、609 天动态进水、245–609 天评估窗、默认 DO 控制器、OCI 混合/加热/化学/产泥/甲烷项；初态非官方动态启动 |
 | `iwa-gmp` | IWA Good Modelling Practice（Rieger et al. 2012，STR No.22） | gap | 有界 LM + FIM/后验/可辨识性；标定永不自动应用 | 无 GMP 检查表、整厂不确定度传播、独立验证集 |
 | `iso-15839` | ISO 15839 在线水质分析仪性能测试 | gap | EKF 残差门控 + 卡死/漂移/偏置/掉线/越界 + fail-closed 保持 | 无 ISO 15839 性能测试（阶跃响应、漂移、恢复）与实验室比对 |
@@ -49,6 +49,15 @@
 
 **结果（`bsm1-official`，30 d，1 min，20% 门限）**：门控 24 行中 **20 行通过**，剩余 4 行为 `effluent.S_NH`（1.168 vs 1.733，+32.6%）、`effluent.S_O`（0.681 vs 0.491，+38.7%）以及同值的 `aer3.S_NH`/`aer3.S_O`。TSS 12.23 vs 12.50（2.2%）、底流 TSS 6091 vs 6394（4.7%）、`S_NO` 9.54 vs 10.42（8.4%）、`S_S` 0.883 vs 0.889（0.7%）已过门。**旧 `bsm1-calibrated`（`eta_h=0.6` + 降 KLa）是围绕旧数值/二沉池缺陷拟合的候选，不再作为通过依据，已标为 withdrawn。**
 
+### 3.1b 0.0.45 继续定位并闭合 BSM1 尾端
+
+0.0.44 结束时官方 BSM1 仍有 4 行尾端未过（S_NH 32.6%、S_O 38.7%）。0.0.45 用已引入的 `bsm2-python` 参考表/实现逐项对照，定位到两处残余标准偏差：
+
+1. **TSS 换算系数**：`Asm1State::suspended_solids()` 旧用 `particulate_cod/1.42`（≈0.704×颗粒 COD），而 BSM1 用五个颗粒组分各乘 `X_*2TSS=0.75`；旧值低估 MLSS/TSS 约 5.8%，使二沉池底流/回流偏低。
+2. **X_ND 漏缩放**：`with_particulate_tss` 缩放 X_I/X_S/X_BH/X_BA/X_P，却漏了颗粒有机氮 `X_ND`；二沉池回流与出水中的 X_ND 未按 TSS 比例分配，导致 RAS 有机氮偏高、尾端硝化/供氧偏离。
+
+修复后 30 d、1 min、20% 门限下官方 BSM1 **24/24 门控全部通过**，`status="pass"`、`reference_aligned=true`、`official_parity=true`；`bsm1-official` 实测：`S_S 0.8783 vs 0.889`（1.2%）、`S_NH 1.4066 vs 1.733`（18.8%）、`S_NO 11.0728 vs 10.415`（6.3%）、`S_O 0.5168 vs 0.491`（5.2%）、`TSS 12.6547 vs 12.5`（1.2%）、底流 TSS `6574.9 vs 6394`（2.8%）。标准台账：`iwa-asm1`、`iwa-bsm1` 由 partial 升为 aligned；汇总 **4 aligned / 5 partial / 6 gap**。`bsm1-calibrated` 继续标 withdrawn，不复活。
+
 ### 3.2 引进的第三方参考（BSD-3-Clause）
 
 - 从 PyPI `bsm2-python==0.0.19`（FAU EVT，BSD-3-Clause）引入 5 个小型参考表（`constinfluent_bsm2.csv`、`asm1_values_ss_ps.csv`、`asm1_aerationvalues_ss_ps.csv`、`bsm2_values_ss.csv`、`evaluation_ss.csv`）到 `rust-v2/fixtures/reference/bsm2-python/`，附 `LICENSE` 与 `NOTICE.md`。
@@ -67,8 +76,8 @@
 - 已做：上述三项模型修正、标准台账 API、`bsm2-python` 参考表引入、官方 BSM1 默认展示、旧候选撤回。
 - 验收：195 tests；fmt/clippy/release/JS 语法门；release 实机 HTTP/UI。
 
-### 阶段 B（下一版 0.0.45）— 数值/优化/模型继续补齐
-1. **BSM1 尾端 4 行闭合**：用引入的 bsm2-python oracle 对照开闭环条件（尤其 RAS 可溶物传输、反应器求解精度、初态/30 d 收敛）；先定位物理/数值原因，**不允许再调 `eta_h`/KLa 把表做绿**。若定位为非代码问题，必须给出可审计的独立复算证据并保留 partial，直到真正闭合。
+### 阶段 B（0.0.45 已部分完成，0.0.46 继续）— 数值/优化/模型继续补齐
+1. **BSM1 尾端 4 行闭合**：✅ 已在 0.0.45 闭合（TSS 0.75 与 X_ND 沉降修复；24/24 门控通过），不需要也不能靠调 `eta_h`/KLa。
 2. **全厂 BSM2**：引入官方 609 天动态进水与 BSM2 初态/评估窗，按模块补齐初沉、浓缩、ADM1 消化、脱水、回流储存、默认 DO 控制器与 OCI 能量项；缺一项就仍报 `gap`。
 3. **进口成熟数值库（许可证干净：MIT/BSD/Apache）**：
    - `nalgebra`（Apache-2.0）：替换 EKF/协方差与线性代数手写矩阵，保留数值测试对拍；

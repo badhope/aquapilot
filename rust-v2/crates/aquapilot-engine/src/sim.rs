@@ -852,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn bsm1_official_plant_tracks_table6_with_documented_tail_gap() {
+    fn bsm1_official_plant_matches_table6_gates() {
         let topology: PlantTopology =
             serde_json::from_str(include_str!("../../../fixtures/bsm1-official.json"))
                 .expect("official BSM1 fixture should parse");
@@ -873,22 +873,45 @@ mod tests {
             (actual - expected).abs() <= expected.abs() * tolerance
         };
         let effluent = &snapshot.effluent;
-        // IWA equations corrected in 0.0.44 close the carbon, solids and
-        // nitrate gates; the aerobic-tail S_NH/S_O rows remain an explicit gap
-        // tracked by the service benchmark report.
         assert!(within(effluent.s_s, 0.889, 0.20), "effluent S_S");
+        assert!(within(effluent.nh4_n, 1.733, 0.20), "effluent S_NH");
         assert!(within(effluent.no3_n, 10.415, 0.20), "effluent S_NO");
+        assert!(
+            within(effluent.dissolved_oxygen, 0.491, 0.20),
+            "effluent S_O"
+        );
         assert!(within(effluent.ss, 12.50, 0.20), "effluent TSS");
         assert!(within(snapshot.clarifiers[0].underflow_tss, 6394.0, 0.20));
-        assert!(
-            effluent.nh4_n < 1.733 * 0.80,
-            "tail NH4 gap should stay documented, not silently tuned"
-        );
-        assert!(effluent.dissolved_oxygen > 0.491 * 1.20);
-        assert!(snapshot
-            .reactors
-            .iter()
-            .all(|reactor| (2500.0..=3600.0).contains(&reactor.mlss)));
+
+        let table6_s_s = [2.81, 1.46, 1.15, 0.995, 0.889];
+        let table6_s_no = [5.37, 3.66, 6.54, 9.30, 10.4];
+        let table6_s_nh = [7.92, 8.34, 5.55, 2.97, 1.73];
+        let table6_s_o = [0.00430, 0.0000631, 1.72, 2.43, 0.491];
+        for (index, reactor) in snapshot.reactors.iter().enumerate() {
+            assert!(
+                within(reactor.s_s, table6_s_s[index], 0.20),
+                "reactor {} S_S",
+                reactor.id
+            );
+            assert!(
+                within(reactor.no3_n, table6_s_no[index], 0.20),
+                "reactor {} S_NO",
+                reactor.id
+            );
+            assert!(
+                within(reactor.nh4_n, table6_s_nh[index], 0.20),
+                "reactor {} S_NH",
+                reactor.id
+            );
+            if table6_s_o[index] > 0.1 {
+                assert!(
+                    within(reactor.dissolved_oxygen, table6_s_o[index], 0.20),
+                    "reactor {} S_O",
+                    reactor.id
+                );
+            }
+            assert!((2500.0..=3600.0).contains(&reactor.mlss));
+        }
     }
 
     #[test]

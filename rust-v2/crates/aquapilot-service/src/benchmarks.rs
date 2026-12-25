@@ -261,7 +261,13 @@ fn bsm1_report(
     }
     if official_parameter_set && !reference_aligned {
         notes.push(
-            "0.0.44 corrected IWA equations (analytic CSTR oxygen integration, 1/Y_A nitrate production, exact Takacs settler). Remaining gaps against Table 6 are the aerobic-tail S_NH/S_O rows; they are reported honestly and not hidden by recalibrating KLa."
+            "Official BSM1 parameter set failed one or more Table 6 gates; failures are reported honestly."
+                .to_owned(),
+        );
+    }
+    if official_parameter_set && reference_aligned {
+        notes.push(
+            "All gated Table 6 rows pass with the official BSM1 parameter set after 0.0.45 IWA alignment (ASM1 stoichiometry, analytic oxygen integration, Takacs settler, X_ND settling and 0.75 TSS conversion)."
                 .to_owned(),
         );
     }
@@ -471,30 +477,29 @@ mod tests {
     }
 
     #[test]
-    fn bsm1_official_is_reported_partial_not_fabricated() {
+    fn bsm1_official_matches_table6_and_closes_every_gate() {
         let report = report("bsm1-official");
         assert!(report.official_parameter_set);
-        assert!(!report.official_parity);
-        assert_eq!(report.reference_aligned, Some(false));
-        // After 0.0.44 IWA corrections the official parameter set closes 20/24
-        // gated rows; the remaining 4 aerobic-tail rows stay visible.
+        assert!(report.official_parity);
+        assert_eq!(report.reference_aligned, Some(true));
+        assert_eq!(report.status, "pass");
         let failed: Vec<&str> = report
             .items
             .iter()
             .filter(|item| item.passed == Some(false))
             .map(|item| item.metric.as_str())
             .collect();
-        assert_eq!(
-            failed,
-            vec!["effluent.S_NH", "effluent.S_O", "aer3.S_NH", "aer3.S_O"]
-        );
+        assert!(failed.is_empty(), "failed rows: {failed:?}");
         let gated = report
             .items
             .iter()
             .filter(|item| item.passed.is_some())
             .count();
         assert_eq!(gated, 24);
-        assert!(!report.notes.is_empty());
+        assert!(report
+            .notes
+            .iter()
+            .any(|note| note.contains("All gated Table 6 rows pass")));
     }
 
     #[test]
