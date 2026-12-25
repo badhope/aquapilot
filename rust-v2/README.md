@@ -2,6 +2,8 @@
 
 这是 AquaPilot 的**新一代实现**，不是旧 TypeScript 仿真内核的逐函数翻译。
 
+**核心定位（2026-12-25 用户明确）**：AquaPilot 与传统工业软件的区别是 **AI 全程自动化**——人只定目标、划边界、接管异常；感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。数值由确定性内核计算，AI 负责调度、解释与闭环协调，所有动作受硬约束、护栏、审计和回滚保护。0.0.41–0.0.47 路线图见 [`../docs/V2-AI-AUTOMATION-PLAN.md`](../docs/V2-AI-AUTOMATION-PLAN.md)。
+
 - 设计原则与阶段计划：`../docs/ROADMAP-V2.md`
 - Clean-room 规则：`../docs/CLEAN-ROOM.md`
 - 旧 `rust/` 已冻结为 v0.11.23 的历史 checkpoint，v2 不读取、不复制它的源码。
