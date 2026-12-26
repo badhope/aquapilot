@@ -32,6 +32,16 @@ pub const XD5: usize = 20;
 
 pub type Bsm2Stream = [f64; 21];
 
+/// Total suspended solids from the five particulate ASM1 fractions using
+/// the BSM2 conversion factors `[X_I, X_S, X_BH, X_BA, X_P]`.
+pub fn bsm2_tss(stream: &Bsm2Stream, factors: &[f64; 5]) -> f64 {
+    factors[0] * stream[XI]
+        + factors[1] * stream[XS]
+        + factors[2] * stream[XBH]
+        + factors[3] * stream[XBA]
+        + factors[4] * stream[XP]
+}
+
 /// Settleable fraction used by the Otterpohl/Freund primary clarifier.
 pub const BSM2_SETTLEABILITY: [f64; 21] = [
     0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
@@ -71,11 +81,7 @@ impl Default for PrimaryClarifierConfig {
 
 impl PrimaryClarifierConfig {
     pub fn tss(&self, stream: &Bsm2Stream) -> f64 {
-        self.tss_factors[0] * stream[XI]
-            + self.tss_factors[1] * stream[XS]
-            + self.tss_factors[2] * stream[XBH]
-            + self.tss_factors[3] * stream[XBA]
-            + self.tss_factors[4] * stream[XP]
+        bsm2_tss(stream, &self.tss_factors)
     }
 }
 
@@ -200,11 +206,7 @@ impl SeparatorConfig {
         }
     }
     pub fn tss(&self, stream: &Bsm2Stream) -> f64 {
-        self.tss_factors[0] * stream[XI]
-            + self.tss_factors[1] * stream[XS]
-            + self.tss_factors[2] * stream[XBH]
-            + self.tss_factors[3] * stream[XBA]
-            + self.tss_factors[4] * stream[XP]
+        bsm2_tss(stream, &self.tss_factors)
     }
 }
 
@@ -286,9 +288,11 @@ impl RecycleStorage {
             let k = inflow_q / self.volume_m3;
             let decay = (-k * dt).exp();
             for i in 0..21 {
-                if i == TSS || i == Q || i == TEMP {
+                if i == Q || i == TEMP {
                     continue;
                 }
+                // BSM2 mixes all 14 aqueous components including TSS; Q is
+                // held at zero inside the tank and assigned on the outlet.
                 self.state[i] = inlet[i] + (self.state[i] - inlet[i]) * decay;
             }
             if self.temperature_mixing {
@@ -304,7 +308,11 @@ impl RecycleStorage {
         self.volume_m3 = next_volume;
         let mut outlet = self.state;
         outlet[Q] = if next_volume > 0.0 { q_out } else { 0.0 };
-        outlet[TEMP] = inlet[TEMP];
+        outlet[TEMP] = if self.temperature_mixing {
+            self.state[TEMP]
+        } else {
+            inlet[TEMP]
+        };
         (outlet, [0.0; 21])
     }
 }
@@ -500,5 +508,49 @@ mod tests {
         ];
         assert_close(&uf, &expected_uf);
         assert_close(&of, &expected_of);
+    }
+    #[test]
+    fn recycle_storage_mixes_tss_and_obeys_capacity_rules() {
+        let mut initial = [0.0; 21];
+        initial[SI] = 140.0;
+        initial[SS] = 260.0;
+        initial[XI] = 360.0;
+        initial[TEMP] = 15.0;
+        initial[TSS] = 200.0;
+        let mut inlet = initial;
+        inlet[SI] = 100.0;
+        inlet[SS] = 100.0;
+        inlet[XI] = 300.0;
+        inlet[TEMP] = 20.0;
+        inlet[Q] = 100.0;
+        inlet[TSS] = 225.0;
+        let mut tank = RecycleStorage::new(160.0, initial, 80.0);
+        tank.temperature_mixing = true;
+        let before_volume = tank.volume_m3;
+        let (outlet, bypass) = tank.step(0.01, &inlet, 100.0);
+        assert!((tank.volume_m3 - before_volume).abs() < 1e-9);
+        assert!(bypass.iter().all(|v| *v == 0.0));
+        assert!((outlet[Q] - 100.0).abs() < 1e-9);
+        // TSS is mixed in the tank (not left stale) and temperature follows
+        // the configured mixing mode rather than being overwritten by inlet.
+        assert!(tank.state[TSS] > 200.0 && tank.state[TSS] < 225.0);
+        assert!(outlet[TEMP] > 15.0 && outlet[TEMP] < 20.0);
+        assert!((outlet[SI] - tank.state[SI]).abs() < 1e-12);
+
+        // Full tank with more inflow than outflow bypasses the excess inflow
+        // unchanged and holds stored inventory constant.
+        tank.volume_m3 = tank.max_volume_m3;
+        let snapshot = tank.state;
+        let (outlet, bypass) = tank.step(0.01, &inlet, 50.0);
+        assert!(outlet.iter().all(|v| *v == 0.0));
+        assert_eq!(bypass, inlet);
+        assert_eq!(tank.state, snapshot);
+
+        // At/below 10% volume the outlet is shut, so stored volume rises.
+        tank.volume_m3 = 16.0;
+        let (outlet, bypass) = tank.step(0.01, &inlet, 100.0);
+        assert_eq!(outlet[Q], 0.0);
+        assert!(bypass.iter().all(|v| *v == 0.0));
+        assert!((tank.volume_m3 - 17.0).abs() < 1e-9);
     }
 }

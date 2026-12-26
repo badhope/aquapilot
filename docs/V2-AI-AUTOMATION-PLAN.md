@@ -189,6 +189,11 @@
 > 交付：`docs/V2-v0.2.3.md`、`docs/cutover/quality-gate-v0.2.3.txt`、截图 `docs/screenshots/v2-ui-audit-v0.2.3-history-replay.png`。把 v0.2.2 的“历史知识只读归档”边界推进为：`autolab` 读取已归集 `decision_history`，历史 `final_controls` 经 `FIELD_MAPPINGS` 互锁安全范围校验后，选记录成本最低的合法可行样本生成 `history_best_replay` 变体，在**当前 ASM2d 全厂重新仿真**并参与排名/Pareto/5 情景策略回归；历史记录仅作对照，不直接采信、不训练模型参数/权重、不写现场。响应新增 `history_context` 与检查 `historical_replay_evaluated`；UI 自动实验卡新增历史上下文行；`scripts/history_replay_e2e.py` release 实测：2 周期闭环产生真实控制变化 → backfill 1 条 → 二次 autolab 5 变体，历史变体重算成本 0.994023（历史记录 0.945966）、排名 #2、Pareto 前沿；226 tests。v0.2.3 自动 Gate 仍 **NO-GO 2/5 PASS**（30 d 六项 + 回滚演练；BSM2/BOD5/24 h FAIL）。**边界**：不是模型训练；`experiment_history` 只计数不重放；24 h soak、BSM2 全厂 9 模块、BOD5 实验室校验、物理 PLC 现场验收、标准认证仍缺。
 
 
+
+### v0.2.6 BSM2 单元内核审计修复与基准缓存 ✅ 已完成（2026-12-26）
+
+> 交付：`docs/V2-v0.2.6.md`、`docs/cutover/quality-gate-v0.2.6.txt`、`docs/cutover/auto-gate-v0.2.6.json`。审计修复 `RecycleStorage` 混合漏 TSS、温度混合模式出口被入流覆盖；抽公共 `bsm2_tss` 去重；`benchmark_reports()` 加 `OnceLock` 缓存；新增回流储存池回归测试。231 tests；Gate 仍 NO-GO（developer 3/5，仅剩 BSM2 全厂动态耦合与 24 h soak；site_owner 0/3 PENDING_SITE_DATA）。
+
 ### v0.2.5 BSM2 单元操作 Rust 内核 ✅ 已完成（2026-12-26）
 
 > 交付：`docs/V2-v0.2.5.md`、`docs/cutover/quality-gate-v0.2.5.txt`、`docs/cutover/auto-gate-v0.2.5.json`。新增 `aquapilot-model/src/bsm2_units.rs`：BSM2 初沉池（Otterpohl/Freund 动态混合+去除率分割）、理想浓缩池/脱水机（7%/28% 底流 TSS、98% 截留）、回流储存池（10%/90% 容量旁通）；初沉/浓缩/脱水 3 项单测逐分量对齐公开 `bsm2-python`/Matlab 参考值。新增 `bsm2-units` 基准（6 条 gated TSS 行，单元级 pass，不冒充全厂；`bsm2-waterline` 仍 partial）。开发者剩余仍为 **BSM2 全厂动态耦合 + 24 h wall-clock soak**；Gate NO-GO，developer 3/5，site_owner 0/3 `PENDING_SITE_DATA`。230 tests。

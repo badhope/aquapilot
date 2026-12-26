@@ -13,6 +13,7 @@ use aquapilot_model::bsm2_units::{
 };
 use aquapilot_model::Asm1Params;
 use serde::Serialize;
+use std::sync::OnceLock;
 
 /// One reference-vs-actual row in a benchmark report.
 #[derive(Debug, Clone, Serialize)]
@@ -531,8 +532,10 @@ pub fn bsm2_units_report() -> BenchmarkReport {
     }
 }
 
-/// All locked benchmark reports (used by the API and CI tests).
-pub fn benchmark_reports() -> Vec<BenchmarkReport> {
+/// Build the locked benchmark reports once. The BSM2 reports are
+/// deterministic simulations (30 d waterline + 200 d unit reference); caching
+/// avoids re-running them on every `GET /api/v1/benchmarks` or standards read.
+fn build_benchmark_reports() -> Vec<BenchmarkReport> {
     vec![
         bsm1_report(
             "bsm1-official",
@@ -551,6 +554,12 @@ pub fn benchmark_reports() -> Vec<BenchmarkReport> {
         bsm2_waterline_report(),
         bsm2_units_report(),
     ]
+}
+
+/// All locked benchmark reports (cached process-wide after first build).
+pub fn benchmark_reports() -> Vec<BenchmarkReport> {
+    static REPORTS: OnceLock<Vec<BenchmarkReport>> = OnceLock::new();
+    REPORTS.get_or_init(build_benchmark_reports).clone()
 }
 
 #[cfg(test)]

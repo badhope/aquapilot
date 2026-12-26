@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.6] — 2026-12-26
+
+### Fixed / Optimized
+
+- 审计修复 `aquapilot-model/src/bsm2_units.rs` 回流储存池 `RecycleStorage`：
+  - 混合方程纳入 TSS（此前跳过 TSS，导致储存池 TSS 不随入流更新，偏离 BSM2 14 个水相组分混合方程）；
+  - `temperature_mixing=true` 时出口温度改用混合后状态（此前被入流温度覆盖）；
+  - 抽出公共 `bsm2_tss` 助手，`PrimaryClarifierConfig` 与 `SeparatorConfig` 不再各自复制 TSS 换算公式；补充容量/旁通/TSS/温度回归测试。
+- `benchmark_reports()` 使用进程级 `OnceLock` 缓存确定性基准（30 天 BSM2 水线与 200 天 BSM2 单元参考模拟），避免直接调用方（测试、标准台账）每次重建；HTTP `/api/v1/benchmarks` 与 `/api/v1/standards/industrial` 既有 handler 缓存不变。
+- 无功能范围扩张：BSM2 全厂动态耦合与 24 h wall-clock soak 仍为开发者待做项；Gate 仍 NO-GO。
+
+### Verification
+
+- `cargo test --workspace` 231 项通过（model 51 / service 171 / engine 8 / worker 1）；fmt/clippy 通过；release `/api/health` version 0.2.6；Gate `docs/cutover/auto-gate-v0.2.6.json` 仍 NO-GO，developer 3/5、site_owner 0/3 PENDING_SITE_DATA。
+
 ## [0.2.5] — 2026-12-26
 
 ### Added

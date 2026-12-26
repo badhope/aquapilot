@@ -1,0 +1,38 @@
+AquaPilot V2 v0.2.6 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.5)
+Baseline: v0.2.5 e141e61 (2026-12-26)
+Scope: audit fixes in BSM2 unit kernel — RecycleStorage mixes TSS and respects temperature_mixing on outlet; shared bsm2_tss helper removes duplicated TSS conversion; benchmark_reports() process-wide OnceLock cache for deterministic BSM2 waterline + unit-reference simulations; recycle-storage regression test; Cargo 0.2.6.
+
+Source checks
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (231 passed)
+  - engine: 8 passed
+  - model: 51 passed (+1 recycle-storage regression test)
+  - service lib: 171 passed
+  - worker: 1 passed
+- python3 -m py_compile scripts/cutover_gate_v3.py: PASS
+- No HTTP path, request/response shape, or UI changes; AUTH_READ_PATHS remains 39.
+- HTTP caching behavior unchanged (handler already had OnceLock<Value>); benchmark_reports() cache avoids repeated 30 d/200 d simulation work for direct callers (tests/standards). Measured first /api/v1/benchmarks request 0.311 s and subsequent cached requests ~0.001 s (same as v0.2.5; no API-latency claim).
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 30,222,272 bytes
+- mtime: 2026-12-26 16:46 (long-iso)
+- sha256: 2d858428718caca1c1de070f3865fcb8926ef52ccab4e49f246ba943e5f823fe
+- version reported by /api/health: 0.2.6
+
+Cutover gate (docs/cutover/auto-gate-v0.2.6.json)
+- Generated from v0.2.6 release /api/v1/benchmarks + /api/v1/standards/industrial snapshots and current evidence by scripts/cutover_gate_v3.py; no hand-edited verdict.
+- schema aquapilot.cutover.auto_gate.v1; verdict NO-GO; cutover_approved=false; software_capability_ready=false; site_acceptance_ready=false.
+- passed_items=3, failed_items=5; pass_ids=[bod5_model_evidence, thirty_day_cod_ss_tp, rollback_drill]; fail_ids=[bsm2_full_plant, bod5_lab_validation, soak_24h, physical_field_commissioning, standards_certification].
+- Developer-owned (5): bsm2_full_plant FAIL (bsm2-waterline partial, official_parity=false, scope_complete=false, 9 missing full-plant items); bod5_model_evidence PASS (model proxy only); thirty_day_cod_ss_tp PASS; soak_24h FAIL (no docs/soak-24h-summary.json; real 24 h wall-clock not run); rollback_drill PASS. developer_passed=3/5, developer_pending_ids=[bsm2_full_plant, soak_24h], developer_ready=false.
+- Site-owner/third-party (3): bod5_lab_validation, physical_field_commissioning, standards_certification all PENDING_SITE_DATA; site_owner_passed=0/3, site_owner_ready=false.
+
+Honest boundary
+- This is an audit/optimization patch, not BSM2 full-plant completion. Primary clarifier/thickener/dewatering/storage unit models exist and pass public unit-reference checks; full-plant dynamic coupling, ADM1/storage coupling, 609-day dynamic influent / 245-609 day window, default DO controllers and complete OCI remain missing.
+- Remaining developer work: BSM2 full-plant dynamic coupling (public/official reference, no customer data) and real 24 h wall-clock soak (long-lived environment, no customer data).
+- Operator/third-party data/hardware/certification remain PENDING_SITE_DATA and are not developer deliverables; never fabricate same-plant lab data or claim loopback as physical PLC proof.
+- Untracked soak-24h-run-020/ and soak-24h-run-030/ runtime dirs must not be committed.

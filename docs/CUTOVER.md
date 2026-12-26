@@ -218,3 +218,9 @@
 
 - 新增 `aquapilot-model/src/bsm2_units.rs`：BSM2 21 分量流布局下的初沉池（Otterpohl/Freund 动态混合 + 去除率分割）、理想浓缩池/脱水机（7%/28% 底流 TSS、98% 截留）、回流储存池（10%/90% 容量旁通）；单测对公开 `bsm2-python 0.0.19`/Matlab 参考值逐分量通过。
 - 新增 `bsm2-units` 基准报告（6 条 gated TSS 行，单元级 `status=pass` / `reference_aligned=true`；`official_parity=false`、`scope_complete=false`）。不改变 `bsm2-waterline` 的 partial 结论与 Gate 判定：`bsm2_full_plant` 仍 FAIL（尚未完成全厂动态耦合、ADM1/储存耦合、609 天动态进水、245–609 评估窗、默认 DO 控制器、完整 OCI），`soak_24h` 仍 FAIL，生产 verdict NO-GO（developer 3/5，site_owner 0/3 PENDING_SITE_DATA）；详见 `docs/V2-v0.2.5.md`、`docs/cutover/auto-gate-v0.2.5.json`。
+
+## 4.26 v0.2.6 增量（BSM2 单元内核审计修复 + 基准缓存；生产 Cutover 仍 NO-GO）
+
+- 修复 `aquapilot-model/src/bsm2_units.rs` 回流储存池：混合方程纳入 TSS（BSM2 14 个水相组分）、`temperature_mixing=true` 出口使用混合温度；抽取公共 `bsm2_tss` 去重并新增回归测试。
+- `benchmark_reports()` 使用进程级 `OnceLock` 缓存确定性基准报告，减少直接调用方（测试/标准台账）重复运行 30 d 水线与 200 d 单元参考模拟；HTTP 既有响应缓存不变。
+- 未改变被审计的 BSM2 全厂/24 h 状态：`bsm2_full_plant` 仍 FAIL（`bsm2-waterline` partial、9 项缺项）、`soak_24h` 仍 FAIL、site_owner 0/3 `PENDING_SITE_DATA`，生产 verdict 仍 NO-GO；详见 `docs/V2-v0.2.6.md`、`docs/cutover/auto-gate-v0.2.6.json`。
