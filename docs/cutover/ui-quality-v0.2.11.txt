@@ -1,0 +1,51 @@
+AquaPilot V2 v0.2.11 — real WebGL/PBR 3D digital twin quality gate
+Date: 2026-12-27 (UTC+8)
+
+Scope
+- UI release: replace the v0.2.10 Canvas 2D perspective 3D shell with a real Three.js r160 WebGL/PBR 3D twin, maximally matching the 5 confirmed concept boards.
+- All v0.2.10 live bindings, DOM hooks, click/edit linkages, role gates and API calls are preserved. No backend API / simulation kernel / AI automation / field safety boundary changes.
+- Cutover status unchanged: site_owner 0/3 PENDING_SITE_DATA, production Cutover NO-GO.
+
+Build
+- Cargo workspace version: 0.2.11 (Cargo.toml + Cargo.lock bumped; HTML version marker v0.2.11)
+- Release binary: rust-v2/target/release/aquapilot-v2 (32,179,296 bytes, 2026-12-27 01:58:38 +0800)
+- sha256: e920679c3dfed01aa6260e22bf9c6f48d40ab26cd0dab37095fd8b6389bcfd3d
+- Release /api/health version: 0.2.11; served HTML 1,274,772 bytes, 3 inline script blocks
+- Third-party: Three.js r160 MIT inlined offline (681,976 chars vendor block); license at rust-v2/crates/aquapilot-service/web/THREE-LICENSE.txt
+
+Gates
+- cargo fmt --all -- --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS — 235 passed (engine 8, model 51, service 175, worker 1; 0 failed)
+- Inline JS syntax (node --check, 3 script blocks): PASS (253,281 / 681,976 / 151,040 chars)
+- Static DOM IDs: 243 IDs, 243 unique, 0 duplicates
+- Playwright acceptance (Chromium headless + SwiftShader WebGL, real release server 18096, fresh seeded SQLite DB):
+  - Desktop 1600x950: 8/8 tabs visible, scrollWidth == innerWidth == 1600, console/page errors 0
+  - Mobile 390x844 DPR2 touch: 8/8 tabs visible, scrollWidth == innerWidth == 390 (after interactions), console/page errors 0
+  - Hero 3D PBR plant: 5 glass tanks with water shader/bubbles, circular clarifier with rotating scraper bridge, pumps/pipes/valves/dosing tank, industrial backdrop; live binding #twin-live reads flow 1000 m3/h, avg DO 2.00, sum KLa 24 h-1
+  - Hero 3D click: 好氧池 1 selected → inspect shows 2000 m3 / 20.0 C / KLa 8 / DO 2.00 → 去工艺编排编辑 → #topology + inspector h2 好氧池 1 + readout linked
+  - Topology 3D: cylindrical glass reactors + pipework; canvas click 厌氧池 → 缺氧池; inspector and #topology-readout updated; 6 pickables (5 reactors + clarifier)
+  - Results 3D holo-vessel: real experiment succeeded; readout COD 16.3 / NH4-N 2.77 / TN 16.5 / TP 0.15; TN 16.47 > 15 → TN column red + tag "3D · 超标预警 · 已同步"
+  - AI orbit 3D: plasma shader orb + 3 metal/neon rotating rings + 8 billboard stage cards + pedestal; 2-cycle run replay tag "回放 · 第 2 周期 · 已完成"; 05 护栏 BLOCKED / 08 复盘 告警; click 02 估计 stage card → caption selected + .ai-step-focus count=1
+  - EKF crystal 3D: 6 sensor beacons; compound fault degraded; 3 faulty beacons red (cod/do/nh4_n); tag "3D · EKF · DEGRADED"; readout 数据质量 32.0/100 · 故障 3 · 估计置信 high 87% · 自动执行 已阻止; click DO node → pinned readout
+  - Benchmark pillars 3D: 5 glass columns; 5 reports loaded 3 pass / 2 partial / 0 fail; tag "3D · VERIFY · 3/5 通过"; click pillar → BSM1 Table 6 official parameter set 24/24 gates; default and mobile labels verified fully inside strip (mobile compact 1-line title+percentage labels)
+  - Pareto chamber 3D: seeded study 3 variants × 1 replicate × 0.1 d, objectives effluent.cod + effluent.ss → completed 3/3, Pareto 3; real 3D scatter + Pareto ridge + axes; click projected scatter point → readout 变体 do-3.5 · Pareto 前沿 | COD 16.35 | SS 2.37 | TN 16.47 (overlapping do-2.5 line-of-sight selects front-most do-3.5)
+  - Gateway mesh 3D: glass core + 3 protocol satellite nodes + PLC; MOCK 3/3 connected (opcua 3 / modbus 5 / mqtt 3); policy simulation; emergency_stop false; click OPC UA node → readout OPC UA 已连接 · 3 点
+  - Mobile touch: tap 缺氧池 → inspect → edit link → #topology + inspector 缺氧池; WebGL scenes render at DPR2; drag touch-action pan-y leaves vertical page scroll intact
+  - Labels: DOM overlay projection with collision avoidance and viewport clamping; mobile verified 0 labels out of bounds across results/topology/est/gateway/bench; desktop hero labels all inside and anchored above tanks
+
+Known boundaries (unchanged, not regressions)
+- PBR 3D requires WebGL2 (Three.js r160); the 3D layer is isolated in its own script and any WebGL failure does not block the main console forms/APIs. All controls and business panels remain fully usable without canvas hit-testing.
+- Verified visually in headless Chromium + SwiftShader software WebGL; real-GPU browsers render faster and were not benchmarked here. Initial shader compilation may take a few seconds on software WebGL.
+- Procedural materials/environment (no external HDR/texture assets) keep the single-file offline console; visual result is a faithful PBR interpretation of the 5 concept boards, not pixel-identical offline renders.
+- 3D scene clicks are shortcuts into existing business UI/API; no new write path bypasses role gates, safety envelopes or audit chain.
+- EKF benchmark remains ASM1 CSTR single-tank observer evidence, not a full-plant ASM2d observer.
+- BOD5 lab validation, physical field commissioning and third-party certification remain PENDING_SITE_DATA (site owner / third party); production Cutover remains NO-GO.
+
+Artifacts
+- docs/V2-v0.2.11.md
+- docs/cutover/ui-acceptance-v0.2.11.json
+- docs/cutover/ui-quality-v0.2.11.txt
+- docs/screenshots/v2-ui-v0.2.11-desktop-*.png (11)
+- docs/screenshots/v2-ui-v0.2.11-mobile-*.png (8)
+- rust-v2/crates/aquapilot-service/web/THREE-LICENSE.txt

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.11] — 2026-12-27
+
+### Changed / Added
+
+- **Real WebGL/PBR 3D digital twin**: replaced the Canvas 2D perspective shell with a real Three.js r160 WebGL2/PBR renderer, maximally matching the 5 confirmed concept boards: glass reaction tanks + custom water shader/bubbles, metal flanged pipes/pumps/valves/dosing tank/filter columns, circular secondary clarifier with rotating scraper bridge, industrial backdrop/light towers/dust, wet reflective floor, restrained UnrealBloom; AI plasma orb + 3 metal/neon rotating rings + 8 billboard stage cards + pedestal; effluent holo-vessel with 4 glow liquid columns (TN over-limit red); EKF prism crystal + 6 sensor beacons; 5 glass benchmark columns; Pareto glass chamber with real 3D scatter/Pareto ridge; gateway glass cube + OPC UA/Modbus/MQTT satellites + PLC.
+- **Offline single-file vendor**: Three.js r160 (MIT) + EffectComposer/RenderPass/UnrealBloomPass/OutputPass bundled with esbuild into an inline vendor script block (681,976 chars); license at `rust-v2/crates/aquapilot-service/web/THREE-LICENSE.txt`; single shared WebGLRenderer with ACES tone mapping, PCF shadows and procedural PMREM environment.
+- **Preserved v0.2.10 binding & interaction**: all DOM hooks/readouts, live plant/effluent/AI/EKF/benchmark/Pareto/gateway data bindings, raycast click → `__aquapilotBridge.select/edit`, PC/mobile drag rotate + wheel zoom, AI stage-card click → `.ai-step-focus`, hero tank → `#topology` inspector jump; no new write paths. Added read-only `window.__aquapilot3d = { scenes, GL, list }` for acceptance.
+- **Labels & mobile**: DOM label overlay with collision avoidance and viewport clamping; mobile labels avoid the title copy block, keep all labels inside the strip, AI stage cards collapse to numbered dots, benchmark labels compact to one-line title + percentage; 3 inline scripts / 243 unique static IDs; zero overflow on desktop 1600×950 and mobile 390×844 across all 8 tabs.
+- Evidence: `docs/V2-v0.2.11.md`, `docs/cutover/ui-acceptance-v0.2.11.json`, `docs/cutover/ui-quality-v0.2.11.txt`, 11 desktop + 8 mobile screenshots under `docs/screenshots/v2-ui-v0.2.11-*.png`.
+
+### Verification
+
+- `cargo test --workspace` 235 passed; fmt/clippy/JS syntax (3 blocks) pass; release `/api/health` version `0.2.11`, sha256 `e920679c3dfed01aa6260e22bf9c6f48d40ab26cd0dab37095fd8b6389bcfd3d`, 32,179,296 bytes; Playwright release acceptance: desktop 1600×950 and mobile 390×844 8/8 tabs zero overflow, zero console errors; all 8 scene data bindings + click/drag/edit interactions verified; labels verified inside strips; Cutover boundary unchanged (site_owner 0/3 `PENDING_SITE_DATA`, production NO-GO).
+
 ## [0.2.10] — 2026-12-26
 
 ### Changed / Added

@@ -1,0 +1,359 @@
+{
+  "version": "0.2.11",
+  "binary": {
+    "sha256": "e920679c3dfed01aa6260e22bf9c6f48d40ab26cd0dab37095fd8b6389bcfd3d",
+    "bytes": 32179296,
+    "built_at": "2026-12-27 01:58:38 +0800",
+    "health_version": "0.2.11"
+  },
+  "scope": "UI-only WebGL/PBR visual upgrade (Three.js r160 + EffectComposer/UnrealBloom inlined, offline single HTML); no backend API / simulation kernel / AI automation / field safety boundary changes",
+  "desktop": {
+    "tabs": {
+      "run": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "results": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "ai": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "bench": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "est": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "studies": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "topology": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      }
+    },
+    "consoleErrors": [],
+    "hero": {
+      "live": "进水 | 1000 m³/h | 平均 DO | 2.00 mg/L | ΣKLa | 24 h⁻¹ | 出水 | 待实验",
+      "inspect": "实时数字孪生 · 进水 1000 m³/h · 平均 DO 2.00 mg/L · ΣKLa 24 h⁻¹ · 点击池体查看/编辑",
+      "modelTag": "PAC + 三级过滤",
+      "picked": {
+        "kind": "reactor",
+        "index": 2,
+        "title": "好氧池 1",
+        "unitId": "aerobic-1"
+      },
+      "selectedInspect": "好氧池 1 · 硝化 · 吸磷 · DO 2.0 · KLa 8 | 池容 2000 m³ · 20.0 °C · KLa 8 h⁻¹ · DO 2.00 mg/L | 去工艺编排编辑 →",
+      "editLink": {
+        "hash": "#topology",
+        "inspectorH2": "好氧池 1",
+        "topoReadout": "单元 5 | 模型 ASM2d 整厂 | 已选 好氧池 1 · 已联动下方参数"
+      }
+    },
+    "topology": {
+      "canvasClick": {
+        "from": "厌氧池",
+        "to": "缺氧池",
+        "pick": {
+          "kind": "reactor",
+          "index": 1,
+          "title": "缺氧池",
+          "unitId": "anoxic"
+        },
+        "readout": "单元 5 | 模型 ASM2d 整厂 | 已选 缺氧池 · 已联动下方参数"
+      },
+      "before": "厌氧池",
+      "pickableTitles": [
+        "厌氧池",
+        "缺氧池",
+        "好氧池 1",
+        "好氧池 2",
+        "好氧池 3",
+        "二沉池"
+      ]
+    },
+    "experiment": {
+      "tag": "3D · 超标预警 · 已同步",
+      "readout": "COD 16.3 | NH₄-N 2.77 | TN 16.5 | TP 0.15",
+      "state": {
+        "status": "succeeded",
+        "effluent": {
+          "alkalinity": 232.1680153221183,
+          "bod5_mg_l": 1.0735109030971224,
+          "cod": 16.346146332679325,
+          "do": 1.7956714210655265,
+          "flow_m3_h": 980,
+          "nh4_n": 2.7705465082694474,
+          "no3_n": 13.379105342828561,
+          "po4_p": 0.012050341082989559,
+          "s_s": 2.7031372703139,
+          "ss": 2.3747276758920566,
+          "tn": 16.470085002199088,
+          "tp": 0.1451422957493193
+        },
+        "id": "ac282b37-47dd-4c8a-b097-c666db03d317"
+      }
+    },
+    "ai": {
+      "status": "succeeded",
+      "tag": "回放 · 第 2 周期 · 已完成",
+      "caption": "08 · 复盘 / REVIEW · 回放 · 告警归集证据、自动实验、策略回归门与知识沉淀。",
+      "click": {
+        "caption": "02 · 估计 / ESTIMATE · 已选阶段 · 已完成EKF 估计隐藏状态与难测组分，给出置信区间。",
+        "focusCount": 1,
+        "focusedText": "2\n估计\n完成\n估计：EKF-ASM1-CSTR 收敛，数据质量 100.0，后验不确定度 15.300%，隐藏状态误差 16.59%%，自动执行门槛通过\n方法：EKF-ASM1-CSTR · 数据质量 100.0/100 · 不确定度 15.300% · 隐藏状态误差 16.59% · 自动执行门槛通过\n查看证据 JSON"
+      }
+    },
+    "bench": {
+      "tag": "3D · VERIFY · 3/5 通过",
+      "readout": "版本 v0.2.11 | 通过 3 | 部分 2 | 未过 0",
+      "reportCount": 5,
+      "click": {
+        "pick": {
+          "kind": "report",
+          "index": 0,
+          "reportId": "bsm1-official"
+        },
+        "text": "BSM1 Table 6 — official parameter set pass · 24/24 门通过 | 点击其他柱体切换报告"
+      }
+    },
+    "est": {
+      "tag": "3D · EKF · DEGRADED",
+      "readout": "数据质量 32.0/100 | 故障 3 | 估计置信 high 87% | 自动执行 已阻止",
+      "summary": {
+        "auto_execution_allowed": false,
+        "ci95_coverage_overall": 0.8251028806584362,
+        "confidence": 0.873,
+        "confidence_level": "high",
+        "critical_fault_count": 3,
+        "data_quality_score": 32,
+        "degraded": true,
+        "duration_min": 1440,
+        "fault_count": 3,
+        "faulty_sensors": [
+          "cod",
+          "do",
+          "nh4_n"
+        ],
+        "field_write": false,
+        "hidden_state_within_threshold": true,
+        "max_hidden_state_error_pct": 12.673597291817337,
+        "method": "EKF-ASM1-CSTR",
+        "sample_every_min": 15,
+        "samples": 97,
+        "scenario": "compound",
+        "scenario_label": "复合故障（DO 卡死 + NH4 漂移 + COD 掉线）",
+        "simulation_only": true,
+        "uncertainty_pct": 12.7
+      },
+      "click": {
+        "pick": {
+          "kind": "sensor",
+          "sensor": "do",
+          "index": 0,
+          "title": "DO · 卡死",
+          "note": "当前状态：卡死 · 溶解氧"
+        },
+        "text": "DO · 卡死 卡死 · 溶解氧 | 点击其他节点切换 · 拖动旋转 3D"
+      }
+    },
+    "studies": {
+      "detailId": "ce200d08-5430-4a53-b8cc-8a7edd8fc8cc",
+      "status": "succeeded",
+      "aggregate": {
+        "completed": 3,
+        "total": 3,
+        "variants": 3,
+        "pareto": 3,
+        "objectives": [
+          {
+            "direction": "min",
+            "metric": "effluent.cod"
+          },
+          {
+            "direction": "min",
+            "metric": "effluent.ss"
+          }
+        ]
+      },
+      "tag": "3D · PARETO · LIVE",
+      "readout": "当前研究 v0.2.11 WebGL Pareto 验收 | 变体 3 | Pareto 3 | 完成 3/3",
+      "click": {
+        "pick": {
+          "kind": "point",
+          "index": 1,
+          "title": "do-2.5"
+        },
+        "text": "变体 do-3.5 · Pareto 前沿 | COD | 16.35 | SS | 2.37 | TN | 16.47"
+      }
+    },
+    "gateway": {
+      "tag": "3D · GATEWAY · MOCK",
+      "readout": "模式 MOCK | 已连接 3/3 | 策略 仅仿真 | 急停 正常",
+      "adapters": [
+        {
+          "kind": "opcua",
+          "points": 3,
+          "connected": true,
+          "simulated": true
+        },
+        {
+          "kind": "modbus",
+          "points": 5,
+          "connected": true,
+          "simulated": true
+        },
+        {
+          "kind": "mqtt",
+          "points": 3,
+          "connected": true,
+          "simulated": true
+        }
+      ],
+      "field": {
+        "policy": "simulation",
+        "emergency_stop": false
+      },
+      "click": {
+        "pick": {
+          "kind": "protocol",
+          "index": 0,
+          "protocol": "opcua",
+          "title": "OPC UA",
+          "note": "已连接 · 3 点"
+        },
+        "text": "OPC UA 已连接 · 3 点"
+      }
+    },
+    "headline": "Three.js r160 WebGL/PBR 3D twin upgrade — real glass tanks, water shader, pipes/pumps, rotating clarifier, AI orb/rings, holo-vessel, EKF crystal, benchmark pillars, Pareto chamber, gateway mesh; all v0.2.10 live bindings & click interactions preserved"
+  },
+  "mobile": {
+    "tabs": {
+      "run": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "results": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "topology": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "studies": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "ai": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "est": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "bench": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      }
+    },
+    "consoleErrors": [],
+    "run": {
+      "sw": 390,
+      "iw": 390,
+      "liveDisplay": "none",
+      "inspect": "实时数字孪生 · 进水 1000 m³/h · 平均 DO 2.00 mg/L · ΣKLa 24 h⁻¹ · 点击池体查看/编辑",
+      "tap": {
+        "pick": {
+          "kind": "reactor",
+          "index": 1,
+          "title": "缺氧池",
+          "unitId": "anoxic"
+        },
+        "inspect": "缺氧池 · 反硝化脱氮 · DO 0.0 | 池容 4000 m³ · 20.0 °C · KLa 0 h⁻¹ · DO 0.00 mg/L | 去工艺编排编辑 →"
+      },
+      "tapSelected": true,
+      "editLink": {
+        "hash": "#topology",
+        "inspectorH2": "缺氧池",
+        "sw": 390
+      }
+    },
+    "results": {
+      "tag": "3D · 超标预警 · 已同步",
+      "readout": "COD 16.3 | NH₄-N 2.77 | TN 16.5 | TP 0.15"
+    },
+    "studies": {
+      "tag": "3D · PARETO · LIVE",
+      "readout": "当前研究 v0.2.11 WebGL Pareto 验收 | 变体 3 | Pareto 3 | 完成 3/3"
+    },
+    "ai": {
+      "tag": "回放 · 第 2 周期 · 已完成",
+      "caption": "08 · 复盘 / REVIEW · 回放 · 告警归集证据、自动实验、策略回归门与知识沉淀。"
+    },
+    "est": {
+      "tag": "3D · EKF · DEGRADED",
+      "readout": "数据质量 32.0/100 | 故障 3 | 估计置信 high 87% | 自动执行 已阻止"
+    },
+    "bench": {
+      "tag": "3D · VERIFY · 3/5 通过",
+      "readout": "版本 v0.2.11 | 通过 3 | 部分 2 | 未过 0"
+    },
+    "gateway": {
+      "tag": "3D · GATEWAY · MOCK",
+      "readout": "模式 MOCK | 已连接 3/3 | 策略 仅仿真 | 急停 正常"
+    }
+  },
+  "checks": {
+    "rendering": "WebGL2 via Three.js r160 (MIT) single shared WebGLRenderer, ACES tone mapping, PCF shadows, procedural PMREM environment, custom water shader, UnrealBloom (strength 0.3 / radius 0.45 / threshold 1.0); Three.js r160 vendor bundled offline and inlined as 2nd script block",
+    "scriptBlocks": "3 inline scripts (main console / Three.js r160 vendor / WebGL 3D layer); node --check all PASS",
+    "staticIds": "243 static IDs, 243 unique, 0 duplicates",
+    "desktopOverflow": "8/8 tabs scrollWidth == innerWidth == 1600 and visible",
+    "mobileOverflow": "8/8 tabs scrollWidth == innerWidth == 390 (after interactions) and visible",
+    "consolePageErrors": 0,
+    "heroLive": "flow 1000 m3/h / avg DO 2.00 mg/L / sum KLa 24 h-1 / effluent pending",
+    "heroTankToEditor": "3D click 好氧池 1 (reactor:2) -> inspect with DO/KLa/volume/temperature -> 去工艺编排编辑 -> #topology + inspector h2 好氧池 1 + readout 单元 5 / 模型 ASM2d 整厂 / 已选 好氧池 1 · 已联动下方参数",
+    "topologyCanvasClick": "fresh #topology release check: click 缺氧池 pillar -> inspector 厌氧池 → 缺氧池, readout 已选 缺氧池 · 已联动下方参数 (all 6 pickables: 5 reactors + clarifier)",
+    "experiment2h": "latest experiment succeeded; readout COD 16.3 / NH4-N 2.77 / TN 16.5 / TP 0.15; TN 16.47 > 15 -> 3D holo-vessel TN column red + tag 3D · 超标预警 · 已同步",
+    "aiReplay": "2-cycle run succeeded; tag 回放 · 第 2 周期 · 已完成; stage 05 护栏 BLOCKED / 08 复盘 告警; click 02 估计 stage card -> caption selected + .ai-step-focus count=1",
+    "ekfCompound": "compound fault degraded; faults 3 (cod, do, nh4_n); data quality 32.0/100; confidence 0.873; auto_execution_allowed false; 3D red crystal + 3 faulty beacons; click DO sensor node -> pinned readout DO · 卡死 卡死 · 溶解氧",
+    "bench": "5 reports 3 pass / 2 partial / 0 fail; tag 3D · VERIFY · 3/5 通过; click pillar -> BSM1 Table 6 official parameter set 24/24 gates; all 5 labels inside strip (desktop & mobile, mobile compact 1-line labels)",
+    "studies": "study 3 variants x 1 replicate x 0.1 d, 2 objectives (effluent.cod, effluent.ss) -> 3/3 completed, Pareto 3; 3 real 3D scatter points + Pareto ridge; click point (projected do-2.5, front-most overlapping point is do-3.5) -> readout 变体 do-3.5 · Pareto 前沿 | COD 16.35 | SS 2.37 | TN 16.47",
+    "gateway": "MOCK adapters 3/3 connected (opcua 3 / modbus 5 / mqtt 3); policy simulation; emergency_stop false; click OPC UA node -> readout OPC UA 已连接 · 3 点",
+    "mobileTap": "390x844 DPR2 touch: tap reactor:1 缺氧池 -> inspect 缺氧池 · 反硝化脱氮 · DO 0.0 / 池容 4000 m³ / 20.0 °C / KLa 0 h⁻¹ -> 去工艺编排编辑 -> #topology + inspector h2 缺氧池; run labels limited to 出水/二沉池/进水, selected tank label shown",
+    "labels": "DOM label overlay with collision avoidance; mobile clamping keeps every label inside the 3D strip (verified 0 out-of-bounds in results/topology/est/gw/bench; bench labels compacted to title+percentage)",
+    "interactionModel": "drag rotate / wheel zoom on desktop; horizontal/touch drag with touch-action pan-y on mobile; 3D raycast pick mapped through existing __aquapilotBridge.select/edit; no new write paths",
+    "cutover": "unchanged: site_owner 0/3 PENDING_SITE_DATA; production Cutover NO-GO"
+  }
+}
