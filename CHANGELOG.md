@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.10] — 2026-12-26
+
+### Changed / Added
+
+- **Live-bound 3D digital twin**: the 8 Canvas 2D scenes now read real console state through a read-only `window.__aquapilotBridge` and sync DOM readouts every 450 ms: hero plant reactors (names/DO/KLa/volume/temperature/flow/bubbles), effluent holo-vessel (real experiment values + limit-exceeded coral warning), topology 3D (click a tank to select it and scroll to `#inspector`), Pareto scatter (real `studyDetail.aggregate` variants/objectives/pareto, duplicate-point nudge, label collision avoidance, clickable variant metrics), AI orbit (per-cycle step statuses, LIVE/replay labels, click → `.ai-step-focus` on the corresponding step), EKF sensor guard (real `sensor_health` nodes + degraded readout), benchmark pillars (real report gates, click opens matching `.bench-card`), gateway mesh (adapter connections/points, emergency-stop state, click readout).
+- **Hero tank → parameter editor**: clicking a tank shows its real DO/KLa/volume/temperature and adds a「去工艺编排编辑 →」button that switches to `#topology`, selects the same reactor and scrolls the inspector into view (desktop + mobile).
+- **AI tab auto-load fix**: `switchTab("ai")` now calls `loadAiCycles()` instead of `loadAiCycles({quiet:true})`, so opening the AI tab by navigation loads the latest cycle detail and the 3D orbit is live (previously only direct `#ai` boot did); updated the markup consistency test accordingly.
+- **Mobile/layout polish**: compact 2×2 live stats on the hero, hidden on ≤820px; evicted overlapping active-tank inline tag (values stay in the inspect panel); `#twin-inspect` truncates long lines on mobile; all 8 tabs measured at 390px without horizontal overflow.
+- Evidence: `docs/V2-v0.2.10.md`, `docs/cutover/ui-acceptance-v0.2.10.json`, `docs/cutover/ui-quality-v0.2.10.txt`, 11 desktop + 8 mobile screenshots under `docs/screenshots/v2-ui-v0.2.10-*.png`.
+
+### Verification
+
+- `cargo test --workspace` 235 passed; fmt/clippy/JS syntax pass; release `/api/health` version `0.2.10`, sha256 `5c2b52d9ded704e0325b5fb174d0d95a9486b46adedd6d036ad6a6dcbf87bcb9`; Playwright acceptance on real release server: desktop 1600×950 8/8 tabs and mobile 390×844 8/8 tabs zero overflow, zero console errors, all live-binding/click interactions verified; Cutover boundary unchanged (site_owner 0/3 `PENDING_SITE_DATA`, production NO-GO).
+
 ## [0.2.9] — 2026-12-26
 
 ### Changed / Added

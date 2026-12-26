@@ -6381,7 +6381,9 @@ mod tests {
         assert!(html.contains("function aiActionText("));
         assert!(html.contains("function aiStageLabel("));
         assert!(html.contains("function aiStepStatusLabel("));
-        assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles({quiet: true});"));
+        // v0.2.10: switching to the AI tab must auto-load the latest cycle detail so the
+        // live 3D orbit binds stage statuses without requiring a manual cycle click.
+        assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles();"));
         assert!(html.contains("if (state.tab === \"ai\") loadAiCycles();"));
         assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
         assert!(html.contains("默认跟随现场策略（默认仿真，不写现场）"));

@@ -1,0 +1,45 @@
+AquaPilot V2 v0.2.10 — live-bound digital twin 3D layer quality gate
+Date: 2026-12-26 (UTC+8)
+
+Scope
+- UI release: replace the explain-only v0.2.9 3D scenes with a live state-bound, clickable digital twin layer.
+- One main-console bug fix: switching to the AI tab now auto-loads the latest cycle detail (previously only direct #ai load did), so the 3D orbit is live after navigation too.
+- No backend API / simulation kernel / AI automation / field safety boundary changes.
+- Cutover status unchanged from v0.2.8/v0.2.9: site_owner 0/3 PENDING_SITE_DATA, production Cutover NO-GO.
+
+Build
+- Cargo workspace version: 0.2.10 (Cargo.toml + Cargo.lock bumped)
+- Release binary: rust-v2/target/release/aquapilot-v2 (31,439,048 bytes, 2026-12-26 23:02:45 +0800)
+- sha256: 5c2b52d9ded704e0325b5fb174d0d95a9486b46adedd6d036ad6a6dcbf87bcb9
+- Fresh-DB release /api/health: ok=true, version=0.2.10
+
+Gates
+- cargo fmt --all -- --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS — 235 passed (engine 8, model 51, service 175, worker 1; 0 failed)
+- Inline JS syntax (node --check, 2 script blocks): PASS
+- Playwright acceptance (Chromium headless, real release server, fresh SQLite DB):
+  - Desktop 1600x950: 8/8 tabs visible, scrollWidth == innerWidth == 1600, console/page errors 0
+  - Mobile 390x844 DPR2 touch: 8/8 tabs scrollWidth == innerWidth == 390 (initial + after interactions), console/page errors 0
+  - Hero 3D live binding: #twin-live reads flow 1000 m3/h, avg DO 2.00 mg/L, sum KLa 24 h-1; tank name/DO/KLa/volume from active config
+  - Hero tank tap/click → inspect 好氧池 1 (2000 m3, 20.0 C, KLa 8, DO 2.00) → 去工艺编排编辑 → #topology, inspector h2 好氧池 1, readout "单元 5 / 模型 ASM2d 整厂 / 已选 好氧池 1 · 已联动下方参数" (desktop + mobile)
+  - Topology 3D canvas click: 好氧池 1 → 好氧池 3; inspector and #topology-readout updated
+  - Results 3D: real 2 h experiment succeeded; readout COD 16.5 / NH4-N 4.44 / TN 17.2 / TP 0.16; TN 17.20 > 15 → bar coral + tag "3D · 超标预警 · 已同步"
+  - AI orbit: 2-cycle run succeeded; tag "回放 · 第 2 周期 · 已完成"; stage 05 护栏 BLOCKED / 08 复盘 告警; click stage 02 → caption selected + .ai-step-focus count=1 ("估计"); opening AI via tab click auto-loads replay (fixed)
+  - EKF compound-fault 3D: tag "3D · EKF · DEGRADED"; cod/do/nh4_n nodes red + disconnected; readout "数据质量 32.0/100 · 故障 3 · 估计置信 high 87% · 自动执行 已阻止"; summary auto_execution_allowed=false, faults=3, confidence=0.873
+  - Benchmark 3D: 5 reports loaded (release fresh load 6 s); 3 pass / 2 partial / 0 fail; tag "3D · VERIFY · 3/5 通过"; readout "版本 v0.2.10 · 通过 3 · 部分 2 · 未过 0"; click bar → opens BSM2 full plant report (17/17 gates)
+  - Pareto 3D: real UI-created study 3 variants × 1 replicate × 0.1 d, 2 objectives (effluent.cod, effluent.ss) → completed 3/3, Pareto 3; tag "3D · PARETO · LIVE"; scatter renders 3 real points (overlap nudged, labels collision-avoided); click do-1.5 → readout COD 15.93 / SS 2.37 / TN 15.99
+  - Gateway 3D: MOCK adapters connected 3/3 (opcua 3 / modbus 5 / mqtt 3 points); policy simulation; emergency_stop false; tag "3D · GATEWAY · MOCK"
+
+Known boundaries (unchanged, not regressions)
+- Rendering remains the dependency-free Canvas 2D perspective engine (not WebGL/Three.js); all controls still work without canvas hit-testing.
+- 3D scene clicks are shortcuts into existing business UI/API; no new write path bypasses role gates, safety envelopes or audit chain.
+- EKF benchmark remains ASM1 CSTR single-tank observer evidence, not a full-plant ASM2d observer.
+- BOD5 lab validation, physical field commissioning and third-party certification remain PENDING_SITE_DATA (site owner / third party); production Cutover remains NO-GO.
+
+Artifacts
+- docs/V2-v0.2.10.md
+- docs/cutover/ui-acceptance-v0.2.10.json
+- docs/cutover/ui-quality-v0.2.10.txt
+- docs/screenshots/v2-ui-v0.2.10-desktop-*.png (11)
+- docs/screenshots/v2-ui-v0.2.10-mobile-*.png (8)

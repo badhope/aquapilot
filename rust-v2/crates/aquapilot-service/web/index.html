@@ -618,7 +618,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
 /* ============================================================
    AQUAPILOT · ABYSS COMMAND — 3D digital-twin interface theme
-   v0.2.9 visual system. Keeps every existing control & ID.
+   v0.2.10 live-bound digital twin. Keeps every existing control & ID.
    ============================================================ */
 :root{
   --abyss:#030a10;
@@ -1376,6 +1376,19 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 .data-table td{border-color:rgba(86,226,216,.12) !important}
 .data-table tr:hover td{background:rgba(56,242,221,.045)}
 
+/* ---------- live-bound 3D controls (v0.2.10) ---------- */
+.twin-live{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:5px 6px;margin-top:10px;pointer-events:none}
+.twin-live span{display:inline-flex;align-items:baseline;gap:4px;padding:2px 7px;border:1px solid rgba(86,226,216,.14);border-radius:6px;background:rgba(3,16,22,.55);font-size:10px;color:#7da9ae;white-space:nowrap}
+.twin-live b{font-family:var(--mono);font-size:10.5px;color:#8ff9ed;font-weight:600}
+.twin-inspect{pointer-events:none;max-width:min(460px,calc(100% - 68px));transition:border-color .2s,background .2s}
+.twin-inspect .inspect-title{font-size:11.5px;color:#b9e8e4}
+.twin-inspect .inspect-title b{color:#70f9ec}
+.twin-inspect .inspect-line{display:block;margin-top:3px;font-size:10.5px;color:#80aeb4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.twin-inspect .inspect-edit{pointer-events:auto;margin-top:7px;border:1px solid rgba(98,255,240,.42);border-radius:7px 2px 7px 2px;background:rgba(56,242,221,.1);color:#77f9ed;font-family:var(--sans);font-size:11px;font-weight:600;padding:4px 9px;cursor:pointer;transition:all .15s ease}
+.twin-inspect .inspect-edit:hover{background:rgba(56,242,221,.2);border-color:rgba(98,255,240,.8);color:#fff;box-shadow:0 0 16px rgba(56,242,221,.18)}
+.ai-step-focus{outline:1px solid rgba(255,180,84,.85);box-shadow:0 0 0 2px rgba(255,180,84,.14),0 0 26px rgba(255,180,84,.14)!important;transition:outline .2s,box-shadow .2s}
+.bench-focus{outline:1px solid rgba(255,180,84,.85);box-shadow:0 0 0 2px rgba(255,180,84,.12),0 0 26px rgba(255,180,84,.12)!important;transition:outline .2s,box-shadow .2s}
+
 /* ---------- responsive for abyss theme ---------- */
 @media (max-width:1080px){
   .results-grid,.studies-grid,.ai-grid,.gw-grid,.topo-extras{grid-template-columns:1fr}
@@ -1438,6 +1451,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   .twin-copy h3{font-size:27px;margin-top:7px}
   .twin-copy p{display:none}
   .twin-chips{margin-top:10px;gap:5px}
+  .twin-live{display:none}
+  .twin-inspect .inspect-line{font-size:10px;max-width:78vw}
+  .twin-inspect .inspect-edit{margin-top:5px;padding:3px 8px;font-size:10px}
   .twin-chip{padding:4px 7px;font-size:10px}
   .twin-chip b{font-size:12px}
   .twin-hud.hud-top{right:12px;top:12px;font-size:10px;padding:4px 8px}
@@ -1576,6 +1592,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
           <span class="twin-chip"><b>1</b> 二沉池</span>
           <span class="twin-chip"><b>8</b> AI 阶段</span>
         </div>
+        <div class="twin-live" id="twin-live"></div>
       </div>
       <div class="twin-hud hud-top"><span class="hud-label">MODEL</span><span class="mono" id="twin-model-tag">ASM2d · 整厂</span></div>
       <div class="twin-controls"><span>DRAG 旋转</span><span>SCROLL 缩放</span><span><i class="pulse-dot"></i>LIVE</span></div>
@@ -1653,7 +1670,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>把出水水质<br><em>握在掌心</em></h3>
         <p>3D 全息反应柱随当前实验的出水指标实时起伏。</p>
       </div>
-      <span class="holo-tag">3D · EFFLUENT</span>
+      <span class="holo-tag" id="result-tag">3D · EFFLUENT</span>
       <div class="holo-readout" id="result-readout"><span>COD <b>—</b></span><span>NH₄-N <b>—</b></span><span>TN <b>—</b></span><span>TP <b>—</b></span></div>
       <span class="holo-hint">拖动旋转 · 滚轮缩放</span>
     </section>
@@ -1780,8 +1797,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>一次实验，<em>看见整片前沿</em></h3>
         <p>多目标权衡的 3D 地形示意；真实结果在下方研究中生成。</p>
       </div>
-      <span class="holo-tag">3D · PARETO</span>
-      <span class="holo-hint">拖动旋转</span>
+      <span class="holo-tag" id="studies-tag">3D · PARETO</span>
+      <div class="holo-readout" id="studies-readout"><span>当前研究 <b>未选择</b></span><span>变体 <b>—</b></span><span>Pareto <b>—</b></span></div>
+      <span class="holo-hint">拖动旋转 · 点击变体</span>
     </section>
 
     <section class="card study-create" id="study-create">
@@ -1845,7 +1863,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>从观察到复盘<br><em>AI 全程接管</em></h3>
         <p>感知 → 估计 → 预测 → 规划 → 护栏 → 执行 → 审计 → 复盘，每一步写入可回放决策链。</p>
       </div>
-      <span class="holo-tag">3D · LOOP</span>
+      <span class="holo-tag" id="ai-orbit-tag">STANDBY · 8 阶段</span>
       <div id="ai-orbit-caption"><b>01 · 感知</b>读取在线仪表与工况，先确认数据是否可信。</div>
       <span class="holo-hint">拖动旋转 · 点击阶段</span>
     </section>
@@ -1928,8 +1946,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>不相信坏数据，<br><em>只相信可验证的估计</em></h3>
         <p>仪表卡死、漂移、掉线会被自动隔离，低置信时阻止自动执行。</p>
       </div>
-      <span class="holo-tag">3D · EKF</span>
-      <div class="holo-readout"><span>置信守卫 <b>ACTIVE</b></span><span>故障隔离 <b>ARMED</b></span></div>
+      <span class="holo-tag" id="est-tag">3D · EKF</span>
+      <div class="holo-readout" id="est-readout"><span>置信守卫 <b>ARMED</b></span><span>故障隔离 <b>ARMED</b></span><span>等待运行状态估计</span></div>
       <span class="holo-hint">拖动旋转</span>
     </section>
 
@@ -1990,8 +2008,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>底账先核清，<br><em>再谈自动标定</em></h3>
         <p>BSM1 / BSM2 公开基准对照与可辨识性校验，候选参数绝不自动替换生产值。</p>
       </div>
-      <span class="holo-tag">3D · VERIFY</span>
-      <span class="holo-hint">拖动旋转</span>
+      <span class="holo-tag" id="bench-holo-tag">3D · VERIFY</span>
+      <div class="holo-readout" id="bench-readout"><span>基准报告 <b>加载中</b></span></div>
+      <span class="holo-hint">拖动旋转 · 点击柱体</span>
     </section>
 
     <section class="card">
@@ -2056,8 +2075,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         <h3>三道协议，<br><em>一条可信写入链</em></h3>
         <p>OPC UA / Modbus / MQTT 汇聚到网关；白名单、联锁、限速、两阶段审计后才允许写入。</p>
       </div>
-      <span class="holo-tag">3D · GATEWAY</span>
-      <div class="holo-readout"><span>协议 <b>3</b></span><span>默认模式 <b>SIMULATION</b></span></div>
+      <span class="holo-tag" id="gw-holo-tag">3D · GATEWAY</span>
+      <div class="holo-readout" id="gw-readout"><span>网关 <b>加载中</b></span></div>
       <span class="holo-hint">拖动旋转</span>
     </section>
 
@@ -2362,7 +2381,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "studies" && state.booted) renderStudyBase();
-    if (name === "ai" && state.booted) loadAiCycles({quiet: true});
+    if (name === "ai" && state.booted) loadAiCycles();
     if (name === "est" && state.booted) loadEstimationTab({quiet: true});
     if (name === "bench" && state.booted) loadBenchTab({quiet: true});
   }
@@ -4485,6 +4504,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   async function loadStudy(id, quiet = false) {
     try {
       const data = await api(`/api/v1/studies/${encodeURIComponent(id)}`);
+      state.studyDetail = data;
+      state.studyDetailId = data.id;
       const aggregate = data.aggregate || {};
       const status = aggregate.status || data.status;
       const armed = studyCancelArmId === data.id;
@@ -6961,6 +6982,55 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 
+  // Read-only-ish live bridge for the 3D data-binding layer. It reuses the
+  // console's own render/selection paths so 3D interactions edit the same state.
+  function bridgeSelect(sel, options = {}) {
+    if (!sel) return;
+    if (options.tab && state.tab !== options.tab) switchTab(options.tab);
+    state.selected = sel;
+    renderFlow();
+    renderInspector();
+    renderStageChips();
+    if (options.scroll) {
+      requestAnimationFrame(() => $("#inspector")?.scrollIntoView({behavior: "smooth", block: "center"}));
+    }
+  }
+  function bridgeEdit(sel) {
+    bridgeSelect(sel, {tab: "topology", scroll: true});
+  }
+  function bridgePick(kind, index = 0) {
+    if (isTopologyModel(state.model)) {
+      const topology = getTopology();
+      const units = Array.isArray(topology?.units) ? topology.units : [];
+      const reactorTypes = ["aerobic", "anoxic", "anaerobic", "reactor"];
+      let target = null;
+      if (kind === "reactor") target = units.filter((unit) => reactorTypes.includes(unit.type || "reactor"))[index];
+      else if (kind === "clarifier") target = units.find((unit) => unit.type === "clarifier");
+      else if (kind === "influent") target = units.find((unit) => unit.type === "influent");
+      else if (kind === "effluent") target = units.find((unit) => unit.type === "effluent");
+      if (!target) target = units[index] || units[0];
+      if (target) bridgeEdit({type: "unit", id: target.id});
+      return Boolean(target);
+    }
+    const sel = kind === "reactor" ? {type: "reactor", index: Math.max(0, Number(index) || 0)}
+      : kind === "clarifier" ? {type: "clarifier"}
+      : kind === "influent" ? {type: "influent"}
+      : kind === "effluent" ? {type: "effluent"}
+      : null;
+    if (sel) bridgeEdit(sel);
+    return Boolean(sel);
+  }
+  window.__aquapilotBridge = {
+    state,
+    getPlant,
+    getTopology,
+    switchTab,
+    select: bridgeSelect,
+    edit: bridgeEdit,
+    pick: bridgePick,
+    refreshFlow: () => { renderFlow(); renderInspector(); renderStageChips(); },
+  };
+
   init();
 })();
 </script>
@@ -6988,6 +7058,272 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     muted: "#82adb2",
     deep: "#031018",
   };
+
+  /* ---------- live bridge & data snapshots (v0.2.10) ---------- */
+  const ui = {
+    heroPin: null,
+    aiManual: false,
+    aiSelected: null,
+    studiesVariant: null,
+    gwSelected: null,
+    dom: {},
+  };
+  const bridge = () => window.__aquapilotBridge || null;
+  const nv = (v, d = 0) => {
+    if (v === null || v === undefined || v === "") return d;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : d;
+  };
+  const fv = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(d));
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+  const KIND_COLOR = { anaerobic: C.amber, anoxic: C.blue, aerobic: C.cyan, reactor: C.cyan };
+  const AI_STAGE_KEYS = ["observe", "estimate", "forecast", "plan", "verify", "execute", "audit", "review"];
+
+  function fallbackUnits() {
+    return TANK_DEFS.map((d, i) => ({
+      id: `fallback-${i}`, name: d.name, kind: d.kind, color: d.color,
+      volume: 0, do: d.kind === "aerobic" ? 2 : 0, kla: d.kind === "aerobic" ? 240 : 0, temp: 20, note: d.note,
+    }));
+  }
+
+  function livePlantSnapshot() {
+    const b = bridge();
+    const s = b && b.state;
+    const baseFallback = () => ({
+      mode: "fallback", model: "asm2d", flow: 1000, influentNh4: null, units: fallbackUnits(),
+      clarifier: { name: "二沉池", ras: 0, was: 0, area: 0, note: "Takács 多层沉降 · 泥水分离" },
+    });
+    if (!b || !s) return baseFallback();
+    const model = s.model || "asm2d";
+    const mapReactor = (r, i) => {
+      const kind = r.kind || r.type || "aerobic";
+      const k = ["anaerobic", "anoxic", "aerobic"].includes(kind) ? kind : "aerobic";
+      const doSet = nv(r.do_setpoint ?? r.initial?.dissolved_oxygen ?? r.do, 0);
+      const kla = nv(r.kla_h ?? r.kla, 0);
+      return {
+        id: r.id || `r${i}`, name: r.name || r.id || `反应器 ${i + 1}`, kind: k, color: KIND_COLOR[k] || C.cyan,
+        volume: nv(r.volume_m3 ?? r.volume, 0), do: doSet, kla, temp: nv(r.temperature_c ?? r.water?.temperature_c, 20),
+        note: k === "anaerobic" ? "水解酸化 · 释磷" : k === "anoxic" ? `反硝化脱氮 · DO ${fv(doSet)}` : `硝化 · 吸磷 · DO ${fv(doSet)} · KLa ${fv(kla, 0)}`,
+      };
+    };
+    if (model === "asm1") {
+      const topo = b.getTopology?.();
+      const units = Array.isArray(topo?.units) ? topo.units : [];
+      if (units.length) {
+        const reactors = units.filter((u) => ["aerobic", "anoxic", "anaerobic", "reactor"].includes(u.type || "reactor")).map(mapReactor);
+        const inf = units.find((u) => u.type === "influent");
+        const clar = units.find((u) => u.type === "clarifier");
+        return {
+          mode: "topology", model, flow: nv(inf?.flow_m3_h, 1000), influentNh4: nv(inf?.water?.nh4_n, null),
+          units: reactors.length ? reactors : fallbackUnits(),
+          clarifier: { name: clar?.name || "二沉池", ras: nv(clar?.ras_flow_m3_h, 0), was: nv(clar?.was_flow_m3_h, 0), area: nv(clar?.area_m2, 0), note: "Takács 多层沉降 · 泥水分离" },
+        };
+      }
+    }
+    const plant = b.getPlant?.();
+    if (plant && Array.isArray(plant.reactors) && plant.reactors.length) {
+      return {
+        mode: "plant", model, flow: nv(plant.influent?.flow_m3_h, 1000), influentNh4: nv(plant.influent?.state?.snh4, null),
+        units: plant.reactors.map(mapReactor),
+        clarifier: {
+          name: plant.clarifier?.name || "二沉池", ras: nv(plant.clarifier?.ras_flow_m3_h, 0),
+          was: nv(plant.clarifier?.was_flow_m3_h, 0), area: nv(plant.clarifier?.area_m2, 0), note: "Takács 多层沉降 · 泥水分离",
+        },
+      };
+    }
+    return baseFallback();
+  }
+
+  function liveEffluentSnapshot() {
+    const s = bridge()?.state;
+    const result = s?.exp?.result;
+    const e = result?.effluent || result?.asm2d?.effluent || result?.asm1?.effluent || null;
+    if (!e) return { has: false };
+    const fin = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+    return {
+      has: true, status: s?.exp?.status || "",
+      cod: fin(e.cod), nh4: fin(e.nh4_n), tn: fin(e.tn), tp: fin(e.tp), ss: fin(e.ss), po4: fin(e.po4_p),
+    };
+  }
+
+  function liveSelectedKey(snap) {
+    const b = bridge();
+    const sel = b?.state?.selected;
+    if (!sel) return null;
+    if (sel.type === "reactor" && Number.isInteger(Number(sel.index))) return `tank-${Number(sel.index)}`;
+    if (sel.type === "clarifier") return "clarifier";
+    if (sel.type === "influent" || sel.type === "effluent") return sel.type;
+    if (sel.type === "unit") {
+      const idx = snap.units.findIndex((u) => u.id === sel.id);
+      if (idx >= 0) return `tank-${idx}`;
+    }
+    return null;
+  }
+
+  function liveAiSnapshot() {
+    const s = bridge()?.state;
+    const d = s?.aiDetail;
+    if (!d || !Array.isArray(d.steps)) {
+      return { has: false, running: false, active: -1, statuses: {}, completed: 0, total: 0, status: "", view: 0, detail: null };
+    }
+    const completed = Math.max(0, Number(d.cycles_completed) || 0);
+    const total = Math.max(1, completed || 1);
+    const view = Math.min(total, Math.max(1, Number(s.aiViewCycle) || total));
+    const steps = d.steps.filter((step) => Number(step.cycle) === view);
+    const statuses = {};
+    let active = -1;
+    steps.forEach((step) => {
+      const idx = AI_STAGE_KEYS.indexOf(String(step.stage || "").toLowerCase());
+      if (idx >= 0) { statuses[idx] = step.status || "ok"; active = Math.max(active, idx); }
+    });
+    const running = d.status === "running";
+    return {
+      has: true, running, active: active < 0 ? (running ? 0 : -1) : active, statuses,
+      completed, total, status: d.status || "", view, detail: d,
+      cycleRequested: Number(d.cycles_requested) || total,
+    };
+  }
+
+  function liveEstSnapshot() {
+    const s = bridge()?.state;
+    const d = s?.estDetail;
+    if (!d || !d.result) return { has: false, allowed: true, faults: 0, quality: null, confidence: null, level: "", sensors: {}, health: [] };
+    const r = d.result || {};
+    const sum = d.summary || r.summary || {};
+    const safety = r.safety || {};
+    const health = Array.isArray(r.sensor_health) ? r.sensor_health : [];
+    const sensors = {};
+    health.forEach((h) => { sensors[String(h.sensor || "").toLowerCase()] = h.status || "ok"; });
+    return {
+      has: true, allowed: sum.auto_execution_allowed === true, faults: Number(sum.fault_count) || 0,
+      quality: Number.isFinite(Number(sum.data_quality_score)) ? Number(sum.data_quality_score) : null,
+      confidence: Number.isFinite(Number(sum.confidence)) ? Number(sum.confidence) : null,
+      level: sum.confidence_level || "", sensors, health, name: d.name || "",
+      hold: safety.hold_current_controls === true, strategy: safety.strategy || "",
+    };
+  }
+
+  function liveGatewaySnapshot() {
+    const s = bridge()?.state;
+    const ind = s?.industrial || {};
+    const fs = s?.fieldState || null;
+    const adapters = Array.isArray(ind.adapters) ? ind.adapters : [];
+    const byKind = {};
+    adapters.forEach((a) => { if (a && a.kind) byKind[String(a.kind).toLowerCase()] = a; });
+    const labels = { opcua: "OPC UA", modbus: "Modbus", mqtt: "MQTT" };
+    const protocols = ["opcua", "modbus", "mqtt"].map((kind) => {
+      const a = byKind[kind] || null;
+      return {
+        kind, label: labels[kind],
+        connected: a ? a.connected !== false : false,
+        hasAdapter: Boolean(a), points: a ? nv(a.points ?? a.point_count, 0) : 0,
+        endpoint: a?.endpoint || "", error: a?.error || "", runtime: a?.runtime || null,
+        mock: a?.mock === true || a?.simulated === true,
+      };
+    });
+    return {
+      has: adapters.length > 0 || (Array.isArray(ind.points) && ind.points.length > 0),
+      real: ind.real === true, allConnected: ind.allConnected === true, protocols,
+      emergency: fs?.emergency_stop === true, policy: fs?.policy || "simulation",
+      simulated: fs?.gateway?.simulated !== false, pending: Array.isArray(s?.fieldPending) ? s.fieldPending.length : 0,
+      last: ind.last || null, pointsCount: Array.isArray(ind.points) ? ind.points.length : 0,
+    };
+  }
+
+  function benchShortLabel(id) {
+    return ({
+      "bsm1-official": "BSM1 官方", "bsm2-full-plant": "BSM2 全厂", "bsm2-waterline": "BSM2 水线",
+      "bsm2-units": "BSM2 单元", "bsm1-calibrated": "BSM1 旧", "adm1": "ADM1", "iwa-asm2d": "ASM2d",
+    })[id] || String(id || "").slice(0, 9);
+  }
+
+  function liveBenchSnapshot() {
+    const s = bridge()?.state;
+    const payload = s?.benchmarks;
+    if (!payload || !Array.isArray(payload.benchmarks) || !payload.benchmarks.length) return { has: false, bars: [], version: null };
+    const bars = payload.benchmarks.slice(0, 5).map((r) => {
+      const items = Array.isArray(r.items) ? r.items : [];
+      const gated = items.filter((it) => it.passed !== null && it.passed !== undefined);
+      const passed = gated.filter((it) => it.passed === true).length;
+      const ratio = gated.length ? passed / gated.length : (r.status === "pass" ? 1 : 0);
+      const status = r.status || "partial";
+      return {
+        id: r.id, label: benchShortLabel(r.id), title: r.title || r.id, status, passed, gated: gated.length,
+        total: items.length, ratio, official: r.official_parity === true,
+        color: status === "pass" ? C.green : status === "fail" ? C.coral : C.amber,
+      };
+    });
+    return { has: true, bars, version: payload.version || null };
+  }
+
+  const STUDY_METRIC_LABELS = {
+    "effluent.cod": "COD", "effluent.ss": "SS", "effluent.nh4_n": "NH₄-N", "effluent.tn": "TN",
+    "effluent.tp": "TP", "max_balance_residual_pct": "残差", "score": "综合评分", "passed": "达标",
+  };
+
+  function liveParetoSnapshot() {
+    const s = bridge()?.state;
+    const d = s?.studyDetail;
+    if (!d || !d.aggregate) return { has: false, points: [], axes: [], total: 0, paretoCount: 0, name: "", completed: 0, totalChildren: 0 };
+    const agg = d.aggregate || {};
+    const variants = Array.isArray(agg.variants) ? agg.variants : [];
+    const objectives = Array.isArray(agg.objectives) ? agg.objectives : [];
+    const paretoSet = new Set((Array.isArray(agg.pareto) ? agg.pareto : []).map((p) => p?.variant).filter(Boolean));
+    const meanOf = (v, metric) => {
+      const key = String(metric || "").replace(/\./g, "_");
+      const val = v?.metrics?.[key]?.mean;
+      return Number.isFinite(Number(val)) && val !== null && val !== "" ? Number(val) : null;
+    };
+    const axes = objectives.slice(0, 3).map((o) => ({
+      metric: o.metric, label: STUDY_METRIC_LABELS[o.metric] || o.metric, dir: o.direction || "min",
+    }));
+    const fallbackAxes = [{ metric: "effluent.cod", label: "COD", dir: "min" }, { metric: "effluent.tn", label: "TN", dir: "min" }, { metric: "effluent.tp", label: "TP", dir: "min" }];
+    for (const ax of fallbackAxes) {
+      if (axes.length >= 3) break;
+      if (!axes.some((item) => item.metric === ax.metric)) axes.push(ax);
+    }
+    const rows = variants.map((v) => {
+      const vals = axes.map((ax) => meanOf(v, ax.metric));
+      return { label: v.variant || "base", pareto: paretoSet.has(v.variant), vals, metrics: v.metrics || {} };
+    }).filter((row) => row.vals.filter((x) => x !== null).length >= 2);
+    const ranges = axes.map((_, ai) => {
+      const vals = rows.map((r) => r.vals[ai]).filter((x) => x !== null);
+      const min = vals.length ? Math.min(...vals) : 0;
+      const max = vals.length ? Math.max(...vals) : 1;
+      return { min, max: max === min ? min + 1 : max };
+    });
+    const rawPoints = rows.map((r) => {
+      const norm = (ai) => (r.vals[ai] === null ? 0.5 : (r.vals[ai] - ranges[ai].min) / (ranges[ai].max - ranges[ai].min));
+      return {
+        label: r.label, pareto: r.pareto,
+        bx: -2.8 + norm(0) * 5.6, bz: -2.0 + norm(1) * 4.0, by: 0.3 + norm(2) * 1.35,
+        x: -2.8 + norm(0) * 5.6, z: -2.0 + norm(1) * 4.0, y: 0.3 + norm(2) * 1.35,
+        vals: r.vals, metrics: r.metrics,
+      };
+    });
+    // Near-identical variants would sit on the exact same screen pixel; nudge duplicates apart
+    // deterministically so every variant stays visible and clickable (metrics are unchanged).
+    rawPoints.forEach((pt, i) => {
+      let group = 0;
+      for (let j = 0; j < i; j += 1) {
+        const q = rawPoints[j];
+        if (Math.abs(pt.bx - q.bx) < 0.4 && Math.abs(pt.bz - q.bz) < 0.4 && Math.abs(pt.by - q.by) < 0.45) group += 1;
+      }
+      if (group > 0) {
+        const inwardX = pt.bx > 0 ? -1 : 1;
+        const inwardZ = pt.bz > 0 ? -1 : 1;
+        pt.x = clamp(pt.x + inwardX * 0.3 * group, -2.6, 2.6);
+        pt.z = clamp(pt.z + inwardZ * 0.36 * group, -1.9, 1.9);
+        pt.y = clamp(pt.y - 0.16 * group, 0.22, 1.85);
+        pt.nudged = true;
+      }
+    });
+    const points = rawPoints;
+    return {
+      has: points.length > 0, points, axes, total: variants.length, paretoCount: paretoSet.size,
+      name: d.name || "", completed: nv(agg.completed, 0), totalChildren: nv(agg.total, 0),
+    };
+  }
 
   const rr = (ctx, x, y, w, h, r) => {
     r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
@@ -7067,6 +7403,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   const scenes = [];
   let rafId = 0;
   let lastTs = 0;
+  let lastDomSync = 0;
 
   function drawScene(S) {
     const canvas = S.canvas;
@@ -7121,11 +7458,12 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       if (!prefersReduced) {
         S.t += dt;
         if (S.autoRotate && !S.dragging) S.yaw += dt * S.autoRotate;
-        if (!S.dragging && S.idleReturn) {
-          // gently ease pitch/zoom back if desired
-        }
       }
       drawScene(S);
+    }
+    if (ts - lastDomSync > 450) {
+      lastDomSync = ts;
+      try { syncLiveDom(); } catch (_) { /* visual layer must never break the console */ }
     }
   }
 
@@ -7359,7 +7697,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 
   function drawGlassBox(S, box) {
     const { ctx, project: P, t } = S;
-    const { x, z, w, d, h, y0 = 0, accent = C.cyan, level = 0.72, seed = 0, active = false } = box;
+    const { x, z, w, d, h, y0 = 0, accent = C.cyan, level = 0.72, seed = 0, active = false, bubbleSpeed = 0.16, agitation = 1 } = box;
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
     const yb = y0, yt = y0 + h;
     const V = (px, py, pz) => P(px, py, pz);
@@ -7419,7 +7757,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         const zz = wz0 + (wz1 - wz0) * (0.25 + k * 0.25) + Math.sin(t * 1.4 + u * 7 + seed + k) * 0.05;
         line.push(V(wx, wl + Math.sin(t * 1.6 + u * 9 + k + seed) * 0.012, zz));
       }
-      strokeLines(ctx, line, alpha(accent, 0.35), 1);
+      strokeLines(ctx, line, alpha(accent, 0.22 + 0.18 * Math.min(1, agitation)), 1);
     }
     ctx.restore();
 
@@ -7429,7 +7767,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       const u = (seed * 0.37 + k * 0.173) % 1;
       const bx = wx0 + 0.15 + u * (wx1 - wx0 - 0.3);
       const bz = wz0 + 0.2 + ((seed + k * 0.41) % 1) * (wz1 - wz0 - 0.4);
-      const prog = ((t * (0.16 + (k % 3) * 0.04) + k * 0.19 + seed) % 1);
+      const prog = ((t * (bubbleSpeed * (0.7 + (k % 3) * 0.25)) + k * 0.19 + seed) % 1);
       const by = y0 + 0.08 + prog * (wl - y0 - 0.1);
       const bp = V(bx, by, bz);
       const fade = Math.sin(Math.PI * prog);
@@ -7461,7 +7799,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 
   function drawCylinder(S, o) {
     const { ctx, project: P, t } = S;
-    const { x, z, r, h, y0 = 0, accent = C.cyan, active = false, bridge = true } = o;
+    const { x, z, r, h, y0 = 0, accent = C.cyan, active = false, bridge = true, speed = 0.34, level = 0.78 } = o;
     const segs = 40;
     const bottom = [];
     const top = [];
@@ -7472,7 +7810,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       const pz = z + Math.sin(a) * r * 0.86;
       bottom.push(P(px, y0, pz));
       top.push(P(px, y0 + h, pz));
-      water.push(P(px, y0 + h * 0.78, pz));
+      water.push(P(px, y0 + h * level, pz));
     }
     // side quads sorted far -> near
     const quads = [];
@@ -7487,7 +7825,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     ctx.save();
     quads.forEach((q) => fillPoly(ctx, q.pts, "rgba(7,30,40,.42)", alpha(accent, 0.16), 0.8));
     // water surface
-    const c0 = P(x, y0 + h * 0.78, z);
+    const c0 = P(x, y0 + h * level, z);
     const grad = ctx.createRadialGradient(c0.x, c0.y, 2, c0.x, c0.y, r * S.base * 0.9);
     grad.addColorStop(0, alpha(accent, 0.32));
     grad.addColorStop(0.75, alpha(accent, 0.14));
@@ -7505,7 +7843,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       const pts = [];
       for (let i = 0; i < 28; i += 1) {
         const a = (i / 28) * TAU;
-        pts.push(P(x + Math.cos(a) * rr2, y0 + h * 0.78, z + Math.sin(a) * rr2 * 0.86));
+        pts.push(P(x + Math.cos(a) * rr2, y0 + h * level, z + Math.sin(a) * rr2 * 0.86));
       }
       fillPoly(ctx, pts, null, alpha(accent, 0.22 - k * 0.04), 1);
     }
@@ -7530,7 +7868,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     ctx.fill(); ctx.stroke();
     ctx.restore();
     if (bridge) {
-      const ang = S.t * 0.34;
+      const ang = S.t * speed;
       const pA = P(x + Math.cos(ang) * r * 0.92, y0 + h * 1.02, z + Math.sin(ang) * r * 0.86 * 0.92);
       const pB = P(x - Math.cos(ang) * r * 0.92, y0 + h * 1.02, z - Math.sin(ang) * r * 0.86 * 0.92);
       strokeLines(ctx, [pA, pB], active ? "rgba(255,214,150,.92)" : "rgba(194,248,244,.86)", 3, 8);
@@ -7557,7 +7895,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   }
 
   /* ============================================================
-     Plant digital twin (hero + topology mirror)
+     Plant digital twin (hero + topology mirror) — live-bound v0.2.10
      ============================================================ */
   const TANK_DEFS = [
     { name: "厌氧 1", kind: "anaerobic", color: C.amber, note: "水解酸化 · 释磷" },
@@ -7566,136 +7904,152 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     { name: "好氧 4", kind: "aerobic", color: C.cyan, note: "硝化 · 吸磷 · DO 控制" },
     { name: "好氧 5", kind: "aerobic", color: C.cyan, note: "硝化 · 吸磷 · DO 控制" },
   ];
-  const CLARIFIER_INFO = { name: "二沉池", kind: "clarifier", color: C.blue, note: "Takács 多层沉降 · 泥水分离" };
   const plantState = { labels: null };
-
-  function getPlantLabels() {
-    if (plantState.labels && plantState.labels.length === 5) return plantState.labels;
-    return TANK_DEFS.map((d) => ({ ...d }));
-  }
 
   function drawPlant(S, opts = {}) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const snap = livePlantSnapshot();
+    const eff = liveEffluentSnapshot();
+    const units = snap.units.slice(0, 6);
     drawAmbient(ctx, w, h, t, narrow ? 16 : 30);
     drawPlatform(S, { r: 8.6, y: -0.36, t });
 
-    // Return-sludge and internal-recycle pipes behind the tanks
-    drawPipe(S, [
-      [5.2, 0.4, 0.1], [4.9, 0.4, -1.5], [2.8, 0.4, -1.85], [-2.5, 0.4, -1.85],
-      [-5.45, 0.4, -1.85], [-5.45, 0.4, -1.25],
-    ], { color: C.amber, alpha: 0.42, lw: 2, pulses: 3, speed: 0.1, dot: 2.2, glow: 8 });
-    drawPipe(S, [
-      [2.2, 0.38, -1.35], [1.3, 0.38, -1.35], [1.3, 0.38, -1.15], [-3.4, 0.38, -1.15], [-3.4, 0.38, -1.02],
-    ], { color: C.blue, alpha: 0.36, lw: 1.8, pulses: 2, speed: 0.13, dot: 2, glow: 7 });
+    const n = units.length;
+    const left = -5.42, right = 1.94;
+    const step = n <= 1 ? 0 : (right - left) / (n - 1);
+    const tankW = n <= 1 ? 1.54 : Math.min(1.54, step * 0.82);
+    const tankD = 2.34, tankH = 1.26;
+    const tankData = units.map((unit, i) => ({
+      x: n <= 1 ? -1.74 : left + step * i, z: 0, i, info: unit,
+    }));
+    const firstX = tankData[0]?.x ?? left;
+    const lastX = tankData[n - 1]?.x ?? right;
+    const flowFactor = clamp(snap.flow / 1000, 0.2, 2.6);
+    const pipeSpeed = 0.045 + 0.13 * clamp(flowFactor, 0.2, 1.5);
 
-    const tankW = 1.54, tankD = 2.34, tankH = 1.26;
-    const tankXs = [-5.42, -3.58, -1.74, 0.1, 1.94];
-    const labels = opts.labels || getPlantLabels();
-    const tankData = tankXs.map((x, i) => {
-      const info = labels[i] || TANK_DEFS[i];
-      return { x, z: 0, i, info };
-    });
+    // Return-sludge and internal-recycle pipes behind the tanks (speed follows flow).
+    drawPipe(S, [
+      [5.12, 0.4, 0.1], [4.9, 0.4, -1.5], [2.8, 0.4, -1.85], [-2.5, 0.4, -1.85],
+      [firstX, 0.4, -1.85], [firstX, 0.4, -1.25],
+    ], { color: C.amber, alpha: 0.42, lw: 2, pulses: 3, speed: pipeSpeed * 0.55, dot: 2.2, glow: 8 });
+    drawPipe(S, [
+      [lastX, 0.38, -1.35], [lastX - 0.9, 0.38, -1.35], [lastX - 0.9, 0.38, -1.15],
+      [tankData[Math.min(1, n - 1)]?.x ?? -3.4, 0.38, -1.15], [tankData[Math.min(1, n - 1)]?.x ?? -3.4, 0.38, -1.02],
+    ], { color: C.blue, alpha: 0.36, lw: 1.8, pulses: 2, speed: pipeSpeed * 0.78, dot: 2, glow: 7 });
+
     const ordered = [...tankData].sort((a, b) => P(b.x, 0, 0).z - P(a.x, 0, 0).z);
-    const activeId = S.hover || (typeof S.selected === "number" ? `tank-${S.selected}` : S.selected);
+    const externalActive = opts.topology ? liveSelectedKey(snap) : null;
+    const activeId = S.hover || externalActive || (typeof S.selected === "number" ? `tank-${S.selected}` : S.selected);
+    const selectedUnit = tankData.find((td) => activeId === `tank-${td.i}`)?.info || null;
 
     for (const td of ordered) {
-      const info = td.info;
-      const accent = info.color || C.cyan;
+      const unit = td.info;
+      const accent = unit.color || C.cyan;
+      const isAerobic = unit.kind === "aerobic";
+      const agitation = isAerobic ? clamp(unit.kla / 32, 0.08, 1.5) : (unit.kind === "anoxic" ? 0.24 : 0.12);
+      const level = isAerobic ? 0.55 + clamp(unit.do / 6, 0, 0.32) : 0.72;
+      const bubbles = isAerobic
+        ? (unit.kla <= 0 ? 0 : Math.round(clamp(3 + agitation * 11, 3, 16)))
+        : (unit.kind === "anoxic" ? 1 : 0);
       drawGlassBox(S, {
-        x: td.x, z: td.z, w: tankW, d: tankD, h: tankH, y0: 0,
-        accent, level: td.i === 4 ? 0.78 : 0.7, seed: td.i * 1.17 + 0.5,
-        active: activeId === `tank-${td.i}`,
-        bubbles: td.i === 4 ? 13 : 8,
+        x: td.x, z: td.z, w: tankW, d: tankD, h: tankH, y0: 0, accent,
+        level: level + Math.sin(t * 0.9 + td.i) * 0.008,
+        seed: td.i * 1.17 + 0.5, active: activeId === `tank-${td.i}`,
+        bubbles, bubbleSpeed: 0.055 + agitation * 0.24, agitation,
       });
-      // corner beacons
       drawBeacon(S, td.x - tankW / 2 - 0.12, td.z - tankD / 2 - 0.1, accent, 0.55);
       drawBeacon(S, td.x + tankW / 2 + 0.12, td.z - tankD / 2 - 0.1, accent, 0.55);
     }
 
-    // clarifier
-    const clarifier = CLARIFIER_INFO;
+    // clarifier — bridge speed follows RAS/WAS flow
+    const clar = snap.clarifier;
     const clActive = activeId === "clarifier";
+    const clarSpeed = 0.18 + clamp((clar.ras + clar.was) / 800, 0, 0.42);
     drawCylinder(S, {
-      x: 5.12, z: 0.18, r: 1.62, h: 0.86, y0: 0, accent: clarifier.color, active: clActive,
+      x: 5.12, z: 0.18, r: 1.62, h: 0.86, y0: 0, accent: C.blue, active: clActive,
+      speed: clarSpeed, level: 0.78,
     });
     drawBeacon(S, 6.65, -1.15, C.blue, 0.7);
 
-    // front process pipe: influent -> tanks -> clarifier -> effluent
+    // front process pipes — flow pulse speed follows influent flow
     drawPipe(S, [
-      [-7.35, 0.36, 0.4], [-6.45, 0.36, 0.4], [-6.45, 0.36, -0.55], [-5.42, 0.36, -0.55],
-    ], { color: C.cyan, alpha: 0.52, lw: 2.3, pulses: 2, speed: 0.17, dot: 2.6 });
+      [-7.35, 0.36, 0.4], [-6.45, 0.36, 0.4], [-6.45, 0.36, -0.55], [firstX - tankW / 2, 0.36, -0.55],
+    ], { color: C.cyan, alpha: 0.52, lw: 2.3, pulses: 2, speed: pipeSpeed, dot: 2.6 });
     const chain = [];
-    for (let i = 0; i < tankXs.length - 1; i += 1) {
-      chain.push([tankXs[i] + 0.77, 0.34, 0.86], [tankXs[i + 1] - 0.77, 0.34, 0.86]);
+    for (let i = 0; i < n - 1; i += 1) {
+      chain.push([tankData[i].x + tankW / 2, 0.34, 0.86], [tankData[i + 1].x - tankW / 2, 0.34, 0.86]);
     }
-    drawPipe(S, chain, { color: C.cyan, alpha: 0.5, lw: 2.2, pulses: 3, speed: 0.18, dot: 2.4 });
+    drawPipe(S, chain, { color: C.cyan, alpha: 0.5, lw: 2.2, pulses: 3, speed: pipeSpeed * 1.05, dot: 2.4 });
     drawPipe(S, [
-      [2.72, 0.36, 0.86], [3.15, 0.36, 0.86], [3.15, 0.36, 0.45], [3.62, 0.36, 0.45],
-    ], { color: C.cyan, alpha: 0.55, lw: 2.3, pulses: 2, speed: 0.17, dot: 2.6 });
+      [lastX + tankW / 2, 0.36, 0.86], [3.15, 0.36, 0.86], [3.15, 0.36, 0.45], [3.62, 0.36, 0.45],
+    ], { color: C.cyan, alpha: 0.55, lw: 2.3, pulses: 2, speed: pipeSpeed, dot: 2.6 });
     drawPipe(S, [
       [6.45, 0.34, 0.55], [7.15, 0.34, 0.55], [7.15, 0.34, 0.25], [7.62, 0.34, 0.25],
-    ], { color: C.blue, alpha: 0.55, lw: 2.2, pulses: 2, speed: 0.16, dot: 2.4 });
+    ], { color: C.blue, alpha: 0.55, lw: 2.2, pulses: 2, speed: pipeSpeed * 0.95, dot: 2.4 });
 
-    // influent / effluent end blocks
-    const endBlock = (x, label, color, id) => {
+    const endBlock = (x, label, color, id, note, value) => {
       drawGlassBox(S, {
         x, z: 0.1, w: 0.72, d: 0.95, h: 0.62, y0: 0, accent: color, level: 0.55,
-        seed: x * 0.3, active: activeId === id, bubbles: 2,
+        seed: x * 0.3, active: activeId === id, bubbles: 2, bubbleSpeed: 0.1, agitation: 0.6,
       });
       const p = P(x, 1.45, 0.1);
-      S.hits.push({ x: p.x, y: p.y, r: narrow ? 28 : 34, key: id, index: id, title: label, note: color === C.cyan ? "进水边界 · 流量 / COD / N / P" : "出水边界 · GB18918 一级 A 目标" });
+      S.hits.push({ x: p.x, y: p.y, r: narrow ? 28 : 34, key: id, index: id, kind: id, title: label, note, value });
       if (!narrow || activeId === id) {
         tag(ctx, p.x, p.y - 12, label, {
           font: narrow ? "600 9.5px 'IBM Plex Sans','Noto Sans SC',sans-serif" : "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif",
-          bg: "rgba(3,16,22,.82)",
-          border: alpha(color, 0.48),
-          fg: C.ink,
+          bg: "rgba(3,16,22,.82)", border: alpha(color, 0.48), fg: C.ink,
         });
       }
     };
-    endBlock(-7.35, "进水", C.cyan, "influent");
-    endBlock(7.35, "出水", C.blue, "effluent");
+    const infLabel = `进水 ${fv(snap.flow, 0)} m³/h`;
+    const effLabel = eff.has && eff.cod !== null ? `出水 · COD ${fv(eff.cod, 1)}` : "出水";
+    endBlock(-7.35, infLabel, C.cyan, "influent",
+      `进水边界 · 流量 ${fv(snap.flow, 0)} m³/h${snap.influentNh4 !== null ? ` · NH₄-N ${fv(snap.influentNh4, 1)} mg/L` : ""}`,
+      snap.influentNh4 !== null ? `NH₄-N ${fv(snap.influentNh4, 1)}` : "");
+    endBlock(7.35, effLabel, C.blue, "effluent",
+      eff.has ? `出水边界 · 最新实验 COD ${fv(eff.cod, 2)} / NH₄-N ${fv(eff.nh4, 2)} / TN ${fv(eff.tn, 2)} mg/L` : "出水边界 · GB18918 一级 A 目标（尚无实验数据）",
+      eff.has ? `COD ${fv(eff.cod, 2)}` : "");
 
-    // Labels + hit targets for tanks & clarifier
     tankData.forEach((td) => {
+      const unit = td.info;
       const p = P(td.x, tankH + 0.12, 0);
-      const show = !narrow || activeId === `tank-${td.i}`;
-      const box = show ? tag(ctx, p.x, p.y - 34, td.info.name, {
+      const isActive = activeId === `tank-${td.i}`;
+      const show = !narrow || isActive;
+      const box = show ? tag(ctx, p.x, p.y - 34, unit.name, {
         font: narrow ? "600 9.5px 'IBM Plex Sans','Noto Sans SC',sans-serif" : "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif",
-        bg: activeId === `tank-${td.i}` ? "rgba(20,50,52,.94)" : "rgba(3,16,22,.82)",
-        border: activeId === `tank-${td.i}` ? alpha(C.amber, 0.85) : alpha(td.info.color || C.cyan, 0.42),
-        fg: C.ink,
+        bg: isActive ? "rgba(20,50,52,.94)" : "rgba(3,16,22,.82)",
+        border: isActive ? alpha(C.amber, 0.85) : alpha(unit.color || C.cyan, 0.42), fg: C.ink,
       }) : null;
       const anchor = P(td.x, tankH + 0.05, 0);
-      if (show) strokeLines(ctx, [anchor, { x: box.x + box.w / 2, y: box.y + box.h }], alpha(td.info.color || C.cyan, 0.4), 1);
+      if (show) strokeLines(ctx, [anchor, { x: box.x + box.w / 2, y: box.y + box.h }], alpha(unit.color || C.cyan, 0.4), 1);
       const center = P(td.x, tankH * 0.55, 0);
-      const r = Math.max(26, (narrow ? 24 : 42) * S.base / 68);
+      const valueLine = `DO ${fv(unit.do, 1)} · KLa ${fv(unit.kla, 0)} · 池容 ${fv(unit.volume, 0)} m³ · ${fv(unit.temp, 1)}°C`;
       S.hits.push({
-        x: center.x, y: center.y, r,
-        key: `tank-${td.i}`, index: td.i,
-        title: td.info.name, note: td.info.note || TANK_DEFS[td.i].note,
+        x: center.x, y: center.y, r: Math.max(26, (narrow ? 24 : 42) * S.base / 68),
+        key: `tank-${td.i}`, index: td.i, kind: "reactor", unitId: unit.id,
+        title: unit.name, note: unit.note, value: valueLine,
       });
     });
     {
       const p = P(5.12, 1.28, 0.18);
-      const show = !narrow || activeId === "clarifier";
-      const box = show ? tag(ctx, p.x, p.y - 34, clarifier.name, {
+      const show = !narrow || clActive;
+      const box = show ? tag(ctx, p.x, p.y - 34, clar.name, {
         font: narrow ? "600 9.5px 'IBM Plex Sans','Noto Sans SC',sans-serif" : "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif",
         bg: clActive ? "rgba(20,50,56,.94)" : "rgba(3,16,22,.82)",
-        border: clActive ? alpha(C.amber, 0.85) : alpha(C.blue, 0.48),
-        fg: C.ink,
+        border: clActive ? alpha(C.amber, 0.85) : alpha(C.blue, 0.48), fg: C.ink,
       }) : null;
       const anchor = P(5.12, 1.22, 0.18);
       if (show) strokeLines(ctx, [anchor, { x: box.x + box.w / 2, y: box.y + box.h }], alpha(C.blue, 0.45), 1);
       const center = P(5.12, 0.62, 0.18);
+      const valueLine = `RAS ${fv(clar.ras, 0)} m³/h · WAS ${fv(clar.was, 0)} m³/h · 面积 ${fv(clar.area, 0)} m²`;
       S.hits.push({
         x: center.x, y: center.y, r: Math.max(30, (narrow ? 28 : 48) * S.base / 68),
-        key: "clarifier", index: "clarifier", title: clarifier.name, note: clarifier.note,
+        key: "clarifier", index: "clarifier", kind: "clarifier",
+        title: clar.name, note: clar.note, value: valueLine,
       });
     }
 
-    // soft vignette so the copy side stays readable on wide layouts
     if (!narrow) {
       const vg = ctx.createLinearGradient(0, 0, w * 0.34, 0);
       vg.addColorStop(0, "rgba(2,10,15,.58)");
@@ -7723,13 +8077,17 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function drawOrbit(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const ai = liveAiSnapshot();
+    const autoStage = ai.active >= 0 ? ai.active : 0;
+    const shownStage = ui.aiManual && ui.aiSelected !== null ? ui.aiSelected : autoStage;
+    S.selected = shownStage;
     drawAmbient(ctx, w, h, t, narrow ? 14 : 26);
     const center = P(0, 0, 0);
 
-    // base glow
+    // base glow — brighter while a cycle is actually running
     ctx.save();
     const cg = ctx.createRadialGradient(center.x, center.y, 2, center.x, center.y, Math.max(80, S.base * 4.6));
-    cg.addColorStop(0, "rgba(80,255,240,.24)");
+    cg.addColorStop(0, ai.running ? "rgba(80,255,240,.34)" : "rgba(80,255,240,.22)");
     cg.addColorStop(0.42, "rgba(35,151,170,.10)");
     cg.addColorStop(1, "rgba(3,16,22,0)");
     ctx.fillStyle = cg;
@@ -7743,51 +8101,50 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       const pts = [];
       for (let i = 0; i <= 56; i += 1) {
         const a = (i / 56) * TAU + phase;
-        let x = Math.cos(a) * radius;
-        let y = 0;
-        let z = Math.sin(a) * radius;
-        const y1 = y * Math.cos(tiltX) - z * Math.sin(tiltX);
-        const z1 = y * Math.sin(tiltX) + z * Math.cos(tiltX);
+        const x = Math.cos(a) * radius;
+        const z = Math.sin(a) * radius;
+        const y1 = -z * Math.sin(tiltX);
+        const z1 = z * Math.cos(tiltX);
         const x2 = x * Math.cos(tiltZ) - y1 * Math.sin(tiltZ);
         const y2 = x * Math.sin(tiltZ) + y1 * Math.cos(tiltZ);
         pts.push(P(x2, y2 + yy, z1));
       }
       strokeLines(ctx, pts, color, lw, 7);
     };
-    ring(4.9, 0.38, 0.16, -0.35, "rgba(99,248,234,.28)", 1.2, 0);
+    ring(4.9, 0.38, 0.16, -0.35, ai.running ? "rgba(99,248,234,.42)" : "rgba(99,248,234,.24)", 1.2, ai.running && !prefersReduced ? t * 0.16 : 0);
     ring(3.75, 0.95, 0.5, 0.2, "rgba(106,184,255,.26)", 1.1, t * 0.04);
-    ring(3.15, -0.6, 0.7, 0.35, "rgba(255,180,84,.20)", 1, -t * 0.05);
+    ring(3.15, -0.6, 0.7, 0.35, ai.has ? "rgba(255,180,84,.24)" : "rgba(255,180,84,.16)", 1, -t * 0.05);
 
     // core energy sphere
-    const pulse = 0.5 + 0.5 * Math.sin(t * 1.7);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (ai.running ? 3.2 : 1.7));
     ctx.save();
-    const rCore = Math.max(18, S.base * (0.82 + pulse * 0.05));
+    const rCore = Math.max(18, S.base * (0.82 + pulse * 0.06));
     const g = ctx.createRadialGradient(center.x - rCore * 0.3, center.y - rCore * 0.35, 2, center.x, center.y, rCore * 1.25);
-    g.addColorStop(0, "rgba(229,255,252,.95)");
-    g.addColorStop(0.3, "rgba(105,250,237,.72)");
+    g.addColorStop(0, "rgba(229,255,252,.96)");
+    g.addColorStop(0.3, ai.running ? "rgba(130,255,240,.82)" : "rgba(105,250,237,.68)");
     g.addColorStop(0.7, "rgba(27,158,168,.28)");
     g.addColorStop(1, "rgba(4,20,28,0)");
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(center.x, center.y, rCore * 1.28, 0, TAU);
+    ctx.arc(center.x, center.y, rCore * (ai.running ? 1.34 : 1.24), 0, TAU);
     ctx.fill();
     ctx.strokeStyle = "rgba(150,255,247,.5)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(center.x, center.y, rCore * 0.82, rCore * 0.28, -0.35, 0, TAU);
+    ctx.ellipse(center.x, center.y, rCore * 0.82, rCore * 0.28, -0.35 + (ai.running && !prefersReduced ? t * 0.8 : 0), 0, TAU);
     ctx.stroke();
     ctx.beginPath();
-    ctx.ellipse(center.x, center.y, rCore * 0.82, rCore * 0.28, 0.7, 0, TAU);
+    ctx.ellipse(center.x, center.y, rCore * 0.82, rCore * 0.28, 0.7 - (ai.running && !prefersReduced ? t * 0.6 : 0), 0, TAU);
     ctx.stroke();
     ctx.restore();
 
-    // core mark (kept inside the sphere so orbit labels never collide)
+    // core mark inside the sphere so orbit labels never collide
     ctx.save();
     ctx.fillStyle = "rgba(3,22,27,.72)";
     ctx.font = `700 ${narrow ? 8 : 9}px 'IBM Plex Mono',monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("AI", center.x, center.y + 0.5);
+    ctx.fillText(ai.running ? "LIVE" : "AI", center.x, center.y + 0.5);
     ctx.restore();
 
     // stage nodes
@@ -7798,55 +8155,64 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       const x = Math.cos(a) * radius;
       const z = Math.sin(a) * radius * 0.72;
       const y = 0.48 + Math.sin(a * 2 + i) * 0.28;
-      const p = P(x, y, z);
-      nodeOrder.push({ i, stage, p });
+      nodeOrder.push({ i, stage, p: P(x, y, z) });
     });
     nodeOrder.sort((a, b) => b.p.z - a.p.z);
-    const active = S.hover ?? `stage-${S.selected}`;
+    const activeKey = S.hover || `stage-${shownStage}`;
     for (const n of nodeOrder) {
-      const isActive = active === `stage-${n.i}`;
+      const isActive = activeKey === `stage-${n.i}`;
+      const status = ai.statuses[n.i] || (ai.has ? "pending" : "");
+      const isLiveCurrent = ai.running && ai.active === n.i;
+      const isError = status === "error" || status === "blocked";
+      const isWarn = status === "warning";
+      const isOk = status === "ok";
+      const isSkipped = status === "skipped";
+      const stateColor = isError ? C.coral : isWarn ? C.amber : isOk ? C.green : C.cyan;
+      const dim = ai.has && !isLiveCurrent && !isActive && status !== "error" && status !== "warning" ? 0.72 : 1;
       const c = P(0, 0, 0);
-      strokeLines(ctx, [c, n.p], isActive ? "rgba(255,205,132,.52)" : "rgba(99,248,234,.14)", 1, isActive ? 8 : 0);
+      strokeLines(ctx, [c, n.p], isActive || isLiveCurrent ? "rgba(255,205,132,.56)" : alpha(stateColor, 0.16), 1, isActive || isLiveCurrent ? 8 : 0);
       const rad = narrow ? 11 : 13;
+      const fill = isActive || isLiveCurrent ? "rgba(255,180,84,.95)" : isError ? "rgba(255,115,115,.9)" : "rgba(5,28,36,.95)";
+      const stroke = isActive || isLiveCurrent ? "#ffe0b0" : isError ? "#ffc0c0" : isWarn ? C.amber : isOk ? alpha(C.green, 0.9) : "rgba(99,248,234,.62)";
       ctx.save();
-      ctx.shadowColor = isActive ? C.amber : C.cyan;
-      ctx.shadowBlur = isActive ? 18 : 8;
-      ctx.fillStyle = isActive ? "rgba(255,180,84,.95)" : "rgba(5,28,36,.95)";
-      ctx.strokeStyle = isActive ? "#ffe0b0" : "rgba(99,248,234,.72)";
-      ctx.lineWidth = isActive ? 2 : 1.4;
+      ctx.globalAlpha = dim;
+      ctx.shadowColor = isError ? C.coral : isActive || isLiveCurrent ? C.amber : stateColor;
+      ctx.shadowBlur = isActive || isLiveCurrent ? 18 : 8;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = isActive || isLiveCurrent ? 2 : 1.4;
       ctx.beginPath();
       ctx.arc(n.p.x, n.p.y, rad, 0, TAU);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
-      ctx.fillStyle = isActive ? "#1b0f02" : "#a6fff4";
+      ctx.save();
+      ctx.globalAlpha = dim;
+      ctx.fillStyle = isActive || isLiveCurrent ? "#1b0f02" : isError ? "#2a0707" : "#a6fff4";
       ctx.font = `700 ${narrow ? 8.5 : 10.5}px 'IBM Plex Mono',monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(n.i + 1).padStart(2, "0"), n.p.x, n.p.y + 0.5);
+      ctx.restore();
 
-      // Desktop: all stage pills. Mobile: numeric nodes only; caption below holds stage details.
       if (!narrow) {
-        const lw = narrow ? 66 : 78;
-        const lh = narrow ? 22 : 26;
+        const lw = 78, lh = 26;
         const lx = clamp(n.p.x - lw / 2, 4, w - lw - 4);
-        const ly = clamp(n.p.y + rad + (narrow ? 4 : 6), 4, h - lh - 78);
+        const ly = clamp(n.p.y + rad + 6, 4, h - lh - 78);
         rr(ctx, lx, ly, lw, lh, 4);
-        ctx.fillStyle = isActive ? "rgba(29,24,13,.94)" : "rgba(3,16,22,.86)";
+        ctx.fillStyle = isActive || isLiveCurrent ? "rgba(29,24,13,.94)" : "rgba(3,16,22,.86)";
         ctx.fill();
-        ctx.strokeStyle = isActive ? "rgba(255,205,132,.82)" : "rgba(99,248,234,.26)";
+        ctx.strokeStyle = isActive || isLiveCurrent ? "rgba(255,205,132,.82)" : isError ? "rgba(255,115,115,.65)" : alpha(stateColor, 0.32);
         ctx.lineWidth = 1;
         ctx.stroke();
-        ctx.fillStyle = isActive ? "#ffe0b0" : C.ink;
-        ctx.font = `${narrow ? "600 10px" : "600 11px"} 'IBM Plex Sans','Noto Sans SC',sans-serif`;
+        ctx.fillStyle = isActive || isLiveCurrent ? "#ffe0b0" : C.ink;
+        ctx.font = "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(n.stage.name, lx + lw / 2, ly + (narrow ? lh / 2 : lh * 0.38));
-        if (!narrow) {
-          ctx.fillStyle = "rgba(125,177,181,.8)";
-          ctx.font = "600 8px 'IBM Plex Mono',monospace";
-          ctx.fillText(n.stage.en, lx + lw / 2, ly + lh * 0.72);
-        }
+        ctx.fillText(n.stage.name, lx + lw / 2, ly + lh * 0.38);
+        ctx.fillStyle = isError ? "#ffb0b0" : isSkipped ? "rgba(130,165,170,.65)" : isOk ? "rgba(120,240,190,.85)" : "rgba(125,177,181,.8)";
+        ctx.font = "600 8px 'IBM Plex Mono',monospace";
+        ctx.fillText(isError ? "BLOCKED" : isWarn ? "WARN" : isOk ? "OK" : isSkipped ? "SKIP" : n.stage.en, lx + lw / 2, ly + lh * 0.72);
       }
       S.hits.push({
         x: n.p.x, y: n.p.y, r: narrow ? 26 : 38,
@@ -7872,17 +8238,26 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function drawResult(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const live = liveEffluentSnapshot();
+    if (live.has) {
+      resultState.values = {
+        cod: live.cod, nh4: live.nh4, tn: live.tn, tp: live.tp, ss: live.ss, po4: live.po4,
+      };
+    }
     drawAmbient(ctx, w, h, t, narrow ? 12 : 24);
     drawPlatform(S, { r: 3.6, y: -0.34, t });
-    drawCylinder(S, { x: 0, z: 0, r: 1.72, h: 2.35, y0: 0, accent: C.cyan, bridge: false });
+    drawCylinder(S, { x: 0, z: 0, r: 1.72, h: 2.35, y0: 0, accent: C.cyan, bridge: false, level: 0.72 });
 
     // bars inside the vessel
     const baseY = 0.26;
     RESULT_BARS.forEach((bar, i) => {
       const v = resultState.values[bar.key];
       const has = v !== null && Number.isFinite(v);
-      const ratio = has ? clamp(v / resultState.limits[bar.key], 0.08, 1.35) : 0.32;
+      const limit = resultState.limits[bar.key];
+      const over = has && v > limit;
+      const ratio = has ? clamp(v / limit, 0.08, 1.35) : 0.32;
       const bh = 0.35 + ratio * 1.55;
+      const color = over ? C.coral : bar.color;
       const bx = bar.x, bz = -0.05;
       const bw = 0.28;
       const ptsB = [
@@ -7893,12 +8268,12 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       ];
       ctx.save();
       ctx.globalAlpha = has ? 0.95 : 0.45;
-      ctx.shadowColor = bar.color;
-      ctx.shadowBlur = has ? 16 : 6;
-      fillPoly(ctx, [ptsB[0], ptsB[1], ptsT[1], ptsT[0]], alpha(bar.color, 0.36), bar.color, 1.2);
-      fillPoly(ctx, [ptsB[1], ptsB[2], ptsT[2], ptsT[1]], alpha(bar.color, 0.22), alpha(bar.color, 0.65), 1);
-      fillPoly(ctx, [ptsB[3], ptsB[2], ptsT[2], ptsT[3]], alpha(bar.color, 0.16), alpha(bar.color, 0.5), 1);
-      fillPoly(ctx, ptsT, alpha(bar.color, 0.42), alpha(bar.color, 0.9), 1.2);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = has ? (over ? 22 : 16) : 6;
+      fillPoly(ctx, [ptsB[0], ptsB[1], ptsT[1], ptsT[0]], alpha(color, 0.36), color, 1.2);
+      fillPoly(ctx, [ptsB[1], ptsB[2], ptsT[2], ptsT[1]], alpha(color, 0.22), alpha(color, 0.65), 1);
+      fillPoly(ctx, [ptsB[3], ptsB[2], ptsT[2], ptsT[3]], alpha(color, 0.16), alpha(color, 0.5), 1);
+      fillPoly(ctx, ptsT, alpha(color, 0.42), alpha(color, 0.9), 1.2);
       ctx.restore();
       // Values are shown in the DOM readout under the vessel, keeping the 3D scene uncluttered.
     });
@@ -7931,84 +8306,153 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   /* ============================================================
      Sensor guard scene
      ============================================================ */
+  const SENSOR_SPECS = [
+    { key: "do", label: "DO", angle: 0.25 },
+    { key: "nh4_n", label: "NH₄-N", angle: 1.35 },
+    { key: "cod", label: "COD", angle: 2.45 },
+    { key: "ss", label: "SS", angle: 3.5 },
+    { key: "no3_n", label: "NO₃-N", angle: 4.55 },
+    { key: "bod", label: "BOD₅", angle: 5.55 },
+  ];
+  const SENSOR_STATUS_LABEL = {
+    ok: "正常", stuck: "卡死", offline: "掉线", out_of_range: "越界",
+    drift_or_bias: "漂移/偏置", faulty: "故障", suspect: "可疑",
+  };
+  const SENSOR_CRITICAL = ["stuck", "offline", "out_of_range", "drift_or_bias", "faulty"];
+
   function drawSensor(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const est = liveEstSnapshot();
+    const degraded = est.has && !est.allowed;
+    const hasFault = est.has && est.faults > 0;
+    const accent = degraded ? C.coral : hasFault ? C.amber : C.cyan;
+    const conf = est.confidence === null ? 0.5 : clamp(est.confidence, 0, 1);
     drawAmbient(ctx, w, h, t, narrow ? 12 : 22);
     drawPlatform(S, { r: 3.9, y: -0.34, t });
 
-    // scanning rings around base
+    // scanning rings around base — speed follows confidence
     for (let k = 0; k < 3; k += 1) {
-      const ph = ((t * 0.18 + k / 3) % 1);
+      const ph = ((t * (0.12 + conf * 0.22) + k / 3) % 1);
       const r = 1.3 + ph * 2.4;
       const pts = [];
       for (let i = 0; i < 36; i += 1) {
         const a = (i / 36) * TAU;
         pts.push(P(Math.cos(a) * r, 0.12 + ph * 0.4, Math.sin(a) * r * 0.86));
       }
-      strokeLines(ctx, pts, `rgba(99,248,234,${0.32 * (1 - ph)})`, 1.2, 6);
+      strokeLines(ctx, pts, alpha(accent, 0.3 * (1 - ph)), 1.2, 6);
     }
 
     // rotating octahedron wireframe (EKF latent state)
-    const ang = t * 0.22;
+    const ang = t * (0.12 + conf * 0.2);
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const R = (x, y, z) => [x * ca - z * sa, y, x * sa + z * ca];
     const verts = [
       [0, 2.25, 0], [0, -0.55, 0],
       [1.55, 0.85, 0], [-1.55, 0.85, 0], [0, 0.85, 1.55], [0, 0.85, -1.55],
-    ].map(([x, y, z]) => {
-      const [rx, ry, rz] = R(x, y, z);
-      return P(rx, ry, rz);
-    });
+    ].map(([x, y, z]) => { const [rx, ry, rz] = R(x, y, z); return P(rx, ry, rz); });
     const edges = [[0, 2], [0, 3], [0, 4], [0, 5], [1, 2], [1, 3], [1, 4], [1, 5], [2, 4], [4, 3], [3, 5], [5, 2]];
     ctx.save();
-    ctx.shadowColor = C.cyan;
-    ctx.shadowBlur = 14;
+    ctx.globalAlpha = est.has ? 1 : 0.72;
+    ctx.shadowColor = accent;
+    ctx.shadowBlur = degraded ? 20 : 14;
     edges.forEach(([a, b], i) => {
-      strokeLines(ctx, [verts[a], verts[b]], i % 3 === 0 ? "rgba(99,248,234,.85)" : "rgba(106,184,255,.5)", i % 3 === 0 ? 1.7 : 1.2);
+      strokeLines(ctx, [verts[a], verts[b]], i % 3 === 0 ? alpha(accent, 0.88) : "rgba(106,184,255,.5)", i % 3 === 0 ? 1.7 : 1.2);
     });
-    // faces with faint fill
     [[0, 2, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2]].forEach((f) => {
-      fillPoly(ctx, f.map((i) => verts[i]), "rgba(99,248,234,.07)", null);
+      fillPoly(ctx, f.map((i) => verts[i]), alpha(accent, 0.08), null);
     });
     ctx.restore();
 
-    // core node
+    // core node + confidence ring
     const core = P(0, 0.85, 0);
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.1);
+    const pulse = 0.5 + 0.5 * Math.sin(t * (est.has ? 2.4 : 1.5));
     ctx.save();
-    ctx.shadowColor = C.cyan;
+    ctx.shadowColor = accent;
     ctx.shadowBlur = 22 + pulse * 10;
-    ctx.fillStyle = "rgba(160,255,247,.92)";
+    ctx.fillStyle = degraded ? "rgba(255,170,170,.95)" : "rgba(160,255,247,.92)";
     ctx.beginPath();
     ctx.arc(core.x, core.y, 4 + pulse * 1.5, 0, TAU);
     ctx.fill();
     ctx.restore();
+    if (est.has) {
+      const ringP = Math.max(10, S.base * 0.5);
+      ctx.save();
+      ctx.strokeStyle = "rgba(110,200,200,.18)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, ringP, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = alpha(degraded ? C.coral : C.green, 0.9);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, ringP, -Math.PI / 2, -Math.PI / 2 + TAU * conf);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    // sensor nodes on orbit
-    const sensors = [
-      { label: "DO", color: C.cyan, angle: 0.3 },
-      { label: "NH₄-N", color: C.blue, angle: 2.35 },
-      { label: "COD", color: C.amber, angle: 4.45 },
-    ];
-    sensors.forEach((s) => {
-      const a = s.angle + t * 0.08;
+    // sensor nodes around the prism
+    SENSOR_SPECS.forEach((spec) => {
+      const status = est.has ? (est.sensors[spec.key] || "ok") : "idle";
+      const critical = SENSOR_CRITICAL.includes(status);
+      const suspect = status !== "ok" && !critical && status !== "idle";
+      const color = status === "idle" ? "rgba(110,180,184,.5)" : critical ? C.coral : suspect ? C.amber : C.green;
+      const a = spec.angle + t * 0.06;
       const p = P(Math.cos(a) * 3.05, 0.8 + Math.sin(a * 2) * 0.2, Math.sin(a) * 3.05 * 0.72);
       const c = P(0, 0.85, 0);
-      strokeLines(ctx, [c, p], alpha(s.color, 0.28), 1, 4);
+      if (critical) {
+        // broken link: short dim dashes + warning ring
+        const mid = { x: (c.x + p.x) / 2, y: (c.y + p.y) / 2 };
+        strokeLines(ctx, [c, { x: mid.x - 10, y: mid.y - 4 }], alpha(color, 0.25), 1);
+        strokeLines(ctx, [{ x: mid.x + 10, y: mid.y + 4 }, p], alpha(color, 0.25), 1);
+        const warnPulse = 0.5 + 0.5 * Math.sin(t * 4 + spec.angle);
+        ctx.save();
+        ctx.strokeStyle = alpha(color, 0.35 + 0.4 * warnPulse);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 9 + warnPulse * 4, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        strokeLines(ctx, [c, p], alpha(color, status === "idle" ? 0.15 : 0.3), 1, status === "idle" ? 0 : 4);
+      }
       ctx.save();
-      ctx.shadowColor = s.color;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = s.color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = status === "idle" ? 4 : critical ? 16 : 10;
+      ctx.fillStyle = status === "idle" ? "rgba(90,150,155,.45)" : color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.2, 0, TAU);
+      ctx.arc(p.x, p.y, critical ? 4 : 3.2, 0, TAU);
       ctx.fill();
+      if (critical) {
+        ctx.strokeStyle = "#2a0707"; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 2.2, p.y - 2.2); ctx.lineTo(p.x + 2.2, p.y + 2.2);
+        ctx.moveTo(p.x + 2.2, p.y - 2.2); ctx.lineTo(p.x - 2.2, p.y + 2.2);
+        ctx.stroke();
+      }
       ctx.restore();
-      if (!narrow) tag(ctx, p.x, p.y + 9, s.label, {
-        font: "600 9px 'IBM Plex Mono',monospace", padX: 5, h: 17,
-        border: alpha(s.color, 0.4), fg: C.ink, bg: "rgba(3,16,22,.78)",
+      const statusText = est.has ? (SENSOR_STATUS_LABEL[status] || status) : "等待";
+      if (!narrow) {
+        tag(ctx, p.x, p.y + 9, `${spec.label} · ${statusText}`, {
+          font: "600 9px 'IBM Plex Mono',monospace", padX: 5, h: 17,
+          border: alpha(color, critical ? 0.65 : 0.36), fg: critical ? "#ffd0d0" : C.ink, bg: "rgba(3,16,22,.82)",
+        });
+      }
+      S.hits.push({
+        x: p.x, y: p.y, r: narrow ? 24 : 30, key: `sensor-${spec.key}`, index: spec.key,
+        title: spec.label, note: `当前状态：${statusText}`,
       });
     });
+
+    // safety envelope ring
+    if (est.has) {
+      const shield = [];
+      for (let i = 0; i <= 40; i += 1) {
+        const a = (i / 40) * TAU;
+        shield.push(P(Math.cos(a) * 3.65, 0.06, Math.sin(a) * 3.65 * 0.86));
+      }
+      strokeLines(ctx, shield, alpha(degraded ? C.coral : C.green, degraded ? 0.65 : 0.36), degraded ? 2 : 1.3, degraded ? 12 : 5);
+    }
 
     if (!narrow) {
       const vg = ctx.createLinearGradient(0, 0, w * 0.34, 0);
@@ -8025,80 +8469,129 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function drawGateway(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const gw = liveGatewaySnapshot();
+    const connectedCount = gw.protocols.filter((p) => p.hasAdapter && p.connected).length;
+    const gatewayColor = gw.emergency ? C.coral : (gw.policy === "auto_with_guardrails" || gw.policy === "manual_confirm") ? C.amber : C.cyan;
     drawAmbient(ctx, w, h, t, narrow ? 12 : 22);
     drawPlatform(S, { r: 4.4, y: -0.34, t });
 
     // central gateway tower
-    drawGlassBox(S, { x: 0, z: 0, w: 1.25, d: 1.25, h: 1.7, y0: 0, accent: C.cyan, level: 0.88, seed: 2.2, active: true, bubbles: 4 });
+    drawGlassBox(S, {
+      x: 0, z: 0, w: 1.25, d: 1.25, h: 1.7, y0: 0, accent: gatewayColor,
+      level: gw.emergency ? 0.6 : 0.88, seed: 2.2, active: true, bubbles: 4, bubbleSpeed: 0.12, agitation: 0.7,
+    });
     const gtop = P(0, 2.0, 0);
     const ringPts = [];
     for (let i = 0; i <= 32; i += 1) {
-      const a = (i / 32) * TAU + t * 0.2;
+      const a = (i / 32) * TAU + t * (gw.emergency ? 0.05 : 0.2);
       ringPts.push(P(Math.cos(a) * 1.1, 1.95 + Math.sin(a * 3 + t) * 0.04, Math.sin(a) * 1.1 * 0.86));
     }
-    strokeLines(ctx, ringPts, "rgba(99,248,234,.55)", 1.4, 10);
+    strokeLines(ctx, ringPts, alpha(gatewayColor, 0.6), 1.4, 10);
+    const gwCenter = P(0, 1.35, 0);
 
-    const protocols = [
-      { label: "OPC UA", color: C.cyan, angle: 0.4 },
-      { label: "Modbus", color: C.blue, angle: 2.5 },
-      { label: "MQTT", color: C.amber, angle: 4.55 },
-    ];
-    const field = P(-4.4, 0.55, 0.5);
+    // field PLC node (left)
+    const fieldColor = !gw.has ? "rgba(106,184,255,.55)" : gw.real && gw.allConnected ? C.green : C.amber;
+    drawGlassBox(S, {
+      x: -3.45, z: 0.55, w: 0.8, d: 0.95, h: 0.95, y0: 0, accent: fieldColor, level: 0.6,
+      seed: 0.7, bubbles: 3, bubbleSpeed: 0.08, agitation: 0.5,
+    });
+    if (!narrow) {
+      const fp = P(-3.45, 1.2, 0.55);
+      tag(ctx, fp.x, fp.y - 28, gw.has ? (gw.real ? "现场 PLC · REAL" : "现场 PLC · MOCK") : "现场 PLC · 等待", {
+        font: "600 10px 'IBM Plex Sans','Noto Sans SC',sans-serif",
+        border: alpha(fieldColor, 0.48), fg: C.ink, bg: "rgba(3,16,22,.84)",
+      });
+    }
     const fieldNode = P(-3.2, 0.65, 0.5);
-    // plant field node left
-    drawGlassBox(S, { x: -3.45, z: 0.55, w: 0.8, d: 0.95, h: 0.95, y0: 0, accent: C.blue, level: 0.6, seed: 0.7, bubbles: 3 });
-    if (!narrow) tag(ctx, P(-3.45, 1.2, 0.55).x, P(-3.45, 1.2, 0.55).y - 28, "现场 PLC / 仪表", {
-      font: "600 10px 'IBM Plex Sans','Noto Sans SC',sans-serif", border: alpha(C.blue, 0.4), fg: C.ink,
+    const anyConnected = connectedCount > 0;
+    strokeLines(ctx, [fieldNode, P(0, 1.3, 0)], alpha(fieldColor, anyConnected ? 0.4 : 0.18), 1.5, anyConnected ? 6 : 0);
+    S.hits.push({
+      x: P(-3.45, 0.8, 0.55).x, y: P(-3.45, 0.8, 0.55).y, r: narrow ? 26 : 38,
+      key: "gw-field", index: "field", kind: "gw",
+      title: "现场 PLC / 仪表", note: gw.has ? `${gw.real ? "真实" : "模拟"}网关 · 已连接协议 ${connectedCount}/3 · 点位 ${gw.pointsCount}` : "等待网关状态",
     });
 
-    protocols.forEach((pr) => {
-      const a = pr.angle + t * 0.12;
+    // protocol nodes
+    const protocolAngles = { opcua: 0.45, modbus: 2.55, mqtt: 4.55 };
+    gw.protocols.forEach((proto) => {
+      const a = protocolAngles[proto.kind] ?? 0;
       const x = Math.cos(a) * 2.9, z = Math.sin(a) * 2.9 * 0.72;
       const p = P(x, 0.62, z);
+      const isActive = proto.hasAdapter && proto.connected;
+      const color = !proto.hasAdapter ? "rgba(120,160,165,.55)" : proto.connected ? C.green : C.coral;
       const c = P(0, 1.35, 0);
-      // flow pulse from protocol node to gateway
-      const u = (t * 0.45 + pr.angle) % 1;
-      const px = x + (0 - x) * u * 0.55;
-      const pz = z + (0 - z) * u * 0.55;
-      const pp = P(px, 0.72, pz);
-      strokeLines(ctx, [p, c], alpha(pr.color, 0.33), 1.2, 5);
+      strokeLines(ctx, [p, c], alpha(color, isActive ? 0.42 : 0.18), 1.2, isActive ? 5 : 0);
+      if (isActive && !gw.emergency) {
+        // pulses travel from protocol nodes toward the gateway
+        for (let k = 0; k < 2; k += 1) {
+          const u = ((t * 0.34 + k * 0.5 + a * 0.13) % 1);
+          const px = x + (0 - x) * u;
+          const pz = z + (0 - z) * u;
+          const pp = P(px, 0.72 + (1.35 - 0.72) * u, pz);
+          ctx.save();
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = "#d8fff4";
+          ctx.beginPath();
+          ctx.arc(pp.x, pp.y, 2.1, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
       ctx.save();
-      ctx.shadowColor = pr.color;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = pr.color;
-      ctx.beginPath();
-      ctx.arc(pp.x, pp.y, 2.4, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-      ctx.save();
-      ctx.shadowColor = pr.color;
-      ctx.shadowBlur = 12;
+      const pulseRing = isActive ? 0.5 + 0.5 * Math.sin(t * 2 + a) : 0;
+      if (isActive) {
+        ctx.strokeStyle = alpha(color, 0.2 + 0.28 * pulseRing);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (narrow ? 12 : 16) + pulseRing * 4, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isActive ? 14 : 4;
       ctx.fillStyle = "rgba(5,26,34,.94)";
-      ctx.strokeStyle = pr.color;
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = isActive ? 1.8 : 1.2;
       ctx.beginPath();
       ctx.arc(p.x, p.y, narrow ? 8 : 11, 0, TAU);
       ctx.fill(); ctx.stroke();
       ctx.restore();
-      if (!narrow) tag(ctx, p.x, p.y + 16, pr.label, {
-        font: "600 9.5px 'IBM Plex Mono',monospace", padX: 6, h: 18,
-        border: alpha(pr.color, 0.42), fg: C.ink, bg: "rgba(3,16,22,.8)",
+      // tiny status mark
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      if (!narrow) {
+        const statusText = !proto.hasAdapter ? "未配置" : proto.connected ? `${proto.points} 点` : "断开";
+        tag(ctx, p.x, p.y + 16, `${proto.label} · ${statusText}`, {
+          font: "600 9.5px 'IBM Plex Mono',monospace", padX: 6, h: 18,
+          border: alpha(color, proto.connected ? 0.5 : 0.32), fg: proto.connected ? C.ink : "rgba(190,220,220,.72)",
+          bg: "rgba(3,16,22,.84)",
+        });
+      }
+      S.hits.push({
+        x: p.x, y: p.y, r: narrow ? 26 : 38, key: `gw-${proto.kind}`, index: proto.kind, kind: "gw",
+        title: proto.label,
+        note: !proto.hasAdapter ? "未配置适配器"
+          : proto.connected ? `已连接 · ${proto.points} 点${proto.endpoint ? ` · ${proto.endpoint}` : ""}`
+          : `断开${proto.error ? ` · ${String(proto.error).slice(0, 60)}` : ""}`,
       });
     });
 
-    // link from field to gateway
-    strokeLines(ctx, [fieldNode, P(0, 1.3, 0)], "rgba(106,184,255,.35)", 1.5, 6);
-    // shield rings
+    // safety envelope ring
     const shield = [];
     for (let i = 0; i <= 36; i += 1) {
       const a = (i / 36) * TAU;
       shield.push(P(Math.cos(a) * 1.68, 0.25, Math.sin(a) * 1.68 * 0.86));
     }
-    strokeLines(ctx, shield, "rgba(255,180,84,.28)", 1.1, 4);
+    strokeLines(ctx, shield, alpha(gw.emergency ? C.coral : gw.pending > 0 ? C.amber : gatewayColor, gw.emergency ? 0.72 : 0.3), gw.emergency ? 2 : 1.1, gw.emergency ? 12 : 4);
 
-    tag(ctx, gtop.x, gtop.y - 26, "SAFETY GATEWAY", {
+    const gwTitle = gw.has ? (gw.emergency ? "EMERGENCY STOP" : `SAFETY GATEWAY · ${gw.policy}`) : "SAFETY GATEWAY";
+    tag(ctx, gtop.x, clamp(gtop.y - 26, 7, h - 24), gwTitle, {
       font: "600 9.5px 'IBM Plex Mono',monospace", padX: 7, h: 18,
-      border: "rgba(99,248,234,.42)", fg: C.ink, bg: "rgba(3,16,22,.84)",
+      border: alpha(gatewayColor, 0.55), fg: gw.emergency ? "#ffd0d0" : C.ink, bg: "rgba(3,16,22,.86)",
     });
 
     if (!narrow) {
@@ -8116,44 +8609,53 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function drawBench(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const bench = liveBenchSnapshot();
     drawAmbient(ctx, w, h, t, narrow ? 10 : 20);
     drawPlatform(S, { r: 4.8, y: -0.34, t });
-    // baseline grid on platform
     for (let k = -4; k <= 4; k += 1) {
       strokeLines(ctx, [P(k * 0.9, -0.2, -2.4), P(k * 0.9, -0.2, 2.4)], "rgba(99,248,234,.08)", 1);
     }
-    const bars = [
-      { label: "BSM1", sub: "官方 Table 6", h: 2.15, color: C.cyan, x: -2.75 },
-      { label: "BSM2", sub: "全厂稳态", h: 2.35, color: C.blue, x: -0.92 },
-      { label: "ADM1", sub: "泥线", h: 1.55, color: C.amber, x: 0.92 },
-      { label: "ASM2d", sub: "整厂", h: 2.55, color: C.green, x: 2.75 },
-    ];
+    if (!bench.has) {
+      const p = P(0, 1.2, 0);
+      tag(ctx, p.x, clamp(p.y, 10, h - 30), "等待基准报告加载…", {
+        font: "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif", padX: 9, h: 22,
+        border: "rgba(99,248,234,.22)", fg: "rgba(190,235,232,.85)",
+      });
+      return;
+    }
+    const bars = bench.bars;
+    const n = bars.length;
+    const left = -3.6, right = 3.6;
+    const step = n > 1 ? (right - left) / (n - 1) : 0;
+    const bw = Math.min(0.86, n > 1 ? step * 0.52 : 0.86);
+    const bd = 1.05;
     bars.forEach((b, i) => {
-      const bw = 0.78, bd = 1.15;
-      const yy = -0.1 + (S.hover === `bench-${i}` ? 0.12 : 0);
+      const x = n > 1 ? left + i * step : 0;
+      const hgt = 0.55 + clamp(b.ratio, 0.05, 1) * 2.0;
+      const hovered = S.hover === `bench-${i}`;
+      const y0 = -0.1 + (hovered ? 0.12 : 0);
       drawGlassBox(S, {
-        x: b.x, z: 0, w: bw, d: bd, h: b.h, y0: yy, accent: b.color, level: 0.96,
-        seed: i + 2.3, active: S.hover === `bench-${i}`, bubbles: 5,
+        x, z: 0, w: bw, d: bd, h: hgt, y0, accent: b.color, level: 0.94,
+        seed: i + 2.3, active: hovered, bubbles: 4, bubbleSpeed: 0.08, agitation: 0.4,
       });
-      const top = P(b.x, yy + b.h + 0.14, 0);
+      const top = P(x, y0 + hgt + 0.14, 0);
       const lift = narrow ? (i % 2 === 0 ? 0 : 19) : 0;
-      tag(ctx, top.x, clamp(top.y - 26 - lift, 7, h - 24), b.label, {
-        font: narrow ? "600 9px 'IBM Plex Mono',monospace" : "600 10px 'IBM Plex Mono',monospace",
-        border: alpha(b.color, 0.44), fg: C.ink, bg: "rgba(3,16,22,.82)",
+      const labelY = clamp(top.y - 26 - lift, 7, h - 24);
+      const box = tag(ctx, top.x, labelY, b.label, {
+        font: narrow ? "600 9px 'IBM Plex Mono','Noto Sans SC',monospace" : "600 10px 'IBM Plex Mono','Noto Sans SC',monospace",
+        border: alpha(b.color, hovered ? 0.85 : 0.46), fg: C.ink, bg: "rgba(3,16,22,.84)",
       });
-      S.hits.push({ x: top.x, y: top.y + 12, r: 26, key: `bench-${i}`, index: i, title: b.label });
-    });
-    if (S.hover) {
-      const idx = Number(String(S.hover).replace("bench-", ""));
-      const b = bars[idx];
-      if (b && !narrow) {
-        const top = P(b.x, b.h + 0.2, 0);
-        tag(ctx, top.x, top.y - 2, b.sub, {
-          font: "600 9px 'IBM Plex Sans','Noto Sans SC',sans-serif", padX: 5, h: 17,
-          border: alpha(b.color, 0.3), fg: "rgba(170,235,231,.9)", bg: "rgba(3,16,22,.72)",
+      if (!narrow && hovered) {
+        tag(ctx, top.x, box.y + box.h + 3, `${b.status.toUpperCase()} · ${b.passed}/${b.gated} 门`, {
+          font: "600 9px 'IBM Plex Mono',monospace", padX: 5, h: 17,
+          border: alpha(b.color, 0.5), fg: "#ffe0b0", bg: "rgba(3,16,22,.86)",
         });
       }
-    }
+      S.hits.push({
+        x: top.x, y: top.y + 12, r: narrow ? 24 : 30, key: `bench-${i}`, index: i,
+        title: b.label, note: `${b.status} · ${b.passed}/${b.gated} 门通过`, reportId: b.id,
+      });
+    });
     if (!narrow) {
       const vg = ctx.createLinearGradient(0, 0, w * 0.34, 0);
       vg.addColorStop(0, "rgba(2,10,15,.5)");
@@ -8169,66 +8671,107 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function drawPareto(S) {
     const { ctx, project: P, t, w, h } = S;
     const narrow = S.narrow;
+    const snap = liveParetoSnapshot();
     drawAmbient(ctx, w, h, t, narrow ? 10 : 18);
-    drawPlatform(S, { r: 4.6, y: -0.5, t });
-    const surf = (x, z) => {
-      const r = Math.hypot(x, z);
-      return 0.35 + 1.35 * Math.exp(-(r * r) * 0.11) + 0.28 * Math.sin(x * 1.4 + 0.6) * Math.cos(z * 1.1) + 0.18 * Math.sin(r * 1.3);
-    };
-    // wireframe terrain
-    const N = 9;
-    const X0 = -3.2, X1 = 3.2, Z0 = -2.2, Z1 = 2.2;
-    for (let i = 0; i < N; i += 1) {
-      const u = i / (N - 1);
-      const x = X0 + (X1 - X0) * u;
-      const lineX = [];
-      for (let j = 0; j < N; j += 1) {
-        const v = j / (N - 1);
-        const z = Z0 + (Z1 - Z0) * v;
-        lineX.push(P(x, surf(x, z), z));
-      }
-      strokeLines(ctx, lineX, "rgba(99,248,234,.26)", 1);
-      const lineZ = [];
-      const z = Z0 + (Z1 - Z0) * u;
-      for (let j = 0; j < N; j += 1) {
-        const v = j / (N - 1);
-        const x2 = X0 + (X1 - X0) * v;
-        lineZ.push(P(x2, surf(x2, z), z));
-      }
-      strokeLines(ctx, lineZ, "rgba(106,184,255,.16)", 1);
+    drawPlatform(S, { r: 4.7, y: -0.5, t });
+
+    // grid floor
+    const GX0 = -3.2, GX1 = 3.2, GZ0 = -2.4, GZ1 = 2.4;
+    for (let i = 0; i <= 6; i += 1) {
+      const u = i / 6;
+      const x = GX0 + (GX1 - GX0) * u;
+      const z = GZ0 + (GZ1 - GZ0) * u;
+      strokeLines(ctx, [P(x, -0.18, GZ0), P(x, -0.18, GZ1)], "rgba(99,248,234,.12)", 1);
+      strokeLines(ctx, [P(GX0, -0.18, z), P(GX1, -0.18, z)], "rgba(99,248,234,.09)", 1);
     }
-    // scatter points + Pareto front highlights
-    const pts = [
-      [-2.4, 1.6], [-1.7, 1.2], [-1.1, 1.3], [-0.5, 0.9], [0.2, 0.8], [0.9, 1.0],
-      [1.6, 0.6], [2.2, 0.7], [2.9, 0.3], [-0.9, -0.8], [0.4, -1.2], [1.4, -0.4],
+    if (!snap.has) {
+      const p = P(0, 1.1, 0);
+      const msg = snap.name ? "等待子实验完成，暂无可绘制的变体指标" : "等待选择研究结果 · 真实 Pareto 点会显示在这里";
+      tag(ctx, p.x, clamp(p.y, 10, h - 30), msg, {
+        font: "600 11px 'IBM Plex Sans','Noto Sans SC',sans-serif", padX: 9, h: 22,
+        border: "rgba(99,248,234,.22)", fg: "rgba(190,235,232,.86)",
+      });
+      const vg = ctx.createLinearGradient(0, 0, w * 0.34, 0);
+      vg.addColorStop(0, "rgba(2,10,15,.5)");
+      vg.addColorStop(1, "rgba(2,10,15,0)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w * 0.34, h);
+      return;
+    }
+
+    // axes + labels
+    const axes = snap.axes;
+    strokeLines(ctx, [P(GX0, 0.05, GZ1), P(GX1, 0.05, GZ1)], "rgba(99,248,234,.45)", 1.4, 4);
+    strokeLines(ctx, [P(GX0, 0.05, GZ1), P(GX0, 0.05, GZ0)], "rgba(106,184,255,.4)", 1.4, 4);
+    strokeLines(ctx, [P(GX0, 0.05, GZ1), P(GX0, 1.9, GZ1)], "rgba(255,180,84,.42)", 1.4, 4);
+    const axLabels = [
+      { p: P(GX1 + 0.35, 0.1, GZ1), text: axes[0]?.label || "目标 1" },
+      { p: P(GX0, 0.1, GZ0 - 0.35), text: axes[1]?.label || "目标 2" },
+      { p: P(GX0, 2.02, GZ1), text: axes[2]?.label || "目标 3" },
     ];
-    pts.forEach(([x, z], i) => {
-      const y = surf(x, z) + 0.16 + Math.sin(t * 1.3 + i) * 0.02;
-      const p = P(x, y, z);
-      const front = i < 4 || i === 8;
+    if (!narrow) {
+      axLabels.forEach((ax) => tag(ctx, ax.p.x, clamp(ax.p.y, 6, h - 24), ax.text, {
+        font: "600 9px 'IBM Plex Mono','Noto Sans SC',monospace", padX: 6, h: 18,
+        border: "rgba(99,248,234,.26)", fg: "rgba(170,236,231,.9)", bg: "rgba(3,16,22,.8)",
+      }));
+    }
+
+    // Pareto ridge connection
+    const front = snap.points.filter((p) => p.pareto).sort((a, b) => a.x - b.x);
+    if (front.length >= 2) {
+      const ridge = front.map((p) => P(p.x, p.y + 0.06, p.z));
+      strokeLines(ctx, ridge, "rgba(255,180,84,.62)", 1.5, 10);
+    }
+    const hoveredLabel = S.hover ? S.hover.replace(/^study-/, "") : null;
+    const labelBoxes = [];
+    snap.points.forEach((pt, i) => {
+      const p = P(pt.x, pt.y, pt.z);
+      const selected = ui.studiesVariant === pt.label;
+      const hovered = hoveredLabel === pt.label;
+      const frontPoint = pt.pareto;
+      const color = frontPoint || selected ? C.amber : C.cyan;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + i);
+      const r = (frontPoint ? 4.6 : 3.4) + (hovered || selected ? 2 : 0) + pulse * 0.7;
+      // drop line to floor
+      strokeLines(ctx, [p, P(pt.x, -0.16, pt.z)], alpha(color, hovered || selected ? 0.42 : 0.16), 1);
       ctx.save();
-      ctx.shadowColor = front ? C.amber : C.cyan;
-      ctx.shadowBlur = front ? 16 : 10;
-      ctx.fillStyle = front ? C.amber : "rgba(130,250,240,.9)";
+      ctx.shadowColor = color;
+      ctx.shadowBlur = hovered || selected ? 20 : 10;
+      ctx.fillStyle = frontPoint || selected ? "rgba(255,196,118,.96)" : "rgba(120,250,240,.9)";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, front ? 4 : 2.6, 0, TAU);
+      ctx.arc(p.x, p.y, r, 0, TAU);
       ctx.fill();
       ctx.restore();
-    });
-    // flow curve over the ridge
-    const ridge = [];
-    for (let i = 0; i <= 24; i += 1) {
-      const x = X0 + (X1 - X0) * (i / 24);
-      const z = 0.5 - x * 0.42;
-      ridge.push(P(x, surf(x, z) + 0.2, z));
-    }
-    strokeLines(ctx, ridge, "rgba(255,180,84,.72)", 1.5, 10);
-    if (!narrow) {
-      tag(ctx, P(0, 2.2, 0).x, P(0, 2.2, 0).y, "EBIT · 水质 / 能耗 / 药耗", {
-        font: "600 9px 'IBM Plex Mono',monospace", padX: 7, h: 18,
-        border: "rgba(99,248,234,.28)", fg: "rgba(170,236,231,.9)",
+      if (hovered || selected) {
+        const vals = pt.vals.map((v, ai) => `${axes[ai]?.label || ai}: ${v === null ? "—" : fv(v, 2)}`).join(" · ");
+        const box = tag(ctx, p.x, clamp(p.y - 32, 6, h - 42), `${pt.label}${frontPoint ? " · 前沿" : ""}`, {
+          font: "600 10px 'IBM Plex Sans','Noto Sans SC',sans-serif", padX: 7, h: 19,
+          border: alpha(color, 0.75), fg: "#ffe0b0", bg: "rgba(15,19,17,.92)",
+        });
+        if (!narrow) tag(ctx, p.x, box.y + box.h + 2, vals, {
+          font: "600 8.5px 'IBM Plex Mono',monospace", padX: 5, h: 16,
+          border: alpha(color, 0.35), fg: "rgba(220,245,242,.9)", bg: "rgba(3,16,22,.88)",
+        });
+      } else if (!narrow && snap.points.length <= 8) {
+        let ly = clamp(p.y + 10, 6, h - 24);
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const hitBox = labelBoxes.some((b) => Math.abs((b.x + b.w / 2) - p.x) < Math.max(b.w, 36) / 2 + 22 && ly < b.y + b.h + 2 && ly + 16 > b.y - 2);
+          if (!hitBox) break;
+          ly = clamp(ly + 18, 6, h - 24);
+        }
+        const lb = tag(ctx, p.x, ly, String(pt.label).slice(0, 14), {
+          font: "600 8.5px 'IBM Plex Sans','Noto Sans SC',sans-serif", padX: 4, h: 16,
+          border: alpha(color, 0.28), fg: "rgba(195,235,232,.86)", bg: "rgba(3,16,22,.72)",
+        });
+        labelBoxes.push(lb);
+      }
+      S.hits.push({
+        x: p.x, y: p.y, r: narrow ? 22 : 26, key: `study-${pt.label}`, index: i,
+        title: pt.label, note: frontPoint ? "Pareto 前沿" : "候选变体", pareto: frontPoint,
+        values: pt.vals, metrics: pt.metrics,
       });
-    }
+    });
+
     const vg = ctx.createLinearGradient(0, 0, w * 0.34, 0);
     vg.addColorStop(0, "rgba(2,10,15,.52)");
     vg.addColorStop(1, "rgba(2,10,15,0)");
@@ -8326,12 +8869,23 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   }
 
   /* ============================================================
-     DOM wiring
+     DOM wiring — live data binding + edit linkage (v0.2.10)
      ============================================================ */
-  function setCaption(id, html) {
-    const el = document.getElementById(id);
-    if (el) el.innerHTML = html;
-  }
+  ui.estPin = null;
+  ui.benchSelected = null;
+  ui.scenes = {};
+
+  const setHTML = (el, html) => {
+    if (!el) return;
+    const sig = html.length + "|" + html.slice(0, 90) + "|" + html.slice(-90);
+    if (el.dataset && el.dataset.apSig === sig) return;
+    if (el.dataset) el.dataset.apSig = sig;
+    el.innerHTML = html;
+  };
+  const setText = (el, text) => {
+    if (!el) return;
+    if (el.textContent !== text) el.textContent = text;
+  };
 
   function parseMetrics() {
     const grid = document.getElementById("metric-grid");
@@ -8349,34 +8903,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       if (Number.isFinite(val)) next[key] = val;
     });
     resultState.values = next;
-    const readout = document.getElementById("result-readout");
-    if (readout) {
-      const cells = [
-        ["COD", next.cod], ["NH₄-N", next.nh4], ["TN", next.tn], ["TP", next.tp],
-      ];
-      readout.innerHTML = cells.map(([label, val]) => `<span>${label} <b>${val === null ? "—" : fmtShort(val)}</b></span>`).join("");
-    }
   }
 
   function syncTopologyDom() {
-    const panel = document.querySelector('[data-tab-panel="topology"]');
-    if (!panel) return;
-    const reactors = Array.from(panel.querySelectorAll(".reactor-node h3")).map((el) => el.textContent.trim());
-    const clar = panel.querySelector(".clarifier-node h3")?.textContent.trim() || "二沉池";
-    const labels = TANK_DEFS.map((def, i) => ({
-      ...def,
-      name: reactors[i] ? reactors[i].replace(/\s+/g, "") : def.name,
-    }));
-    plantState.labels = labels.length ? labels : null;
-    const clarEl = document.getElementById("topology-readout");
-    if (clarEl) {
-      const count = reactors.length + (panel.querySelector(".clarifier-node") ? 1 : 0);
-      const sig = `${count}|${clar}`;
-      if (clarEl.dataset.sig !== sig) {
-        clarEl.dataset.sig = sig;
-        clarEl.innerHTML = `<span>单元 <b>${count || "—"}</b></span><span>配置 <b>${clar}</b></span>`;
-      }
-    }
     const tagEl = document.getElementById("topology-3d-tag");
     if (tagEl) {
       const modelSel = document.getElementById("model");
@@ -8396,6 +8925,230 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     if (tagEl.textContent !== label) tagEl.textContent = label;
   }
 
+  function describePin(pin, snap) {
+    if (!pin) return null;
+    if (pin.kind === "reactor") {
+      const u = snap.units[pin.index];
+      if (!u) return null;
+      return {
+        title: u.name, note: u.note,
+        line: `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · KLa ${fv(u.kla, 0)} h⁻¹ · DO ${fv(u.do, 2)} mg/L`,
+      };
+    }
+    if (pin.kind === "clarifier") {
+      const c = snap.clarifier;
+      return { title: c.name, note: c.note, line: `RAS ${fv(c.ras, 0)} m³/h · WAS ${fv(c.was, 0)} m³/h · 面积 ${fv(c.area, 0)} m²` };
+    }
+    if (pin.kind === "influent") {
+      return {
+        title: "进水边界", note: "进水流量与组分",
+        line: `流量 ${fv(snap.flow, 0)} m³/h${snap.influentNh4 !== null ? ` · NH₄-N ${fv(snap.influentNh4, 1)} mg/L` : ""}`,
+      };
+    }
+    if (pin.kind === "effluent") {
+      const e = liveEffluentSnapshot();
+      return {
+        title: "出水边界", note: "GB18918 一级 A 目标",
+        line: e.has
+          ? `COD ${fv(e.cod, 2)} · NH₄-N ${fv(e.nh4, 2)} · TN ${fv(e.tn, 2)} · TP ${fv(e.tp, 3)} · SS ${fv(e.ss, 2)} mg/L`
+          : "尚无实验出水数据",
+      };
+    }
+    return null;
+  }
+
+  function syncHeroDom(snap) {
+    const liveEl = document.getElementById("twin-live");
+    if (liveEl) {
+      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+      const eff = liveEffluentSnapshot();
+      setHTML(liveEl,
+        `<span>进水 <b>${fv(snap.flow, 0)} m³/h</b></span>`
+        + `<span>平均 DO <b>${fv(avgDo, 2)} mg/L</b></span>`
+        + `<span>ΣKLa <b>${fv(sumKla, 0)} h⁻¹</b></span>`
+        + `<span>${eff.has ? `最新出水 COD <b>${fv(eff.cod, 1)}</b>` : "出水 <b>待实验</b>"}</span>`);
+    }
+    const el = document.getElementById("twin-inspect");
+    if (!el) return;
+    let html = "";
+    if (ui.heroPin) {
+      const d = describePin(ui.heroPin, snap);
+      if (!d) ui.heroPin = null;
+      else {
+        const pin = ui.heroPin;
+        html = `<div class="inspect-title"><b>${esc(d.title)}</b> · ${esc(d.note)}</div>`
+          + `<div class="inspect-line">${esc(d.line)}</div>`
+          + `<button type="button" class="inspect-edit" data-edit-kind="${esc(pin.kind)}" data-edit-index="${Number(pin.index) || 0}">去工艺编排编辑 →</button>`;
+      }
+    }
+    if (!html) {
+      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+      const eff = liveEffluentSnapshot();
+      html = `<b>实时数字孪生</b> · 进水 ${fv(snap.flow, 0)} m³/h · 平均 DO ${fv(avgDo, 2)} mg/L · ΣKLa ${fv(sumKla, 0)} h⁻¹`
+        + `${eff.has ? ` · 最新出水 COD ${fv(eff.cod, 1)} mg/L` : ""} · 点击池体查看/编辑`;
+    }
+    setHTML(el, html);
+  }
+
+  function syncLiveDom(force = false) {
+    if (!bridge()) return;
+    const s = bridge().state;
+    if (!s) return;
+
+    // Hero plant digital twin
+    syncTwinTag();
+    const snap = livePlantSnapshot();
+    if (ui.heroPin && ui.heroPin.kind === "reactor" && !snap.units[ui.heroPin.index]) ui.heroPin = null;
+    syncHeroDom(snap);
+
+    // Topology mirror readout
+    const topoReadout = document.getElementById("topology-readout");
+    if (topoReadout) {
+      const selectedKey = liveSelectedKey(snap);
+      let selectedName = "未选择";
+      if (selectedKey && selectedKey.startsWith("tank-")) selectedName = snap.units[Number(selectedKey.slice(5))]?.name || "反应器";
+      else if (selectedKey === "clarifier") selectedName = snap.clarifier.name;
+      else if (selectedKey === "influent") selectedName = "进水";
+      else if (selectedKey === "effluent") selectedName = "出水";
+      const modelLabel = ({ asm1: "ASM1 自由拓扑", asm2d: "ASM2d 整厂", "asm2d-parallel": "ASM2d 多系列", "asm2d-adm1-loop": "A²O+ADM1 闭环", adm1: "ADM1", "sludge-line": "泥线" })[snap.model] || snap.model;
+      setHTML(topoReadout, `<span>单元 <b>${snap.units.length}</b></span><span>模型 <b>${esc(modelLabel)}</b></span><span>已选 <b>${esc(selectedName)}</b> · 已联动下方参数</span>`);
+    }
+
+    // Result readout
+    const eff = liveEffluentSnapshot();
+    if (eff.has) {
+      resultState.values = { cod: eff.cod, nh4: eff.nh4, tn: eff.tn, tp: eff.tp, ss: eff.ss, po4: eff.po4 };
+    }
+    const resultReadout = document.getElementById("result-readout");
+    if (resultReadout) {
+      const cells = [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["TP", resultState.values.tp]];
+      setHTML(resultReadout, cells.map(([label, val]) => `<span>${label} <b>${val === null ? "—" : fmtShort(val)}</b></span>`).join(""));
+    }
+    const resultTag = document.getElementById("result-tag");
+    if (resultTag) {
+      const over = resultState.values.cod !== null && (resultState.values.cod > 50 || resultState.values.nh4 > 5 || resultState.values.tn > 15 || resultState.values.tp > 0.5);
+      setText(resultTag, resultState.values.cod === null ? "3D · EFFLUENT" : (over ? "3D · 超标预警 · 已同步" : "3D · 达标 · 已同步"));
+    }
+
+    // AI orbit live binding
+    const ai = liveAiSnapshot();
+    const aiScene = ui.scenes.ai;
+    const aiStageIdx = ui.aiManual && ui.aiSelected !== null ? ui.aiSelected : (ai.active >= 0 ? ai.active : 0);
+    if (aiScene) aiScene.selected = aiStageIdx;
+    const aiTag = document.getElementById("ai-orbit-tag");
+    if (aiTag) {
+      const aiStatusText = ({ succeeded: "已完成", failed: "失败", running: "运行中", queued: "排队中", cancelled: "已取消", partial: "部分完成" })[ai.status] || ai.status;
+      setText(aiTag, ai.has
+        ? (ai.running ? `LIVE · ${ai.completed}/${ai.cycleRequested} 周期` : `回放 · 第 ${ai.view} 周期 · ${aiStatusText}`)
+        : "STANDBY · 8 阶段");
+    }
+    if (!aiScene || !aiScene.hover) {
+      const stage = AI_STAGES[aiStageIdx] || AI_STAGES[0];
+      const status = ai.has ? (ai.statuses[aiStageIdx] || "pending") : "";
+      const modeTag = ai.has && !ui.aiManual && ai.running ? " · LIVE" : ui.aiManual ? " · 已选阶段" : ai.has ? " · 回放" : "";
+      const statusText = status && status !== "pending" ? ` · ${status === "blocked" || status === "error" ? "已阻断/失败" : status === "ok" ? "已完成" : status === "warning" ? "告警" : status === "skipped" ? "跳过" : status}` : "";
+      setHTML(document.getElementById("ai-orbit-caption"),
+        `<b>${String(aiStageIdx + 1).padStart(2, "0")} · ${stage.name} / ${stage.en}${modeTag}${statusText}</b>${stage.desc}`);
+    }
+
+    // EKF sensor guard
+    const est = liveEstSnapshot();
+    const estTag = document.getElementById("est-tag");
+    if (estTag) setText(estTag, est.has ? (est.allowed ? "3D · EKF · TRUSTED" : "3D · EKF · DEGRADED") : "3D · EKF");
+    const estReadout = document.getElementById("est-readout");
+    if (estReadout) {
+      if (ui.estPin) {
+        setHTML(estReadout, `<span>${esc(ui.estPin.title)} <b>${esc((ui.estPin.note || "").replace(/^当前状态：/, ""))}</b></span><span>点击其他节点切换 · 拖动旋转 3D</span>`);
+      } else if (est.has) {
+        setHTML(estReadout,
+          `<span>数据质量 <b>${fv(est.quality, 1)}/100</b></span>`
+          + `<span>故障 <b>${est.faults}</b></span>`
+          + `<span>估计置信 <b>${esc(est.level || "—")}${est.confidence !== null ? ` ${fv(est.confidence * 100, 0)}%` : ""}</b></span>`
+          + `<span>自动执行 <b>${est.allowed ? "允许（仿真）" : "已阻止"}</b></span>`);
+      } else {
+        setHTML(estReadout, `<span>置信守卫 <b>ARMED</b></span><span>故障隔离 <b>ARMED</b></span><span>等待运行状态估计</span>`);
+      }
+    }
+
+    // Benchmarks
+    const bench = liveBenchSnapshot();
+    const benchReadout = document.getElementById("bench-readout");
+    const benchPasses = bench.bars.filter((b) => b.status === "pass").length;
+    const benchPartial = bench.bars.filter((b) => b.status === "partial").length;
+    const benchFails = bench.bars.filter((b) => b.status === "fail").length;
+    if (benchReadout) {
+      if (ui.benchSelected) {
+        const b = bench.bars.find((x) => x.id === ui.benchSelected);
+        if (b) setHTML(benchReadout, `<span>${esc(b.title)} <b>${esc(b.status)} · ${b.passed}/${b.gated} 门通过</b></span><span>点击其他柱体切换报告</span>`);
+      } else if (bench.has) {
+        setHTML(benchReadout, `<span>版本 <b>v${esc(bench.version || "—")}</b></span><span>通过 <b>${benchPasses}</b></span><span>部分 <b>${benchPartial}</b></span><span>未过 <b>${benchFails}</b></span>`);
+      } else {
+        setHTML(benchReadout, `<span>基准报告 <b>加载中</b></span>`);
+      }
+    }
+    const benchTag = document.getElementById("bench-holo-tag");
+    if (benchTag && bench.has) setText(benchTag, `3D · VERIFY · ${benchPasses}/${bench.bars.length} 通过`);
+
+    // Studies / Pareto
+    const pareto = liveParetoSnapshot();
+    const studiesReadout = document.getElementById("studies-readout");
+    if (studiesReadout) {
+      if (ui.studiesVariant) {
+        const pt = pareto.points.find((p) => p.label === ui.studiesVariant);
+        if (pt) {
+          const axesText = pareto.axes.map((ax, i) => `${esc(ax.label)} <b>${pt.vals[i] === null ? "—" : fv(pt.vals[i], 2)}</b>`).join(" ");
+          setHTML(studiesReadout, `<span>变体 <b>${esc(pt.label)}${pt.pareto ? " · Pareto 前沿" : ""}</b></span>${axesText}`);
+        }
+      } else if (pareto.has) {
+        setHTML(studiesReadout, `<span>当前研究 <b>${esc(pareto.name || "—")}</b></span><span>变体 <b>${pareto.total}</b></span><span>Pareto <b>${pareto.paretoCount}</b></span><span>完成 <b>${pareto.completed}/${pareto.totalChildren}</b></span>`);
+      } else {
+        setHTML(studiesReadout, `<span>当前研究 <b>${pareto.name ? esc(pareto.name) : "未选择"}</b></span><span>变体 <b>—</b></span><span>Pareto <b>—</b></span>`);
+      }
+    }
+    const studiesTag = document.getElementById("studies-tag");
+    if (studiesTag) setText(studiesTag, pareto.has ? "3D · PARETO · LIVE" : "3D · PARETO");
+
+    // Gateway
+    const gw = liveGatewaySnapshot();
+    const gwReadout = document.getElementById("gw-readout");
+    if (gwReadout) {
+      if (ui.gwSelected) {
+        setHTML(gwReadout, `<span>${esc(ui.gwSelected.title)} <b>${esc(ui.gwSelected.note || "")}</b></span>`);
+      } else if (gw.has) {
+        const connected = gw.protocols.filter((p) => p.hasAdapter && p.connected).length;
+        const configured = gw.protocols.filter((p) => p.hasAdapter).length;
+        const policyText = ({ simulation: "仅仿真", read_only: "只读", dry_run: "影子", auto_with_guardrails: "护栏内自动写", manual_confirm: "人工确认" })[gw.policy] || gw.policy;
+        setHTML(gwReadout,
+          `<span>模式 <b>${gw.real ? "REAL" : "MOCK"}</b></span>`
+          + `<span>已连接 <b>${connected}/${configured || 3}</b></span>`
+          + `<span>策略 <b>${esc(policyText)}</b></span>`
+          + `<span>急停 <b>${gw.emergency ? "锁存" : "正常"}</b></span>`
+          + `${gw.pending ? `<span>待确认 <b>${gw.pending}</b></span>` : ""}`);
+      } else {
+        setHTML(gwReadout, `<span>网关 <b>加载中</b></span><span>模式 <b>—</b></span>`);
+      }
+    }
+    const gwTag = document.getElementById("gw-holo-tag");
+    if (gwTag) setText(gwTag, gw.has ? `3D · GATEWAY · ${gw.real ? "REAL" : "MOCK"}` : "3D · GATEWAY");
+  }
+
+  function focusAiStep(idx) {
+    const key = AI_STAGE_KEYS[idx];
+    const labels = { observe: "观察", estimate: "估计", forecast: "预测", plan: "规划", verify: "护栏校验", execute: "执行", audit: "审计", review: "复盘" };
+    const steps = Array.from(document.querySelectorAll("#ai-detail .ai-step"));
+    if (!steps.length) return;
+    let target = steps.find((el) => (el.querySelector(".ai-step-title")?.textContent || "").includes(labels[key] || "###"));
+    if (!target) target = steps[idx];
+    if (!target) return;
+    target.classList.add("ai-step-focus");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => target.classList.remove("ai-step-focus"), 1800);
+  }
+
   function initScenes() {
     const hero = makeScene(document.getElementById("twin-canvas"), (S) => drawPlant(S), {
       center: { x: 0.535, y: 0.55 },
@@ -8405,12 +9158,12 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       yaw: -0.64,
       pitch: 0.5,
       onPick: (hit) => {
-        const el = document.getElementById("twin-inspect");
-        if (el) el.innerHTML = `<b>${hit.title}</b> · ${hit.note || "数字孪生单元"}`;
+        ui.heroPin = { kind: hit.kind || hit.index, index: hit.index, unitId: hit.unitId || null, key: hit.key };
+        syncLiveDom(true);
       },
     });
 
-    const topo = makeScene(document.getElementById("topology-3d-canvas"), (S) => drawPlant(S, { labels: getPlantLabels() }), {
+    const topo = makeScene(document.getElementById("topology-3d-canvas"), (S) => drawPlant(S, { topology: true }), {
       center: { x: 0.55, y: 0.57 },
       mobileCenter: { x: 0.5, y: 0.68 },
       scale: 0.74,
@@ -8418,14 +9171,17 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       yaw: -0.58,
       pitch: 0.48,
       onPick: (hit) => {
-        const el = document.getElementById("topology-readout");
-        if (el) el.innerHTML = `<span>${hit.title} <b>${(hit.note || "已选中").slice(0, 14)}</b></span>`;
+        const b = bridge();
+        const kind = hit.kind || hit.index;
+        if (b && b.pick) b.pick(kind, Number(hit.index) || 0);
+        syncLiveDom(true);
+        setTimeout(() => syncLiveDom(true), 80);
       },
     });
-    if (hero) hero.domHook = "hero";
-    if (topo) topo.domHook = "topo";
+    ui.scenes.hero = hero;
+    ui.scenes.topo = topo;
 
-    makeScene(document.getElementById("result-canvas"), (S) => drawResult(S), {
+    ui.scenes.result = makeScene(document.getElementById("result-canvas"), (S) => drawResult(S), {
       center: { x: 0.65, y: 0.57 },
       mobileCenter: { x: 0.55, y: 0.63 },
       scale: 1.18,
@@ -8433,16 +9189,20 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       pitch: 0.42,
     });
 
-    makeScene(document.getElementById("studies-canvas"), (S) => drawPareto(S), {
+    ui.scenes.studies = makeScene(document.getElementById("studies-canvas"), (S) => drawPareto(S), {
       center: { x: 0.64, y: 0.58 },
       mobileCenter: { x: 0.52, y: 0.66 },
       scale: 1.18,
       yaw: -0.62,
       pitch: 0.55,
       autoRotate: 0.045,
+      onPick: (hit) => {
+        ui.studiesVariant = hit.title;
+        syncLiveDom(true);
+      },
     });
 
-    makeScene(document.getElementById("ai-canvas"), (S) => drawOrbit(S), {
+    ui.scenes.ai = makeScene(document.getElementById("ai-canvas"), (S) => drawOrbit(S), {
       center: { x: 0.65, y: 0.55 },
       mobileCenter: { x: 0.5, y: 0.43 },
       scale: 0.95,
@@ -8452,37 +9212,64 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       autoRotate: 0.06,
       onPick: (hit) => {
         const stage = AI_STAGES[hit.index];
-        if (stage) setCaption("ai-orbit-caption", `<b>${String(hit.index + 1).padStart(2, "0")} · ${stage.name} / ${stage.en}</b>${stage.desc}`);
+        ui.aiManual = true;
+        ui.aiSelected = hit.index;
+        if (stage) {
+          setHTML(document.getElementById("ai-orbit-caption"),
+            `<b>${String(hit.index + 1).padStart(2, "0")} · ${stage.name} / ${stage.en} · 已选阶段</b>${stage.desc}`);
+        }
+        focusAiStep(hit.index);
+        syncLiveDom(true);
       },
       onHover: (hit) => {
-        if (!hit) return;
+        if (!hit) { syncLiveDom(true); return; }
         const stage = AI_STAGES[hit.index];
-        if (stage) setCaption("ai-orbit-caption", `<b>${String(hit.index + 1).padStart(2, "0")} · ${stage.name} / ${stage.en}</b>${stage.desc}`);
+        if (stage) setHTML(document.getElementById("ai-orbit-caption"),
+          `<b>${String(hit.index + 1).padStart(2, "0")} · ${stage.name} / ${stage.en}</b>${stage.desc}`);
       },
     });
 
-    makeScene(document.getElementById("est-canvas"), (S) => drawSensor(S), {
+    ui.scenes.est = makeScene(document.getElementById("est-canvas"), (S) => drawSensor(S), {
       center: { x: 0.66, y: 0.56 },
       mobileCenter: { x: 0.52, y: 0.64 },
       scale: 1.0,
       yaw: -0.55,
       pitch: 0.46,
+      onPick: (hit) => {
+        ui.estPin = hit;
+        syncLiveDom(true);
+      },
     });
 
-    makeScene(document.getElementById("bench-canvas"), (S) => drawBench(S), {
+    ui.scenes.bench = makeScene(document.getElementById("bench-canvas"), (S) => drawBench(S), {
       center: { x: 0.65, y: 0.60 },
       mobileCenter: { x: 0.52, y: 0.66 },
       scale: 0.88,
       yaw: -0.58,
       pitch: 0.46,
+      onPick: (hit) => {
+        ui.benchSelected = hit.reportId || null;
+        const card = hit.reportId ? document.querySelector(`.bench-card[data-bench-id="${CSS.escape(hit.reportId)}"]`) : null;
+        if (card) {
+          card.open = true;
+          card.classList.add("bench-focus");
+          card.scrollIntoView({ behavior: "smooth", block: "center" });
+          setTimeout(() => card.classList.remove("bench-focus"), 1800);
+        }
+        syncLiveDom(true);
+      },
     });
 
-    makeScene(document.getElementById("gw-canvas"), (S) => drawGateway(S), {
+    ui.scenes.gw = makeScene(document.getElementById("gw-canvas"), (S) => drawGateway(S), {
       center: { x: 0.66, y: 0.56 },
       mobileCenter: { x: 0.52, y: 0.64 },
       scale: 0.98,
       yaw: -0.55,
       pitch: 0.46,
+      onPick: (hit) => {
+        ui.gwSelected = hit;
+        syncLiveDom(true);
+      },
     });
   }
 
@@ -8490,31 +9277,54 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     parseMetrics();
     const grid = document.getElementById("metric-grid");
     if (grid && "MutationObserver" in window) {
-      new MutationObserver(parseMetrics).observe(grid, { childList: true, subtree: true, characterData: true });
+      new MutationObserver(() => { parseMetrics(); syncLiveDom(true); }).observe(grid, { childList: true, subtree: true, characterData: true });
     }
     syncTwinTag();
     const presetGrid = document.getElementById("preset-grid");
     if (presetGrid && "MutationObserver" in window) {
-      new MutationObserver(syncTwinTag).observe(presetGrid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(() => { syncTwinTag(); syncLiveDom(true); }).observe(presetGrid, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     }
     const modelSel = document.getElementById("model");
-    if (modelSel) modelSel.addEventListener("change", () => { syncTwinTag(); syncTopologyDom(); });
+    if (modelSel) modelSel.addEventListener("change", () => {
+      ui.heroPin = null;
+      ui.studiesVariant = null;
+      syncTwinTag();
+      syncTopologyDom();
+      syncLiveDom(true);
+    });
 
     syncTopologyDom();
     const flow = document.getElementById("flow");
     if (flow && "MutationObserver" in window) {
-      new MutationObserver(() => syncTopologyDom()).observe(flow, { childList: true, subtree: true, characterData: true });
+      new MutationObserver(() => { syncTopologyDom(); syncLiveDom(true); }).observe(flow, { childList: true, subtree: true, characterData: true });
     }
     const stageActions = document.querySelector(".stage-actions");
     if (stageActions && "MutationObserver" in window) {
       new MutationObserver(() => syncTopologyDom()).observe(stageActions, { childList: true, subtree: true });
     }
+
+    // Hero inspect edit button → switch to topology + select node + scroll inspector.
+    const inspect = document.getElementById("twin-inspect");
+    if (inspect) {
+      inspect.addEventListener("click", (event) => {
+        const btn = event.target.closest?.(".inspect-edit");
+        if (!btn) return;
+        const b = bridge();
+        if (b && b.pick) b.pick(btn.dataset.editKind, Number(btn.dataset.editIndex) || 0);
+      });
+    }
+    // Tab switches refresh readouts immediately.
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setTimeout(() => syncLiveDom(true), 0));
+    });
+    window.addEventListener("hashchange", () => setTimeout(() => syncLiveDom(true), 0));
   }
 
   function boot() {
     initBackground();
     initScenes();
     initObservers();
+    syncLiveDom(true);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

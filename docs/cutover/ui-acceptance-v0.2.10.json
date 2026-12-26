@@ -1,0 +1,294 @@
+{
+  "version": "0.2.10",
+  "binary": {
+    "sha256": "5c2b52d9ded704e0325b5fb174d0d95a9486b46adedd6d036ad6a6dcbf87bcb9",
+    "bytes": 31439048,
+    "built_at": "2026-12-26 23:02:45 +0800",
+    "health_version": "0.2.10"
+  },
+  "scope": "UI-only live-bound digital twin 3D layer; plus AI tab auto-load replay fix; no backend API / simulation kernel / AI automation / field safety boundary changes",
+  "desktop": {
+    "viewport": "1600x950",
+    "tabs": {
+      "run": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "results": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "topology": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "studies": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "ai": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "est": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "bench": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      }
+    },
+    "hero": {
+      "live": "进水 | 1000 m³/h | 平均 DO | 2.00 mg/L | ΣKLa | 24 h⁻¹ | 出水 | 待实验",
+      "inspect": "实时数字孪生 · 进水 1000 m³/h · 平均 DO 2.00 mg/L · ΣKLa 24 h⁻¹ · 点击池体查看/编辑",
+      "modelTag": "PAC + 三级过滤",
+      "selectedInspect": "好氧池 1 · 硝化 · 吸磷 · DO 2.0 · KLa 8 | 池容 2000 m³ · 20.0 °C · KLa 8 h⁻¹ · DO 2.00 mg/L | 去工艺编排编辑 →",
+      "editLink": {
+        "hash": "#topology",
+        "inspectorH2": "好氧池 1",
+        "topoReadout": "单元 5 | 模型 ASM2d 整厂 | 已选 好氧池 1 · 已联动下方参数"
+      }
+    },
+    "topology": {
+      "canvasClick": {
+        "from": "好氧池 1",
+        "to": "好氧池 3",
+        "readout": "单元 5 | 模型 ASM2d 整厂 | 已选 好氧池 3 · 已联动下方参数"
+      }
+    },
+    "experiment": {
+      "status": "已完成",
+      "tag": "3D · 超标预警 · 已同步",
+      "readout": "COD 16.5 | NH₄-N 4.44 | TN 17.2 | TP 0.16",
+      "metrics": {
+        "alkalinity": 233.75279359331742,
+        "bod5_mg_l": 1.1620312091749911,
+        "cod": 16.54062542904155,
+        "do": 1.3584488459123347,
+        "flow_m3_h": 980,
+        "nh4_n": 4.4397220774541415,
+        "no3_n": 12.422581322202852,
+        "po4_p": 0.012569789758260702,
+        "s_s": 2.7863151918634834,
+        "ss": 2.776818467412263,
+        "tn": 17.20373930720925,
+        "tp": 0.16423787064242462
+      }
+    },
+    "aiCycleStatus": "succeeded",
+    "ai": {
+      "tag": "回放 · 第 2 周期 · 已完成",
+      "caption": "08 · 复盘 / REVIEW · 回放 · 告警归集证据、自动实验、策略回归门与知识沉淀。",
+      "click": {
+        "caption": "02 · 估计 / ESTIMATE · 已选阶段EKF 估计隐藏状态与难测组分，给出置信区间。",
+        "focusCount": 1,
+        "focusedText": "估计"
+      }
+    },
+    "est": {
+      "tag": "3D · EKF · DEGRADED",
+      "readout": "数据质量 32.0/100 | 故障 3 | 估计置信 high 87% | 自动执行 已阻止",
+      "summary": {
+        "fault_count": 3,
+        "faulty_sensors": [
+          "cod",
+          "do",
+          "nh4_n"
+        ],
+        "data_quality_score": 32,
+        "confidence": 0.873,
+        "auto_execution_allowed": false,
+        "degraded": true
+      }
+    },
+    "bench": {
+      "loaded": true,
+      "loadSecs": 7,
+      "tag": "3D · VERIFY · 3/5 通过",
+      "readout": "版本 v0.2.10 | 通过 3 | 部分 2 | 未过 0",
+      "reportCount": 5,
+      "click": "BSM2 full plant (waterline + sludge line + recycle + energy) pass · 17/17 门通过 | 点击其他柱体切换报告"
+    },
+    "studies": {
+      "detailId": "089c616b-5b8b-44b8-b6c6-802fdf9359c1",
+      "status": "succeeded",
+      "completed": 3,
+      "total": 3,
+      "variants": 3,
+      "pareto": 3,
+      "objectives": [
+        "effluent.cod",
+        "effluent.ss"
+      ],
+      "tag": "3D · PARETO · LIVE",
+      "readout": "当前研究 v0.2.10 release 3D Pareto 验收 | 变体 3 | Pareto 3 | 完成 3/3",
+      "click": "变体 do-1.5 · Pareto 前沿 | COD | 15.93 | SS | 2.37 | TN | 15.99"
+    },
+    "gateway": {
+      "tag": "3D · GATEWAY · MOCK",
+      "readout": "模式 MOCK | 已连接 3/3 | 策略 仅仿真 | 急停 正常",
+      "adapters": [
+        {
+          "kind": "opcua",
+          "points": 3,
+          "connected": true
+        },
+        {
+          "kind": "modbus",
+          "points": 5,
+          "connected": true
+        },
+        {
+          "kind": "mqtt",
+          "points": 3,
+          "connected": true
+        }
+      ]
+    },
+    "consoleErrors": []
+  },
+  "mobile": {
+    "viewport": "390x844 DPR2 touch",
+    "run": {
+      "sw": 390,
+      "iw": 390,
+      "liveDisplay": "none",
+      "inspect": "实时数字孪生 · 进水 1000 m³/h · 平均 DO 2.00 mg/L · ΣKLa 24 h⁻¹ · 点击池体查看/编辑",
+      "tapInspect": "好氧池 2 · 硝化 · 吸磷 · DO 2.0 · KLa 8 | 池容 2000 m³ · 20.0 °C · KLa 8 h⁻¹ · DO 2.00 mg/L | 去工艺编排编辑 →",
+      "tapSelected": true,
+      "editLink": {
+        "hash": "#topology",
+        "inspectorH2": "好氧池 2",
+        "sw": 390
+      }
+    },
+    "tabs": {
+      "run": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "results": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "topology": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "studies": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "ai": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "est": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "bench": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      }
+    },
+    "finalTabs": {
+      "run": {
+        "sw": 390,
+        "iw": 390
+      },
+      "results": {
+        "sw": 390,
+        "iw": 390
+      },
+      "topology": {
+        "sw": 390,
+        "iw": 390
+      },
+      "studies": {
+        "sw": 390,
+        "iw": 390
+      },
+      "ai": {
+        "sw": 390,
+        "iw": 390
+      },
+      "est": {
+        "sw": 390,
+        "iw": 390
+      },
+      "bench": {
+        "sw": 390,
+        "iw": 390
+      },
+      "industrial": {
+        "sw": 390,
+        "iw": 390
+      }
+    },
+    "results": {
+      "tag": "3D · 超标预警 · 已同步",
+      "readout": "COD 16.3 | NH₄-N 2.77 | TN 16.5 | TP 0.15",
+      "note": "latest experiment after study creation is a study child variant (do-2.5)"
+    },
+    "ai": {
+      "tag": "回放 · 第 2 周期 · 已完成",
+      "caption": "08 · 复盘 / REVIEW · 回放 · 告警归集证据、自动实验、策略回归门与知识沉淀。"
+    },
+    "est": {
+      "tag": "3D · EKF · DEGRADED",
+      "readout": "数据质量 32.0/100 | 故障 3 | 估计置信 high 87% | 自动执行 已阻止"
+    },
+    "studies": {
+      "readout": "当前研究 v0.2.10 release 3D Pareto 验收 | 变体 3 | Pareto 3 | 完成 3/3"
+    },
+    "bench": {
+      "tag": "3D · VERIFY · 3/5 通过",
+      "readout": "版本 v0.2.10 | 通过 3 | 部分 2 | 未过 0"
+    },
+    "gateway": {
+      "readout": "模式 MOCK | 已连接 3/3 | 策略 仅仿真 | 急停 正常"
+    },
+    "consoleErrors": []
+  },
+  "checks": {
+    "desktopOverflow": "8/8 tabs scrollWidth == innerWidth == 1600",
+    "mobileOverflow": "8/8 tabs scrollWidth == innerWidth == 390 (initial and after interactions)",
+    "consolePageErrors": 0,
+    "heroLive": "flow 1000 m3/h / avg DO 2.00 mg/L / sum KLa 24 h-1 / effluent pending",
+    "heroTankToEditor": "好氧池 1 → 去工艺编排编辑 → #topology + inspector h2 好氧池 1 + readout linked",
+    "topologyCanvasClick": "好氧池 1 → 好氧池 3 with inspector/readout update",
+    "experiment2h": "succeeded; COD 16.54 / NH4-N 4.44 / TN 17.20 / TP 0.164; 3D tag 超标预警·已同步; TN limit 15 exceeded",
+    "aiReplay": "2 cycles succeeded; tag 回放·第 2 周期·已完成; click stage 02 highlights step 2 (focusCount=1); tab switch auto-load verified",
+    "ekfCompound": "degraded; faults 3 (cod, do, nh4_n); quality 32.0/100; confidence 0.873; auto_execution_allowed false; 3D tag DEGRADED",
+    "bench": "5 reports; 3 pass / 2 partial / 0 fail; tag 3D·VERIFY·3/5 通过; click BSM2 full plant 17/17 gates; release fresh load 6 s",
+    "studies": "3 variants x 1 replicate x 0.1 d; 2 objectives (effluent.cod, effluent.ss); completed 3/3; Pareto 3; 3 real 3D points clickable; do-1.5 COD 15.93 / SS 2.37 / TN 15.99",
+    "gateway": "MOCK; 3/3 adapters connected (opcua 3 / modbus 5 / mqtt 3 points); policy simulation; emergency_stop false",
+    "cutover": "unchanged: site_owner 0/3 PENDING_SITE_DATA; production Cutover NO-GO"
+  }
+}
