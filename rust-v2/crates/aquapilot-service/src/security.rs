@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use axum::http::{header, HeaderMap, StatusCode};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use crate::error::ApiError;
 
@@ -58,27 +59,27 @@ struct RateWindow {
 
 #[derive(Clone)]
 pub struct Security {
-    tokens: Arc<HashMap<String, Role>>,
+    tokens: Arc<Vec<([u8; 32], Role)>>,
     rate_limit_per_minute: u32,
     windows: Arc<Mutex<HashMap<String, RateWindow>>>,
 }
 
 impl Security {
     pub fn from_env() -> Self {
-        let mut tokens = HashMap::new();
+        let mut tokens = Vec::new();
         if let Ok(raw) = std::env::var("AQUAPILOT_TOKENS") {
             for entry in raw.split(',').filter(|entry| !entry.trim().is_empty()) {
                 let mut parts = entry.splitn(2, ':');
                 let token = parts.next().unwrap_or_default().trim();
                 let role = parts.next().and_then(Role::parse).unwrap_or(Role::Viewer);
                 if !token.is_empty() {
-                    tokens.insert(hash_token(token), role);
+                    tokens.push((hash_token(token), role));
                 }
             }
         }
         if let Ok(token) = std::env::var("AQUAPILOT_API_TOKEN") {
             if !token.trim().is_empty() {
-                tokens.insert(hash_token(token.trim()), Role::Admin);
+                tokens.push((hash_token(token.trim()), Role::Admin));
             }
         }
         let rate_limit_per_minute = std::env::var("AQUAPILOT_RATE_LIMIT_PER_MIN")
@@ -108,6 +109,19 @@ impl Security {
         !self.tokens.is_empty()
     }
 
+    /// Constant-time token lookup over the stored SHA-256 digests. Every
+    /// configured token is compared (no early exit) so lookup time does not
+    /// reveal token prefix/position information.
+    fn find_role(&self, digest: &[u8; 32]) -> Option<Role> {
+        let mut matched = None;
+        for (stored, role) in self.tokens.iter() {
+            if bool::from(stored.ct_eq(digest)) {
+                matched = Some(*role);
+            }
+        }
+        matched
+    }
+
     /// Role of the bearer token in `headers`, or `None` when auth is disabled,
     /// the header is missing/malformed, or the token is unknown. The public
     /// `/api/auth-required` probe uses this so the web console only renders
@@ -125,7 +139,7 @@ impl Security {
         if token.is_empty() {
             return None;
         }
-        self.tokens.get(&hash_token(token)).copied()
+        self.find_role(&hash_token(token))
     }
 
     pub fn authorize(&self, headers: &HeaderMap, required: Role) -> Result<AuthContext, ApiError> {
@@ -150,10 +164,9 @@ impl Security {
         if token.is_empty() {
             return Err(unauthorized("empty bearer token"));
         }
+        let fingerprint = hash_token(token);
         let role = self
-            .tokens
-            .get(&hash_token(token))
-            .copied()
+            .find_role(&fingerprint)
             .ok_or_else(|| unauthorized("unknown bearer token"))?;
         if role < required {
             let mut error = ApiError::new(
@@ -169,10 +182,10 @@ impl Security {
             error.instance = "urn:aquapilot:auth".to_owned();
             return Err(error);
         }
-        let fingerprint = hash_token(token);
+        let fingerprint_hex = hex::encode(fingerprint);
         Ok(AuthContext {
-            subject: format!("token:{}#{}", role.as_str(), &fingerprint[..8]),
-            rate_subject: format!("token:{}", &fingerprint[..12]),
+            subject: format!("token:{}#{}", role.as_str(), &fingerprint_hex[..8]),
+            rate_subject: format!("token:{}", &fingerprint_hex[..12]),
             role,
         })
     }
@@ -228,8 +241,8 @@ fn unauthorized(detail: &str) -> ApiError {
     error
 }
 
-fn hash_token(token: &str) -> String {
-    hex::encode(Sha256::digest(token.as_bytes()))
+fn hash_token(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
 }
 
 #[cfg(test)]

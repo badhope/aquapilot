@@ -190,6 +190,11 @@
 
 
 
+
+### v0.2.7 开源基础库替换手写通用能力 ✅ 已完成（2026-12-26）
+
+> 交付：`docs/V2-v0.2.7.md`、`docs/cutover/quality-gate-v0.2.7.txt`、`docs/cutover/auto-gate-v0.2.7.json`。MQTT 3.1.1 → `rumqttc 0.25.1`（保留 TLS/mTLS/证书固定/手动 PUBACK/主题与 QoS 降级校验）；Modbus TCP → `tokio-modbus 0.17`（FC03 读/FC06 写）；CSV 读写 → `csv 1.4`；token 摘要比较 → `subtle 2.6.1` 常量时间；工业标准台账更新证据（仍 7 aligned / 5 partial / 6 gap，非认证）。234 tests；Gate 仍 NO-GO（developer 3/5，剩 BSM2 全厂动态耦合与 24 h soak；site_owner 0/3 PENDING_SITE_DATA）。
+
 ### v0.2.6 BSM2 单元内核审计修复与基准缓存 ✅ 已完成（2026-12-26）
 
 > 交付：`docs/V2-v0.2.6.md`、`docs/cutover/quality-gate-v0.2.6.txt`、`docs/cutover/auto-gate-v0.2.6.json`。审计修复 `RecycleStorage` 混合漏 TSS、温度混合模式出口被入流覆盖；抽公共 `bsm2_tss` 去重；`benchmark_reports()` 加 `OnceLock` 缓存；新增回流储存池回归测试。231 tests；Gate 仍 NO-GO（developer 3/5，仅剩 BSM2 全厂动态耦合与 24 h soak；site_owner 0/3 PENDING_SITE_DATA）。

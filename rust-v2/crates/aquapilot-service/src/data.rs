@@ -224,43 +224,42 @@ fn unit_factor(canonical: &str, unit: &str) -> Result<f64, String> {
     Ok(factor)
 }
 
-fn parse_csv_line(line: &str) -> Result<Vec<String>, String> {
-    let mut fields = Vec::new();
-    let mut current = String::new();
-    let mut chars = line.chars().peekable();
-    let mut in_quotes = false;
-    let mut saw_quote = false;
-    while let Some(ch) = chars.next() {
-        match ch {
-            '"' => {
-                if in_quotes {
-                    if chars.peek() == Some(&'"') {
-                        chars.next();
-                        current.push('"');
-                    } else {
-                        in_quotes = false;
-                    }
-                } else if current.is_empty() && !saw_quote {
-                    in_quotes = true;
-                    saw_quote = true;
-                } else {
-                    return Err("unexpected quote in unquoted CSV field".to_owned());
-                }
-            }
-            ',' if !in_quotes => {
-                fields.push(current.trim().to_owned());
-                current.clear();
-                saw_quote = false;
-            }
-            _ if !in_quotes => current.push(ch),
-            _ => current.push(ch),
-        }
+/// Render RFC 4180 CSV text with a stable LF terminator (used by all export
+/// endpoints). Values are escaped by the `csv` crate instead of local string
+/// concatenation.
+pub(crate) fn csv_text(header: &[&str], rows: impl IntoIterator<Item = Vec<String>>) -> String {
+    let mut writer = csv::WriterBuilder::new()
+        .terminator(csv::Terminator::Any(b'\n'))
+        .from_writer(Vec::new());
+    writer
+        .write_record(header)
+        .expect("writing CSV header to memory cannot fail");
+    for row in rows {
+        writer
+            .write_record(row)
+            .expect("writing CSV row to memory cannot fail");
     }
-    if in_quotes {
-        return Err("unterminated quoted CSV field".to_owned());
-    }
-    fields.push(current.trim().to_owned());
-    Ok(fields)
+    let bytes = writer
+        .into_inner()
+        .expect("flushing in-memory CSV cannot fail");
+    String::from_utf8(bytes).expect("CSV writer emits UTF-8")
+}
+
+/// Read a CSV payload into trimmed records using the `csv` crate, keeping the
+/// previous importer's blank-line and full-line `#` comment filtering.
+fn csv_records(csv: &str) -> Result<Vec<csv::StringRecord>, csv::Error> {
+    let filtered = csv
+        .lines()
+        .map(|line| line.trim_end_matches('\r'))
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .trim(csv::Trim::All)
+        .from_reader(filtered.as_bytes());
+    reader.records().collect()
 }
 
 #[derive(Debug, Clone)]
@@ -316,14 +315,12 @@ pub fn parse_dataset(
     unit_overrides: &HashMap<String, String>,
 ) -> Result<DatasetParse, String> {
     let csv = csv.trim_start_matches('\u{feff}');
-    let mut lines = csv
-        .lines()
-        .map(|line| line.trim_end_matches('\r'))
-        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'));
-    let header_line = lines
+    let records = csv_records(csv).map_err(|error| format!("invalid CSV: {error}"))?;
+    let mut records = records.into_iter();
+    let header_record = records
         .next()
         .ok_or_else(|| "CSV is empty: expected a header row and data rows".to_owned())?;
-    let header = parse_csv_line(header_line)?;
+    let header: Vec<String> = header_record.iter().map(str::to_owned).collect();
     if header.len() < 2 {
         return Err(
             "CSV header must contain at least a time column and one water metric".to_owned(),
@@ -398,17 +395,10 @@ pub fn parse_dataset(
         missing_counts.insert((*metric).to_owned(), 0);
     }
 
-    for (line_index, line) in lines.enumerate() {
-        let row_no = line_index + 2; // header is line 1
+    for (line_index, record) in records.enumerate() {
+        let row_no = line_index + 2; // header is line 1 after blank/comment filtering
         rows_total += 1;
-        let fields = match parse_csv_line(line) {
-            Ok(fields) => fields,
-            Err(message) => {
-                issues.add("schema", Some(row_no), "", line, &message);
-                rows_skipped += 1;
-                continue;
-            }
-        };
+        let fields: Vec<String> = record.iter().map(str::to_owned).collect();
         if fields.len() != header.len() {
             issues.add(
                 "schema",
@@ -755,22 +745,18 @@ pub fn parse_dataset(
         .map(|(name, _)| *name)
         .filter(|name| *name != "time" && metric_columns.contains(name))
         .collect();
-    let mut normalized_csv = String::from("minute");
-    for metric in &ordered_metrics {
-        normalized_csv.push(',');
-        normalized_csv.push_str(metric);
-    }
-    normalized_csv.push('\n');
+    let mut header_fields = vec!["minute".to_owned()];
+    header_fields.extend(ordered_metrics.iter().map(|metric| (*metric).to_owned()));
+    let mut normalized_rows = Vec::with_capacity(unique_rows.len());
     for (minute, row) in &unique_rows {
-        normalized_csv.push_str(&minute.to_string());
+        let mut fields = vec![minute.to_string()];
         for metric in &ordered_metrics {
-            normalized_csv.push(',');
-            if let Some(value) = row.get(*metric) {
-                normalized_csv.push_str(&value.to_string());
-            }
+            fields.push(row.get(*metric).map(f64::to_string).unwrap_or_default());
         }
-        normalized_csv.push('\n');
+        normalized_rows.push(fields);
     }
+    let header_refs: Vec<&str> = header_fields.iter().map(String::as_str).collect();
+    let normalized_csv = csv_text(&header_refs, normalized_rows);
 
     Ok(DatasetParse {
         schema,
@@ -782,20 +768,20 @@ pub fn parse_dataset(
 
 /// Parse the normalized CSV persisted with a dataset (canonical header names).
 pub fn parse_normalized(csv: &str) -> Result<Vec<SampleRow>, String> {
-    let mut lines = csv.lines().filter(|line| !line.trim().is_empty());
-    let header_line = lines
+    let records = csv_records(csv).map_err(|error| format!("invalid normalized CSV: {error}"))?;
+    let mut records = records.into_iter();
+    let header_record = records
         .next()
         .ok_or_else(|| "normalized CSV is empty".to_owned())?;
-    let header = parse_csv_line(header_line)?;
+    let header: Vec<String> = header_record.iter().map(str::to_owned).collect();
     let mut samples = Vec::new();
-    for line in lines {
-        let fields = parse_csv_line(line)?;
-        if fields.len() != header.len() {
+    for record in records {
+        if record.len() != header.len() {
             continue;
         }
         let mut row = SampleRow::default();
         let mut has_time = false;
-        for (name, raw) in header.iter().zip(fields.iter()) {
+        for (name, raw) in header.iter().zip(record.iter()) {
             let Ok(value) = raw.parse::<f64>() else {
                 continue;
             };
@@ -966,5 +952,22 @@ mod tests {
         assert!(rows[4].nh4_n.is_none());
         // Missing cells stay empty in the normalized CSV, never zero-filled.
         assert!(parsed.normalized_csv.contains("30,399,\n"));
+    }
+    #[test]
+    fn csv_crate_handles_quoted_fields_crlf_and_escaped_quotes() {
+        let csv = "\u{feff}time_min,\"cod_mg_l\",note\r\n0,\"410\",\"clean \"\"sample\"\"\"\r\n1,415,\"second, sample\"\r\n2,420,ok\r\n";
+        let parsed = parse_dataset(csv, &HashMap::new()).expect("quoted CSV");
+        assert_eq!(parsed.row_count, 3);
+        assert_eq!(parsed.qc["rows_skipped"], 0);
+        assert_eq!(parsed.schema.ignored_columns, vec!["note"]);
+        let back = parse_normalized(&parsed.normalized_csv).expect("normalized CSV");
+        assert_eq!(back.len(), 3);
+        assert_eq!(back[0].cod, Some(410.0));
+        assert_eq!(back[2].cod, Some(420.0));
+    }
+    #[test]
+    fn csv_text_quotes_commas_and_quotes_per_rfc4180() {
+        let text = csv_text(&["a", "b"], [vec!["x,y".to_owned(), "q\"z".to_owned()]]);
+        assert_eq!(text, "a,b\n\"x,y\",\"q\"\"z\"\n");
     }
 }

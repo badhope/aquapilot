@@ -24,6 +24,7 @@ use aquapilot_model::asm2d_sludge::Asm2dSludgeConfig;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::data::csv_text;
 use crate::error::FieldError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -645,34 +646,51 @@ fn push_final_sample(samples: &mut Vec<Sample>, final_sample: Sample) {
     samples.push(final_sample);
 }
 
-/// Render a RFC 4180-ish CSV with a stable column order.
+/// Render RFC 4180 CSV with a stable column order (escaped by the `csv` crate).
 pub fn samples_csv(samples: &[Sample]) -> String {
-    let mut text = String::from(
-        "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m\n",
-    );
-    for sample in samples {
-        text.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            csv_number(sample.minute),
-            csv_number(sample.flow_m3_h),
-            csv_number(sample.cod),
-            option_number(sample.bod),
-            csv_number(sample.ss),
-            csv_number(sample.nh4_n),
-            csv_number(sample.tn),
-            csv_number(sample.tp),
-            option_number(sample.po4_p),
-            option_number(sample.ph),
-            option_number(sample.temperature_c),
-            csv_number(sample.do_mg_l),
-            option_number(sample.mlss),
-            option_number(sample.srt_d),
-            option_number(sample.energy_kw),
-            option_number(sample.score),
-            option_number(sample.blanket_depth_m),
-        ));
-    }
-    text
+    let header = [
+        "minute",
+        "flow_m3_h",
+        "cod_mg_l",
+        "bod_mg_l",
+        "ss_mg_l",
+        "nh4_n_mg_l",
+        "tn_mg_l",
+        "tp_mg_l",
+        "po4_p_mg_l",
+        "ph",
+        "temperature_c",
+        "do_mg_l",
+        "mlss_mg_l",
+        "srt_d",
+        "energy_kw",
+        "score",
+        "blanket_depth_m",
+    ];
+    csv_text(
+        &header,
+        samples.iter().map(|sample| {
+            vec![
+                csv_number(sample.minute),
+                csv_number(sample.flow_m3_h),
+                csv_number(sample.cod),
+                option_number(sample.bod),
+                csv_number(sample.ss),
+                csv_number(sample.nh4_n),
+                csv_number(sample.tn),
+                csv_number(sample.tp),
+                option_number(sample.po4_p),
+                option_number(sample.ph),
+                option_number(sample.temperature_c),
+                csv_number(sample.do_mg_l),
+                option_number(sample.mlss),
+                option_number(sample.srt_d),
+                option_number(sample.energy_kw),
+                option_number(sample.score),
+                option_number(sample.blanket_depth_m),
+            ]
+        }),
+    )
 }
 
 fn csv_number(value: f64) -> String {

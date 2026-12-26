@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.7] — 2026-12-26
+
+### Replaced hand-written generic infrastructure with mature crates
+
+- **MQTT 3.1.1**: removed hand-written CONNECT/SUBSCRIBE/PUBLISH/PUBACK wire codec (~450 lines) and replaced with `rumqttc 0.25.1` (Apache-2.0) sync Client/EventLoop; injects rustls `ClientConfig` so CA/mTLS and SHA-256 server-certificate pinning are preserved; manual PUBACK is sent after the consumer callback; QoS downgrade rejection, wildcard-topic rejection, broker-disconnect and 1 MiB incoming packet limit preserved; fake-broker CONNECT/SUBACK/PUBLISH/PUBACK tests pass.
+- **Modbus TCP**: removed hand-written MBAP/PDU FC03/FC06 frame codec and replaced with `tokio-modbus 0.17` (MIT OR Apache-2.0): sync FC03 holding-register read helper + async FC06 single-register write; config validation, multi-address connect, timeouts and loopback frame tests preserved; strict response/exception failures remain fail-closed.
+- **CSV**: replaced hand-written line/quote parser and string-concatenation writers in `data.rs`/`analysis.rs`/`runner.rs`/`calibration.rs` with `csv 1.4` (MIT) RFC 4180 reader/writer + `csv_text` helper; BOM/comment/blank-line filtering, QC/unit normalization, duplicate-time rules and export column order preserved; added quoted-field/CRLF/escaped-quote and writer-escaping tests.
+- **Bearer auth lookup**: replaced HashMap digest lookup with `subtle 2.6.1` constant-time equality over all stored SHA-256 digests (`Security::find_role`), matching the documented constant-time comparison claim; role/rate-limit behaviour unchanged.
+- Industrial standards ledger updated: `modbus-tcp` and `mqtt` remain `partial` (no independent conformance certification, no physical PLC/real broker field acceptance, no FC04/FC16, no MQTT5/Sparkplug B), but evidence now cites the imported libraries; scope statement corrected to actual FC03/FC06 (removed old FC04/FC16 overclaim).
+- No HTTP path/response or UI changes; BSM2 full-plant dynamic coupling and 24 h wall-clock soak remain developer-owned pending items; Cutover Gate remains NO-GO.
+
+### Verification
+
+- `cargo test --workspace` 234 passed; fmt/clippy pass; release `/api/health` version 0.2.7; `docs/cutover/auto-gate-v0.2.7.json` remains NO-GO (developer 3/5, site_owner 0/3 `PENDING_SITE_DATA`).
+
 ## [0.2.6] — 2026-12-26
 
 ### Fixed / Optimized

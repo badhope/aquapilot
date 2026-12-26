@@ -1387,16 +1387,16 @@ impl IndustrialHub {
         };
         let timeout =
             Duration::from_millis((timeout_seconds * 1000.0).clamp(200.0, 30_000.0) as u64);
-        gateway::modbus_write(endpoint, unit, timeout, register as u16, raw as u16).map_err(
-            |error| {
+        gateway::modbus_write(endpoint, unit, timeout, register as u16, raw as u16)
+            .await
+            .map_err(|error| {
                 ApiError::new(
                     axum::http::StatusCode::BAD_GATEWAY,
                     "GATEWAY_WRITE_FAILED",
                     "Real Modbus write failed",
                     error,
                 )
-            },
-        )?;
+            })?;
         let applied_value = raw * scale + offset;
         Ok(json!({
             "protocol": "modbus",
@@ -1726,9 +1726,9 @@ mod tests {
             let (mut stream, _) = listener.accept().expect("accept");
             let mut request = [0_u8; 12];
             stream.read_exact(&mut request).expect("read");
-            stream
-                .write_all(&[0, 1, 0, 0, 0, 5, 1, 3, 2, 0, 100])
-                .expect("write");
+            let mut response = request[0..2].to_vec();
+            response.extend_from_slice(&[0, 0, 0, 5, 1, 3, 2, 0, 100]);
+            stream.write_all(&response).expect("write");
         });
         let hub = IndustrialHub::with_real_config(
             store(),
@@ -1755,9 +1755,9 @@ mod tests {
             let mut request = [0_u8; 12];
             stream.read_exact(&mut request).expect("read");
             assert_eq!(&request[7..], &[6, 0, 10, 0, 100]);
-            stream
-                .write_all(&[0, 1, 0, 0, 0, 6, 1, 6, 0, 10, 0, 100])
-                .expect("write");
+            let mut response = request[0..2].to_vec();
+            response.extend_from_slice(&[0, 0, 0, 6, 1, 6, 0, 10, 0, 100]);
+            stream.write_all(&response).expect("write");
         });
         let hub = IndustrialHub::with_real_config(
             store(),

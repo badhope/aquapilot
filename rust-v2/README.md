@@ -27,6 +27,8 @@ V2-2 当前已落：
 - V2-3 服务主体：`aquapilot-service` 已实现 Axum HTTP、SSE 状态流、SQLite 持久实验队列、OpenAPI 3.1、RFC 9457、幂等键、取消/恢复、CSV/Markdown 报告；CLI `serve` 启动单二进制服务、`backup` 写一致 SQLite 快照；请求步数/采样预算与 ADM1 时间步保护已加；
 - V2-4 编排台：`GET /` 同源托管单文件页面，`GET /api/v1/presets` 提供 9 个场景预设；A2O 画布支持反应器增删/拖拽/参数编辑、二沉池、内回流、PAC、三级过滤、进水边界和 6 类工况注入；ASM1 自由拓扑画布支持增删节点/连接、回流边和参数编辑；ADM1/泥线通过高级 JSON 从同一页面提交；详见 `../docs/V2-UI.md`；
 - 0.0.41 AI 全程自动化闭环骨架（仿真内）：人定目标/边界（默认 GB18918 一级 A + 曝气负荷上限），AI Conductor 在数字孪生里自动跑 `observe → estimate → forecast → plan → verify → execute → audit → review` 八阶段；每周期真实评估候选并过硬约束/速率/目标护栏，零越界执行；远端 OpenAI-compatible LLM 不可用时熔断回退本地确定性策略并标 `degraded`；`POST/GET /api/v1/ai/cycles` + SQLite 决策链 + 「AI 闭环」页签逐周期回放（8 阶段 + 证据 JSON）；0.0.41 全部 `simulation_only=true`、`field_write=false`；详见 `../docs/V2-0.0.41.md`；
+- v0.2.7 开源基础库替换手写通用能力：MQTT 3.1.1 → `rumqttc 0.25.1`（rustls 注入保留 CA/mTLS/证书固定 + 手动 PUBACK）；Modbus TCP → `tokio-modbus 0.17`（FC03 读/FC06 写）；CSV 读写 → `csv 1.4`；token 摘要常量时间比较 → `subtle 2.6.1`；标准台账更新证据但仍 7 aligned / 5 partial / 6 gap（非认证）；234 tests；`../docs/V2-v0.2.7.md`；Gate 仍 NO-GO（developer 3/5，剩 BSM2 全厂+24 h soak）；
+
 - v0.2.6 BSM2 单元内核审计修复：`RecycleStorage` 混合纳入 TSS、`temperature_mixing` 出口使用混合温度；公共 `bsm2_tss` 去重；`benchmark_reports()` 进程级 `OnceLock` 缓存；231 tests；`../docs/V2-v0.2.6.md`；Gate 仍 NO-GO（developer 3/5，剩 BSM2 全厂+24 h soak）；
 
 - v0.2.5 BSM2 单元操作 Rust 内核：`aquapilot-model/src/bsm2_units.rs` 新增初沉池（Otterpohl/Freund）、理想浓缩池/脱水机、回流储存池；3 项单测对公开 `bsm2-python`/Matlab 参考值校核通过；`bsm2-units` 基准 6 条 gated TSS 行通过（单元级，不冒充全厂）；`bsm2-waterline` 仍 partial，`bsm2_full_plant` 仍因全厂动态耦合缺项 FAIL，24 h soak 仍未完成；230 tests；`../docs/V2-v0.2.5.md`、`../docs/cutover/auto-gate-v0.2.5.json`；

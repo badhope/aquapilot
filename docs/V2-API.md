@@ -1,4 +1,5 @@
 # AquaPilot V2 Rust 服务 API
+> **v0.2.7 开源基础库替换（2026-12-26，patch）**：无 HTTP path/请求/响应结构变更，`AUTH_READ_PATHS` 仍 39；网关 MQTT/Modbus 改由 `rumqttc`/`tokio-modbus` 驱动，CSV 改由 `csv` 读写，token 摘要常量时间比较；`GET /api/v1/standards/industrial` 的 `modbus-tcp`/`mqtt` 证据文本与 scope 更新（状态仍 `partial`，summary 仍 7 aligned / 5 partial / 6 gap）。详见 `docs/V2-v0.2.7.md`。
 > **v0.2.6 BSM2 单元内核审计修复（2026-12-26，patch）**：无 HTTP path/请求/响应结构变更，`AUTH_READ_PATHS` 仍 39；`RecycleStorage` 修复 TSS 混合与温度出口，`benchmark_reports()` 增加进程级 `OnceLock` 缓存（对 API 输出无变化；handler 缓存保留）。详见 `docs/V2-v0.2.6.md`。
 > **v0.2.5 BSM2 单元操作（2026-12-26，patch）**：无 HTTP path/请求/响应结构变更；`GET /api/v1/benchmarks` 新增报告 `bsm2-units`（6 条 gated TSS 行，`status=pass`、`reference_aligned=true`、`official_parity=false`、`scope_complete=false`，仅覆盖初沉池/浓缩池/脱水机单元参考校核；`bsm2-waterline` 仍为 partial 全厂水线），`AUTH_READ_PATHS` 仍 39。详见 `docs/V2-v0.2.5.md`。
 

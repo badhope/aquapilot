@@ -1,19 +1,33 @@
-//! Fail-closed real-protocol connection checks.
+//! Fail-closed real-protocol connection checks and gateway adapters.
 //!
-//! Modbus TCP and MQTT 3.1.1 are implemented directly (no simulator). OPC UA
-//! is intentionally reported as unsupported until a real session handshake is
-//! implemented; a bare TCP connect is not called an OPC UA connection.
+//! Modbus TCP uses the mature `tokio-modbus` client (sync read helper and
+//! async FC06 write); MQTT 3.1.1 uses `rumqttc` with an injected rustls
+//! `ClientConfig` so CA/mTLS and SHA-256 certificate pinning behaviour is
+//! preserved; OPC UA uses `async-opcua` in `crate::opcua` (the sync probe
+//! reports unsupported rather than faking a TCP-only check). No simulator.
 
-use std::io::{BufReader, Read, Write};
-use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::io::BufReader;
+use std::net::{IpAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
+use rumqttc::mqttbytes::v4::SubscribeReasonCode;
+use rumqttc::{
+    Client, ConnectReturnCode, Event, MqttOptions, Packet, QoS, RecvTimeoutError, TlsConfiguration,
+    Transport,
+};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::client::WebPkiServerVerifier;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use tokio_modbus::client::sync::tcp as modbus_sync_tcp;
+use tokio_modbus::client::sync::Reader as ModbusSyncReader;
+use tokio_modbus::client::tcp as modbus_async_tcp;
+use tokio_modbus::client::Writer as ModbusAsyncWriter;
+use tokio_modbus::Slave;
 
 #[derive(Debug, Clone)]
 pub enum MqttEvent {
@@ -35,9 +49,6 @@ struct MqttSettings {
     password: Option<String>,
     qos: u8,
 }
-
-trait MqttStream: Read + Write {}
-impl<T: Read + Write> MqttStream for T {}
 
 pub fn check(config_path: &std::path::Path) -> Result<Value, String> {
     let config: Value = serde_json::from_str(
@@ -268,32 +279,6 @@ fn timeout(config: &Value) -> Duration {
     )
 }
 
-fn connect(endpoint: &str, timeout: Duration) -> Result<TcpStream, String> {
-    let addresses: Vec<_> = endpoint
-        .to_socket_addrs()
-        .map_err(|error| format!("resolve {endpoint}: {error}"))?
-        .collect();
-    if addresses.is_empty() {
-        return Err(format!("no address for {endpoint}"));
-    }
-    let mut last_error = None;
-    for address in addresses {
-        match TcpStream::connect_timeout(&address, timeout) {
-            Ok(stream) => {
-                stream
-                    .set_read_timeout(Some(timeout))
-                    .map_err(|error| error.to_string())?;
-                stream
-                    .set_write_timeout(Some(timeout))
-                    .map_err(|error| error.to_string())?;
-                return Ok(stream);
-            }
-            Err(error) => last_error = Some(format!("connect {endpoint} at {address}: {error}")),
-        }
-    }
-    Err(last_error.unwrap_or_else(|| format!("connect {endpoint}: no usable address")))
-}
-
 fn modbus_read_u64(read: &Value, key: &str, index: usize, default: u64) -> Result<u64, String> {
     match read.get(key) {
         None | Some(Value::Null) => Ok(default),
@@ -313,15 +298,20 @@ fn modbus_read_f64(read: &Value, key: &str, index: usize, default: f64) -> Resul
     }
 }
 
-fn modbus_read(
-    endpoint: &str,
-    unit: u8,
-    timeout: Duration,
-    reads: &[Value],
-) -> Result<Vec<Value>, String> {
+#[derive(Debug, Clone)]
+struct ModbusReadSpec {
+    register: u16,
+    count: u16,
+    point: String,
+    scale: f64,
+    offset: f64,
+}
+
+fn parse_modbus_reads(reads: &[Value]) -> Result<Vec<ModbusReadSpec>, String> {
     if reads.is_empty() {
         return Err("modbus.read is empty; nothing to verify".to_owned());
     }
+    let mut specs = Vec::with_capacity(reads.len());
     for (index, read) in reads.iter().enumerate() {
         let register = read
             .get("register")
@@ -332,17 +322,13 @@ fn modbus_read(
                 "modbus.read[{index}] register {register} is outside 0..65535"
             ));
         }
-        if read
+        let point = read
             .get("point_id")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|point| !point.is_empty())
-            .is_none()
-        {
-            return Err(format!(
-                "modbus.read[{index}] must declare a non-empty point_id"
-            ));
-        }
+            .ok_or_else(|| format!("modbus.read[{index}] must declare a non-empty point_id"))?
+            .to_owned();
         let count = modbus_read_u64(read, "count", index, 1)?;
         if !(1..=125).contains(&count) {
             return Err(format!(
@@ -363,222 +349,138 @@ fn modbus_read(
                 "modbus.read[{index}] scale must be finite and non-zero; offset must be finite"
             ));
         }
+        specs.push(ModbusReadSpec {
+            register: register as u16,
+            count: count as u16,
+            point,
+            scale,
+            offset,
+        });
     }
-    let mut stream = connect(endpoint, timeout)?;
-    let mut values = Vec::new();
-    for (index, read) in reads.iter().enumerate() {
-        let register = read
-            .get("register")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| format!("modbus.read[{index}] must declare register 0..65535"))?;
-        if register > u16::MAX as u64 {
-            return Err(format!(
-                "modbus.read[{index}] register {register} is outside 0..65535"
-            ));
-        }
-        let register = register as u16;
-        let count = modbus_read_u64(read, "count", index, 1)?;
-        if !(1..=125).contains(&count) {
-            return Err(format!(
-                "modbus.read[{index}] count {count} is outside 1..125"
-            ));
-        }
-        if register as usize + count as usize > 65_536 {
-            return Err(format!(
-                "modbus.read[{index}] register window {}..{} exceeds 0..65535",
-                register,
-                register as usize + count as usize - 1
-            ));
-        }
-        let count = count as u16;
-        let point = read
-            .get("point_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|point| !point.is_empty())
-            .ok_or_else(|| format!("modbus.read[{index}] must declare a non-empty point_id"))?;
-        let scale = modbus_read_f64(read, "scale", index, 1.0)?;
-        let offset = modbus_read_f64(read, "offset", index, 0.0)?;
-        if scale == 0.0 || !scale.is_finite() || !offset.is_finite() {
-            return Err(format!(
-                "modbus.read[{index}] scale must be finite and non-zero; offset must be finite"
-            ));
-        }
-        let transaction = (index + 1) as u16;
-        let request = [
-            transaction.to_be_bytes()[0],
-            transaction.to_be_bytes()[1],
-            0,
-            0,
-            0,
-            6,
-            unit,
-            3,
-            register.to_be_bytes()[0],
-            register.to_be_bytes()[1],
-            count.to_be_bytes()[0],
-            count.to_be_bytes()[1],
-        ];
-        stream
-            .write_all(&request)
-            .map_err(|error| format!("write modbus read: {error}"))?;
-        let mut header = [0_u8; 7];
-        stream
-            .read_exact(&mut header)
-            .map_err(|error| format!("read modbus header: {error}"))?;
-        let response_transaction = u16::from_be_bytes([header[0], header[1]]);
-        let protocol = u16::from_be_bytes([header[2], header[3]]);
-        let response_unit = header[6];
-        if response_transaction != transaction || protocol != 0 || response_unit != unit {
-            return Err(format!(
-                "modbus read response transaction/unit mismatch: transaction {response_transaction}, unit {response_unit}"
-            ));
-        }
-        let length = u16::from_be_bytes([header[4], header[5]]) as usize;
-        if length == 3 {
-            // Exception response: unit + 0x83 + exception code.
-            let mut exception = [0_u8; 2];
-            stream
-                .read_exact(&mut exception)
-                .map_err(|error| format!("read modbus exception body: {error}"))?;
-            if exception[0] != 0x83 {
-                return Err(format!(
-                    "modbus read returned a 3-byte non-exception frame: function 0x{:02x}",
-                    exception[0]
-                ));
-            }
-            return Err(format!(
-                "modbus read exception: function 0x83, code 0x{:02x}",
-                exception[1]
-            ));
-        }
-        // FC03 response: unit + function + byte-count + 2*count bytes. Reject
-        // an oversized or truncated frame before allocating or reading it.
-        let expected = 3 + count as usize * 2;
-        if length != expected {
-            return Err(format!(
-                "modbus read response length {length} does not match expected {expected}"
-            ));
-        }
-        let mut body = vec![0_u8; length.saturating_sub(1)];
-        stream
-            .read_exact(&mut body)
-            .map_err(|error| format!("read modbus body: {error}"))?;
-        if body.first() != Some(&3) {
-            return Err(format!(
-                "modbus exception/function mismatch: {}",
-                body.first().copied().unwrap_or(0)
-            ));
-        }
-        let byte_count = *body.get(1).ok_or("modbus response has no byte count")? as usize;
-        if byte_count != count as usize * 2 {
-            return Err(format!(
-                "modbus response byte count {byte_count} does not match requested {} registers",
-                count
-            ));
-        }
-        let registers = body
-            .get(2..2 + byte_count)
-            .ok_or("modbus response byte count exceeds payload")?;
-        let raw = u16::from_be_bytes([registers[0], registers[1]]);
-        let value = raw as f64 * scale + offset;
-        if !value.is_finite() {
-            return Err(format!("modbus.read[{index}] decoded value is not finite"));
-        }
-        values.push(json!({
-            "point_id": point,
-            "register": register,
-            "raw": raw,
-            "value": value,
-        }));
-    }
-    Ok(values)
+    Ok(specs)
 }
 
-pub fn modbus_write(
+fn resolve_socket_addrs(endpoint: &str) -> Result<Vec<std::net::SocketAddr>, String> {
+    let addresses: Vec<_> = endpoint
+        .to_socket_addrs()
+        .map_err(|error| format!("resolve {endpoint}: {error}"))?
+        .collect();
+    if addresses.is_empty() {
+        return Err(format!("no address for {endpoint}"));
+    }
+    Ok(addresses)
+}
+
+fn modbus_read(
+    endpoint: &str,
+    unit: u8,
+    timeout: Duration,
+    reads: &[Value],
+) -> Result<Vec<Value>, String> {
+    let specs = parse_modbus_reads(reads)?;
+    // tokio-modbus's synchronous adapter owns a Tokio runtime internally, so
+    // run it on a fresh thread even when the caller (e.g. gateway-check or a
+    // spawn_blocking poller) already sits inside a Tokio runtime context.
+    let endpoint = endpoint.to_owned();
+    std::thread::Builder::new()
+        .name("aquapilot-modbus-read".to_owned())
+        .spawn(move || {
+            let addresses = resolve_socket_addrs(&endpoint)?;
+            let mut last_error = None;
+            for address in addresses {
+                match modbus_sync_tcp::connect_slave_with_timeout(
+                    address,
+                    Slave(unit),
+                    Some(timeout),
+                ) {
+                    Ok(mut context) => {
+                        let mut values = Vec::with_capacity(specs.len());
+                        for spec in &specs {
+                            let words = context
+                                .read_holding_registers(spec.register, spec.count)
+                                .map_err(|error| {
+                                    format!(
+                                        "modbus read register {} ({}): {error}",
+                                        spec.register, spec.point
+                                    )
+                                })?
+                                .map_err(|exception| {
+                                    format!(
+                                        "modbus read register {} ({}): exception {exception}",
+                                        spec.register, spec.point
+                                    )
+                                })?;
+                            let raw = *words.first().ok_or_else(|| {
+                                format!(
+                                    "modbus read register {} returned no registers",
+                                    spec.register
+                                )
+                            })?;
+                            let value = raw as f64 * spec.scale + spec.offset;
+                            if !value.is_finite() {
+                                return Err(format!(
+                                    "modbus.read register {} decoded value is not finite",
+                                    spec.register
+                                ));
+                            }
+                            values.push(json!({
+                                "point_id": spec.point,
+                                "register": spec.register,
+                                "raw": raw,
+                                "value": value,
+                            }));
+                        }
+                        return Ok(values);
+                    }
+                    Err(error) => {
+                        last_error = Some(format!("connect {endpoint} at {address}: {error}"));
+                    }
+                }
+            }
+            Err(last_error.unwrap_or_else(|| format!("connect {endpoint}: no usable address")))
+        })
+        .map_err(|error| format!("spawn modbus reader: {error}"))?
+        .join()
+        .map_err(|_| "modbus reader thread panicked".to_owned())?
+}
+
+/// Write one holding register (FC06) using tokio-modbus's async TCP client.
+pub async fn modbus_write(
     endpoint: &str,
     unit: u8,
     timeout: Duration,
     register: u16,
     value: u16,
 ) -> Result<(), String> {
-    let mut stream = connect(endpoint, timeout)?;
-    let transaction: u16 = 1;
-    let request = [
-        transaction.to_be_bytes()[0],
-        transaction.to_be_bytes()[1],
-        0,
-        0,
-        0,
-        6,
-        unit,
-        6,
-        register.to_be_bytes()[0],
-        register.to_be_bytes()[1],
-        value.to_be_bytes()[0],
-        value.to_be_bytes()[1],
-    ];
-    stream
-        .write_all(&request)
-        .map_err(|error| format!("write modbus request: {error}"))?;
-    let mut header = [0_u8; 7];
-    stream
-        .read_exact(&mut header)
-        .map_err(|error| format!("read modbus header: {error}"))?;
-    let response_transaction = u16::from_be_bytes([header[0], header[1]]);
-    let protocol = u16::from_be_bytes([header[2], header[3]]);
-    let response_unit = header[6];
-    if response_transaction != transaction || protocol != 0 || response_unit != unit {
-        return Err(format!(
-            "modbus write response transaction/unit mismatch: transaction {response_transaction}, unit {response_unit}"
-        ));
+    let addresses = resolve_socket_addrs(endpoint)?;
+    let mut last_error = None;
+    for address in addresses {
+        let connected = tokio::time::timeout(
+            timeout,
+            modbus_async_tcp::connect_slave(address, Slave(unit)),
+        )
+        .await;
+        let mut context = match connected {
+            Ok(Ok(context)) => context,
+            Ok(Err(error)) => {
+                last_error = Some(format!("connect {endpoint} at {address}: {error}"));
+                continue;
+            }
+            Err(_) => {
+                last_error = Some(format!("connect {endpoint} at {address}: timed out"));
+                continue;
+            }
+        };
+        tokio::time::timeout(timeout, context.write_single_register(register, value))
+            .await
+            .map_err(|_| format!("modbus write register {register}: timed out"))?
+            .map_err(|error| format!("modbus write register {register}: {error}"))?
+            .map_err(|exception| {
+                format!("modbus write register {register}: exception {exception}")
+            })?;
+        return Ok(());
     }
-    let length = u16::from_be_bytes([header[4], header[5]]) as usize;
-    if length == 3 {
-        // Exception response: unit + 0x86 + exception code.
-        let mut exception = [0_u8; 2];
-        stream
-            .read_exact(&mut exception)
-            .map_err(|error| format!("read modbus exception body: {error}"))?;
-        if exception[0] != 0x86 {
-            return Err(format!(
-                "modbus write returned a 3-byte non-exception frame: function 0x{:02x}",
-                exception[0]
-            ));
-        }
-        return Err(format!(
-            "modbus write exception: function 0x86, code 0x{:02x}",
-            exception[1]
-        ));
-    }
-    // FC06 response echoes unit + function + register + value.
-    if length != 6 {
-        return Err(format!(
-            "modbus write response length {length} does not match expected 6"
-        ));
-    }
-    let mut body = vec![0_u8; length.saturating_sub(1)];
-    stream
-        .read_exact(&mut body)
-        .map_err(|error| format!("read modbus body: {error}"))?;
-    if body.first() != Some(&6) {
-        return Err(format!(
-            "modbus write exception/function mismatch: {}",
-            body.first().copied().unwrap_or(0)
-        ));
-    }
-    let echoed_register = u16::from_be_bytes([
-        *body.get(1).ok_or("modbus write echo missing register")?,
-        *body.get(2).ok_or("modbus write echo missing register")?,
-    ]);
-    let echoed_value = u16::from_be_bytes([
-        *body.get(3).ok_or("modbus write echo missing value")?,
-        *body.get(4).ok_or("modbus write echo missing value")?,
-    ]);
-    if echoed_register != register || echoed_value != value {
-        return Err("modbus write echo does not match request".to_owned());
-    }
-    Ok(())
+    Err(last_error.unwrap_or_else(|| format!("connect {endpoint}: no usable address")))
 }
 
 fn mqtt_broker_host(broker: &str) -> String {
@@ -911,23 +813,94 @@ fn mqtt_ca_certs(path: &std::path::Path) -> Result<Vec<CertificateDer<'static>>,
     }
 }
 
-fn mqtt_stream(
-    settings: &MqttSettings,
-    connect_timeout: Duration,
-    read_timeout: Duration,
-) -> Result<Box<dyn MqttStream>, String> {
-    let client_auth = if settings.tls {
-        mqtt_client_auth(settings)?
-    } else {
-        None
-    };
-    let tcp = connect(&settings.broker, connect_timeout)?;
-    if !settings.tls {
-        tcp.set_read_timeout(Some(read_timeout))
-            .map_err(|error| error.to_string())?;
-        return Ok(Box::new(tcp));
+#[derive(Debug)]
+struct PinnedServerCertVerifier {
+    inner: Arc<WebPkiServerVerifier>,
+    pins: Vec<[u8; 32]>,
+    server_name: ServerName<'static>,
+}
+
+impl ServerCertVerifier for PinnedServerCertVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let verified = self.inner.verify_server_cert(
+            end_entity,
+            intermediates,
+            &self.server_name,
+            ocsp_response,
+            now,
+        )?;
+        if !self.pins.is_empty() {
+            let digest = Sha256::digest(end_entity.as_ref());
+            if !self
+                .pins
+                .iter()
+                .any(|pin| pin.as_slice() == digest.as_slice())
+            {
+                return Err(rustls::Error::General(format!(
+                    "MQTT TLS server certificate pin mismatch: got {}",
+                    hex::encode(digest)
+                )));
+            }
+        }
+        Ok(verified)
     }
 
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+}
+
+fn mqtt_broker_host_port(settings: &MqttSettings) -> Result<(String, u16), String> {
+    let broker = settings.broker.as_str();
+    if let Some(rest) = broker.strip_prefix('[') {
+        let end = rest
+            .find(']')
+            .ok_or_else(|| "mqtt.broker has an invalid IPv6 address".to_owned())?;
+        let host = rest[..end].to_owned();
+        let port_text = rest[end + 1..]
+            .strip_prefix(':')
+            .ok_or_else(|| "mqtt.broker is missing a port".to_owned())?;
+        let port = port_text
+            .parse::<u16>()
+            .map_err(|_| format!("mqtt.broker has an invalid port `{port_text}`"))?;
+        return Ok((host, port));
+    }
+    let (host, port_text) = broker
+        .rsplit_once(':')
+        .ok_or_else(|| "mqtt.broker is missing a port".to_owned())?;
+    let port = port_text
+        .parse::<u16>()
+        .map_err(|_| format!("mqtt.broker has an invalid port `{port_text}`"))?;
+    Ok((host.to_owned(), port))
+}
+
+fn mqtt_tls_config(settings: &MqttSettings) -> Result<ClientConfig, String> {
+    let client_auth = mqtt_client_auth(settings)?;
     let mut roots = RootCertStore::empty();
     if let Some(path) = &settings.ca_cert_path {
         for cert in mqtt_ca_certs(path)? {
@@ -938,53 +911,109 @@ fn mqtt_stream(
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
-    let builder = ClientConfig::builder().with_root_certificates(roots);
-    let config = match client_auth {
-        Some((certs, key)) => builder
-            .with_client_auth_cert(certs, key)
-            .map_err(|error| format!("configure MQTT client certificate: {error}"))?,
-        None => builder.with_no_client_auth(),
-    };
-    let server_name = mqtt_server_name(settings)?;
-    let connection = ClientConnection::new(Arc::new(config), server_name)
-        .map_err(|error| format!("init MQTT TLS: {error}"))?;
-    let mut tls = StreamOwned::new(connection, tcp);
-    while tls.conn.is_handshaking() {
-        tls.conn
-            .complete_io(&mut tls.sock)
-            .map_err(|error| format!("MQTT TLS handshake: {error}"))?;
-    }
-    if !settings.server_cert_pins.is_empty() {
-        let cert = tls
-            .conn
-            .peer_certificates()
-            .and_then(|certs| certs.first())
-            .ok_or_else(|| "MQTT TLS handshake returned no server certificate".to_owned())?;
-        let digest = Sha256::digest(cert.as_ref());
-        if !settings
-            .server_cert_pins
-            .iter()
-            .any(|pin| pin.as_slice() == digest.as_slice())
-        {
-            return Err(format!(
-                "MQTT TLS server certificate pin mismatch: got {}",
-                hex::encode(digest)
-            ));
+    let configured_server_name = mqtt_server_name(settings)?;
+    let connect_host = mqtt_broker_host_port(settings)?.0;
+    let use_custom_verifier =
+        !settings.server_cert_pins.is_empty() || settings.server_name != connect_host;
+    if use_custom_verifier {
+        let verifier = WebPkiServerVerifier::builder(Arc::new(roots))
+            .build()
+            .map_err(|error| format!("configure MQTT certificate verifier: {error}"))?;
+        let verifier = Arc::new(PinnedServerCertVerifier {
+            inner: verifier,
+            pins: settings.server_cert_pins.clone(),
+            server_name: configured_server_name,
+        });
+        let builder = ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(verifier);
+        match client_auth {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|error| format!("configure MQTT client certificate: {error}")),
+            None => Ok(builder.with_no_client_auth()),
+        }
+    } else {
+        let builder = ClientConfig::builder().with_root_certificates(roots);
+        match client_auth {
+            Some((certs, key)) => builder
+                .with_client_auth_cert(certs, key)
+                .map_err(|error| format!("configure MQTT client certificate: {error}")),
+            None => Ok(builder.with_no_client_auth()),
         }
     }
-    tls.sock
-        .set_read_timeout(Some(read_timeout))
-        .map_err(|error| error.to_string())?;
-    Ok(Box::new(tls))
 }
 
-fn mqtt_push_string(packet: &mut Vec<u8>, value: &str) -> Result<(), String> {
-    if value.len() > u16::MAX as usize {
-        return Err("MQTT string exceeds 65535 bytes".to_owned());
+fn mqtt_client_options(settings: &MqttSettings, client_id: &str) -> Result<MqttOptions, String> {
+    let (host, port) = mqtt_broker_host_port(settings)?;
+    let mut options = MqttOptions::new(client_id, host, port);
+    options.set_keep_alive(Duration::from_secs(30));
+    options.set_clean_session(true);
+    options.set_manual_acks(true);
+    options.set_max_packet_size(1024 * 1024, 1024 * 1024);
+    if let (Some(username), Some(password)) = (&settings.username, &settings.password) {
+        options.set_credentials(username.clone(), password.clone());
     }
-    packet.extend_from_slice(&(value.len() as u16).to_be_bytes());
-    packet.extend_from_slice(value.as_bytes());
-    Ok(())
+    if settings.tls {
+        let config = mqtt_tls_config(settings)?;
+        options.set_transport(Transport::tls_with_config(TlsConfiguration::Rustls(
+            Arc::new(config),
+        )));
+    }
+    Ok(options)
+}
+
+fn mqtt_qos(qos: u8) -> QoS {
+    if qos == 0 {
+        QoS::AtMostOnce
+    } else {
+        QoS::AtLeastOnce
+    }
+}
+
+fn mqtt_connack_result(ack: &rumqttc::mqttbytes::v4::ConnAck) -> Result<(), String> {
+    if ack.code == ConnectReturnCode::Success {
+        return Ok(());
+    }
+    let reason = match ack.code {
+        ConnectReturnCode::RefusedProtocolVersion => "unacceptable protocol version",
+        ConnectReturnCode::BadClientId => "identifier rejected",
+        ConnectReturnCode::ServiceUnavailable => "server unavailable",
+        ConnectReturnCode::BadUserNamePassword => "bad username or password",
+        ConnectReturnCode::NotAuthorized => "not authorized",
+        ConnectReturnCode::Success => "success",
+    };
+    Err(format!(
+        "MQTT CONNACK refused with code {} ({reason})",
+        ack.code as u8
+    ))
+}
+
+fn mqtt_connect_inner(
+    settings: &MqttSettings,
+    client_id: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let options = mqtt_client_options(settings, client_id)?;
+    let (_client, mut connection) = Client::new(options, 10);
+    let deadline = Instant::now() + timeout;
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(format!("read MQTT CONNACK: timed out after {timeout:?}"));
+        }
+        match connection.recv_timeout(remaining) {
+            Ok(Ok(Event::Incoming(Packet::ConnAck(ack)))) => return mqtt_connack_result(&ack),
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => return Err(format!("MQTT connect: {error}")),
+            Err(RecvTimeoutError::Timeout) => {
+                return Err(format!("read MQTT CONNACK: timed out after {timeout:?}"));
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err("MQTT connect: event loop disconnected".to_owned());
+            }
+        }
+    }
 }
 
 fn mqtt_connect(config: &Value, client_id: &str, timeout: Duration) -> Result<(), String> {
@@ -992,97 +1021,13 @@ fn mqtt_connect(config: &Value, client_id: &str, timeout: Duration) -> Result<()
         return Err("mqtt topics/read[].topic is empty; nothing to subscribe".to_owned());
     }
     let settings = mqtt_settings(config)?;
-    let mut stream = mqtt_stream(&settings, timeout, timeout)?;
-    mqtt_send_connect(&mut *stream, client_id, 30, &settings)?;
-    mqtt_read_connack(&mut *stream)
-}
-
-fn mqtt_send_connect(
-    stream: &mut dyn MqttStream,
-    client_id: &str,
-    keepalive: u16,
-    settings: &MqttSettings,
-) -> Result<(), String> {
-    let mut flags = 0x02_u8; // clean session
-    if settings.username.is_some() {
-        flags |= 0x80;
-    }
-    if settings.password.is_some() {
-        flags |= 0x40;
-    }
-    let mut packet = vec![
-        0x10,
-        0, // CONNECT, remaining length placeholder
-        0,
-        4,
-        b'M',
-        b'T',
-        b'T',
-        b'Q', // protocol name
-        4,    // MQTT 3.1.1
-        flags,
-        keepalive.to_be_bytes()[0],
-        keepalive.to_be_bytes()[1],
-    ];
-    mqtt_push_string(&mut packet, client_id)?;
-    if let Some(username) = &settings.username {
-        mqtt_push_string(&mut packet, username)?;
-    }
-    if let Some(password) = &settings.password {
-        mqtt_push_string(&mut packet, password)?;
-    }
-    let remaining = packet.len() - 2;
-    let length = mqtt_length_bytes(remaining)?;
-    packet.splice(1..2, length);
-    stream
-        .write_all(&packet)
-        .map_err(|error| format!("write MQTT CONNECT: {error}"))
-}
-
-fn mqtt_read_connack(stream: &mut dyn MqttStream) -> Result<(), String> {
-    let mut connack = [0_u8; 4];
-    stream
-        .read_exact(&mut connack)
-        .map_err(|error| format!("read MQTT CONNACK: {error}"))?;
-    if connack[0] != 0x20 || connack[1] != 0x02 || connack[2] != 0x00 {
-        return Err(format!(
-            "invalid MQTT CONNACK header 0x{:02x}/{}/{}",
-            connack[0], connack[1], connack[2]
-        ));
-    }
-    let code = connack[3];
-    if code != 0 {
-        let reason = match code {
-            1 => "unacceptable protocol version",
-            2 => "identifier rejected",
-            3 => "server unavailable",
-            4 => "bad username or password",
-            5 => "not authorized",
-            _ => "unknown refusal",
-        };
-        return Err(format!("MQTT CONNACK refused with code {code} ({reason})"));
-    }
-    Ok(())
-}
-
-fn mqtt_length_bytes(value: usize) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::with_capacity(4);
-    let mut remaining = value;
-    loop {
-        let mut byte = (remaining % 128) as u8;
-        remaining /= 128;
-        if remaining > 0 {
-            byte |= 0x80;
-        }
-        bytes.push(byte);
-        if remaining == 0 {
-            break;
-        }
-        if bytes.len() == 4 {
-            return Err("MQTT remaining length exceeds 4 bytes".to_owned());
-        }
-    }
-    Ok(bytes)
+    let client_id = client_id.to_owned();
+    std::thread::Builder::new()
+        .name("aquapilot-mqtt-check".to_owned())
+        .spawn(move || mqtt_connect_inner(&settings, &client_id, timeout))
+        .map_err(|error| format!("spawn MQTT check: {error}"))?
+        .join()
+        .map_err(|_| "MQTT check thread panicked".to_owned())?
 }
 
 pub(crate) fn mqtt_topics(config: &Value) -> Vec<String> {
@@ -1114,159 +1059,123 @@ pub(crate) fn mqtt_topics(config: &Value) -> Vec<String> {
     topics
 }
 
-fn mqtt_subscribe(stream: &mut dyn MqttStream, topics: &[String], qos: u8) -> Result<(), String> {
-    if topics.is_empty() {
-        return Err("mqtt topics/read[].topic is empty; nothing to subscribe".to_owned());
-    }
-    let mut packet = vec![0x82, 0, 0, 1]; // SUBSCRIBE, packet id 1
-    for topic in topics {
-        mqtt_push_string(&mut packet, topic)?;
-        packet.push(qos);
-    }
-    let remaining = packet.len() - 2;
-    let length = mqtt_length_bytes(remaining)?;
-    packet.splice(1..2, length);
-    stream
-        .write_all(&packet)
-        .map_err(|error| format!("write MQTT SUBSCRIBE: {error}"))?;
-    let mut header = [0_u8; 1];
-    stream
-        .read_exact(&mut header)
-        .map_err(|error| format!("read MQTT SUBACK header: {error}"))?;
-    if header[0] != 0x90 {
-        return Err(format!("expected SUBACK 0x90, got 0x{:02x}", header[0]));
-    }
-    let remaining = mqtt_read_remaining_length(stream)?;
-    let expected = 2 + topics.len();
-    if remaining != expected {
-        return Err(format!(
-            "MQTT SUBACK length {remaining} does not match requested {expected}"
-        ));
-    }
-    let mut body = vec![0_u8; remaining];
-    stream
-        .read_exact(&mut body)
-        .map_err(|error| format!("read MQTT SUBACK body: {error}"))?;
-    if body.len() != expected || body[0..2] != [0, 1] {
-        return Err("MQTT SUBACK packet id/length mismatch".to_owned());
-    }
-    let codes = &body[2..];
-    if codes.contains(&0x80) {
-        return Err("MQTT broker rejected a subscription".to_owned());
-    }
-    if codes.iter().any(|code| *code != qos) {
-        return Err(format!(
-            "MQTT broker granted QoS {codes:?}, requested QoS {qos}"
-        ));
-    }
-    Ok(())
-}
-
-fn mqtt_read_remaining_length(stream: &mut dyn MqttStream) -> Result<usize, String> {
-    let mut value = 0_usize;
-    let mut multiplier = 1_usize;
-    for _ in 0..4 {
-        let mut byte = [0_u8; 1];
-        stream
-            .read_exact(&mut byte)
-            .map_err(|error| format!("read MQTT remaining length: {error}"))?;
-        value += ((byte[0] & 0x7f) as usize) * multiplier;
-        if byte[0] & 0x80 == 0 {
-            return Ok(value);
-        }
-        multiplier *= 128;
-    }
-    Err("MQTT remaining length exceeds 4 bytes".to_owned())
-}
-
-fn mqtt_packet(buffer: &mut Vec<u8>) -> Option<Result<(u8, Vec<u8>), String>> {
-    if buffer.len() < 2 {
-        return None;
-    }
-    let mut remaining = 0_usize;
-    let mut multiplier = 1_usize;
-    let mut length_bytes = 0_usize;
-    for (index, byte) in buffer.iter().enumerate().take(5).skip(1) {
-        remaining += ((*byte & 0x7f) as usize) * multiplier;
-        if *byte & 0x80 == 0 {
-            length_bytes = index;
-            break;
-        }
-        multiplier *= 128;
-    }
-    if length_bytes == 0 {
-        if buffer.len() >= 5 {
-            return Some(Err("MQTT remaining length exceeds 4 bytes".to_owned()));
-        }
-        return None;
-    }
-    const MAX_MQTT_PACKET: usize = 1024 * 1024;
-    if remaining > MAX_MQTT_PACKET {
-        return Some(Err(format!(
-            "MQTT packet remaining length {remaining} exceeds the {MAX_MQTT_PACKET}-byte limit"
-        )));
-    }
-    let total = 1 + length_bytes + remaining;
-    if buffer.len() < total {
-        return None;
-    }
-    let header = buffer[0];
-    let payload = buffer[1 + length_bytes..total].to_vec();
-    buffer.drain(..total);
-    Some(Ok((header, payload)))
-}
-
-fn mqtt_publish(header: u8, payload: &[u8]) -> Result<(String, u16, Vec<u8>), String> {
-    if payload.len() < 2 {
-        return Err("MQTT PUBLISH has no topic length".to_owned());
-    }
-    let topic_len = u16::from_be_bytes([payload[0], payload[1]]) as usize;
-    if payload.len() < 2 + topic_len {
-        return Err("MQTT PUBLISH topic is truncated".to_owned());
-    }
-    let topic = String::from_utf8(payload[2..2 + topic_len].to_vec())
-        .map_err(|error| format!("MQTT PUBLISH topic is not UTF-8: {error}"))?;
-    // MQTT topic names must not contain wildcard characters (wildcards are
-    // only valid in subscriptions) or NUL, and the name may not be empty.
+fn validate_publish_topic(topic: &str) -> Result<(), String> {
     if topic.is_empty() || topic.contains(['+', '#']) || topic.contains('\0') {
-        return Err(format!(
+        Err(format!(
             "MQTT PUBLISH topic {topic:?} is not a valid topic name"
-        ));
-    }
-    let qos = (header >> 1) & 0x03;
-    let mut position = 2 + topic_len;
-    let packet_id = if qos > 0 {
-        if payload.len() < position + 2 {
-            return Err("MQTT PUBLISH packet id is missing".to_owned());
-        }
-        let id = u16::from_be_bytes([payload[position], payload[position + 1]]);
-        if id == 0 {
-            return Err("MQTT QoS PUBLISH packet id must not be zero".to_owned());
-        }
-        position += 2;
-        id
+        ))
     } else {
-        0
-    };
-    if qos == 2 {
-        return Err("MQTT QoS 2 PUBLISH is not supported by this subscriber".to_owned());
+        Ok(())
     }
-    if qos == 3 {
-        return Err("MQTT PUBLISH uses reserved QoS 3".to_owned());
-    }
-    Ok((topic, packet_id, payload[position..].to_vec()))
 }
 
-/// Open a real MQTT 3.1.1 session, subscribe to the configured topic filters,
-/// and forward each PUBLISH payload. `max_messages` exists for deterministic tests;
-/// production passes `None` and keeps consuming until the socket fails.
+fn mqtt_consume_inner<F>(
+    settings: &MqttSettings,
+    client_id: &str,
+    topics: &[String],
+    poll_wait: Duration,
+    max_messages: Option<usize>,
+    on_event: &mut F,
+) -> Result<(), String>
+where
+    F: FnMut(MqttEvent),
+{
+    let options = mqtt_client_options(settings, client_id)?;
+    let expected_qos = mqtt_qos(settings.qos);
+    let (client, mut connection) = Client::new(options, 10);
+    for topic in topics {
+        client
+            .subscribe(topic.clone(), expected_qos)
+            .map_err(|error| format!("write MQTT SUBSCRIBE: {error}"))?;
+    }
+    let mut connected = false;
+    let mut messages = 0_usize;
+    let mut finish_after_ack = false;
+    loop {
+        match connection.recv_timeout(poll_wait) {
+            Ok(Ok(Event::Incoming(Packet::ConnAck(ack)))) => {
+                mqtt_connack_result(&ack)?;
+            }
+            Ok(Ok(Event::Incoming(Packet::SubAck(ack)))) => {
+                if ack.return_codes.len() != topics.len() {
+                    return Err(format!(
+                        "MQTT SUBACK length {} does not match requested {}",
+                        ack.return_codes.len(),
+                        topics.len()
+                    ));
+                }
+                for code in &ack.return_codes {
+                    match code {
+                        SubscribeReasonCode::Failure => {
+                            return Err("MQTT broker rejected a subscription".to_owned());
+                        }
+                        SubscribeReasonCode::Success(granted) if *granted != expected_qos => {
+                            return Err(format!(
+                                "MQTT broker granted QoS {granted:?}, requested QoS {}",
+                                settings.qos
+                            ));
+                        }
+                        SubscribeReasonCode::Success(_) => {}
+                    }
+                }
+                if !connected {
+                    on_event(MqttEvent::Connected);
+                    connected = true;
+                }
+            }
+            Ok(Ok(Event::Incoming(Packet::Publish(publish)))) => {
+                if publish.qos == QoS::ExactlyOnce {
+                    return Err("MQTT QoS 2 PUBLISH is not supported by this subscriber".to_owned());
+                }
+                validate_publish_topic(&publish.topic)?;
+                let topic = publish.topic.clone();
+                let payload = publish.payload.to_vec();
+                // Deliver before ACK: a panic or process death before this
+                // point lets the broker redeliver a QoS 1 message.
+                on_event(MqttEvent::Message { topic, payload });
+                if publish.qos == QoS::AtLeastOnce {
+                    client
+                        .ack(&publish)
+                        .map_err(|error| format!("write MQTT PUBACK: {error}"))?;
+                }
+                messages += 1;
+                if max_messages.is_some_and(|limit| messages >= limit) {
+                    if publish.qos == QoS::AtLeastOnce {
+                        // rumqttc flushes the manual PUBACK on the next
+                        // event-loop poll; stay until it is on the wire.
+                        finish_after_ack = true;
+                    } else {
+                        return Ok(());
+                    }
+                }
+            }
+            Ok(Ok(Event::Outgoing(rumqttc::Outgoing::PubAck(_)))) if finish_after_ack => {
+                return Ok(());
+            }
+            Ok(Ok(Event::Incoming(Packet::Disconnect))) => {
+                return Err("MQTT broker sent DISCONNECT".to_owned());
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => return Err(format!("MQTT event loop: {error}")),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err("MQTT event loop disconnected".to_owned());
+            }
+        }
+    }
+}
+
+/// Open a real MQTT 3.1.1 session with rumqttc, subscribe to the configured
+/// topic filters, and forward each PUBLISH payload. `max_messages` exists for
+/// deterministic tests; production passes `None` and keeps consuming until
+/// the event loop fails.
 pub fn mqtt_consume<F>(
     config: &Value,
     max_messages: Option<usize>,
     mut on_event: F,
 ) -> Result<(), String>
 where
-    F: FnMut(MqttEvent),
+    F: FnMut(MqttEvent) + Send,
 {
     let base_client_id = config
         .get("client_id")
@@ -1275,74 +1184,26 @@ where
     let client_id = format!("{base_client_id}-runtime");
     let timeout = timeout(config);
     let topics = mqtt_topics(config);
-    let settings = mqtt_settings(config)?;
-    let mut stream = mqtt_stream(&settings, timeout, Duration::from_secs(1))?;
-    mqtt_send_connect(&mut *stream, &client_id, 30, &settings)?;
-    mqtt_read_connack(&mut *stream)?;
-    mqtt_subscribe(&mut *stream, &topics, settings.qos)?;
-    on_event(MqttEvent::Connected);
-    let mut buffer = Vec::new();
-    let mut messages = 0_usize;
-    let mut last_ping = std::time::Instant::now();
-    loop {
-        if let Some(limit) = max_messages {
-            if messages >= limit {
-                return Ok(());
-            }
-        }
-        let mut chunk = [0_u8; 4096];
-        match stream.read(&mut chunk) {
-            Ok(0) => return Err("MQTT broker closed the connection".to_owned()),
-            Ok(size) => {
-                buffer.extend_from_slice(&chunk[..size]);
-            }
-            Err(error)
-                if error.kind() == std::io::ErrorKind::WouldBlock
-                    || error.kind() == std::io::ErrorKind::TimedOut =>
-            {
-                if last_ping.elapsed() >= Duration::from_secs(15) {
-                    stream
-                        .write_all(&[0xc0, 0x00])
-                        .map_err(|error| format!("write MQTT PINGREQ: {error}"))?;
-                    last_ping = std::time::Instant::now();
-                }
-                continue;
-            }
-            Err(error) => return Err(format!("read MQTT packet: {error}")),
-        }
-        while let Some(packet) = mqtt_packet(&mut buffer) {
-            let (header, payload) = packet?;
-            match header >> 4 {
-                3 => {
-                    let (topic, packet_id, body) = mqtt_publish(header, &payload)?;
-                    on_event(MqttEvent::Message {
-                        topic,
-                        payload: body,
-                    });
-                    // PUBACK after the consumer ran: a panic or process death
-                    // before this point lets the broker redeliver at QoS 1
-                    // instead of silently losing the message.
-                    if (header >> 1) & 0x03 == 1 {
-                        let ack = [
-                            0x40,
-                            0x02,
-                            packet_id.to_be_bytes()[0],
-                            packet_id.to_be_bytes()[1],
-                        ];
-                        stream
-                            .write_all(&ack)
-                            .map_err(|error| format!("write MQTT PUBACK: {error}"))?;
-                    }
-                    messages += 1;
-                }
-                13 => {}
-                14 => return Err("MQTT broker sent DISCONNECT".to_owned()),
-                other => {
-                    tracing::debug!("ignoring MQTT packet type {other}");
-                }
-            }
-        }
+    if topics.is_empty() {
+        return Err("mqtt topics/read[].topic is empty; nothing to subscribe".to_owned());
     }
+    let settings = mqtt_settings(config)?;
+    let poll_wait = timeout.clamp(Duration::from_millis(100), Duration::from_secs(1));
+    std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            mqtt_consume_inner(
+                &settings,
+                &client_id,
+                &topics,
+                poll_wait,
+                max_messages,
+                &mut on_event,
+            )
+        });
+        handle
+            .join()
+            .map_err(|_| "MQTT consumer thread panicked".to_owned())?
+    })
 }
 
 fn unix_now() -> u64 {
@@ -1355,7 +1216,27 @@ fn unix_now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    fn read_mqtt_packet(stream: &mut TcpStream) -> (u8, Vec<u8>) {
+        let mut header = [0_u8; 1];
+        stream.read_exact(&mut header).expect("mqtt header");
+        let mut remaining = 0_usize;
+        let mut multiplier = 1_usize;
+        for _ in 0..4 {
+            let mut byte = [0_u8; 1];
+            stream.read_exact(&mut byte).expect("mqtt length");
+            remaining += (byte[0] & 0x7f) as usize * multiplier;
+            if byte[0] & 0x80 == 0 {
+                break;
+            }
+            multiplier *= 128;
+        }
+        let mut body = vec![0_u8; remaining];
+        stream.read_exact(&mut body).expect("mqtt body");
+        (header[0], body)
+    }
 
     #[test]
     fn modbus_read_uses_real_function_three_frames() {
@@ -1366,7 +1247,8 @@ mod tests {
             let mut request = [0_u8; 12];
             stream.read_exact(&mut request).expect("read request");
             assert_eq!(&request[7..], &[3, 0, 0, 0, 1]);
-            let response = [0_u8, 1, 0, 0, 0, 5, 1, 3, 2, 0, 100];
+            let mut response = request[0..2].to_vec();
+            response.extend_from_slice(&[0, 0, 0, 5, 1, 3, 2, 0, 100]);
             stream.write_all(&response).expect("write response");
         });
         let values = modbus_read(
@@ -1427,20 +1309,13 @@ mod tests {
         let endpoint = listener.local_addr().expect("addr").to_string();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
-            let mut header = [0_u8; 2];
-            stream.read_exact(&mut header).expect("connect header");
-            assert_eq!(header[0], 0x10);
-            let mut body = vec![0_u8; header[1] as usize];
-            stream.read_exact(&mut body).expect("connect body");
+            let (connect_header, _) = read_mqtt_packet(&mut stream);
+            assert_eq!(connect_header, 0x10);
             stream
                 .write_all(&[0x20, 0x02, 0x00, 0x00])
                 .expect("connack");
-            let mut subscribe = [0_u8; 1];
-            stream.read_exact(&mut subscribe).expect("subscribe header");
-            assert_eq!(subscribe[0], 0x82);
-            let remaining = mqtt_read_remaining_length(&mut stream).expect("subscribe length");
-            let mut body = vec![0_u8; remaining];
-            stream.read_exact(&mut body).expect("subscribe body");
+            let (subscribe_header, _) = read_mqtt_packet(&mut stream);
+            assert_eq!(subscribe_header, 0x82);
             stream
                 .write_all(&[0x90, 0x03, 0x00, 0x01, 0x01])
                 .expect("suback");
@@ -1597,25 +1472,46 @@ mod tests {
         let endpoint = listener.local_addr().expect("addr").to_string();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
+            let (connect_header, _) = read_mqtt_packet(&mut stream);
+            assert_eq!(connect_header, 0x10);
             stream
                 .write_all(&[0x20, 0x02, 0x00, 0x00])
                 .expect("connack");
-            let mut header = [0_u8; 1];
-            stream.read_exact(&mut header).expect("subscribe header");
-            assert_eq!(header[0], 0x82);
-            let remaining = mqtt_read_remaining_length(&mut stream).expect("length");
-            let mut body = vec![0_u8; remaining];
-            stream.read_exact(&mut body).expect("body");
+            let (subscribe_header, _) = read_mqtt_packet(&mut stream);
+            assert_eq!(subscribe_header, 0x82);
             stream
                 .write_all(&[0x90, 0x03, 0x00, 0x01, 0x00])
                 .expect("suback-qos0");
+            let mut wait = [0_u8; 1];
+            assert_eq!(stream.read(&mut wait).expect("wait close"), 0);
         });
-        let mut stream = connect(&endpoint, Duration::from_secs(2)).expect("connect");
-        mqtt_read_connack(&mut stream).expect("connack");
-        let error = mqtt_subscribe(&mut stream, &["aquapilot/telemetry/#".to_owned()], 1)
-            .expect_err("QoS downgrade must be refused");
+        let config = json!({
+            "broker": endpoint,
+            "client_id": "aquapilot-test",
+            "qos": 1,
+            "read": [{"topic": "aquapilot/telemetry/#", "point_id": "effluent.cod"}]
+        });
+        let error =
+            mqtt_consume(&config, Some(1), |_| {}).expect_err("QoS downgrade must be refused");
         assert!(error.contains("granted QoS"), "{error}");
         server.join().expect("server");
+    }
+
+    #[test]
+    fn mqtt_client_options_build_for_tls_pins_and_ipv6() {
+        for config in [
+            json!({"broker": "mqtts://broker.example.com:8883", "server_cert_sha256": "ab".repeat(32)}),
+            json!({"broker": "mqtts://127.0.0.1:8883", "server_name": "broker.example.com"}),
+            json!({"broker": "mqtts://[::1]:8883"}),
+        ] {
+            let settings = mqtt_settings(&config).expect("valid MQTT settings");
+            mqtt_client_options(&settings, "aquapilot-test").expect("build MQTT options");
+        }
+        let ipv6 = mqtt_settings(&json!({"broker": "mqtts://[::1]:8883"})).expect("ipv6 settings");
+        assert_eq!(
+            mqtt_broker_host_port(&ipv6).expect("host/port"),
+            ("::1".to_owned(), 8883)
+        );
     }
 
     #[test]
@@ -1632,17 +1528,11 @@ mod tests {
 
     #[test]
     fn mqtt_publish_rejects_wildcard_or_empty_topic_names() {
-        // QoS 0 PUBLISH with an empty topic name.
-        assert!(mqtt_publish(0x30, &[0, 0]).is_err());
-        // Topic names cannot contain subscription wildcards.
-        for topic in ["+", "telemetry/+", "telemetry/#"] {
-            let mut payload = vec![0, topic.len() as u8];
-            payload.extend_from_slice(topic.as_bytes());
-            assert!(mqtt_publish(0x30, &payload).is_err(), "{topic}");
+        assert!(validate_publish_topic("").is_err());
+        for topic in ["+", "telemetry/+", "telemetry/#", "tele\0metry"] {
+            assert!(validate_publish_topic(topic).is_err(), "{topic}");
         }
-        let mut payload = vec![0, 9];
-        payload.extend_from_slice(b"telemetry");
-        assert!(mqtt_publish(0x30, &payload).is_ok());
+        assert!(validate_publish_topic("telemetry").is_ok());
     }
 
     #[test]

@@ -1,4 +1,5 @@
 # AquaPilot v2：从零重构计划（Clean-room Rust）
+> **2026-12-26 v0.2.7 开源基础库替换**（`docs/V2-v0.2.7.md`）：MQTT 3.1.1 → `rumqttc 0.25.1`（rustls 注入保留 TLS/mTLS/证书固定 + 手动 PUBACK）；Modbus TCP → `tokio-modbus 0.17`（同步 FC03 读/异步 FC06 写）；CSV 读写 → `csv 1.4`；Bearer token 摘要比较 → `subtle 2.6.1` 常量时间；工业标准台账更新证据但仍 7 aligned / 5 partial / 6 gap，非认证；234 tests。BSM2 全厂耦合、24 h wall-clock soak 仍未完成，Gate NO-GO（developer 3/5）。
 > **2026-12-26 v0.2.6 审计修复**（`docs/V2-v0.2.6.md`）：修复 `RecycleStorage` 混合漏掉 TSS、温度混合模式出口被入流覆盖两处偏差，抽取公共 `bsm2_tss` 去重，`benchmark_reports()` 加进程级 `OnceLock` 缓存；231 tests。BSM2 全厂耦合、24 h wall-clock soak 仍未完成，Gate NO-GO（developer 3/5，site_owner 0/3）。
 > **2026-12-26 v0.2.5 进度：BSM2 单元操作 Rust 内核**（`docs/V2-v0.2.5.md`）：新增初沉池（Otterpohl/Freund）、浓缩池、脱水机、回流储存池的 21 分量 BSM2 单元模型，按公开 `bsm2-python`/Matlab 单元参考值校核通过（6 条 TSS 参考行 <0.001%）；新增基准 `bsm2-units`（单元校核，不冒充全厂）。BSM2 全厂动态耦合与 24 h wall-clock soak 仍是开发者剩余两项，Gate NO-GO（developer 3/5）。230 tests。
 

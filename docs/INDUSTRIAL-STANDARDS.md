@@ -1,6 +1,6 @@
 # AquaPilot 工业标准对齐总册
 
-> 日期：2026-12-26（0.0.44 启动，0.0.45 BSM1 闭合，0.0.46 更新：MPC 内核 + Clarabel/nalgebra/uom 数值栈进口；v0.2.2 增加 Modbus TCP loopback 真实协议回放与 30 天全厂达标证据；标准状态仍 7 aligned / 5 partial / 6 gap）
+> 日期：2026-12-26（0.0.44 启动，0.0.45 BSM1 闭合，0.0.46 MPC 数值栈，v0.2.2 loopback 协议回放，v0.2.7 协议/CSV/鉴权基础库替换：`tokio-modbus`/`rumqttc`/`csv`/`subtle`；标准状态仍 7 aligned / 5 partial / 6 gap，非第三方认证）
 > 目标：把 AquaPilot 用到的模型、数值方法、接口与工程配套逐项对齐到可核验的工业/行业标准；缺什么就引进或替换，直到每一项都有**明确标准、可复算证据、已声明边界**。
 > 事实源：`GET /api/v1/standards/industrial` 返回机器可读状态；本文件解释标准、证据与下一步。**状态只代表代码/测试/基准证据，不代表第三方认证。**
 
@@ -28,8 +28,8 @@
 | `iwa-gmp` | IWA Good Modelling Practice（Rieger et al. 2012，STR No.22） | gap | 有界 LM + FIM/后验/可辨识性；标定永不自动应用 | 无 GMP 检查表、整厂不确定度传播、独立验证集 |
 | `iso-15839` | ISO 15839 在线水质分析仪性能测试 | gap | EKF 残差门控 + 卡死/漂移/偏置/掉线/越界 + fail-closed 保持 | 无 ISO 15839 性能测试（阶跃响应、漂移、恢复）与实验室比对 |
 | `iec-62541-opcua` | OPC UA（IEC 62541） | partial | `async-opcua 0.19` 客户端，安全策略/证书/用户名/读写订阅有测试 | 无一致性认证；真实 PLC/DCS 现场验收未做 |
-| `modbus-tcp` | Modbus TCP V1.0b / 应用协议 V1.1b3 | partial | 真 socket FC03/04/06/16，严格事务/单元/长度/异常帧校验 | 自研客户端，无独立认证栈；无 IEC 62443 现场评估 |
-| `mqtt` | MQTT 3.1.1（OASIS）；MQTT 5.0 + Sparkplug B | partial | 自研 3.1.1 QoS0/1、TLS/mTLS、证书固定与主题校验 | 无 MQTT 5/Sparkplug B；自研协议栈维护风险，计划引入 `rumqttc` |
+| `modbus-tcp` | Modbus TCP V1.0b / 应用协议 V1.1b3 | partial | `tokio-modbus 0.17`（MIT OR Apache-2.0）替换自研 MBAP/PDU：同步 FC03 读 + 异步 FC06 写；loopback 事务/异常/写路径回归保留 | 无独立一致性认证；无物理 PLC/DCS 验收；FC04/FC16 未实现 |
+| `mqtt` | MQTT 3.1.1（OASIS）；MQTT 5.0 + Sparkplug B | partial | `rumqttc 0.25.1`（Apache-2.0）替换自研 3.1.1 协议栈；注入 rustls `ClientConfig` 保留 TLS/mTLS 与 SHA-256 证书固定；QoS1 手动 PUBACK 在回调后发送 | 无 MQTT 5/Sparkplug B；无真实 broker 互操作与现场验收 |
 | `iec-62443` | IEC 62443 工控安全 | gap | Bearer RBAC、限流、哈希链审计、TLS/mTLS、证书固定 | 无分区/管道（zone/conduit）、风险评估、SL 目标与认证 |
 | `iec-61508-61511` | IEC 61508/61511 功能安全 | gap | 软件护栏/联锁/限速/fail-closed 仿真保持 | 不是 SIS/SIL 认证；无 SIL 定级、SRS、验证与独立评估 |
 | `openapi-3-1` | OpenAPI 3.1.0 + RFC 9457 | aligned | `/api/openapi.json` 与错误形状回归测试；新接口同步登记 | 缺外部消费者 schema 合约测试 |
@@ -41,6 +41,8 @@
 > 注：`aligned` 只表示“在本项目声明的代码范围内按标准实现并有回归证据”，不表示 IWA 或 ISO 的官方认证。0.0.46 的数值栈 aligned 是“进口成熟库并有使用/回归证据”，不是求解器安全认证。BSM2、GMP、ISO 15839 等仍为 `gap`，必须继续补齐。
 >
 > **v0.2.2 补充证据**：`modbus-tcp` 仍为 partial——loopback 真实 Modbus TCP 协议端已完成 FC03/FC06 现场写回放（AI 自动写 2 点 + 5/5 映射演练，7 帧 FC06、14 条写审计，`docs/cutover/field-modbus-e2e-v0.2.2.json`），但仍是自研客户端、无独立一致性认证、无物理 PLC/DCS 现场验收；`iwa-asm2d` 仍 partial——当前默认 A2O+PAC+三级过滤 30 天全厂六项达标（`docs/cutover/asm2d-30d-v2-summary.json`，BOD5 为模型代理，非实验室校验）。BSM2 仍 gap、BOD5 无实验室校验、标准台账不变、仍非任何第三方认证。
+
+> **v0.2.7 库替换说明**：Modbus TCP 与 MQTT 3.1.1 不再由本项目手写协议编解码，改用 `tokio-modbus 0.17` 与 `rumqttc 0.25.1`；CSV 读写改用 `csv 1.4`；Bearer token 摘要比较改用 `subtle 2.6` 常量时间比较。能力回归测试保留（loopback Modbus FC03/FC06、假 broker MQTT CONNECT/SUBACK/PUBLISH/PUBACK、TLS/pin 配置构建、CSV 引号/CRLF/转义、CSV 导出格式）；仍未做物理 PLC/真实 broker 现场验收与第三方认证，标准状态不变（7 aligned / 5 partial / 6 gap）。
 
 ## 3. 0.0.44 已做的“引进来/按标准改”
 
@@ -90,9 +92,10 @@
 5. **自动实验/知识/策略回归门**：v0.1.0 新增自动实验（4 确定性变体 → 排名/Pareto → 6 条带证据知识/次 → 5 情景回归门 accepted/rejected → accepted 策略进入仿真内 AI 闭环候选）；仍只做仿真、不写现场，不改变标准台账 7 aligned / 5 partial / 6 gap，也不是 IWA/ISO/IEC 认证；知识库尚未归集历史决策链/实验。
 6. **MPC + Pareto/CVaR**：0.0.46 已交付线性化增益 MPC（24–72 h、5 控制量、上下限/速率/软出水约束）、Pareto 四预设非支配对比、暴雨/低温/冲击负荷情景树 + CVaR50 复核与安全回退；0.0.47 已将 MPC 接入 AI Conductor 24 周期决策链（AI 选权重/情景，多变量首步过护栏并回放），新增 `fan_fault` 情景与固定保持/自适应单变量对照（相对固定保持基线全 5 情景改善，相对自适应单变量为混合结果）；**仍欠** 蒙特卡洛随机采样、自适应基线全面胜出与 BSM2 全厂；仅仿真不写现场。
 
-### 阶段 C（0.0.46–0.0.47）— 协议、安全与现场门
-- MQTT：引入 `rumqttc`（Apache-2.0）承担 MQTT 3.1.1/5 协议栈，保留证书固定/主题校验；补 Sparkplug B 状态管理。
-- Modbus：评估 `tokio-modbus`（Apache-2.0）替换自研 TCP 栈；保留严格响应校验回归；不宣称 TÜV/Modbus 认证。
+### 阶段 C（0.0.46–0.0.47，v0.2.7 已替换协议栈）— 协议、安全与现场门
+- MQTT：v0.2.7 已用 `rumqttc 0.25.1`（Apache-2.0）承担 MQTT 3.1.1 客户端，注入 rustls `ClientConfig` 保留 CA/mTLS 与 SHA-256 证书固定，QoS1 手动 PUBACK；主题校验与降级拒绝回归保留。MQTT 5/Sparkplug B 与真实 broker 互操作/现场验收仍待做。
+- Modbus：v0.2.7 已用 `tokio-modbus 0.17`（MIT OR Apache-2.0）替换自研 TCP 栈（同步 FC03 读、异步 FC06 写），保留严格配置校验与 loopback 回归；不宣称 TÜV/Modbus 认证，FC04/FC16 未实现。
+- 通用基础能力：v0.2.7 CSV 导入/导出改用 `csv 1.4`（MIT）RFC 4180 读写与转义；鉴权 token 比较改用 `subtle 2.6` 常量时间摘要比较（SHA-256 仍由 `sha2` 提供）。
 - OPC UA：跑 vendor-neutral conformance profile；补齐 IEC 62443 zone/conduit 部署指南与风险评估；现场自动写（v0.2.0）前必须过“未授权不部署、现场验收门”。
 - ISO 15839：增加传感器阶跃/漂移/恢复/比对测试夹具；实验室湿样比对列为现场门。
 - IEC 61508/61511：保持“软件护栏不是 SIS”；SIL 定级/安全要求规格/独立评估列为现场门。

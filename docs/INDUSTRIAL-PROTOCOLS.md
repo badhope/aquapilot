@@ -1,3 +1,5 @@
+> **v0.2.7 更新**：本文件是旧 TypeScript 时代的协议设计记录。Rust V2 网关现已改用成熟库：Modbus TCP 用 `tokio-modbus 0.17`（FC03/FC06），MQTT 3.1.1 用 `rumqttc 0.25.1`（注入 rustls 配置保留 TLS/mTLS/证书固定），OPC UA 用 `async-opcua 0.19`；不再维护自研协议帧编解码。边界与回归见 `docs/INDUSTRIAL-STANDARDS.md` 与 `docs/V2-v0.2.7.md`。
+
 > 状态注（0.0.33）：服务运行时已接入真实 MQTT 3.1.1 TLS/mTLS + 服务端证书固定 + 用户名/密码 + QoS 1 订阅、真实 Modbus TCP 轮询/写入，以及真实 OPC UA SecureChannel/Session/Read/Subscription/Browse + 显式映射 Write（支持 Basic256Sha256 等安全策略、Sign/SignAndEncrypt、用户名认证与证书校验；订阅优先，`opcua.read` 保留轮询回退；严格安全写不再依赖 `allow_insecure_write=true`；`gateway-browse` 可浏览地址空间并读取变量 AccessLevel/UserAccessLevel）。本文第 7、8 节保留 0.0.17 进程内模拟适配层的历史边界，当前能力以 `docs/V2-0.0.33.md` 与 `docs/CUTOVER.md` 为准。现场设备验收仍未做。
 
 # WP8 工业接口：协议适配层与模拟服务器

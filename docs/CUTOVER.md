@@ -224,3 +224,9 @@
 - 修复 `aquapilot-model/src/bsm2_units.rs` 回流储存池：混合方程纳入 TSS（BSM2 14 个水相组分）、`temperature_mixing=true` 出口使用混合温度；抽取公共 `bsm2_tss` 去重并新增回归测试。
 - `benchmark_reports()` 使用进程级 `OnceLock` 缓存确定性基准报告，减少直接调用方（测试/标准台账）重复运行 30 d 水线与 200 d 单元参考模拟；HTTP 既有响应缓存不变。
 - 未改变被审计的 BSM2 全厂/24 h 状态：`bsm2_full_plant` 仍 FAIL（`bsm2-waterline` partial、9 项缺项）、`soak_24h` 仍 FAIL、site_owner 0/3 `PENDING_SITE_DATA`，生产 verdict 仍 NO-GO；详见 `docs/V2-v0.2.6.md`、`docs/cutover/auto-gate-v0.2.6.json`。
+
+## 4.27 v0.2.7 增量（开源基础库替换手写通用能力；生产 Cutover 仍 NO-GO）
+
+- MQTT 3.1.1 → `rumqttc 0.25.1`（注入 rustls `ClientConfig` 保留 CA/mTLS/SHA-256 证书固定；`manual_acks` 保证回调后 PUBACK；保留主题校验、QoS 降级拒绝、1 MiB 包限制）；Modbus TCP → `tokio-modbus 0.17`（同步 FC03 读/异步 FC06 写，保留配置校验/超时/loopback 回归）；CSV 读写 → `csv 1.4`（RFC 4180 转义）；token 摘要比较 → `subtle 2.6.1` 常量时间。
+- 工业标准台账 `modbus-tcp`/`mqtt` 仍 `partial`（更新证据，修正 Modbus scope 为实际 FC03/FC06，不再声称 FC04/FC16；MQTT 仍无 5/Sparkplug B、无真实 broker 互操作/现场验收）；summary 仍 7 aligned / 5 partial / 6 gap，非第三方认证。
+- BSM2 全厂动态耦合与 24 h wall-clock soak 仍未完成，Gate 仍 NO-GO（developer 3/5，site_owner 0/3 `PENDING_SITE_DATA`）；详见 `docs/V2-v0.2.7.md`、`docs/cutover/auto-gate-v0.2.7.json`。

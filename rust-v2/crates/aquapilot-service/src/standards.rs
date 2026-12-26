@@ -213,30 +213,33 @@ pub fn industrial_standards_report() -> StandardsReport {
         IndustrialStandard {
             id: "modbus-tcp",
             standard: "Modbus Application Protocol V1.1b3 / Modbus TCP V1.0b",
-            scope: "Modbus TCP client, FC03/04/06/16, strict response validation",
+            scope: "Modbus TCP client via tokio-modbus 0.17: FC03 holding-register read + FC06 single-register write",
             status: "partial",
             evidence: vec![
-                "Real socket integration tests cover FC03/04/06/16, transaction/protocol/unit validation and exception frames".to_owned(),
+                "tokio-modbus 0.17 (MIT OR Apache-2.0) replaces the hand-written MBAP/PDU codec for FC03 reads and FC06 writes".to_owned(),
+                "Loopback integration tests keep strict config validation, transaction-id echo, exception/EOF and real write-path coverage; field_modbus_e2e.py remains the acceptance script".to_owned(),
             ],
             gaps: vec![
-                "Hand-rolled client rather than an independently certified protocol stack".to_owned(),
-                "No IEC 61158/62443 field security assessment or redundant link test".to_owned(),
+                "No independent Modbus conformance certification or TÜV assessment".to_owned(),
+                "No IEC 61158/62443 field security assessment, redundant link test or physical PLC/DCS acceptance".to_owned(),
+                "FC04/FC16 are not implemented by this gateway path".to_owned(),
             ],
-            next_action: "Evaluate tokio-modbus import or complete a formal protocol test suite; keep strict validation regression tests",
+            next_action: "Run vendor-neutral conformance and physical PLC/DCS acceptance; keep loopback regression tests and add FC04/FC16 only with explicit use cases",
         },
         IndustrialStandard {
             id: "mqtt",
             standard: "MQTT 3.1.1 (OASIS) and MQTT 5.0 + Sparkplug B (Eclipse)",
-            scope: "Telemetry/command gateway TLS/mTLS, QoS 0/1, cert pinning",
+            scope: "Telemetry/command gateway via rumqttc 0.25: TLS/mTLS, SHA-256 cert pinning, QoS 0/1 with manual PUBACK",
             status: "partial",
             evidence: vec![
-                "Hand-rolled MQTT 3.1.1 CONNECT/PUBLISH/SUBSCRIBE with TLS, mTLS, certificate pinning and QoS 1 tests".to_owned(),
+                "rumqttc 0.25.1 (Apache-2.0) replaces the hand-written MQTT 3.1.1 wire codec; rustls ClientConfig injection preserves CA/mTLS and certificate-pin verification".to_owned(),
+                "QoS 1 manual PUBACK is sent after the consumer callback; QoS downgrade rejection, wildcard-topic rejection, TLS/pin options and fake-broker subscribe/consume tests pass".to_owned(),
             ],
             gaps: vec![
                 "No MQTT 5.0 features, Sparkplug B state management or independent interoperability certification".to_owned(),
-                "Hand-rolled protocol stack is a maintenance/risk gap".to_owned(),
+                "No physical broker vendor interoperability test; real field acceptance remains a site gate".to_owned(),
             ],
-            next_action: "Import rumqttc (Apache-2.0) as the protocol stack while preserving cert pinning and topic validation",
+            next_action: "Add MQTT 5.0/Sparkplug B if required and run broker interoperability plus site acceptance; keep certificate-pin and topic-validation regressions",
         },
         IndustrialStandard {
             id: "iec-62443",

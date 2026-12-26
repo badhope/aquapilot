@@ -16,7 +16,7 @@ use aquapilot_model::Asm1Params;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::data::{parse_normalized, SampleRow};
+use crate::data::{csv_text, parse_normalized, SampleRow};
 use crate::store::{CalibrationJobRecord, Store};
 
 const BSM1_FIXTURE: &str = include_str!("../../../fixtures/bsm1-official.json");
@@ -1143,24 +1143,32 @@ pub fn synthetic_observations(
 /// Create a CSV from synthetic BSM1 observations (clearly marked by caller as
 /// synthetic). Used by tests and acceptance scripts.
 pub fn observations_to_csv(rows: &[SampleRow]) -> String {
-    let mut text =
-        String::from("time_min,flow_m3_h,cod_mg_l,bod5_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,do_mg_l\n");
-    for row in rows {
-        let flow = row.flow_m3_h.unwrap_or(1000.0);
-        let fmt = |value: Option<f64>| value.map_or_else(String::new, |value| value.to_string());
-        text.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
-            row.minute,
-            flow,
-            fmt(row.cod),
-            fmt(row.bod5),
-            fmt(row.ss),
-            fmt(row.nh4_n),
-            fmt(row.tn),
-            fmt(row.do_mg_l),
-        ));
-    }
-    text
+    let header = [
+        "time_min",
+        "flow_m3_h",
+        "cod_mg_l",
+        "bod5_mg_l",
+        "ss_mg_l",
+        "nh4_n_mg_l",
+        "tn_mg_l",
+        "do_mg_l",
+    ];
+    let fmt = |value: Option<f64>| value.map_or_else(String::new, |value| value.to_string());
+    csv_text(
+        &header,
+        rows.iter().map(|row| {
+            vec![
+                row.minute.to_string(),
+                row.flow_m3_h.unwrap_or(1000.0).to_string(),
+                fmt(row.cod),
+                fmt(row.bod5),
+                fmt(row.ss),
+                fmt(row.nh4_n),
+                fmt(row.tn),
+                fmt(row.do_mg_l),
+            ]
+        }),
+    )
 }
 
 #[cfg(test)]

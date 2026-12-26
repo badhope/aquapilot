@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::data::csv_text;
 use crate::runner::Sample;
 use crate::store::ExperimentRecord;
 
@@ -802,32 +803,47 @@ fn period_number(value: f64) -> String {
 }
 
 fn period_csv(periods: &[PeriodSummary]) -> String {
-    let mut text = String::from(
-        "period,start_minute,end_minute,samples,cod_mean,bod_mean,ss_mean,nh4_n_mean,tn_mean,tp_mean,po4_p_mean,do_min,do_mean,flow_mean,energy_kw_mean\n",
-    );
-    for period in periods {
-        text.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            period.period,
-            period.start_minute,
-            period.end_minute,
-            period.sample_count,
-            period_number(period.cod_mean),
-            period.bod_mean.map_or_else(String::new, period_number),
-            period_number(period.ss_mean),
-            period_number(period.nh4_n_mean),
-            period_number(period.tn_mean),
-            period_number(period.tp_mean),
-            period.po4_p_mean.map_or_else(String::new, period_number),
-            period_number(period.do_min),
-            period_number(period.do_mean),
-            period_number(period.flow_mean),
-            period
-                .energy_kw_mean
-                .map_or_else(String::new, period_number),
-        ));
-    }
-    text
+    let header = [
+        "period",
+        "start_minute",
+        "end_minute",
+        "samples",
+        "cod_mean",
+        "bod_mean",
+        "ss_mean",
+        "nh4_n_mean",
+        "tn_mean",
+        "tp_mean",
+        "po4_p_mean",
+        "do_min",
+        "do_mean",
+        "flow_mean",
+        "energy_kw_mean",
+    ];
+    csv_text(
+        &header,
+        periods.iter().map(|period| {
+            vec![
+                period.period.clone(),
+                period.start_minute.to_string(),
+                period.end_minute.to_string(),
+                period.sample_count.to_string(),
+                period_number(period.cod_mean),
+                period.bod_mean.map_or_else(String::new, period_number),
+                period_number(period.ss_mean),
+                period_number(period.nh4_n_mean),
+                period_number(period.tn_mean),
+                period_number(period.tp_mean),
+                period.po4_p_mean.map_or_else(String::new, period_number),
+                period_number(period.do_min),
+                period_number(period.do_mean),
+                period_number(period.flow_mean),
+                period
+                    .energy_kw_mean
+                    .map_or_else(String::new, period_number),
+            ]
+        }),
+    )
 }
 
 #[cfg(test)]

@@ -28,6 +28,10 @@ rustls-pemfile = "2"
 nalgebra = "0.35"
 clarabel = "0.11"
 uom = "0.38"
+csv = "1.4"
+tokio-modbus = { version = "0.17", default-features = false, features = ["tcp-sync"] }
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
+subtle = "2"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
