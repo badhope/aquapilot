@@ -4488,7 +4488,14 @@ mod tests {
         assert_eq!(benchmarks.status(), StatusCode::OK);
         let benchmarks = body_json(benchmarks).await;
         let reports = benchmarks["benchmarks"].as_array().expect("reports");
-        assert_eq!(reports.len(), 3);
+        assert_eq!(reports.len(), 4);
+        let bsm2_units = reports
+            .iter()
+            .find(|report| report["id"] == "bsm2-units")
+            .expect("bsm2 units report");
+        assert_eq!(bsm2_units["status"], "pass");
+        assert_eq!(bsm2_units["reference_aligned"], true);
+        assert_eq!(bsm2_units["official_parity"], false);
         let bsm2 = reports
             .iter()
             .find(|report| report["id"] == "bsm2-waterline")

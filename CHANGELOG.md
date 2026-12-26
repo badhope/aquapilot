@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.5] — 2026-12-26
+
+### Added
+
+- BSM2 单元操作 Rust 内核 `aquapilot-model/src/bsm2_units.rs`：按 BSM2 21 分量流布局实现动态 Otterpohl/Freund 初沉池（`PrimaryClarifier`，线性混合解析步进 + 去除率/沉降分割）、理想浓缩池/脱水机（`SeparatorConfig`、`ideal_separator`，7%/28% 目标 TSS + 98% 截留）、回流储存池（`RecycleStorage`，10%/90% 容量与旁通规则）；前 3 项与公开 `bsm2-python 0.0.19`/Matlab 单元参考值逐分量对齐（3 项单测通过，TSS 相对误差 < 0.001%）。
+- 新增基准报告 `bsm2-units`（6 条 gated TSS 行：初沉溢流/底流、浓缩底流/溢流、脱水滤饼/滤液；`status=pass`、`reference_aligned=true`、`official_parity=false`、`scope_complete=false`），明确只覆盖单元操作校核，不冒充 BSM2 全厂；`bsm2-waterline` 仍保留并继续声明全厂缺项。
+- `docs/V2-v0.2.5.md`、`docs/cutover/quality-gate-v0.2.5.txt`、`docs/cutover/auto-gate-v0.2.5.json`。
+
+### Verification
+
+- `cargo test --workspace` 230 项通过（新增 model 3 项 BSM2 单元参考测试 + service 1 项 `bsm2-units` 报告测试）；fmt/clippy/Python compile 通过；release 与 `/api/health` 0.2.5；Gate 仍为 NO-GO，developer 3/5（剩 `bsm2_full_plant` 全厂耦合/动态 609 天与 `soak_24h`），site_owner 0/3 PENDING_SITE_DATA。
+- 无 HTTP/UI 变更，`AUTH_READ_PATHS` 仍 39。
+
 ## [0.2.4] — 2026-12-26
 
 ### Added

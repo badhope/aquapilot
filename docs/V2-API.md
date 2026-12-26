@@ -1,4 +1,5 @@
 # AquaPilot V2 Rust 服务 API
+> **v0.2.5 BSM2 单元操作（2026-12-26，patch）**：无 HTTP path/请求/响应结构变更；`GET /api/v1/benchmarks` 新增报告 `bsm2-units`（6 条 gated TSS 行，`status=pass`、`reference_aligned=true`、`official_parity=false`、`scope_complete=false`，仅覆盖初沉池/浓缩池/脱水机单元参考校核；`bsm2-waterline` 仍为 partial 全厂水线），`AUTH_READ_PATHS` 仍 39。详见 `docs/V2-v0.2.5.md`。
 
 > **v0.2.4 验收责任边界拆分（2026-12-26，patch）**：无 HTTP path/请求/响应变更，`AUTH_READ_PATHS` 仍 39；仅工具 `scripts/cutover_gate_v3.py` 输出 schema `aquapilot.cutover.auto_gate.v1` 的 items 增加 `owner`（`developer|site_owner`），`summary` 增加 `developer_passed/total/pending_ids/ready`、`site_owner_passed/total/pending_ids/ready`、`software_capability_ready`、`site_acceptance_ready`，顶层增加 `software_capability_ready`、`site_acceptance_ready`、`responsibility_note`；BOD5 拆为 `bod5_model_evidence`（developer）与 `bod5_lab_validation`（site_owner, `PENDING_SITE_DATA`），并新增 `physical_field_commissioning`、`standards_certification`（site_owner, `PENDING_SITE_DATA`）。`verdict`/`cutover_approved` 仍要求全部门 PASS（当前 NO-GO）；详见 `docs/ACCEPTANCE-RESPONSIBILITY.md`、`docs/V2-v0.2.4.md`。
 

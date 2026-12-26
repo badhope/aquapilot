@@ -1,4 +1,5 @@
 # AquaPilot v2：从零重构计划（Clean-room Rust）
+> **2026-12-26 v0.2.5 进度：BSM2 单元操作 Rust 内核**（`docs/V2-v0.2.5.md`）：新增初沉池（Otterpohl/Freund）、浓缩池、脱水机、回流储存池的 21 分量 BSM2 单元模型，按公开 `bsm2-python`/Matlab 单元参考值校核通过（6 条 TSS 参考行 <0.001%）；新增基准 `bsm2-units`（单元校核，不冒充全厂）。BSM2 全厂动态耦合与 24 h wall-clock soak 仍是开发者剩余两项，Gate NO-GO（developer 3/5）。230 tests。
 
 > **2026-12-25 方向确认（用户明确）**：AquaPilot 与传统工业软件的核心区别是 **AI 全程自动化**——人只定目标、划边界、接管异常，感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。0.0.41–0.0.47 与 v0.1.0/v0.2.0/v0.3.0 的落地计划见 `docs/V2-AI-AUTOMATION-PLAN.md`；本文的 V2-3/V2-4 是底座交付，不代表产品终点。
 

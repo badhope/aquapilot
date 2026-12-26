@@ -11,6 +11,7 @@ pub mod asm2d_adm1_loop;
 pub mod asm2d_parallel;
 pub mod asm2d_plant;
 pub mod asm2d_sludge;
+pub mod bsm2_units;
 pub mod settler;
 
 use serde::{Deserialize, Serialize};

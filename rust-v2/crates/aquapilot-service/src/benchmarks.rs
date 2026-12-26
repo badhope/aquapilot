@@ -8,6 +8,9 @@
 
 use aquapilot_domain::PlantTopology;
 use aquapilot_engine::{simulate, SimulationConfig};
+use aquapilot_model::bsm2_units::{
+    ideal_separator, Bsm2Stream, PrimaryClarifier, PrimaryClarifierConfig, SeparatorConfig,
+};
 use aquapilot_model::Asm1Params;
 use serde::Serialize;
 
@@ -426,6 +429,108 @@ pub fn bsm2_waterline_report() -> BenchmarkReport {
     }
 }
 
+/// BSM2 unit-operation reference check (primary clarifier, thickener,
+/// dewatering) against the public `bsm2-python` / Matlab unit reference
+/// values. This is a unit-level parity gate only; full-plant coupling and
+/// dynamic 609-day evaluation remain explicitly missing.
+pub fn bsm2_units_report() -> BenchmarkReport {
+    let initial: Bsm2Stream = [
+        28.0670, 59.0473, 94.3557, 356.8434, 50.8946, 0.0946, 0.6531, 0.0175, 0.1174, 34.9215,
+        5.5457, 15.8132, 7.6965, 377.1311, 2.1086e4, 14.8581, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ];
+    let inlet: Bsm2Stream = [
+        30.0, 69.5, 51.2, 202.32, 28.17, 0.0, 0.0, 0.0, 0.0, 31.56, 6.95, 10.59, 7.0, 211.2675,
+        18446.0, 15.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ];
+    let mut clarifier = PrimaryClarifier::new(PrimaryClarifierConfig::default(), initial);
+    for _ in 0..(200 * 24 * 4) {
+        clarifier.step(15.0 / (60.0 * 24.0), &inlet);
+    }
+    let primary = clarifier.step(15.0 / (60.0 * 24.0), &inlet);
+    let (thickener_uf, thickener_of) = ideal_separator(&inlet, &SeparatorConfig::thickener());
+    let (dewatering_uf, dewatering_of) = ideal_separator(&inlet, &SeparatorConfig::dewatering());
+
+    let items = vec![
+        item(
+            "primary.overflow.TSS",
+            107.369450752201,
+            primary.overflow[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 Otterpohl/Freund primary clarifier, 200 d steady state vs Matlab reference",
+        ),
+        item(
+            "primary.underflow.TSS",
+            14949.9479147235,
+            primary.underflow[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 Otterpohl/Freund primary clarifier, 200 d steady state vs Matlab reference",
+        ),
+        item(
+            "thickener.underflow.TSS",
+            70000.0,
+            thickener_uf[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 ideal thickener (7% underflow TSS) vs Matlab reference",
+        ),
+        item(
+            "thickener.overflow.TSS",
+            4.23788458193279,
+            thickener_of[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 ideal thickener vs Matlab reference",
+        ),
+        item(
+            "dewatering.underflow.TSS",
+            280000.0,
+            dewatering_uf[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 ideal dewatering (28% cake TSS) vs Matlab reference",
+        ),
+        item(
+            "dewatering.overflow.TSS",
+            4.22847668894609,
+            dewatering_of[13],
+            "mg TSS/L",
+            0.001,
+            true,
+            "BSM2 ideal dewatering reject vs Matlab reference",
+        ),
+    ];
+    let all_pass = items.iter().all(|row| row.passed == Some(true));
+    BenchmarkReport {
+        id: "bsm2-units".to_owned(),
+        title: "BSM2 unit operations — primary clarifier / thickener / dewatering".to_owned(),
+        status: if all_pass { "pass".to_owned() } else { "fail".to_owned() },
+        official_parity: false,
+        official_parameter_set: true,
+        reference_aligned: Some(all_pass),
+        scope_complete: false,
+        scope: "BSM2 unit-operation reference check only (no full-plant dynamic coupling)".to_owned(),
+        reference: "bsm2-python 0.0.19 BSD-3 / Matlab BSM2 unit reference values".to_owned(),
+        missing_modules: vec![
+            "full-plant dynamic coupling (primary clarifier + 5 reactors + settler + sludge line)".to_owned(),
+            "ADM1 anaerobic digester interface and recycle storage coupling".to_owned(),
+            "dynamic 609-day influent and 245-609 day evaluation window".to_owned(),
+            "default DO controllers and complete OCI energy accounting".to_owned(),
+        ],
+        items,
+        notes: vec![
+            "All six unit-operation TSS rows pass at ±0.001% vs public BSM2 unit reference values.".to_owned(),
+            "This report does not claim full-plant BSM2 parity; see bsm2-waterline for remaining full-plant scope.".to_owned(),
+        ],
+    }
+}
+
 /// All locked benchmark reports (used by the API and CI tests).
 pub fn benchmark_reports() -> Vec<BenchmarkReport> {
     vec![
@@ -444,6 +549,7 @@ pub fn benchmark_reports() -> Vec<BenchmarkReport> {
             false,
         ),
         bsm2_waterline_report(),
+        bsm2_units_report(),
     ]
 }
 
@@ -516,6 +622,16 @@ mod tests {
             .items
             .iter()
             .any(|item| item.metric == "energy.pumping"));
+    }
+
+    #[test]
+    fn bsm2_units_reference_rows_pass() {
+        let report = report("bsm2-units");
+        assert_eq!(report.status, "pass");
+        assert_eq!(report.reference_aligned, Some(true));
+        assert!(!report.official_parity);
+        assert!(report.items.iter().all(|row| row.passed == Some(true)));
+        assert_eq!(report.missing_modules.len(), 4);
     }
 
     #[test]

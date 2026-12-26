@@ -213,3 +213,8 @@
 
 - Gate 每项标注 `owner=developer|site_owner`；BOD5 拆成开发者模型证据 `bod5_model_evidence`（PASS，BOD5 为 ASM2d 模型代理）与使用方实验室门 `bod5_lab_validation`（`PENDING_SITE_DATA`）；新增 `physical_field_commissioning`、`standards_certification` 均 `PENDING_SITE_DATA`。
 - `summary` 分开报告 `software_capability_ready=false`（developer 3/5 PASS；剩余 **bsm2_full_plant**、**soak_24h** 属开发者功能/可靠性待办）与 `site_acceptance_ready=false`（site_owner 0/3，等待使用方同厂 BOD5 实验室数据、物理 PLC/DCS 现场联调、正式认证）。生产 `verdict` 仍 NO-GO（全部门 PASS 才 GO），但不再把缺少客户数据/现场硬件/第三方证书说成开发者没做完；详见 `docs/ACCEPTANCE-RESPONSIBILITY.md`、`docs/cutover/auto-gate-v0.2.4.json`。
+
+## 4.25 v0.2.5 增量（BSM2 单元操作 Rust 内核；生产 Cutover 仍 NO-GO）
+
+- 新增 `aquapilot-model/src/bsm2_units.rs`：BSM2 21 分量流布局下的初沉池（Otterpohl/Freund 动态混合 + 去除率分割）、理想浓缩池/脱水机（7%/28% 底流 TSS、98% 截留）、回流储存池（10%/90% 容量旁通）；单测对公开 `bsm2-python 0.0.19`/Matlab 参考值逐分量通过。
+- 新增 `bsm2-units` 基准报告（6 条 gated TSS 行，单元级 `status=pass` / `reference_aligned=true`；`official_parity=false`、`scope_complete=false`）。不改变 `bsm2-waterline` 的 partial 结论与 Gate 判定：`bsm2_full_plant` 仍 FAIL（尚未完成全厂动态耦合、ADM1/储存耦合、609 天动态进水、245–609 评估窗、默认 DO 控制器、完整 OCI），`soak_24h` 仍 FAIL，生产 verdict NO-GO（developer 3/5，site_owner 0/3 PENDING_SITE_DATA）；详见 `docs/V2-v0.2.5.md`、`docs/cutover/auto-gate-v0.2.5.json`。

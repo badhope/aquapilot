@@ -1,0 +1,43 @@
+AquaPilot V2 v0.2.5 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.4)
+Baseline: v0.2.4 52f880e26a41c7d1e2d8302a1480c459efab06f6
+Scope: BSM2 unit-operation Rust kernel — Otterpohl/Freund primary clarifier, ideal thickener/dewatering (7%/28% underflow TSS, 98% capture), recycle storage; 21-component BSM2 stream layout; reference check against public bsm2-python 0.0.19 / Matlab unit values; new bsm2-units benchmark report (unit scope only, not full-plant parity); Cargo 0.2.5.
+
+Source checks
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (230 passed)
+  - engine: 8 passed
+  - model: 50 passed (+3 BSM2 unit reference tests)
+  - service lib: 171 passed (+1 bsm2-units report test; benchmark-count assertion updated)
+  - worker: 1 passed
+- python3 -m py_compile scripts/cutover_gate_v3.py: PASS
+- No HTTP path or UI changes; AUTH_READ_PATHS remains 39; new benchmark report bsm2-units returned by GET /api/v1/benchmarks.
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 30,251,536 bytes
+- mtime: 2026-12-26 16:37 (long-iso)
+- sha256: b05329e3bd2b0d81275394707331a4bc1dbea364b490b13bbf61505eca8fb293
+- version reported by /api/health: 0.2.5
+
+BSM2 unit reference tests (no customer data)
+- primary clarifier 200 d steady state: overflow TSS 107.369450752201 mg/L, underflow TSS 14949.9479147235 mg/L (vs public Matlab reference, tolerance 1e-5)
+- thickener: underflow TSS 70000 mg/L, overflow TSS 4.23788458193279 mg/L
+- dewatering: cake TSS 280000 mg/L, filtrate TSS 4.22847668894609 mg/L
+- bsm2-units report: status=pass, reference_aligned=true, official_parity=false, scope_complete=false; 6 gated TSS rows all pass; 4 missing full-plant items listed.
+
+Cutover gate (docs/cutover/auto-gate-v0.2.5.json)
+- Generated from v0.2.5 release /api/v1/benchmarks + /api/v1/standards/industrial snapshots and current evidence by scripts/cutover_gate_v3.py; no hand-edited verdict.
+- schema aquapilot.cutover.auto_gate.v1; verdict NO-GO; cutover_approved=false; software_capability_ready=false; site_acceptance_ready=false.
+- passed_items=3, failed_items=5; pass_ids=[bod5_model_evidence, thirty_day_cod_ss_tp, rollback_drill]; fail_ids=[bsm2_full_plant, bod5_lab_validation, soak_24h, physical_field_commissioning, standards_certification].
+- Developer-owned (5): bsm2_full_plant FAIL (bsm2-waterline still partial, official_parity=false, scope_complete=false, 9 missing full-plant items; bsm2-units is unit-only and does not close this gate); bod5_model_evidence PASS (model output proxy, not lab); thirty_day_cod_ss_tp PASS; soak_24h FAIL (no docs/soak-24h-summary.json; real 24 h wall-clock not run); rollback_drill PASS. developer_passed=3/5, developer_pending_ids=[bsm2_full_plant, soak_24h], developer_ready=false.
+- Site-owner/third-party (3): bod5_lab_validation, physical_field_commissioning, standards_certification all PENDING_SITE_DATA; site_owner_passed=0/3, site_owner_ready=false.
+
+Honest boundary
+- Unit-operation parity is real but not full-plant BSM2: no coupled primary clarifier + 5 reactors + settler + ADM1 + storage flowsheet, no 609-day dynamic influent / 245-609 day window, no default DO controllers / complete OCI yet. Do not call BSM2 full plant done.
+- Remaining developer work: BSM2 full-plant dynamic coupling (public/official reference, no customer data) and real 24 h wall-clock soak (long-lived environment, no customer data).
+- Operator/third-party data/hardware/certification remain PENDING_SITE_DATA and are not developer deliverables; never fabricate same-plant lab data or claim loopback as physical PLC proof.
+- Untracked soak-24h-run-020/ and soak-24h-run-030/ runtime dirs must not be committed.
