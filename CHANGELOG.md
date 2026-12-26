@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.12] — 2026-12-27
+
+### Added / Changed
+
+- **Deterministic six-milestone AI task plan (`aquapilot.task-plan/1`)**: new `planning.rs` decomposes each AI goal into measurable milestones with explicit dependencies, acceptance criteria, owners and objective checklist: M1 observe baseline → M2 EKF guard trust → M3 candidate generation (MPC / accepted strategy / local controls) → M4 hard guardrail verification → M5 safe execution & field boundary → M6 audit, review & next-cycle handoff. Includes safety envelope (5 control hard ranges / candidate steps / per-cycle max delta + EKF preflight + field policy gate), levers availability, and 6 deterministic replan rules (`guard_untrusted` P0 safe hold, `no_feasible_candidate` P0, `guardrail_blocked` P0 fallback, `llm_degraded` P1 local fallback, `objective_met` P1 monitor, `goal_violated` P0 human review). LLM still only ranks/selects verified candidates and explains; it cannot change targets, numbers, guardrails or milestone states.
+- **Loop integration & evidence**: before the loop the plan is built from request + EKF guard + runtime field policy + accepted strategy; each cycle summary gets `task_plan_step` (focus / replanned / adaptations / milestone progress); progress summary stores a running `task_plan`; final summary stores the full measured plan (status planned/running/completed/partial/degraded_safe_hold, milestone progress computed from done+skipped milestones so safe hold cannot display 100%, `objective_checklist` with actual/target/passed, merged/deduped adaptations, state-derived `next_actions`). Existing decision-chain 8 stages and all APIs unchanged.
+- **Read-only preview API**: `POST /api/v1/ai/plan/preview` (Viewer role; same request body as `POST /api/v1/ai/cycles`; validates request + EKF guard preview + current runtime field policy/accepted strategy; returns the planned task plan; enqueues nothing, writes nothing; OpenAPI 3.1 documented; ~5 ms on release).
+- **AI tab task-plan card**: new `#ai-plan-card` between the 3D AI orbit and launch form: status badge + “按当前表单预览” refresh, milestone progress bar, 3 KPI cells (milestones done / current milestone / replan-safety events), 6-step rail with done/blocked/warning/skipped tones, objective checklist chips, last 4 replan/safety events, collapsed details (target boundary, next actions, 6 replan rules, execution boundaries). Old stored cycles without `task_plan` fall back to the current-form preview. Desktop 1600×950 and mobile 390×844 DPR2 touch layouts verified; all 8 tabs zero overflow, zero console errors.
+- **Master plan refreshed**: `docs/V2-AI-AUTOMATION-PLAN.md` records v0.2.5–v0.2.12 status; remaining developer item is the real 24 h wall-clock soak + automatic Cutover gate re-evaluation (v0.3.0), still explicitly not run; site gates remain PENDING_SITE_DATA, production Cutover NO-GO.
+- Evidence: `docs/V2-v0.2.12.md`, `docs/cutover/ui-acceptance-v0.2.12.json`, `docs/cutover/ui-quality-v0.2.12.txt`, 6 desktop + 4 mobile screenshots under `docs/screenshots/v2-ui-v0.2.12-*.png`.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` 242 passed, 0 failed (engine 8 / model 51 / service 182 / worker 1; includes 6 planning unit tests + preview API auth/read-only/guard-aware test); inline JS 3 blocks `node --check` PASS; 248 static IDs unique.
+- Release `/api/health` version `0.2.12`, binary 32,277,304 bytes, mtime 2026-12-27 02:42:21 +0800, sha256 `9d41c46c90142514f2b5a91868a1a63e5534a5c6a9c27c6de3bad9ce7aca59d4`, HTML 1,287,655 bytes / 3 scripts.
+- Release acceptance: preview normal `planned` 6 milestones/6 rules/0%; guarded preview `planned_degraded` M2 blocked + guard_untrusted P0; invalid 422; 24-cycle default task `completed` 6/6, 100%, 24/24 executed, 17 control changes, 0 blocks, MPC 10/4, final COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 / aeration 33079≤36000, 6/6 checklist ✓; compound sensor-fault 2-cycle task `degraded_safe_hold` 16.7% 1/6, 0 executed, 2 estimation blocks, 3 P0 events (guard_untrusted / no_feasible_candidate / goal_violated), next actions fix sensors + hold; short explain task `partial` 50%, M5 skipped; Fresh runs on the final release binary verified the same 24-cycle completed task (2.57 s), compound-fault safe-hold task (0.5 s) and short explain partial task; desktop/mobile UI states preview/completed/safe-hold rendered, 8/8 tabs zero overflow, console errors 0.
+
 ## [0.2.11] — 2026-12-27
 
 ### Changed / Added

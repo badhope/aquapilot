@@ -35,7 +35,7 @@ pub const CONTROL_NAMES: [&str; 5] = [
 ];
 
 /// (name, hard min, hard max, candidate step, max per-cycle delta)
-const CONTROL_RULES: [(&str, f64, f64, f64, f64); 5] = [
+pub(crate) const CONTROL_RULES: [(&str, f64, f64, f64, f64); 5] = [
     ("do_setpoint", 0.0, 10.0, 0.5, 1.0),
     ("internal_recirc", 0.0, 5.0, 0.5, 1.0),
     ("ras_ratio", 0.0, 5.0, 0.2, 0.5),
@@ -1962,10 +1962,46 @@ fn run_loop(
         .map_err(|error| format!("EKF state estimation guard failed: {error}"))?;
     let auto_blocked = !guard.auto_execution_allowed;
     let guard_evidence = guard.evidence_json();
+    // v0.2.12: deterministic mission plan (six milestones + replan rules).
+    let base_plan = crate::planning::build_task_plan(
+        &resolved.request,
+        &guard,
+        &runtime_field_state.policy,
+        accepted_strategy
+            .as_ref()
+            .map(|strategy| (strategy.id.as_str(), strategy.name.as_str())),
+    );
+    let mut plan_feasible_cycles = 0_usize;
+    let mut plan_verified_cycles = 0_usize;
+    let mut plan_adaptations: Vec<Value> = Vec::new();
+    let mut plan_no_feasible_recorded = false;
+    let mut plan_guardrail_recorded = false;
+    let mut plan_llm_recorded = false;
+    if auto_blocked {
+        plan_adaptations.push(crate::planning::adaptation(
+            0,
+            "guard_untrusted",
+            "critical",
+            "阻断自动执行并保持当前控制（安全保持）",
+            &format!(
+                "预检：EKF 守护自动执行门槛未通过；数据质量 {:.1}，置信 {} ({:.3})，故障传感器：{}",
+                guard.data_quality_score,
+                guard.confidence_level,
+                guard.confidence,
+                if guard.faulty_sensors.is_empty() {
+                    "无（置信度/不确定度越限）".to_owned()
+                } else {
+                    guard.faulty_sensors.join("、")
+                }
+            ),
+        ));
+    }
 
     for index in 0..resolved.request.cycles {
         let cycle_no = index + 1;
         let cycle_index = cycle_no as i64;
+        let plan_adapt_before = plan_adaptations.len();
+        let guardrail_blocks_before = guardrail_blocks;
         // Heartbeat for the independent field dead-man watchdog. Returns false
         // and is a no-op unless a guarded automatic cycle armed it.
         let _ = store.touch_field_heartbeat(unix_now_seconds());
@@ -2124,6 +2160,24 @@ fn run_loop(
                 .then_with(|| a.outcome.cost.total_cmp(&b.outcome.cost))
                 .then_with(|| a.index.cmp(&b.index))
         });
+        if feasible_ranked.is_empty() {
+            if !plan_no_feasible_recorded {
+                plan_no_feasible_recorded = true;
+                plan_adaptations.push(crate::planning::adaptation(
+                    cycle_no,
+                    "no_feasible_candidate",
+                    "warning",
+                    "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+                    &format!(
+                        "第 {cycle_no} 周期 {} 个候选中没有同时满足全部硬约束的可行候选（拒收 {} 个）",
+                        candidates.len(),
+                        rejected_candidates.len()
+                    ),
+                ));
+            }
+        } else {
+            plan_feasible_cycles += 1;
+        }
         let local_feasible = feasible_ranked.first().copied();
         let mut selected: Option<&Candidate> = None;
         let mut selection_source = "hold";
@@ -2339,6 +2393,22 @@ fn run_loop(
         }
         if executable.is_none() {
             proposal.applied = false;
+        }
+        if guardrail_passed && !auto_blocked {
+            plan_verified_cycles += 1;
+        }
+        if guardrail_blocks > guardrail_blocks_before && !auto_blocked && !plan_guardrail_recorded {
+            plan_guardrail_recorded = true;
+            plan_adaptations.push(crate::planning::adaptation(
+                cycle_no,
+                "guardrail_blocked",
+                "warning",
+                "自动回退到下一个可行候选；没有可行回退时保持当前控制",
+                &format!(
+                    "第 {cycle_no} 周期选中候选未通过护栏，已累计拦截 {} 次、回退 {} 次",
+                    guardrail_blocks, guardrail_fallbacks
+                ),
+            ));
         }
         step(
             "verify",
@@ -2650,7 +2720,23 @@ fn run_loop(
 
         if cycle_degraded {
             *degraded_any = true;
+            if !plan_llm_recorded {
+                plan_llm_recorded = true;
+                plan_adaptations.push(crate::planning::adaptation(
+                    cycle_no,
+                    "llm_degraded",
+                    "info",
+                    "自动回退本地确定性候选排序，闭环不中断",
+                    &format!(
+                        "第 {cycle_no} 周期 LLM 选择失败或未配置，已回退本地策略：{}",
+                        fallback_reason
+                            .clone()
+                            .unwrap_or_else(|| "远端模型不可用".to_owned())
+                    ),
+                ));
+            }
         }
+        let cycle_plan_adaptations = plan_adaptations[plan_adapt_before..].to_vec();
         cycle_summaries.push(json!({
             "cycle": cycle_no,
             "flow_factor": flow_factor,
@@ -2675,6 +2761,18 @@ fn run_loop(
             "controls_after": current_controls,
             "field_execution": field_execution_json.clone().unwrap_or(Value::Null),
             "field_write": field_written_this_cycle,
+            "task_plan_step": {
+                "focus": crate::planning::MILESTONE_IDS,
+                "replanned": !cycle_plan_adaptations.is_empty(),
+                "adaptations": cycle_plan_adaptations,
+                "milestone_progress": if auto_blocked {
+                    "M2 blocked · 安全保持"
+                } else if guardrail_passed {
+                    "M2→M4 passed · 进入执行/复盘"
+                } else {
+                    "M3→M4 attention · 保持/回退"
+                },
+            },
         }));
 
         *completed = cycle_index;
@@ -2686,6 +2784,12 @@ fn run_loop(
             "guardrail_fallbacks": guardrail_fallbacks,
             "estimation_blocks": estimation_blocks,
             "executed_actions": executed_actions,
+            "task_plan": crate::planning::running_task_plan(
+                &base_plan,
+                cycle_no,
+                resolved.request.cycles,
+                &plan_adaptations,
+            ),
         });
         store
             .update_decision_cycle(
@@ -2701,8 +2805,26 @@ fn run_loop(
             .map_err(|error| format!("failed to update decision cycle progress: {error}"))?;
     }
 
+    let task_plan = crate::planning::finalize_task_plan(
+        base_plan,
+        &crate::planning::TaskPlanRunStats {
+            cycles_completed: *completed as usize,
+            cycles_requested: resolved.request.cycles,
+            executed_actions,
+            control_changes,
+            guardrail_blocks,
+            guardrail_fallbacks,
+            llm_fallback_cycles: conductor.fallback_cycles,
+            feasible_cycles: plan_feasible_cycles,
+            verified_cycles: plan_verified_cycles,
+            auto_blocked,
+            adaptations: plan_adaptations,
+            final_outcome: final_outcome.as_ref(),
+        },
+    );
     let summary = json!({
         "goal": resolved.request.goal,
+        "task_plan": task_plan,
         "mode": resolved.request.mode.as_str(),
         "cycles_requested": resolved.request.cycles,
         "cycles_completed": *completed,
@@ -2764,7 +2886,7 @@ fn run_loop(
         "final_controls": current_controls,
         "final_outcome": final_outcome.as_ref().map(outcome_json),
         "cycle_summaries": cycle_summaries,
-        "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC；v0.2.1 增加人工确认持久化与独立心跳 dead-man 看门狗；24 h soak 在 v0.3.0）。",
+        "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC；v0.2.1 增加人工确认持久化与独立心跳 dead-man 看门狗；v0.2.12 任务计划见 task_plan，六里程碑状态与重规划均由确定性证据更新；24 h soak 在 v0.3.0）。",
     });
     Ok(summary)
 }

@@ -29,6 +29,7 @@ pub mod industrial;
 pub mod legacy;
 pub mod mpc;
 pub mod opcua;
+pub mod planning;
 pub mod runner;
 pub mod security;
 pub mod server;

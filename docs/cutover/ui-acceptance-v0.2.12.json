@@ -1,0 +1,1898 @@
+{
+  "version": "0.2.12",
+  "binary": {
+    "sha256": "9d41c46c90142514f2b5a91868a1a63e5534a5c6a9c27c6de3bad9ce7aca59d4",
+    "bytes": 32277304,
+    "built_at": "2026-12-27 02:42:21 +0800",
+    "health_version": "0.2.12"
+  },
+  "scope": "AI automation planning enhancement: deterministic six-milestone task plan (preview API + stored summary + live progress + UI card) on top of v0.2.11 WebGL/PBR console; all numbers/guardrails remain deterministic, no new field write path, simulation/AI safety boundaries unchanged",
+  "api": {
+    "preview": {
+      "http": 200,
+      "preview": true,
+      "schema": "aquapilot.task-plan/1",
+      "status": "planned",
+      "milestones": 6,
+      "rules": 6,
+      "progress": 0,
+      "milestones_done": 0,
+      "levers": [
+        {
+          "id": "mpc_24h",
+          "enabled": true
+        },
+        {
+          "id": "accepted_strategy",
+          "enabled": false
+        },
+        {
+          "id": "local_control",
+          "enabled": true
+        },
+        {
+          "id": "field_write",
+          "enabled": false
+        }
+      ]
+    },
+    "previewGuarded": {
+      "http": 200,
+      "status": "planned_degraded",
+      "milestoneStatuses": [
+        "M1:pending",
+        "M2:blocked",
+        "M3:pending",
+        "M4:pending",
+        "M5:pending",
+        "M6:pending"
+      ],
+      "adaptations": [
+        {
+          "trigger": "guard_untrusted",
+          "priority": "P0",
+          "cycle": 0
+        }
+      ]
+    },
+    "previewInvalid": {
+      "http": 422,
+      "code": "VALIDATION_FAILED"
+    },
+    "finalBinaryQuickRun": {
+      "id": "8c396786-1a90-4253-b87a-8c451f13a48d",
+      "status": "succeeded",
+      "task_plan_status": "partial",
+      "progress": 50,
+      "milestones": [
+        "M1:done",
+        "M2:done",
+        "M3:blocked",
+        "M4:blocked",
+        "M5:skipped",
+        "M6:warning"
+      ],
+      "adaptations": [
+        "no_feasible_candidate",
+        "guardrail_blocked",
+        "goal_violated"
+      ]
+    }
+  },
+  "desktop": {
+    "completed": {
+      "id": "0071955b-5965-4985-b5ba-1c995ad1a3f2",
+      "status": "succeeded",
+      "cycles_completed": 24,
+      "cycles_requested": 24,
+      "executed_actions": 24,
+      "control_changes": 17,
+      "guardrail_blocks": 0,
+      "guardrail_fallbacks": 0,
+      "estimation_blocks": 0,
+      "mpc_candidates_generated": 10,
+      "mpc_executed": 4,
+      "field_write": false,
+      "degraded": false,
+      "cycle0_plan_step": {
+        "adaptations": [],
+        "focus": [
+          "M1",
+          "M2",
+          "M3",
+          "M4",
+          "M5",
+          "M6"
+        ],
+        "milestone_progress": "M2→M4 passed · 进入执行/复盘",
+        "replanned": false
+      },
+      "task_plan": {
+        "adaptation_count": 1,
+        "adaptations": [
+          {
+            "action": "保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评",
+            "cycle": 24,
+            "detail": "最终 COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 mg/L，均在目标边界内",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "objective_met"
+          }
+        ],
+        "current_milestone": "M6",
+        "cycles_completed": 24,
+        "cycles_requested": 24,
+        "dependencies": [
+          {
+            "from": "M1",
+            "to": "M2"
+          },
+          {
+            "from": "M2",
+            "to": "M3"
+          },
+          {
+            "from": "M3",
+            "to": "M4"
+          },
+          {
+            "from": "M4",
+            "to": "M5"
+          },
+          {
+            "from": "M5",
+            "to": "M6"
+          }
+        ],
+        "deterministic": true,
+        "final_outcome": {
+          "aeration_load": 33079.325540087564,
+          "balance_residual_pct": 47.30310282678408,
+          "bod5": 0.6906581246414452,
+          "cod": 29.874426125085254,
+          "cost": 0.9440811427150388,
+          "feasible": true,
+          "nh4_n": 0.09089526721656695,
+          "ss": 1.1286593042494937,
+          "tn": 5.452649447245322,
+          "tp": 0.0783400979797634,
+          "violation_magnitude": 0,
+          "violations": []
+        },
+        "goal_name": "GB18918 一级 A + 曝气负荷上限",
+        "horizon": {
+          "cycle_min": 60,
+          "cycles": 24,
+          "horizon_min": 1440,
+          "warmup_min": 1440
+        },
+        "levers": [
+          {
+            "enabled": true,
+            "engine": "deterministic-mpc",
+            "id": "mpc_24h",
+            "label": "24 h 多变量 MPC 候选",
+            "note": "规划阶段生成并做全厂/情景复核"
+          },
+          {
+            "enabled": false,
+            "engine": "autolab",
+            "id": "accepted_strategy",
+            "label": "自动实验已采纳策略候选",
+            "note": "当前没有已采纳策略",
+            "strategy_id": null,
+            "strategy_name": null
+          },
+          {
+            "enabled": true,
+            "engine": "deterministic-rules",
+            "id": "local_control",
+            "label": "本地确定性单变量候选",
+            "note": "始终可用；LLM 失败时作为回退排序"
+          },
+          {
+            "enabled": false,
+            "engine": "field-executor",
+            "id": "field_write",
+            "label": "工业网关写入",
+            "note": "仅仿真内执行，不写网关",
+            "policy": "simulation"
+          }
+        ],
+        "milestones": [
+          {
+            "acceptance": "用当前控制在数字孪生中跑出基线结果，记录进水流量扰动与基线达标状态",
+            "depends_on": [],
+            "detail": "已观测 24/24 个周期",
+            "evidence": {
+              "cycles_observed": 24
+            },
+            "id": "M1",
+            "owner": "deterministic-simulator",
+            "stage": "observe",
+            "status": "done",
+            "title": "感知当前工况"
+          },
+          {
+            "acceptance": "EKF-ASM1-CSTR 数据质量足够且自动执行门槛通过；否则进入安全保持并阻断执行",
+            "depends_on": [
+              "M1"
+            ],
+            "detail": "EKF 守护通过：数据质量与置信度满足自动执行门槛",
+            "evidence": {
+              "auto_execution_allowed": true,
+              "confidence": 0.847,
+              "data_quality_score": 100,
+              "faulty_sensors": []
+            },
+            "id": "M2",
+            "owner": "ekf-guard",
+            "stage": "estimate",
+            "status": "done",
+            "title": "校验传感器与估计可信度"
+          },
+          {
+            "acceptance": "至少生成 1 个满足全部硬约束的可行候选（MPC / 已采纳策略 / 本地控制），由确定性成本排序，LLM 只能从可行候选中选择",
+            "depends_on": [
+              "M2"
+            ],
+            "detail": "24 个周期生成了可行候选（共 24 个周期）",
+            "evidence": {
+              "feasible_cycles": 24,
+              "total_cycles": 24
+            },
+            "id": "M3",
+            "owner": "ai-conductor",
+            "stage": "plan",
+            "status": "done",
+            "title": "生成并比较候选策略"
+          },
+          {
+            "acceptance": "白名单、硬上下限、单周期速率、配置形状、步数预算、目标可行性与 EKF 可信度全部通过；不通过则回退或保持",
+            "depends_on": [
+              "M3"
+            ],
+            "detail": "24 个周期通过全部硬约束护栏；拦截 0 次、回退 0 次",
+            "evidence": {
+              "auto_blocked": false,
+              "guardrail_blocks": 0,
+              "guardrail_fallbacks": 0,
+              "verified_cycles": 24
+            },
+            "id": "M4",
+            "owner": "deterministic-guardrails",
+            "stage": "verify",
+            "status": "done",
+            "title": "硬约束护栏复核"
+          },
+          {
+            "acceptance": "仅在 auto 模式执行通过护栏的候选，零越界；只读/建议模式跳过执行；现场策略默认 simulation",
+            "depends_on": [
+              "M4"
+            ],
+            "detail": "自动执行 24 次、控制变更 17 次，零越界",
+            "evidence": {
+              "control_changes": 17,
+              "executed_actions": 24,
+              "zero_violation_execution": true
+            },
+            "id": "M5",
+            "owner": "field-executor",
+            "stage": "execute",
+            "status": "done",
+            "title": "安全执行与现场边界"
+          },
+          {
+            "acceptance": "哈希审计链落库，复盘终态指标、护栏拦截与降级原因，生成下一周期行动建议",
+            "depends_on": [
+              "M5"
+            ],
+            "detail": "闭环完成，审计链与复盘已落库，最终出水与曝气负荷满足目标",
+            "evidence": {
+              "aeration_load": 33079.325540087564,
+              "balance_residual_pct": 47.30310282678408,
+              "bod5": 0.6906581246414452,
+              "cod": 29.874426125085254,
+              "cost": 0.9440811427150388,
+              "feasible": true,
+              "nh4_n": 0.09089526721656695,
+              "ss": 1.1286593042494937,
+              "tn": 5.452649447245322,
+              "tp": 0.0783400979797634,
+              "violation_magnitude": 0,
+              "violations": []
+            },
+            "id": "M6",
+            "owner": "audit-chain",
+            "stage": "review",
+            "status": "done",
+            "title": "审计、复盘与下一周期交接"
+          }
+        ],
+        "milestones_done": 6,
+        "milestones_skipped": 0,
+        "milestones_total": 6,
+        "mode": "auto",
+        "mode_label": "自动执行",
+        "next_actions": [
+          "保持当前控制并持续监测；下一周期沿用同一目标与边界滚动复评"
+        ],
+        "note": "v0.2.12 任务计划：六里程碑状态由确定性循环证据更新；adaptations 记录运行期间触发的重规划/安全保持事件；LLM 只做候选选择与解释，不改变目标、边界或状态。",
+        "objective": {
+          "acceptance": "每个周期候选必须满足 COD≤50 / SS≤10 / NH4-N≤5.0 / TN≤15.0 / TP≤0.50 mg/L，且曝气负荷 Σ(V·KLa)≤36000",
+          "aeration_cap": 36000,
+          "effluent_limits": {
+            "cod": 50,
+            "nh4_n": 5,
+            "ss": 10,
+            "tn": 15,
+            "tp": 0.5
+          },
+          "goal_name": "GB18918 一级 A + 曝气负荷上限",
+          "max_balance_residual_pct": null
+        },
+        "objective_checklist": [
+          {
+            "actual": 29.874426125085254,
+            "metric": "COD",
+            "passed": true,
+            "target": 50
+          },
+          {
+            "actual": 1.1286593042494937,
+            "metric": "SS",
+            "passed": true,
+            "target": 10
+          },
+          {
+            "actual": 0.09089526721656695,
+            "metric": "NH4-N",
+            "passed": true,
+            "target": 5
+          },
+          {
+            "actual": 5.452649447245322,
+            "metric": "TN",
+            "passed": true,
+            "target": 15
+          },
+          {
+            "actual": 0.0783400979797634,
+            "metric": "TP",
+            "passed": true,
+            "target": 0.5
+          },
+          {
+            "actual": 33079.325540087564,
+            "metric": "曝气负荷 Σ(V·KLa)",
+            "passed": true,
+            "target": 36000
+          }
+        ],
+        "owners": {
+          "candidate_selection": "AI Conductor；可由 LLM 在已通过护栏的候选中选择，失败时回退本地确定性排序",
+          "field_write": "field executor policy gate; 默认 simulation 不写现场",
+          "llm_limit": "LLM 不生成数值、不放宽约束、不直接写现场；只做候选选择与解释",
+          "numbers_and_guardrails": "deterministic simulation + EKF guard + guardrails",
+          "planning": "deterministic-kernel (planning.rs)"
+        },
+        "phase": "completed",
+        "plan_version": 1,
+        "progress_pct": 100,
+        "replan_count": 1,
+        "replan_rules": [
+          {
+            "action": "阻断自动执行并保持当前控制（安全保持）；不基于坏数据写入任何动作",
+            "condition": "EKF 守护检测到传感器故障、数据质量不足或不确定度越限",
+            "priority": "P0",
+            "severity": "critical",
+            "trigger": "guard_untrusted"
+          },
+          {
+            "action": "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+            "condition": "没有任何候选同时满足全部出水/曝气/平衡硬约束",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "no_feasible_candidate"
+          },
+          {
+            "action": "自动回退到下一个可行候选；没有可行回退时保持当前控制",
+            "condition": "选中的候选未通过白名单、上下限、限速、联锁或目标护栏",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "guardrail_blocked"
+          },
+          {
+            "action": "自动回退本地确定性候选排序，闭环不中断",
+            "condition": "远端 LLM 超时、未配置或返回非法选择",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "llm_degraded"
+          },
+          {
+            "action": "保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评",
+            "condition": "最终出水指标与曝气负荷全部满足目标边界",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "objective_met"
+          },
+          {
+            "action": "升级为人工复核事项；保留完整决策链与证据，不宣称达标",
+            "condition": "运行结束时仍有硬约束越界或闭环被安全保持",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "goal_violated"
+          }
+        ],
+        "safety_envelope": {
+          "control_rules": [
+            {
+              "candidate_step": 0.5,
+              "control": "do_setpoint",
+              "hard_max": 10,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.5,
+              "control": "internal_recirc",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.2,
+              "control": "ras_ratio",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.5
+            },
+            {
+              "candidate_step": 0.01,
+              "control": "was_ratio",
+              "hard_max": 0.5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.05
+            },
+            {
+              "candidate_step": 20,
+              "control": "pac_dose",
+              "hard_max": 200,
+              "hard_min": 0,
+              "max_per_cycle_delta": 40
+            }
+          ],
+          "field_gate_note": "非 simulation 策略仍受字段白名单、联锁、限速、两阶段审计与回滚约束；模拟网关不冒充真实 PLC",
+          "guard": {
+            "auto_execution_allowed": true,
+            "confidence": 0.847,
+            "confidence_level": "high",
+            "data_quality_score": 100,
+            "faulty_sensors": [],
+            "hidden_state_within_threshold": true,
+            "max_hidden_state_error_pct": 16.588990046475885,
+            "method": "EKF-ASM1-CSTR",
+            "scope": "ASM1 single-reactor CSTR observer benchmark (12-state EKF; alkalinity held); not a full-plant ASM2d observer and not live plant data",
+            "uncertainty_pct": 15.3
+          },
+          "hard_boundary_note": "硬上下限、白名单、设备联锁、前置仿真与目标可行性全部由确定性内核检查，LLM 不能放宽",
+          "rate_limit_note": "每个控制量每周期最多变化 max_per_cycle_delta；超出直接拦截"
+        },
+        "schema": "aquapilot.task-plan/1",
+        "simulation_only": true,
+        "stats": {
+          "control_changes": 17,
+          "estimation_blocked": false,
+          "executed_actions": 24,
+          "feasible_cycles": 24,
+          "guardrail_blocks": 0,
+          "guardrail_fallbacks": 0,
+          "llm_fallback_cycles": 0,
+          "verified_cycles": 24
+        },
+        "status": "completed",
+        "strategy_profile": {
+          "accepted_strategy": null,
+          "disturbance_amplitude": 0.08,
+          "field_policy": {
+            "effective_policy": "simulation",
+            "emergency_stop": false,
+            "request_override": null,
+            "runtime_policy": "simulation"
+          },
+          "mpc_enabled": true,
+          "scenario": "normal"
+        },
+        "title": "任务计划 · GB18918 一级 A + 曝气负荷上限"
+      }
+    },
+    "safeHold": {
+      "id": "56ea29e0-414e-4b6b-8b79-3d993eca50d5",
+      "status": "succeeded",
+      "cycles_completed": 2,
+      "executed_actions": 0,
+      "estimation_blocks": 2,
+      "field_write": false,
+      "task_plan": {
+        "adaptation_count": 3,
+        "adaptations": [
+          {
+            "action": "阻断自动执行并保持当前控制（安全保持）",
+            "cycle": 0,
+            "detail": "预检：EKF 守护自动执行门槛未通过；数据质量 32.0，置信 high (0.831)，故障传感器：cod、do、nh4_n",
+            "priority": "P0",
+            "severity": "critical",
+            "trigger": "guard_untrusted"
+          },
+          {
+            "action": "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+            "cycle": 1,
+            "detail": "第 1 周期 11 个候选中没有同时满足全部硬约束的可行候选（拒收 0 个）",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "no_feasible_candidate"
+          },
+          {
+            "action": "升级为人工复核事项；保留完整决策链与证据，不宣称达标",
+            "cycle": 2,
+            "detail": "EKF 守护阻断自动执行：保持当前控制，未宣称目标达成",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "goal_violated"
+          }
+        ],
+        "current_milestone": "M2",
+        "cycles_completed": 2,
+        "cycles_requested": 2,
+        "dependencies": [
+          {
+            "from": "M1",
+            "to": "M2"
+          },
+          {
+            "from": "M2",
+            "to": "M3"
+          },
+          {
+            "from": "M3",
+            "to": "M4"
+          },
+          {
+            "from": "M4",
+            "to": "M5"
+          },
+          {
+            "from": "M5",
+            "to": "M6"
+          }
+        ],
+        "deterministic": true,
+        "final_outcome": {
+          "aeration_load": 47325.19044096819,
+          "balance_residual_pct": 531.6555454703288,
+          "bod5": 1.1351173021280248,
+          "cod": 16.566784199761493,
+          "cost": 1.3775749472817356,
+          "feasible": false,
+          "nh4_n": 4.640141216670885,
+          "ss": 2.817551884644848,
+          "tn": 17.085054423163896,
+          "tp": 0.1681397828514995,
+          "violation_magnitude": 0.4535922515711539,
+          "violations": [
+            "TN 17.085 > 15",
+            "曝气负荷 47325 > 36000"
+          ]
+        },
+        "goal_name": "GB18918 一级 A + 曝气负荷上限",
+        "horizon": {
+          "cycle_min": 60,
+          "cycles": 2,
+          "horizon_min": 120,
+          "warmup_min": 60
+        },
+        "levers": [
+          {
+            "enabled": false,
+            "engine": "deterministic-mpc",
+            "id": "mpc_24h",
+            "label": "24 h 多变量 MPC 候选",
+            "note": "本次关闭：仅单变量与策略候选"
+          },
+          {
+            "enabled": false,
+            "engine": "autolab",
+            "id": "accepted_strategy",
+            "label": "自动实验已采纳策略候选",
+            "note": "当前没有已采纳策略",
+            "strategy_id": null,
+            "strategy_name": null
+          },
+          {
+            "enabled": true,
+            "engine": "deterministic-rules",
+            "id": "local_control",
+            "label": "本地确定性单变量候选",
+            "note": "始终可用；LLM 失败时作为回退排序"
+          },
+          {
+            "enabled": false,
+            "engine": "field-executor",
+            "id": "field_write",
+            "label": "工业网关写入",
+            "note": "仅仿真内执行，不写网关",
+            "policy": "simulation"
+          }
+        ],
+        "milestones": [
+          {
+            "acceptance": "用当前控制在数字孪生中跑出基线结果，记录进水流量扰动与基线达标状态",
+            "depends_on": [],
+            "detail": "已观测 2/2 个周期",
+            "evidence": {
+              "cycles_observed": 2
+            },
+            "id": "M1",
+            "owner": "deterministic-simulator",
+            "stage": "observe",
+            "status": "done",
+            "title": "感知当前工况"
+          },
+          {
+            "acceptance": "EKF-ASM1-CSTR 数据质量足够且自动执行门槛通过；否则进入安全保持并阻断执行",
+            "depends_on": [
+              "M1"
+            ],
+            "detail": "EKF 守护判定数据不可信：自动执行已阻断并保持当前控制",
+            "evidence": {
+              "auto_execution_allowed": false,
+              "confidence": 0.831,
+              "data_quality_score": 32,
+              "faulty_sensors": [
+                "cod",
+                "do",
+                "nh4_n"
+              ]
+            },
+            "id": "M2",
+            "owner": "ekf-guard",
+            "stage": "estimate",
+            "status": "blocked",
+            "title": "校验传感器与估计可信度"
+          },
+          {
+            "acceptance": "至少生成 1 个满足全部硬约束的可行候选（MPC / 已采纳策略 / 本地控制），由确定性成本排序，LLM 只能从可行候选中选择",
+            "depends_on": [
+              "M2"
+            ],
+            "detail": "没有周期生成同时满足全部硬约束的候选，保持当前控制",
+            "evidence": {
+              "feasible_cycles": 0,
+              "total_cycles": 2
+            },
+            "id": "M3",
+            "owner": "ai-conductor",
+            "stage": "plan",
+            "status": "blocked",
+            "title": "生成并比较候选策略"
+          },
+          {
+            "acceptance": "白名单、硬上下限、单周期速率、配置形状、步数预算、目标可行性与 EKF 可信度全部通过；不通过则回退或保持",
+            "depends_on": [
+              "M3"
+            ],
+            "detail": "没有候选通过全部硬约束护栏，闭环未执行任何越界动作",
+            "evidence": {
+              "auto_blocked": true,
+              "guardrail_blocks": 2,
+              "guardrail_fallbacks": 0,
+              "verified_cycles": 0
+            },
+            "id": "M4",
+            "owner": "deterministic-guardrails",
+            "stage": "verify",
+            "status": "blocked",
+            "title": "硬约束护栏复核"
+          },
+          {
+            "acceptance": "仅在 auto 模式执行通过护栏的候选，零越界；只读/建议模式跳过执行；现场策略默认 simulation",
+            "depends_on": [
+              "M4"
+            ],
+            "detail": "状态估计降级：已阻断自动执行并保持当前控制（零越界）",
+            "evidence": {
+              "estimation_blocks": 2,
+              "executed_actions": 0
+            },
+            "id": "M5",
+            "owner": "field-executor",
+            "stage": "execute",
+            "status": "blocked",
+            "title": "安全执行与现场边界"
+          },
+          {
+            "acceptance": "哈希审计链落库，复盘终态指标、护栏拦截与降级原因，生成下一周期行动建议",
+            "depends_on": [
+              "M5"
+            ],
+            "detail": "闭环已走完全部周期，但最终状态仍有约束未满足或被安全保持，需人工复核",
+            "evidence": {
+              "aeration_load": 47325.19044096819,
+              "balance_residual_pct": 531.6555454703288,
+              "bod5": 1.1351173021280248,
+              "cod": 16.566784199761493,
+              "cost": 1.3775749472817356,
+              "feasible": false,
+              "nh4_n": 4.640141216670885,
+              "ss": 2.817551884644848,
+              "tn": 17.085054423163896,
+              "tp": 0.1681397828514995,
+              "violation_magnitude": 0.4535922515711539,
+              "violations": [
+                "TN 17.085 > 15",
+                "曝气负荷 47325 > 36000"
+              ]
+            },
+            "id": "M6",
+            "owner": "audit-chain",
+            "stage": "review",
+            "status": "warning",
+            "title": "审计、复盘与下一周期交接"
+          }
+        ],
+        "milestones_done": 1,
+        "milestones_skipped": 0,
+        "milestones_total": 6,
+        "mode": "auto",
+        "mode_label": "自动执行",
+        "next_actions": [
+          "先修复/复核 EKF 标记的传感器故障，待数据质量与置信度恢复后重新运行任务计划",
+          "修复前保持当前控制（安全保持），禁止基于坏数据自动执行"
+        ],
+        "note": "v0.2.12 任务计划：六里程碑状态由确定性循环证据更新；adaptations 记录运行期间触发的重规划/安全保持事件；LLM 只做候选选择与解释，不改变目标、边界或状态。",
+        "objective": {
+          "acceptance": "每个周期候选必须满足 COD≤50 / SS≤10 / NH4-N≤5.0 / TN≤15.0 / TP≤0.50 mg/L，且曝气负荷 Σ(V·KLa)≤36000",
+          "aeration_cap": 36000,
+          "effluent_limits": {
+            "cod": 50,
+            "nh4_n": 5,
+            "ss": 10,
+            "tn": 15,
+            "tp": 0.5
+          },
+          "goal_name": "GB18918 一级 A + 曝气负荷上限",
+          "max_balance_residual_pct": null
+        },
+        "objective_checklist": [
+          {
+            "actual": 16.566784199761493,
+            "metric": "COD",
+            "passed": true,
+            "target": 50
+          },
+          {
+            "actual": 2.817551884644848,
+            "metric": "SS",
+            "passed": true,
+            "target": 10
+          },
+          {
+            "actual": 4.640141216670885,
+            "metric": "NH4-N",
+            "passed": true,
+            "target": 5
+          },
+          {
+            "actual": 17.085054423163896,
+            "metric": "TN",
+            "passed": false,
+            "target": 15
+          },
+          {
+            "actual": 0.1681397828514995,
+            "metric": "TP",
+            "passed": true,
+            "target": 0.5
+          },
+          {
+            "actual": 47325.19044096819,
+            "metric": "曝气负荷 Σ(V·KLa)",
+            "passed": false,
+            "target": 36000
+          }
+        ],
+        "owners": {
+          "candidate_selection": "AI Conductor；可由 LLM 在已通过护栏的候选中选择，失败时回退本地确定性排序",
+          "field_write": "field executor policy gate; 默认 simulation 不写现场",
+          "llm_limit": "LLM 不生成数值、不放宽约束、不直接写现场；只做候选选择与解释",
+          "numbers_and_guardrails": "deterministic simulation + EKF guard + guardrails",
+          "planning": "deterministic-kernel (planning.rs)"
+        },
+        "phase": "completed",
+        "plan_version": 1,
+        "progress_pct": 16.7,
+        "replan_count": 3,
+        "replan_rules": [
+          {
+            "action": "阻断自动执行并保持当前控制（安全保持）；不基于坏数据写入任何动作",
+            "condition": "EKF 守护检测到传感器故障、数据质量不足或不确定度越限",
+            "priority": "P0",
+            "severity": "critical",
+            "trigger": "guard_untrusted"
+          },
+          {
+            "action": "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+            "condition": "没有任何候选同时满足全部出水/曝气/平衡硬约束",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "no_feasible_candidate"
+          },
+          {
+            "action": "自动回退到下一个可行候选；没有可行回退时保持当前控制",
+            "condition": "选中的候选未通过白名单、上下限、限速、联锁或目标护栏",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "guardrail_blocked"
+          },
+          {
+            "action": "自动回退本地确定性候选排序，闭环不中断",
+            "condition": "远端 LLM 超时、未配置或返回非法选择",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "llm_degraded"
+          },
+          {
+            "action": "保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评",
+            "condition": "最终出水指标与曝气负荷全部满足目标边界",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "objective_met"
+          },
+          {
+            "action": "升级为人工复核事项；保留完整决策链与证据，不宣称达标",
+            "condition": "运行结束时仍有硬约束越界或闭环被安全保持",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "goal_violated"
+          }
+        ],
+        "safety_envelope": {
+          "control_rules": [
+            {
+              "candidate_step": 0.5,
+              "control": "do_setpoint",
+              "hard_max": 10,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.5,
+              "control": "internal_recirc",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.2,
+              "control": "ras_ratio",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.5
+            },
+            {
+              "candidate_step": 0.01,
+              "control": "was_ratio",
+              "hard_max": 0.5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.05
+            },
+            {
+              "candidate_step": 20,
+              "control": "pac_dose",
+              "hard_max": 200,
+              "hard_min": 0,
+              "max_per_cycle_delta": 40
+            }
+          ],
+          "field_gate_note": "非 simulation 策略仍受字段白名单、联锁、限速、两阶段审计与回滚约束；模拟网关不冒充真实 PLC",
+          "guard": {
+            "auto_execution_allowed": false,
+            "confidence": 0.831,
+            "confidence_level": "high",
+            "data_quality_score": 32,
+            "faulty_sensors": [
+              "cod",
+              "do",
+              "nh4_n"
+            ],
+            "hidden_state_within_threshold": true,
+            "max_hidden_state_error_pct": 17.24044645665115,
+            "method": "EKF-ASM1-CSTR",
+            "scope": "ASM1 single-reactor CSTR observer benchmark (12-state EKF; alkalinity held); not a full-plant ASM2d observer and not live plant data",
+            "uncertainty_pct": 16.9
+          },
+          "hard_boundary_note": "硬上下限、白名单、设备联锁、前置仿真与目标可行性全部由确定性内核检查，LLM 不能放宽",
+          "rate_limit_note": "每个控制量每周期最多变化 max_per_cycle_delta；超出直接拦截"
+        },
+        "schema": "aquapilot.task-plan/1",
+        "simulation_only": true,
+        "stats": {
+          "control_changes": 0,
+          "estimation_blocked": true,
+          "executed_actions": 0,
+          "feasible_cycles": 0,
+          "guardrail_blocks": 2,
+          "guardrail_fallbacks": 0,
+          "llm_fallback_cycles": 0,
+          "verified_cycles": 0
+        },
+        "status": "degraded_safe_hold",
+        "strategy_profile": {
+          "accepted_strategy": null,
+          "disturbance_amplitude": 0.08,
+          "field_policy": {
+            "effective_policy": "simulation",
+            "emergency_stop": false,
+            "request_override": null,
+            "runtime_policy": "simulation"
+          },
+          "mpc_enabled": false,
+          "scenario": "normal"
+        },
+        "title": "任务计划 · GB18918 一级 A + 曝气负荷上限"
+      }
+    },
+    "partial": {
+      "id": "9280907a-4ce9-45d3-ba64-c9042e663a47",
+      "status": "succeeded",
+      "mode": "explain",
+      "task_plan": {
+        "adaptation_count": 3,
+        "adaptations": [
+          {
+            "action": "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+            "cycle": 1,
+            "detail": "第 1 周期 11 个候选中没有同时满足全部硬约束的可行候选（拒收 0 个）",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "no_feasible_candidate"
+          },
+          {
+            "action": "自动回退到下一个可行候选；没有可行回退时保持当前控制",
+            "cycle": 1,
+            "detail": "第 1 周期选中候选未通过护栏，已累计拦截 1 次、回退 0 次",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "guardrail_blocked"
+          },
+          {
+            "action": "升级为人工复核事项；保留完整决策链与证据，不宣称达标",
+            "cycle": 2,
+            "detail": "最终仍越界：TN 17.085 > 15；曝气负荷 47325 > 36000（越界幅度 0.4536）",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "goal_violated"
+          }
+        ],
+        "current_milestone": "M3",
+        "cycles_completed": 2,
+        "cycles_requested": 2,
+        "dependencies": [
+          {
+            "from": "M1",
+            "to": "M2"
+          },
+          {
+            "from": "M2",
+            "to": "M3"
+          },
+          {
+            "from": "M3",
+            "to": "M4"
+          },
+          {
+            "from": "M4",
+            "to": "M5"
+          },
+          {
+            "from": "M5",
+            "to": "M6"
+          }
+        ],
+        "deterministic": true,
+        "final_outcome": {
+          "aeration_load": 47325.19044096819,
+          "balance_residual_pct": 531.6555454703288,
+          "bod5": 1.1351173021280248,
+          "cod": 16.566784199761493,
+          "cost": 1.3775749472817356,
+          "feasible": false,
+          "nh4_n": 4.640141216670885,
+          "ss": 2.817551884644848,
+          "tn": 17.085054423163896,
+          "tp": 0.1681397828514995,
+          "violation_magnitude": 0.4535922515711539,
+          "violations": [
+            "TN 17.085 > 15",
+            "曝气负荷 47325 > 36000"
+          ]
+        },
+        "goal_name": "GB18918 一级 A + 曝气负荷上限",
+        "horizon": {
+          "cycle_min": 60,
+          "cycles": 2,
+          "horizon_min": 120,
+          "warmup_min": 60
+        },
+        "levers": [
+          {
+            "enabled": false,
+            "engine": "deterministic-mpc",
+            "id": "mpc_24h",
+            "label": "24 h 多变量 MPC 候选",
+            "note": "本次关闭：仅单变量与策略候选"
+          },
+          {
+            "enabled": false,
+            "engine": "autolab",
+            "id": "accepted_strategy",
+            "label": "自动实验已采纳策略候选",
+            "note": "当前没有已采纳策略",
+            "strategy_id": null,
+            "strategy_name": null
+          },
+          {
+            "enabled": true,
+            "engine": "deterministic-rules",
+            "id": "local_control",
+            "label": "本地确定性单变量候选",
+            "note": "始终可用；LLM 失败时作为回退排序"
+          },
+          {
+            "enabled": false,
+            "engine": "field-executor",
+            "id": "field_write",
+            "label": "工业网关写入",
+            "note": "仅仿真内执行，不写网关",
+            "policy": "simulation"
+          }
+        ],
+        "milestones": [
+          {
+            "acceptance": "用当前控制在数字孪生中跑出基线结果，记录进水流量扰动与基线达标状态",
+            "depends_on": [],
+            "detail": "已观测 2/2 个周期",
+            "evidence": {
+              "cycles_observed": 2
+            },
+            "id": "M1",
+            "owner": "deterministic-simulator",
+            "stage": "observe",
+            "status": "done",
+            "title": "感知当前工况"
+          },
+          {
+            "acceptance": "EKF-ASM1-CSTR 数据质量足够且自动执行门槛通过；否则进入安全保持并阻断执行",
+            "depends_on": [
+              "M1"
+            ],
+            "detail": "EKF 守护通过：数据质量与置信度满足自动执行门槛",
+            "evidence": {
+              "auto_execution_allowed": true,
+              "confidence": 0.847,
+              "data_quality_score": 100,
+              "faulty_sensors": []
+            },
+            "id": "M2",
+            "owner": "ekf-guard",
+            "stage": "estimate",
+            "status": "done",
+            "title": "校验传感器与估计可信度"
+          },
+          {
+            "acceptance": "至少生成 1 个满足全部硬约束的可行候选（MPC / 已采纳策略 / 本地控制），由确定性成本排序，LLM 只能从可行候选中选择",
+            "depends_on": [
+              "M2"
+            ],
+            "detail": "没有周期生成同时满足全部硬约束的候选，保持当前控制",
+            "evidence": {
+              "feasible_cycles": 0,
+              "total_cycles": 2
+            },
+            "id": "M3",
+            "owner": "ai-conductor",
+            "stage": "plan",
+            "status": "blocked",
+            "title": "生成并比较候选策略"
+          },
+          {
+            "acceptance": "白名单、硬上下限、单周期速率、配置形状、步数预算、目标可行性与 EKF 可信度全部通过；不通过则回退或保持",
+            "depends_on": [
+              "M3"
+            ],
+            "detail": "没有候选通过全部硬约束护栏，闭环未执行任何越界动作",
+            "evidence": {
+              "auto_blocked": false,
+              "guardrail_blocks": 2,
+              "guardrail_fallbacks": 0,
+              "verified_cycles": 0
+            },
+            "id": "M4",
+            "owner": "deterministic-guardrails",
+            "stage": "verify",
+            "status": "blocked",
+            "title": "硬约束护栏复核"
+          },
+          {
+            "acceptance": "仅在 auto 模式执行通过护栏的候选，零越界；只读/建议模式跳过执行；现场策略默认 simulation",
+            "depends_on": [
+              "M4"
+            ],
+            "detail": "当前为 explain/advise 只读模式：不执行控制，仅输出计划与仿真证据",
+            "evidence": {
+              "executed_actions": 0,
+              "mode": "explain"
+            },
+            "id": "M5",
+            "owner": "field-executor",
+            "stage": "execute",
+            "status": "skipped",
+            "title": "安全执行与现场边界"
+          },
+          {
+            "acceptance": "哈希审计链落库，复盘终态指标、护栏拦截与降级原因，生成下一周期行动建议",
+            "depends_on": [
+              "M5"
+            ],
+            "detail": "闭环已走完全部周期，但最终状态仍有约束未满足或被安全保持，需人工复核",
+            "evidence": {
+              "aeration_load": 47325.19044096819,
+              "balance_residual_pct": 531.6555454703288,
+              "bod5": 1.1351173021280248,
+              "cod": 16.566784199761493,
+              "cost": 1.3775749472817356,
+              "feasible": false,
+              "nh4_n": 4.640141216670885,
+              "ss": 2.817551884644848,
+              "tn": 17.085054423163896,
+              "tp": 0.1681397828514995,
+              "violation_magnitude": 0.4535922515711539,
+              "violations": [
+                "TN 17.085 > 15",
+                "曝气负荷 47325 > 36000"
+              ]
+            },
+            "id": "M6",
+            "owner": "audit-chain",
+            "stage": "review",
+            "status": "warning",
+            "title": "审计、复盘与下一周期交接"
+          }
+        ],
+        "milestones_done": 2,
+        "milestones_skipped": 1,
+        "milestones_total": 6,
+        "mode": "explain",
+        "mode_label": "只做解释",
+        "next_actions": [
+          "最终越界项：TN 17.085 > 15；曝气负荷 47325 > 36000；请调整边界或延长周期后重新规划，勿把未达标写成达标",
+          "当前为 explain/advise 只读模式；如需自动执行请切换 auto",
+          "复核 2 次护栏拦截与 0 次自动回退证据，确认回退候选仍在硬边界内"
+        ],
+        "note": "v0.2.12 任务计划：六里程碑状态由确定性循环证据更新；adaptations 记录运行期间触发的重规划/安全保持事件；LLM 只做候选选择与解释，不改变目标、边界或状态。",
+        "objective": {
+          "acceptance": "每个周期候选必须满足 COD≤50 / SS≤10 / NH4-N≤5.0 / TN≤15.0 / TP≤0.50 mg/L，且曝气负荷 Σ(V·KLa)≤36000",
+          "aeration_cap": 36000,
+          "effluent_limits": {
+            "cod": 50,
+            "nh4_n": 5,
+            "ss": 10,
+            "tn": 15,
+            "tp": 0.5
+          },
+          "goal_name": "GB18918 一级 A + 曝气负荷上限",
+          "max_balance_residual_pct": null
+        },
+        "objective_checklist": [
+          {
+            "actual": 16.566784199761493,
+            "metric": "COD",
+            "passed": true,
+            "target": 50
+          },
+          {
+            "actual": 2.817551884644848,
+            "metric": "SS",
+            "passed": true,
+            "target": 10
+          },
+          {
+            "actual": 4.640141216670885,
+            "metric": "NH4-N",
+            "passed": true,
+            "target": 5
+          },
+          {
+            "actual": 17.085054423163896,
+            "metric": "TN",
+            "passed": false,
+            "target": 15
+          },
+          {
+            "actual": 0.1681397828514995,
+            "metric": "TP",
+            "passed": true,
+            "target": 0.5
+          },
+          {
+            "actual": 47325.19044096819,
+            "metric": "曝气负荷 Σ(V·KLa)",
+            "passed": false,
+            "target": 36000
+          }
+        ],
+        "owners": {
+          "candidate_selection": "AI Conductor；可由 LLM 在已通过护栏的候选中选择，失败时回退本地确定性排序",
+          "field_write": "field executor policy gate; 默认 simulation 不写现场",
+          "llm_limit": "LLM 不生成数值、不放宽约束、不直接写现场；只做候选选择与解释",
+          "numbers_and_guardrails": "deterministic simulation + EKF guard + guardrails",
+          "planning": "deterministic-kernel (planning.rs)"
+        },
+        "phase": "completed",
+        "plan_version": 1,
+        "progress_pct": 50,
+        "replan_count": 3,
+        "replan_rules": [
+          {
+            "action": "阻断自动执行并保持当前控制（安全保持）；不基于坏数据写入任何动作",
+            "condition": "EKF 守护检测到传感器故障、数据质量不足或不确定度越限",
+            "priority": "P0",
+            "severity": "critical",
+            "trigger": "guard_untrusted"
+          },
+          {
+            "action": "不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估",
+            "condition": "没有任何候选同时满足全部出水/曝气/平衡硬约束",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "no_feasible_candidate"
+          },
+          {
+            "action": "自动回退到下一个可行候选；没有可行回退时保持当前控制",
+            "condition": "选中的候选未通过白名单、上下限、限速、联锁或目标护栏",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "guardrail_blocked"
+          },
+          {
+            "action": "自动回退本地确定性候选排序，闭环不中断",
+            "condition": "远端 LLM 超时、未配置或返回非法选择",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "llm_degraded"
+          },
+          {
+            "action": "保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评",
+            "condition": "最终出水指标与曝气负荷全部满足目标边界",
+            "priority": "P1",
+            "severity": "info",
+            "trigger": "objective_met"
+          },
+          {
+            "action": "升级为人工复核事项；保留完整决策链与证据，不宣称达标",
+            "condition": "运行结束时仍有硬约束越界或闭环被安全保持",
+            "priority": "P0",
+            "severity": "warning",
+            "trigger": "goal_violated"
+          }
+        ],
+        "safety_envelope": {
+          "control_rules": [
+            {
+              "candidate_step": 0.5,
+              "control": "do_setpoint",
+              "hard_max": 10,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.5,
+              "control": "internal_recirc",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 1
+            },
+            {
+              "candidate_step": 0.2,
+              "control": "ras_ratio",
+              "hard_max": 5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.5
+            },
+            {
+              "candidate_step": 0.01,
+              "control": "was_ratio",
+              "hard_max": 0.5,
+              "hard_min": 0,
+              "max_per_cycle_delta": 0.05
+            },
+            {
+              "candidate_step": 20,
+              "control": "pac_dose",
+              "hard_max": 200,
+              "hard_min": 0,
+              "max_per_cycle_delta": 40
+            }
+          ],
+          "field_gate_note": "非 simulation 策略仍受字段白名单、联锁、限速、两阶段审计与回滚约束；模拟网关不冒充真实 PLC",
+          "guard": {
+            "auto_execution_allowed": true,
+            "confidence": 0.847,
+            "confidence_level": "high",
+            "data_quality_score": 100,
+            "faulty_sensors": [],
+            "hidden_state_within_threshold": true,
+            "max_hidden_state_error_pct": 16.588990046475885,
+            "method": "EKF-ASM1-CSTR",
+            "scope": "ASM1 single-reactor CSTR observer benchmark (12-state EKF; alkalinity held); not a full-plant ASM2d observer and not live plant data",
+            "uncertainty_pct": 15.3
+          },
+          "hard_boundary_note": "硬上下限、白名单、设备联锁、前置仿真与目标可行性全部由确定性内核检查，LLM 不能放宽",
+          "rate_limit_note": "每个控制量每周期最多变化 max_per_cycle_delta；超出直接拦截"
+        },
+        "schema": "aquapilot.task-plan/1",
+        "simulation_only": true,
+        "stats": {
+          "control_changes": 0,
+          "estimation_blocked": false,
+          "executed_actions": 0,
+          "feasible_cycles": 0,
+          "guardrail_blocks": 2,
+          "guardrail_fallbacks": 0,
+          "llm_fallback_cycles": 0,
+          "verified_cycles": 0
+        },
+        "status": "partial",
+        "strategy_profile": {
+          "accepted_strategy": null,
+          "disturbance_amplitude": 0.08,
+          "field_policy": {
+            "effective_policy": "simulation",
+            "emergency_stop": false,
+            "request_override": null,
+            "runtime_policy": "simulation"
+          },
+          "mpc_enabled": false,
+          "scenario": "normal"
+        },
+        "title": "任务计划 · GB18918 一级 A + 曝气负荷上限"
+      }
+    },
+    "preview": {
+      "state": "预检计划",
+      "meta": "预检预览 · 确定性内核生成 · LLM 只做候选选择与解释",
+      "progress": "0.0%",
+      "kpis": [
+        "已完成里程碑 0/6",
+        "当前里程碑 M1",
+        "重规划 / 安全事件 0"
+      ],
+      "steps": [
+        {
+          "cls": "pending",
+          "text": "M1 | 待执行 | 感知当前工况 | 启动后执行"
+        },
+        {
+          "cls": "pending",
+          "text": "M2 | 待执行 | 校验传感器与估计可信度 | 预检通过：EKF 守护允许自动执行"
+        },
+        {
+          "cls": "pending",
+          "text": "M3 | 待执行 | 生成并比较候选策略 | 等待前序里程碑"
+        },
+        {
+          "cls": "pending",
+          "text": "M4 | 待执行 | 硬约束护栏复核 | 等待前序里程碑"
+        },
+        {
+          "cls": "pending",
+          "text": "M5 | 待执行 | 安全执行与现场边界 | 等待护栏通过"
+        },
+        {
+          "cls": "pending",
+          "text": "M6 | 待执行 | 审计、复盘与下一周期交接 | 等待前序里程碑"
+        }
+      ],
+      "events": [],
+      "check": []
+    },
+    "completedUi": {
+      "state": "已完成",
+      "meta": "第 24/24 周期 · 状态由确定性证据更新",
+      "progress": "100.0%",
+      "kpis": [
+        "已完成里程碑 6/6",
+        "当前里程碑 M6",
+        "重规划 / 安全事件 1"
+      ],
+      "steps": [
+        {
+          "cls": "done",
+          "text": "M1 | 完成 | 感知当前工况 | 已观测 24/24 个周期"
+        },
+        {
+          "cls": "done",
+          "text": "M2 | 完成 | 校验传感器与估计可信度 | EKF 守护通过：数据质量与置信度满足自动执行门槛"
+        },
+        {
+          "cls": "done",
+          "text": "M3 | 完成 | 生成并比较候选策略 | 24 个周期生成了可行候选（共 24 个周期）"
+        },
+        {
+          "cls": "done",
+          "text": "M4 | 完成 | 硬约束护栏复核 | 24 个周期通过全部硬约束护栏；拦截 0 次、回退 0 次"
+        },
+        {
+          "cls": "done",
+          "text": "M5 | 完成 | 安全执行与现场边界 | 自动执行 24 次、控制变更 17 次，零越界"
+        },
+        {
+          "cls": "done",
+          "text": "M6 | 完成 | 审计、复盘与下一周期交接 | 闭环完成，审计链与复盘已落库，最终出水与曝气负荷满足目标"
+        }
+      ],
+      "events": [
+        "C24 · 目标达成 | 保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评 | 最终 COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 mg/L，均在目标边界内"
+      ],
+      "check": [
+        "COD 29.87 / 50.00 ✓",
+        "SS 1.13 / 10.00 ✓",
+        "NH4-N 0.09 / 5.00 ✓",
+        "TN 5.45 / 15.00 ✓",
+        "TP 0.078 / 0.500 ✓",
+        "曝气负荷 Σ(V·KLa) 33079 / 36000 ✓"
+      ]
+    },
+    "safeHoldUi": {
+      "state": "降级 · 安全保持",
+      "meta": "第 2/2 周期 · 状态由确定性证据更新",
+      "progress": "16.7%",
+      "kpis": [
+        "已完成里程碑 1/6",
+        "当前里程碑 M2",
+        "重规划 / 安全事件 3"
+      ],
+      "steps": [
+        {
+          "cls": "done",
+          "text": "M1 | 完成 | 感知当前工况 | 已观测 2/2 个周期"
+        },
+        {
+          "cls": "blocked",
+          "text": "M2 | 阻断 | 校验传感器与估计可信度 | EKF 守护判定数据不可信：自动执行已阻断并保持当前控制"
+        },
+        {
+          "cls": "blocked",
+          "text": "M3 | 阻断 | 生成并比较候选策略 | 没有周期生成同时满足全部硬约束的候选，保持当前控制"
+        },
+        {
+          "cls": "blocked",
+          "text": "M4 | 阻断 | 硬约束护栏复核 | 没有候选通过全部硬约束护栏，闭环未执行任何越界动作"
+        },
+        {
+          "cls": "blocked",
+          "text": "M5 | 阻断 | 安全执行与现场边界 | 状态估计降级：已阻断自动执行并保持当前控制（零越界）"
+        },
+        {
+          "cls": "warning",
+          "text": "M6 | 需复核 | 审计、复盘与下一周期交接 | 闭环已走完全部周期，但最终状态仍有约束未满足或被安全保持，需人工复核"
+        }
+      ],
+      "events": [
+        "预检 · EKF 守护阻断 | 阻断自动执行并保持当前控制（安全保持） | 预检：EKF 守护自动执行门槛未通过；数据质量 32.0，置信 high (0.831)，故障传感器：cod、do、nh4_n",
+        "C1 · 无可行候选 | 不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估 | 第 1 周期 11 个候选中没有同时满足全部硬约束的可行候选（拒收 0 个）",
+        "C2 · 目标未达成 · 安全保持 | 升级为人工复核事项；保留完整决策链与证据，不宣称达标 | EKF 守护阻断自动执行：保持当前控制，未宣称目标达成"
+      ],
+      "check": [
+        "COD 16.57 / 50.00 ✓",
+        "SS 2.82 / 10.00 ✓",
+        "NH4-N 4.64 / 5.00 ✓",
+        "TN 17.09 / 15.00 ✗",
+        "TP 0.168 / 0.500 ✓",
+        "曝气负荷 Σ(V·KLa) 47325 / 36000 ✗"
+      ]
+    },
+    "tabs": {
+      "run": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "results": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "topology": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "studies": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "ai": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "est": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "bench": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 1600,
+        "iw": 1600,
+        "visible": true
+      }
+    },
+    "consoleErrors": []
+  },
+  "mobile": {
+    "preview": {
+      "state": "预检计划",
+      "meta": "预检预览 · 确定性内核生成 · LLM 只做候选选择与解释",
+      "progress": "0.0%",
+      "kpis": [
+        "已完成里程碑 0/6",
+        "当前里程碑 M1",
+        "重规划 / 安全事件 0"
+      ],
+      "steps": [
+        {
+          "cls": "pending",
+          "text": "M1 | 待执行 | 感知当前工况 | 启动后执行"
+        },
+        {
+          "cls": "pending",
+          "text": "M2 | 待执行 | 校验传感器与估计可信度 | 预检通过：EKF 守护允许自动执行"
+        },
+        {
+          "cls": "pending",
+          "text": "M3 | 待执行 | 生成并比较候选策略 | 等待前序里程碑"
+        },
+        {
+          "cls": "pending",
+          "text": "M4 | 待执行 | 硬约束护栏复核 | 等待前序里程碑"
+        },
+        {
+          "cls": "pending",
+          "text": "M5 | 待执行 | 安全执行与现场边界 | 等待护栏通过"
+        },
+        {
+          "cls": "pending",
+          "text": "M6 | 待执行 | 审计、复盘与下一周期交接 | 等待前序里程碑"
+        }
+      ],
+      "events": [],
+      "check": [],
+      "sw": 390,
+      "iw": 390
+    },
+    "previewErrors": [],
+    "completed": {
+      "state": "已完成",
+      "meta": "第 24/24 周期 · 状态由确定性证据更新",
+      "progress": "100.0%",
+      "kpis": [
+        "已完成里程碑 6/6",
+        "当前里程碑 M6",
+        "重规划 / 安全事件 1"
+      ],
+      "steps": [
+        {
+          "cls": "done",
+          "text": "M1 | 完成 | 感知当前工况 | 已观测 24/24 个周期"
+        },
+        {
+          "cls": "done",
+          "text": "M2 | 完成 | 校验传感器与估计可信度 | EKF 守护通过：数据质量与置信度满足自动执行门槛"
+        },
+        {
+          "cls": "done",
+          "text": "M3 | 完成 | 生成并比较候选策略 | 24 个周期生成了可行候选（共 24 个周期）"
+        },
+        {
+          "cls": "done",
+          "text": "M4 | 完成 | 硬约束护栏复核 | 24 个周期通过全部硬约束护栏；拦截 0 次、回退 0 次"
+        },
+        {
+          "cls": "done",
+          "text": "M5 | 完成 | 安全执行与现场边界 | 自动执行 24 次、控制变更 17 次，零越界"
+        },
+        {
+          "cls": "done",
+          "text": "M6 | 完成 | 审计、复盘与下一周期交接 | 闭环完成，审计链与复盘已落库，最终出水与曝气负荷满足目标"
+        }
+      ],
+      "events": [
+        "C24 · 目标达成 | 保持当前控制并进入持续监测；下一周期沿用同一目标滚动复评 | 最终 COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 mg/L，均在目标边界内"
+      ],
+      "check": [
+        "COD 29.87 / 50.00 ✓",
+        "SS 1.13 / 10.00 ✓",
+        "NH4-N 0.09 / 5.00 ✓",
+        "TN 5.45 / 15.00 ✓",
+        "TP 0.078 / 0.500 ✓",
+        "曝气负荷 Σ(V·KLa) 33079 / 36000 ✓"
+      ],
+      "sw": 390,
+      "iw": 390
+    },
+    "safeHold": {
+      "state": "降级 · 安全保持",
+      "meta": "第 2/2 周期 · 状态由确定性证据更新",
+      "progress": "16.7%",
+      "kpis": [
+        "已完成里程碑 1/6",
+        "当前里程碑 M2",
+        "重规划 / 安全事件 3"
+      ],
+      "steps": [
+        {
+          "cls": "done",
+          "text": "M1 | 完成 | 感知当前工况 | 已观测 2/2 个周期"
+        },
+        {
+          "cls": "blocked",
+          "text": "M2 | 阻断 | 校验传感器与估计可信度 | EKF 守护判定数据不可信：自动执行已阻断并保持当前控制"
+        },
+        {
+          "cls": "blocked",
+          "text": "M3 | 阻断 | 生成并比较候选策略 | 没有周期生成同时满足全部硬约束的候选，保持当前控制"
+        },
+        {
+          "cls": "blocked",
+          "text": "M4 | 阻断 | 硬约束护栏复核 | 没有候选通过全部硬约束护栏，闭环未执行任何越界动作"
+        },
+        {
+          "cls": "blocked",
+          "text": "M5 | 阻断 | 安全执行与现场边界 | 状态估计降级：已阻断自动执行并保持当前控制（零越界）"
+        },
+        {
+          "cls": "warning",
+          "text": "M6 | 需复核 | 审计、复盘与下一周期交接 | 闭环已走完全部周期，但最终状态仍有约束未满足或被安全保持，需人工复核"
+        }
+      ],
+      "events": [
+        "预检 · EKF 守护阻断 | 阻断自动执行并保持当前控制（安全保持） | 预检：EKF 守护自动执行门槛未通过；数据质量 32.0，置信 high (0.831)，故障传感器：cod、do、nh4_n",
+        "C1 · 无可行候选 | 不执行越界候选，记录告警并保持当前控制，等待下一周期重新评估 | 第 1 周期 11 个候选中没有同时满足全部硬约束的可行候选（拒收 0 个）",
+        "C2 · 目标未达成 · 安全保持 | 升级为人工复核事项；保留完整决策链与证据，不宣称达标 | EKF 守护阻断自动执行：保持当前控制，未宣称目标达成"
+      ],
+      "check": [
+        "COD 16.57 / 50.00 ✓",
+        "SS 2.82 / 10.00 ✓",
+        "NH4-N 4.64 / 5.00 ✓",
+        "TN 17.09 / 15.00 ✗",
+        "TP 0.168 / 0.500 ✓",
+        "曝气负荷 Σ(V·KLa) 47325 / 36000 ✗"
+      ]
+    },
+    "tabs": {
+      "run": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "results": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "topology": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "studies": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "ai": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "est": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "bench": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      },
+      "industrial": {
+        "sw": 390,
+        "iw": 390,
+        "visible": true
+      }
+    },
+    "consoleErrors": []
+  },
+  "checks": {
+    "plan_schema": "aquapilot.task-plan/1",
+    "preview_api": "POST /api/v1/ai/plan/preview (Viewer read-only; no cycle enqueued; 4.9 ms release); normal: planned, 6 milestones, 6 replan rules, 0% progress, 0/6 done; guarded: planned_degraded, M2 blocked, adaptation guard_untrusted P0; invalid cycles=0 -> 422 VALIDATION_FAILED",
+    "milestones": "M1 感知 → M2 校验传感器与估计可信度 → M3 生成并比较候选策略 → M4 硬约束护栏复核 → M5 安全执行与现场边界 → M6 审计、复盘与下一周期交接; explicit dependency chain + owners + acceptance criteria + safety envelope + 6 replan rules",
+    "completed_24": "24-cycle auto loop (default mpc on, warmup 1440) succeeded in release; task_plan completed 6/6, progress 100%, 24/24 cycles, executed_actions 24, control_changes 17, guardrail_blocks 0, fallback 0, estimation_blocks 0, mpc candidates 10/executed 4, field_write false; only adaptation C24 objective_met; final COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 / aeration 33079 <= 36000; all 6 objective checklist items passed",
+    "safe_hold_compound": "compound sensor faults (do stuck + nh4_n drift + cod offline) 2-cycle auto: loop succeeded with task_plan degraded_safe_hold, progress 16.7%, done 1/6, M1 done / M2-M5 blocked / M6 warning, executed_actions 0, estimation_blocks 2, field_write false; adaptations preflight guard_untrusted P0 + C1 no_feasible_candidate P0 + C2 goal_violated P0; next_actions: fix/review EKF faulty sensors and hold current controls",
+    "partial_short": "explain 2-cycle short warmup: task_plan partial, progress 50%, M5 skipped (read-only mode), M3/M4 blocked, M6 warning; adaptations no_feasible_candidate, guardrail_blocked, goal_violated; no execution",
+    "final_binary_quick_run": "final release binary ran a fresh 2-cycle explain loop: succeeded, task_plan partial, progress 50%, M1/M2 done, M3/M4 blocked, M5 skipped, M6 warning; adaptations no_feasible_candidate, guardrail_blocked, goal_violated",
+    "ui_plan_card": "AI tab now has #ai-plan-card above launch form: header (status badge + refresh preview), milestone progress bar, 3 KPI cells, 6-step rail (green done / red blocked / amber warning / muted skipped), objective checklist, last 4 replan/safety events, collapsed details with target boundary + next actions + 6 replan rules + execution boundaries; live running snapshot updates from stored progress summary; old cycles without task_plan gracefully show preview",
+    "desktop": "1600x950: preview / completed / safe-hold states rendered; all 8 tabs visible, scrollWidth==innerWidth==1600; console/page errors 0",
+    "mobile": "390x844 DPR2 touch: preview / completed / safe-hold states rendered, scrollWidth==innerWidth==390 before+after interactions; all 8 tabs visible zero overflow; console/page errors 0",
+    "tests": "fmt PASS; clippy --workspace --all-targets -D warnings PASS; cargo test --workspace 242 passed, 0 failed; inline JS node --check 3 script blocks PASS; static HTML bytes 1,287,655",
+    "boundaries": "Cutover unchanged: developer 5/5 PASS, site_owner 0/3 PENDING_SITE_DATA, production NO-GO; plan is deterministic evidence/coordination, LLM never owns targets, guardrails or state transitions; no new field write path; 24 h wall-clock soak remains pending v0.3.0",
+    "final_binary_full_run": "final release binary sha 9d41c46c... re-ran fresh 24-cycle auto task in 2.57 s: completed, 6/6 milestones, 24/24 executed, 17 control changes, 0 blocks, all 6 checklist passed, adaptation C24 objective_met",
+    "final_binary_safe_hold": "final release binary sha 9d41c46c... re-ran fresh 2-cycle compound-fault task in 0.5 s: degraded_safe_hold, progress 16.7%, 1/6 (M1 done, M2-M5 blocked, M6 warning), executed 0, estimation_blocks 2, 3 P0 adaptations, checklist 4/6 flagged TN 17.085 > 15 and aeration 47325 > 36000"
+  },
+  "final_binary_reverification": {
+    "full_24": {
+      "id": "a72d9d4b-7d62-4f62-8108-5c7c3d377f42",
+      "status": "succeeded",
+      "elapsed_sec": 2.57,
+      "cycles_completed": 24,
+      "executed_actions": 24,
+      "control_changes": 17,
+      "guardrail_blocks": 0,
+      "estimation_blocks": 0,
+      "field_write": false,
+      "task_plan_status": "completed",
+      "progress_pct": 100.0,
+      "milestones_done": 6,
+      "milestones": [
+        "M1:done",
+        "M2:done",
+        "M3:done",
+        "M4:done",
+        "M5:done",
+        "M6:done"
+      ],
+      "adaptations": [
+        [
+          24,
+          "objective_met"
+        ]
+      ],
+      "checklist": [
+        [
+          "COD",
+          29.874,
+          50.0,
+          true
+        ],
+        [
+          "SS",
+          1.129,
+          10.0,
+          true
+        ],
+        [
+          "NH4-N",
+          0.091,
+          5.0,
+          true
+        ],
+        [
+          "TN",
+          5.453,
+          15.0,
+          true
+        ],
+        [
+          "TP",
+          0.078,
+          0.5,
+          true
+        ],
+        [
+          "曝气负荷 Σ(V·KLa)",
+          33079.326,
+          36000.0,
+          true
+        ]
+      ],
+      "next_actions": [
+        "保持当前控制并持续监测；下一周期沿用同一目标与边界滚动复评"
+      ]
+    },
+    "safe_hold": {
+      "id": "92fc3b11-54e6-4cc6-9d03-7b69cee7c8c5",
+      "status": "succeeded",
+      "elapsed_sec": 0.5,
+      "cycles_completed": 2,
+      "executed_actions": 0,
+      "control_changes": 0,
+      "guardrail_blocks": 2,
+      "estimation_blocks": 2,
+      "field_write": false,
+      "task_plan_status": "degraded_safe_hold",
+      "progress_pct": 16.7,
+      "milestones_done": 1,
+      "milestones": [
+        "M1:done",
+        "M2:blocked",
+        "M3:blocked",
+        "M4:blocked",
+        "M5:blocked",
+        "M6:warning"
+      ],
+      "adaptations": [
+        [
+          0,
+          "guard_untrusted"
+        ],
+        [
+          1,
+          "no_feasible_candidate"
+        ],
+        [
+          2,
+          "goal_violated"
+        ]
+      ],
+      "checklist": [
+        [
+          "COD",
+          16.567,
+          50.0,
+          true
+        ],
+        [
+          "SS",
+          2.818,
+          10.0,
+          true
+        ],
+        [
+          "NH4-N",
+          4.64,
+          5.0,
+          true
+        ],
+        [
+          "TN",
+          17.085,
+          15.0,
+          false
+        ],
+        [
+          "TP",
+          0.168,
+          0.5,
+          true
+        ],
+        [
+          "曝气负荷 Σ(V·KLa)",
+          47325.19,
+          36000.0,
+          false
+        ]
+      ],
+      "next_actions": [
+        "先修复/复核 EKF 标记的传感器故障，待数据质量与置信度恢复后重新运行任务计划",
+        "修复前保持当前控制（安全保持），禁止基于坏数据自动执行"
+      ]
+    }
+  }
+}

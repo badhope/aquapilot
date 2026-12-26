@@ -92,6 +92,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/watchdog", get(watchdog_status))
         .route("/api/v1/ai/explain", post(ai_explain))
         .route("/api/v1/ai/status", get(ai_status))
+        .route("/api/v1/ai/plan/preview", post(preview_ai_plan))
         .route(
             "/api/v1/ai/cycles",
             post(create_ai_cycle).get(list_ai_cycles),
@@ -876,6 +877,46 @@ async fn backfill_knowledge(
         crate::autolab::backfill_historical_knowledge(&state.store, request.limit, &auth.subject)
             .map_err(|error| ApiError::internal("KNOWLEDGE_BACKFILL_FAILED", error))?;
     Ok(Json(result))
+}
+
+async fn preview_ai_plan(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    state.security.authorize(&headers, Role::Viewer)?;
+    let request: AutomationRequest = parse_request_json(&body, "AI task plan preview request")?;
+    let resolved = request
+        .resolve(&state.ai)
+        .map_err(ApiError::invalid_request)?;
+    let guard = estimation::estimation_guard(&request.sensor_faults).map_err(|error| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "sensor_faults".to_owned(),
+            code: "EKF_GUARD".to_owned(),
+            detail: format!("failed to evaluate EKF guard for preview: {error}"),
+        }])
+    })?;
+    let runtime = state.store.field_state().unwrap_or_default();
+    let strategy = state.store.latest_accepted_strategy().ok().flatten();
+    let plan = crate::planning::build_task_plan(
+        &request,
+        &guard,
+        &runtime.policy,
+        strategy
+            .as_ref()
+            .map(|record| (record.id.as_str(), record.name.as_str())),
+    );
+    Ok(Json(json!({
+        "preview": true,
+        "schema": crate::planning::PLAN_SCHEMA,
+        "deterministic": true,
+        "simulation_only": true,
+        "field_write": false,
+        "provider": resolved.provider,
+        "model": resolved.model,
+        "plan": plan,
+    })))
 }
 
 async fn create_ai_cycle(
@@ -3813,6 +3854,26 @@ fn openapi_document() -> Value {
             }
         }
     });
+    // v0.2.12: deterministic task-plan preview. It accepts the same request
+    // shape as POST /api/v1/ai/cycles but performs no write and starts no loop.
+    let preview_request_body =
+        document["paths"]["/api/v1/ai/cycles"]["post"]["requestBody"].clone();
+    document["paths"]["/api/v1/ai/plan/preview"] = json!({
+        "post": {
+            "summary": "Preview a deterministic six-milestone AI task plan (no write, no loop started)",
+            "description": "v0.2.12 mission planning: validates the same request as POST /api/v1/ai/cycles, evaluates the deterministic EKF guard preview, and returns milestones, dependencies, safety envelope, replan rules and next actions. Viewer role is sufficient because this endpoint has no side effects; LLM never changes the plan's numbers or guardrails.",
+            "requestBody": preview_request_body,
+            "responses": {
+                "200": {"description": "Deterministic task plan preview (status=planned; status=planned_degraded when the EKF guard preview blocks automatic execution)"},
+                "400": {"description": "Malformed JSON"},
+                "401": {"description": "Missing or invalid bearer token"},
+                "403": {"description": "Insufficient role when auth is enabled"},
+                "413": {"description": "Request body exceeds 64 KiB"},
+                "415": {"description": "Content-Type must be application/json"},
+                "422": {"description": "Validation failed"}
+            }
+        }
+    });
     for path in AUTH_READ_PATHS {
         if let Some(responses) = document["paths"][path]["get"]["responses"].as_object_mut() {
             responses.entry("401".to_owned()).or_insert(
@@ -6383,9 +6444,20 @@ mod tests {
         assert!(html.contains("function aiStepStatusLabel("));
         // v0.2.10: switching to the AI tab must auto-load the latest cycle detail so the
         // live 3D orbit binds stage statuses without requiring a manual cycle click.
-        assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles();"));
-        assert!(html.contains("if (state.tab === \"ai\") loadAiCycles();"));
+        assert!(html.contains(
+            "if (name === \"ai\" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }"
+        ));
+        assert!(html.contains(
+            "if (state.tab === \"ai\") { loadAiCycles(); loadAiPlanPreview({force: true}); }"
+        ));
         assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
+        // v0.2.12: deterministic six-milestone task plan card + preview API.
+        assert!(html.contains("id=\"ai-plan-card\""));
+        assert!(html.contains("/api/v1/ai/plan/preview"));
+        assert!(html.contains("function renderAiPlan("));
+        assert!(html.contains("function readAiFormRequest("));
+        assert!(html.contains("function loadAiPlanPreview("));
+        assert!(html.contains("重规划 / 安全事件"));
         assert!(html.contains("默认跟随现场策略（默认仿真，不写现场）"));
         assert!(
             !html.contains("window.prompt("),
@@ -7324,5 +7396,155 @@ mod tests {
         assert!(value["robustness"]["scenarios"].is_array());
         assert!(value["recommended_controls"].is_object());
         assert!(value["plan"].as_array().unwrap().len() == 2);
+    }
+
+    #[tokio::test]
+    async fn ai_task_plan_preview_is_read_only_viewer_safe_and_guard_aware() {
+        let store = Store::in_memory(8).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+        let body = json!({
+            "name": "api-plan-preview",
+            "model": "asm2d",
+            "mode": "auto",
+            "cycles": 6,
+            "cycle_min": 60,
+            "warmup_min": 60,
+            "mpc_enabled": true,
+            "goal": {"effluent_limits": {"cod": 50, "ss": 10, "nh4_n": 5, "tn": 15, "tp": 0.5}}
+        });
+        let raw = serde_json::to_vec(&body).expect("json");
+        let anonymous = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/plan/preview")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(raw.clone()))
+                    .expect("anon plan"),
+            )
+            .await
+            .expect("anon plan response");
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+        let viewer = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/plan/preview")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(raw.clone()))
+                    .expect("viewer plan"),
+            )
+            .await
+            .expect("viewer plan response");
+        assert_eq!(viewer.status(), StatusCode::OK);
+        let value = body_json(viewer).await;
+        assert_eq!(value["preview"], true);
+        assert_eq!(value["deterministic"], true);
+        assert_eq!(value["simulation_only"], true);
+        assert_eq!(value["field_write"], false);
+        assert_eq!(value["plan"]["schema"], "aquapilot.task-plan/1");
+        assert_eq!(value["plan"]["status"], "planned");
+        assert_eq!(
+            value["plan"]["milestones"]
+                .as_array()
+                .expect("milestones")
+                .len(),
+            6
+        );
+        assert_eq!(
+            value["plan"]["replan_rules"]
+                .as_array()
+                .expect("rules")
+                .len(),
+            6
+        );
+        assert_eq!(value["plan"]["levers"][0]["enabled"], true);
+
+        // Guard preview is deterministic: a stuck DO sensor marks M2 blocked
+        // and surfaces a P0 safe-hold adaptation before anything is launched.
+        let mut guarded = body.clone();
+        guarded["sensor_faults"] = json!([{"sensor": "do", "kind": "stuck", "start_min": 240}]);
+        let guarded_response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/plan/preview")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(
+                        serde_json::to_vec(&guarded).expect("guarded json"),
+                    ))
+                    .expect("guarded plan"),
+            )
+            .await
+            .expect("guarded plan response");
+        assert_eq!(guarded_response.status(), StatusCode::OK);
+        let guarded_value = body_json(guarded_response).await;
+        assert_eq!(guarded_value["plan"]["status"], "planned_degraded");
+        assert_eq!(guarded_value["plan"]["milestones"][1]["status"], "blocked");
+        assert_eq!(
+            guarded_value["plan"]["adaptations"][0]["trigger"],
+            "guard_untrusted"
+        );
+        assert_eq!(guarded_value["plan"]["adaptations"][0]["priority"], "P0");
+
+        let mut invalid = body.clone();
+        invalid["cycles"] = json!(0);
+        let invalid_response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/plan/preview")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(
+                        serde_json::to_vec(&invalid).expect("invalid json"),
+                    ))
+                    .expect("invalid plan"),
+            )
+            .await
+            .expect("invalid plan response");
+        assert_eq!(invalid_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Preview must not enqueue a decision cycle.
+        let cycles = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list cycles"),
+            )
+            .await
+            .expect("cycles response");
+        assert_eq!(cycles.status(), StatusCode::OK);
+        let cycles_value = body_json(cycles).await;
+        assert_eq!(cycles_value["items"].as_array().expect("items").len(), 0);
+
+        let document = {
+            let store = Store::in_memory(8).expect("store");
+            let router = build_router(store);
+            let response = router
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/openapi.json")
+                        .body(Body::empty())
+                        .expect("openapi"),
+                )
+                .await
+                .expect("openapi response");
+            body_json(response).await
+        };
+        assert!(
+            document["paths"]["/api/v1/ai/plan/preview"]["post"]["responses"]["200"].is_object()
+        );
     }
 }

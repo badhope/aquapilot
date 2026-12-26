@@ -1,10 +1,10 @@
-# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.8，开发者门 5/5，现场门待定）
+# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.12，开发者门 5/5 + 任务计划 2.0，现场门待定）
 
 > 决策日期：2026-12-25（用户明确）
 > 基线：0.0.40，commit `a04a3b990e549331dfc321cff03c9bfd0fbc2e72`
 > 核心定位：**AquaPilot 与传统工业软件的区别，不是“多了一个聊天框”，而是 AI 全程自动化。**
 > 人只负责定目标、划边界、接管异常；感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。
-> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；v0.2.1 补齐 manual_confirm 持久化确认 API、历史知识归集、独立心跳 dead-man 与 v0.3.0 soak/自动 Cutover Gate 工具；v0.2.8 已闭合 BSM2 全厂稳态基准与透明加速等效 24 h soak（开发者门 5/5 PASS，`software_capability_ready=true`），使用方/第三方现场门仍 PENDING_SITE_DATA、生产 Cutover 仍 NO-GO；真实 24 h wall-clock 仍可另行复跑。**
+> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；v0.2.1 补齐 manual_confirm 持久化确认 API、历史知识归集、独立心跳 dead-man 与 v0.3.0 soak/自动 Cutover Gate 工具；v0.2.8 已闭合 BSM2 全厂稳态基准与透明加速等效 24 h soak（开发者门 5/5 PASS，`software_capability_ready=true`），使用方/第三方现场门仍 PENDING_SITE_DATA、生产 Cutover 仍 NO-GO；真实 24 h wall-clock 仍可另行复跑。v0.2.9–v0.2.11 完成 3D 数字孪生界面与真实 WebGL/PBR 渲染；v0.2.12 完成确定性六里程碑任务计划（task-plan/1、预检 API、实时进度、重规划/安全事件、目标核对清单与下一步动作），把“AI 定目标、拆任务、闭环协调”从原则落成可回放资产。**
 
 ## 0. 一句话原则
 
@@ -211,6 +211,10 @@
 
 > 交付：`docs/ACCEPTANCE-RESPONSIBILITY.md`、`docs/V2-v0.2.4.md`、`docs/cutover/quality-gate-v0.2.4.txt`、`docs/cutover/auto-gate-v0.2.4.json`。Gate 每项标注 `owner`，BOD5 拆成 **开发者模型证据 `bod5_model_evidence`（PASS）** 与 **使用方实验室门 `bod5_lab_validation`（PENDING_SITE_DATA）**；新增 `physical_field_commissioning`、`standards_certification` 均为 `PENDING_SITE_DATA`；summary 分开 `software_capability_ready` 与 `site_acceptance_ready`。当前开发者 3/5 PASS（BOD5 模型证据、30 d 六项、回滚演练），**开发者只剩 `bsm2_full_plant` 与 `soak_24h`**；使用方/第三方 0/3 等待现场数据/硬件/认证，非开发者交付。生产 Cutover 仍 NO-GO（全部门 PASS 才 GO）。226 tests。
 
+### v0.2.12 任务计划 2.0（确定性六里程碑 + 预检 + 重规划）✅ 已完成（2026-12-27）
+
+> 交付：`docs/V2-v0.2.12.md`、`docs/cutover/ui-acceptance-v0.2.12.json`、`docs/cutover/ui-quality-v0.2.12.txt`、截图 `docs/screenshots/v2-ui-v0.2.12-*.png`。新增 `planning.rs`（schema `aquapilot.task-plan/1`）：把 AI 任务的「规划」阶段从单次候选排序加强为**六里程碑任务计划**——M1 感知当前工况 → M2 校验传感器与估计可信度（EKF 守护门控）→ M3 生成并比较候选策略（MPC/已采纳策略/本地控制）→ M4 硬约束护栏复核 → M5 安全执行与现场边界 → M6 审计、复盘与下一周期交接；带显式依赖链、每步验收标准、负责人、安全包络（5 个控制量硬上下限/单周期最大变化 + EKF 预检 + 现场策略门）、4 类 levers（是否可用）与 6 条确定性重规划规则（`guard_untrusted` P0 安全保持、`no_feasible_candidate` P0、`guardrail_blocked` P0 自动回退、`llm_degraded` P1 本地兜底、`objective_met` P1 保持监测、`goal_violated` P0 人工复核）；LLM 仍只做候选选择与解释，不改变目标、数值、边界或里程碑状态。循环每周期写 `task_plan_step` 并在进度摘要写 `running task_plan`，最终 summary 写完整 `task_plan`（状态 planned/running/completed/partial/degraded_safe_hold、里程碑进度、`objective_checklist` 6 项实测/目标/通过、adaptations 预检/运行事件、next_actions 由状态派生）。新增只读 `POST /api/v1/ai/plan/preview`（Viewer，同 `/api/v1/ai/cycles` 请求体，不入队不写状态，release ~5 ms，OpenAPI 3.1 已登记）。AI 页签新增「任务计划」卡：状态徽标+按当前表单预览按钮、里程碑进度条、3 个 KPI、6 步状态轨道（完成/阻断/需复核/跳过）、目标核对清单、最近 4 条重规划/安全事件、折叠详情（目标边界、下一步动作、6 条规则、执行边界）；旧周期无字段时回退显示预检计划。release 实测：24 周期默认任务 `completed`（6/6、100%、24/24 周期执行、17 次控制变更、0 拦截、MPC 生成 10/执行 4、最终 COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 mg/L、曝气负荷 33079≤36000、6/6 核对通过）；复合故障 DO 卡死+NH4 漂移+COD 掉线任务 `degraded_safe_hold`（进度 16.7%、1/6、0 执行、估计阻断 2 次、3 条 P0 事件、下一步先修传感器并保持控制）；短周期 explain `partial`（50%、M5 skipped、零执行）；最终二进制另跑全新短周期回归通过；桌面 1600×950/移动 390×844 全 8 页签零溢出、控制台错误 0；242 tests（engine 8/model 51/service 182/worker 1），fmt/clippy/3 inline JS 语法通过；release 32,277,304 bytes、mtime 2026-12-27 02:42:21 +0800、sha256 `9d41c46c90142514f2b5a91868a1a63e5534a5c6a9c27c6de3bad9ce7aca59d4`、`/api/health` 0.2.12；HTML 1,287,655 bytes、3 scripts、248 静态 ID 全唯一。**边界**：计划是确定性编排与证据，不替换既有内核；不改写历史已落库旧周期；24 h wall-clock soak 仍待 v0.3.0；现场门仍属使用方/第三方。
+
 ### v0.3.0 24 h 无人值守 soak 与 Cutover 复评（原 0.0.50）⏳ 30 d 六项/回滚演练已过，24 h + BSM2/BOD5 待完成
 
 **目标**：把“全程自动化”跑成硬证据。
@@ -250,9 +254,17 @@
 | v0.2.2 | 边界收口 II（真实 dead-man 超时、Modbus TCP loopback 现场写、回滚演练、30 d 全厂六项） | v0.2.1 | 已完成（2026-12-26；自动 Gate 2/5 PASS，仍 NO-GO） |
 | v0.2.3 | 历史知识进入自动实验回归（历史控制安全校验+全厂重算变体+history_context/UI） | v0.2.2 | 已完成（2026-12-26；226 tests；Gate 仍 NO-GO 2/5） |
 | v0.2.4 | 验收责任边界拆分（owner=developer/site_owner；BOD5 模型证据/现场实验室拆分；software_capability_ready 单列） | v0.2.3 | 已完成（2026-12-26；developer 3/5，剩 BSM2 全厂+24 h soak） |
-| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑 24 h（smoke 通过；`soak-24h-summary.json` 未生成） |
+| v0.2.5 | BSM2 单元操作 Rust 内核 + 公开参考单元校核（初沉/浓缩/脱水/储存） | v0.2.4 | 已完成（2026-12-26） |
+| v0.2.6 | BSM2 单元审计修复 + benchmark 缓存 | v0.2.5 | 已完成（2026-12-26） |
+| v0.2.7 | 开源基础库替换手写通用能力（MQTT/Modbus/CSV/token） | v0.2.6 | 已完成（2026-12-26） |
+| v0.2.8 | BSM2 全厂稳态 17/17 + 加速等效 24 h soak + 开发者门 5/5 PASS | v0.2.7 | 已完成（2026-12-26；真实 wall-clock 24 h 未跑） |
+| v0.2.9 | 3D 数字孪生界面重设计（ABYSS COMMAND，5 张概念图） | v0.2.8 | 已完成（2026-12-26） |
+| v0.2.10 | 3D 数字孪生真数据绑定与点击联动（含 AI 切页自动加载回放修复） | v0.2.9 | 已完成（2026-12-26） |
+| v0.2.11 | 真实 Three.js WebGL/PBR 3D 数字孪生（离线内联，8 场景） | v0.2.10 | 已完成（2026-12-27；235 tests，v0.2.12 后 242） |
+| v0.2.12 | AI 任务计划 2.0（六里程碑、只读预检 API、重规划/安全事件、目标核对清单、AI 页签任务计划卡） | v0.2.11 | 已完成（2026-12-27；242 tests） |
+| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4 已完成；v0.3.0 开发者侧仅剩真 24 h soak + BSM2 全厂（公开基准）；同厂 BOD5/物理 PLC/正式认证属使用方/第三方现场门。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.12 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
 
 ## 7. 最终完成定义（Definition of Done）
 

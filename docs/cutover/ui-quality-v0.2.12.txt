@@ -1,0 +1,46 @@
+AquaPilot V2 v0.2.12 — AI task plan 2.0 quality gate
+Date: 2026-12-27 (UTC+8)
+
+Scope
+- AI automation planning enhancement on top of v0.2.11 WebGL/PBR console: deterministic six-milestone task plan with dependencies, acceptance criteria, safety envelope, six replan rules, preview API, live progress, stored summary, post-run objective checklist and next actions; AI tab task-plan card.
+- LLM boundary unchanged: LLM only ranks/selects pre-verified candidates and explains; targets, numbers, guardrail results, milestone states and replan events are computed by deterministic Rust code.
+- No backend API contract removed, no simulation kernel numbers changed, no new field-write path, no safety boundary relaxed.
+- Cutover status unchanged: developer 5/5 PASS; site_owner 0/3 PENDING_SITE_DATA; production Cutover NO-GO. Real 24 h wall-clock soak remains pending v0.3.0.
+
+Build
+- Cargo workspace version: 0.2.12 (Cargo.toml + Cargo.lock bumped; HTML version marker v0.2.12)
+- Release binary: rust-v2/target/release/aquapilot-v2 (32,277,304 bytes, 2026-12-27 02:42:21 +0800)
+- sha256: 9d41c46c90142514f2b5a91868a1a63e5534a5c6a9c27c6de3bad9ce7aca59d4
+- Release /api/health version: 0.2.12; served HTML 1,287,655 bytes, 3 inline script blocks (259,782 / 681,976 / 151,040 chars), 248 static IDs / 248 unique / 0 duplicates
+- New module: rust-v2/crates/aquapilot-service/src/planning.rs (schema aquapilot.task-plan/1)
+- New endpoint: POST /api/v1/ai/plan/preview (Viewer read-only; same request body as POST /api/v1/ai/cycles; registered in OpenAPI 3.1; does not enqueue a cycle or write state; release latency ~4.9 ms)
+
+Gates
+- cargo fmt --all -- --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS — 242 passed, 0 failed (engine 8 / model 51 / service 182 / worker 1)
+  - Planning unit tests: deterministic plan, untrusted guard blocks M2 + safe-hold actions, completed plan 6/6 + checklist all pass, safe-hold degraded never claims achievement, partial/advise skips M5 + names violations, running snapshot progress.
+  - API test: preview requires auth (anonymous 401), Viewer allowed 200, read-only (no cycle created), guarded preview -> planned_degraded with M2 blocked + guard_untrusted P0, invalid cycles=0 -> 422, OpenAPI path present.
+- Inline JS syntax (node --check, 3 script blocks): PASS
+- Playwright acceptance (Chromium headless + SwiftShader WebGL, real release server 18098, fresh SQLite DB for cycle runs):
+  - API preview: 200 preview=true, schema aquapilot.task-plan/1, status planned, 6 milestones, 6 rules, progress 0%, milestones_done 0, levers mpc_24h enabled / local_control enabled / field_write disabled; guarded preview: planned_degraded, M2 blocked, adaptation guard_untrusted P0 cycle 0; cycles=0 -> 422 VALIDATION_FAILED.
+  - 24-cycle default auto task (MPC on, warmup 1440, cycle 60): succeeded; task_plan completed, progress 100%, milestones 6/6 all done, cycles 24/24, executed_actions 24, control_changes 17, guardrail_blocks 0, guardrail_fallbacks 0, estimation_blocks 0, MPC generated 10 / executed 4, field_write false; adaptation C24 objective_met; final COD 29.87 / SS 1.13 / NH4-N 0.09 / TN 5.45 / TP 0.078 mg/L, aeration 33079 <= 36000; 6/6 objective checklist passed; next action keep current control + monitor.
+  - Compound sensor-fault 2-cycle auto task (DO stuck + NH4-N drift + COD offline): loop succeeded; task_plan degraded_safe_hold, progress 16.7%, milestones_done 1/6: M1 done, M2/M3/M4/M5 blocked, M6 warning; executed_actions 0, estimation_blocks 2, guardrail_blocks 2, field_write false; adaptations: preflight guard_untrusted P0 (quality 32.0, fault sensors cod/do/nh4_n) + C1 no_feasible_candidate P0 + C2 goal_violated P0; next actions: fix/review EKF-flagged sensors and hold current controls.
+  - Short explain 2-cycle task: task_plan partial, progress 50%, M5 skipped (read-only), M3/M4 blocked, M6 warning; adaptations no_feasible_candidate + guardrail_blocked + goal_violated; executed 0.
+  - Final release binary (sha 9d41c46c...) reverification on fresh tasks: 2-cycle explain partial 50% (M5 skipped); 24-cycle automatic task completed in 2.57 s (6/6 milestones, 24/24 executed, 17 control changes, 0 blocks, 6/6 checklist passed, C24 objective_met); 2-cycle compound-fault task degraded_safe_hold in 0.5 s (16.7%, 1/6, 0 executed, 2 estimation blocks, 3 P0 adaptations, checklist flags TN 17.085 > 15 and aeration 47325 > 36000).
+  - UI desktop 1600x950: preview / completed / safe-hold states rendered; plan card shows status badge, refresh preview button, milestone progress bar, 3 KPI cells, 6-step rail, objective checklist, event list, collapsible details (target boundary, next actions, 6 replan rules, execution boundary); 8/8 tabs visible, scrollWidth == innerWidth == 1600; console/page errors 0.
+  - UI mobile 390x844 DPR2 touch: preview / completed / safe-hold states rendered; header title+badge+refresh button and meta line no overlap; milestone rail 2 columns; checklist/events fit; scrollWidth == innerWidth == 390; 8/8 tabs visible zero overflow; console/page errors 0.
+
+Known boundaries (unchanged, not regressions)
+- Task plan is deterministic coordination/evidence, not a new optimizer/controller; numeric simulation, MPC, EKF and guardrails are the existing verified kernels.
+- Old stored decision cycles without task_plan gracefully show the current-form preview plan; only cycles run with v0.2.12 store full task_plan.
+- Running progress_pct is cycle completion ratio; final progress_pct counts completed/skipped milestones so safe hold cannot display 100%.
+- 24 h wall-clock soak is still not run (v0.2.8 accelerated-equivalent evidence retained, explicitly not wall-clock); BSM2 609-day dynamic window still not in default CI; physical PLC/DCS commissioning, site BOD5 lab validation and third-party certification remain PENDING_SITE_DATA; production Cutover remains NO-GO.
+
+Artifacts
+- docs/V2-v0.2.12.md
+- docs/cutover/ui-acceptance-v0.2.12.json
+- docs/cutover/ui-quality-v0.2.12.txt
+- docs/screenshots/v2-ui-v0.2.12-desktop-ai-{preview,preview-rules,orbit-completed,plan-completed,plan-completed-details,plan-safe-hold}.png (6)
+- docs/screenshots/v2-ui-v0.2.12-mobile-ai-{preview,preview-rules,plan-completed,plan-safe-hold}.png (4)
+- docs/V2-AI-AUTOMATION-PLAN.md refreshed

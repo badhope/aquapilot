@@ -618,7 +618,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
 /* ============================================================
    AQUAPILOT · ABYSS COMMAND — 3D digital-twin interface theme
-   v0.2.11 Three.js WebGL/PBR cinematic 3D twin. Keeps every existing control, ID & live binding.
+   v0.2.12 deterministic six-milestone AI task plan + Three.js WebGL/PBR 3D twin.
    ============================================================ */
 :root{
   --abyss:#030a10;
@@ -1627,6 +1627,77 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   .t3d-label.bench-label b{font-size:8.6px}
   .sensor-label .sl-name{font-size:8.5px}
 }
+
+/* ---------- v0.2.12 deterministic task plan ---------- */
+.ai-plan-card{padding-top:16px}
+.ai-plan-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ai-plan-head h3{margin:0}
+#ai-plan-refresh{height:28px;padding:0 10px;font-size:11px}
+#ai-plan-body{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.plan-overview{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
+.plan-progress{border:1px solid rgba(92,240,232,.16);border-radius:10px 3px 10px 3px;background:rgba(4,20,27,.68);padding:10px 12px}
+.plan-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px;color:#7da8ae}
+.plan-progress-head b{font-family:var(--mono);font-size:18px;color:#e7fffb}
+.plan-bar{height:6px;border-radius:99px;background:rgba(92,240,232,.1);overflow:hidden;margin-top:7px}
+.plan-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2af0df,#58f5ec);box-shadow:0 0 10px rgba(92,240,232,.45);transition:width .35s}
+.plan-kpi{border:1px solid rgba(92,240,232,.13);border-radius:10px 3px 10px 3px;background:rgba(4,20,27,.55);padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.plan-kpi span{font-size:10.5px;color:#7da8ae}
+.plan-kpi b{font-family:var(--mono);font-size:14px;color:#e3fffb}
+.plan-rail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.plan-step{border:1px solid rgba(92,240,232,.15);border-radius:9px 3px 9px 3px;background:rgba(4,20,27,.5);padding:8px 9px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.plan-step-top{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.plan-step-id{font-family:var(--mono);font-size:9.5px;color:#58f5ec;letter-spacing:.04em}
+.plan-step-status{font-size:9.5px;border-radius:99px;padding:1px 6px;background:rgba(125,168,174,.12);color:#8fb7bc;white-space:nowrap}
+.plan-step b{font-size:11.5px;line-height:1.35;color:#e3fffb;font-weight:600;overflow-wrap:anywhere}
+.plan-step small{font-size:10px;line-height:1.45;color:#7da8ae;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.plan-step.done{border-color:rgba(80,230,180,.36);background:rgba(8,38,32,.58)}
+.plan-step.done .plan-step-status{background:rgba(60,220,170,.16);color:#7ef5cf}
+.plan-step.active{border-color:rgba(92,240,232,.55);box-shadow:0 0 16px rgba(92,240,232,.12)}
+.plan-step.warning{border-color:rgba(255,180,84,.4)}
+.plan-step.warning .plan-step-status{background:rgba(255,180,84,.15);color:#ffbf70}
+.plan-step.blocked{border-color:rgba(255,98,98,.48);background:rgba(42,10,14,.48)}
+.plan-step.blocked .plan-step-status{background:rgba(255,92,92,.16);color:#ff9b9b}
+.plan-step.skipped{opacity:.66}
+.plan-events{display:flex;flex-direction:column;gap:6px;border:1px solid rgba(255,180,84,.2);border-radius:10px 3px 10px 3px;background:rgba(24,18,8,.35);padding:9px 11px}
+.plan-events>strong{font-size:11px;color:#ffbf70;letter-spacing:.03em}
+.plan-event{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 9px;font-size:11px;color:#c7e5e3;line-height:1.5}
+.plan-event b{font-family:var(--mono);font-weight:600;color:#ffbf70;flex:none}
+.plan-event.critical b{color:#ff8f8f}
+.plan-event.info b{color:#7fe8e0}
+.plan-event small{flex-basis:100%;font-size:10.5px;color:#7da8ae}
+.plan-check{display:flex;flex-wrap:wrap;gap:6px}
+.plan-check span{font-family:var(--mono);font-size:10px;border-radius:6px 2px 6px 2px;padding:4px 7px;border:1px solid rgba(92,240,232,.14);background:rgba(4,20,27,.55);color:#8fb7bc;white-space:nowrap}
+.plan-check span.ok{border-color:rgba(80,230,180,.3);color:#7ef5cf}
+.plan-check span.bad{border-color:rgba(255,98,98,.42);color:#ff9b9b}
+.plan-details{border:1px solid rgba(92,240,232,.12);border-radius:10px 3px 10px 3px;background:rgba(4,20,27,.35);padding:8px 11px}
+.plan-details summary{cursor:pointer;font-size:11px;color:#8fb7bc}
+.plan-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin-top:10px}
+.plan-detail-grid strong{display:block;font-size:11px;color:#e3fffb;margin-bottom:4px}
+.plan-detail-grid p,.plan-detail-grid li{font-size:11px;line-height:1.6;color:#8fb7bc;margin:0}
+.plan-detail-grid ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px}
+@media (max-width: 1100px){
+  .plan-rail{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .plan-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-progress{grid-column:1 / -1}
+}
+@media (max-width: 720px){
+  .ai-plan-card .card-step{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+  .ai-plan-head{width:100%;justify-content:flex-start;flex-wrap:wrap;gap:6px 8px}
+  .ai-plan-head h3{white-space:nowrap}
+  .ai-plan-card{padding:14px 14px 16px}
+  #ai-plan-meta{font-size:10px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+  #ai-plan-refresh{height:26px;padding:0 9px;font-size:10px;flex:none;margin-left:auto}
+  .plan-overview{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .plan-progress{grid-column:1 / -1}
+  .plan-kpi{padding:8px}
+  .plan-kpi b{font-size:12px}
+  .plan-rail{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .plan-step{padding:7px 8px}
+  .plan-step b{font-size:11px}
+  .plan-step small{font-size:9.5px;-webkit-line-clamp:2}
+  .plan-detail-grid{grid-template-columns:1fr}
+  .plan-check span{font-size:9px;padding:3px 6px}
+}
 </style>
 </head>
 <body>
@@ -1971,6 +2042,14 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       <span class="holo-hint">拖动旋转 · 点击阶段</span>
     </section>
 
+    <section class="card ai-plan-card" id="ai-plan-card">
+      <div class="card-step">
+        <div class="ai-plan-head"><h3>任务计划</h3><span class="ai-badge" id="ai-plan-state">预检计划</span><button class="btn ghost" type="button" id="ai-plan-refresh">按当前表单预览</button></div>
+        <span class="card-note" id="ai-plan-meta">确定性内核生成 · LLM 只做候选选择与解释</span>
+      </div>
+      <div id="ai-plan-body"><div class="empty">加载任务计划…</div></div>
+    </section>
+
     <section class="card ai-launch" id="ai-launch">
       <div class="card-step"><h3>发起无人值守闭环</h3><span class="card-note" id="ai-loop-provider">—</span></div>
       <div class="ai-form-grid">
@@ -2312,6 +2391,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     aiDetailId: null,
     aiDetailSeq: 0,
     aiViewCycle: null,
+    aiPlanPreview: null,
+    aiPlanSeq: 0,
     aiFollowLatest: true,
     aiBusy: false,
     aiPollTimer: null,
@@ -2484,7 +2565,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "studies" && state.booted) renderStudyBase();
-    if (name === "ai" && state.booted) loadAiCycles();
+    if (name === "ai" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }
     if (name === "est" && state.booted) loadEstimationTab({quiet: true});
     if (name === "bench" && state.booted) loadBenchTab({quiet: true});
   }
@@ -5773,6 +5854,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     const empty = $("#ai-replay-empty");
     if (!d || !detail) return;
     const s = d.summary && typeof d.summary === "object" ? d.summary : {};
+    renderAiPlan(s.task_plan || state.aiPlanPreview, s.task_plan ? "cycle" : "preview");
     const req = d.request && typeof d.request === "object" ? d.request : {};
     const goal = req.goal || s.goal || {};
     const limits = goal.effluent_limits || {};
@@ -5887,43 +5969,158 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     return AI_FAULT_SPECS[value] || [];
   }
 
+  function readAiFormRequest() {
+    const cycles = Math.max(1, Math.min(96, Math.round(num($("#ai-cycles")?.value, 24))));
+    const cycleMin = Math.max(1, Math.min(720, num($("#ai-cycle-min")?.value, 60)));
+    const warmupMin = Math.max(0, Math.min(10080, num($("#ai-warmup-min")?.value, 1440)));
+    const capRaw = num($("#ai-aeration-cap")?.value, 36000);
+    const mode = $("#ai-mode")?.value || "auto";
+    let name = ($("#ai-name")?.value || "").trim();
+    if (!name || /^GB18918 一级 A · \d+ 周期$/.test(name)) name = `GB18918 一级 A · ${cycles} 周期`;
+    const faultKey = $("#ai-faults")?.value || "none";
+    const sensorFaults = aiFaultSpecs(faultKey);
+    const scenario = $("#ai-scenario")?.value || "normal";
+    const mpcEnabled = ($("#ai-mpc")?.value || "on") !== "off";
+    const fieldPolicy = $("#ai-field-policy")?.value || "";
+    const fieldFault = $("#ai-field-fault")?.value || "none";
+    const body = {
+      name,
+      model: "asm2d",
+      mode,
+      cycles,
+      cycle_min: cycleMin,
+      warmup_min: warmupMin,
+      goal: {name: "GB18918 一级 A + 曝气负荷上限", ...(capRaw > 0 ? {aeration_cap: capRaw} : {aeration_cap: null})},
+      disturbance_amplitude: 0.08,
+      sensor_faults: sensorFaults,
+      scenario,
+      mpc_enabled: mpcEnabled,
+      field_fault: fieldFault,
+    };
+    if (fieldPolicy) body.field_policy = fieldPolicy;
+    return {name, cycles, cycleMin, warmupMin, capRaw, mode, faultKey, sensorFaults, scenario, mpcEnabled, fieldPolicy, fieldFault, body};
+  }
+
+  const PLAN_STATUS_LABELS = {
+    planned: "预检计划",
+    planned_degraded: "预检阻断 · 安全保持",
+    running: "执行中",
+    completed: "已完成",
+    partial: "部分完成",
+    degraded_safe_hold: "降级 · 安全保持",
+  };
+  const PLAN_MILESTONE_LABELS = {pending: "待执行", active: "进行中", done: "完成", blocked: "阻断", warning: "需复核", skipped: "跳过"};
+  const PLAN_TRIGGER_LABELS = {
+    guard_untrusted: "EKF 守护阻断",
+    no_feasible_candidate: "无可行候选",
+    guardrail_blocked: "护栏拦截回退",
+    llm_degraded: "LLM 降级回退",
+    objective_met: "目标达成",
+    goal_violated: "目标未达成 · 安全保持",
+  };
+  function aiPlanTriggerLabel(value) { return PLAN_TRIGGER_LABELS[value] || value || "重规划"; }
+
+  function renderAiPlan(plan, source) {
+    const body = $("#ai-plan-body");
+    const stateEl = $("#ai-plan-state");
+    const meta = $("#ai-plan-meta");
+    if (!body) return;
+    if (!plan || !Array.isArray(plan.milestones) || !plan.milestones.length) {
+      body.innerHTML = `<div class="empty">等待生成任务计划…</div>`;
+      if (stateEl) stateEl.textContent = "—";
+      return;
+    }
+    const status = plan.status || "planned";
+    const ms = plan.milestones;
+    const adapts = Array.isArray(plan.adaptations) ? plan.adaptations : [];
+    const checklist = Array.isArray(plan.objective_checklist) ? plan.objective_checklist : [];
+    const rules = Array.isArray(plan.replan_rules) ? plan.replan_rules : [];
+    const done = ms.filter((item) => ["done", "skipped"].includes(item.status)).length;
+    const pct = Math.max(0, Math.min(100, Number(plan.progress_pct) || 0));
+    const statusTone = ["completed"].includes(status) ? "good" : ["degraded_safe_hold", "planned_degraded", "partial"].includes(status) ? "warn" : "";
+    if (stateEl) {
+      stateEl.textContent = PLAN_STATUS_LABELS[status] || status;
+      stateEl.className = `ai-badge ${statusTone}`.trim();
+    }
+    if (meta) {
+      meta.textContent = source === "preview"
+        ? "预检预览 · 确定性内核生成 · LLM 只做候选选择与解释"
+        : `第 ${Number(plan.cycles_completed) || 0}/${Number(plan.cycles_requested) || "—"} 周期 · 状态由确定性证据更新`;
+    }
+    const stepsHtml = ms.map((item) => {
+      const cls = ["done", "active", "warning", "blocked", "skipped"].includes(item.status) ? item.status : "pending";
+      const label = PLAN_MILESTONE_LABELS[item.status] || item.status || "待执行";
+      return `<div class="plan-step ${cls}" title="${esc(item.acceptance || "")}">
+        <div class="plan-step-top"><span class="plan-step-id">${esc(item.id || "")}</span><span class="plan-step-status">${esc(label)}</span></div>
+        <b>${esc(item.title || "")}</b>
+        <small>${esc(item.detail || "")}</small>
+      </div>`;
+    }).join("");
+    const eventsHtml = adapts.length
+      ? `<div class="plan-events"><strong>重规划 / 安全事件 · ${adapts.length} 条</strong>${adapts.slice(-4).map((item) => `<div class="plan-event ${esc(item.severity || "info")}">
+          <b>${Number(item.cycle) > 0 ? `C${esc(item.cycle)}` : "预检"} · ${esc(aiPlanTriggerLabel(item.trigger))}</b><span>${esc(item.action || "")}</span>
+          <small>${esc(item.detail || "")}</small>
+        </div>`).join("")}</div>`
+      : "";
+    const checkHtml = checklist.length
+      ? `<div class="plan-check">${checklist.map((item) => {
+          const decimals = item.metric === "TP" ? 3 : item.metric === "曝气负荷 Σ(V·KLa)" ? 0 : 2;
+          return `<span class="${item.passed ? "ok" : "bad"}">${esc(item.metric || "")} ${item.actual == null ? "—" : fmt(item.actual, decimals)} / ${item.target == null ? "—" : fmt(item.target, decimals)} ${item.passed ? "✓" : "✗"}</span>`;
+        }).join("")}</div>`
+      : "";
+    const nextActions = Array.isArray(plan.next_actions) ? plan.next_actions : [];
+    const detailsHtml = `<details class="plan-details"><summary>查看目标边界、${rules.length} 条重规划规则与下一步动作</summary>
+      <div class="plan-detail-grid">
+        <div><strong>目标边界</strong><p>${esc(plan.objective?.acceptance || "")}</p></div>
+        <div><strong>下一步动作</strong><ul>${nextActions.map((text) => `<li>${esc(text)}</li>`).join("") || "<li>—</li>"}</ul></div>
+        <div><strong>重规划规则</strong><ul>${rules.map((rule) => `<li><b>${esc(aiPlanTriggerLabel(rule.trigger))}</b>（${esc(rule.priority || "P1")}）：${esc(rule.condition || "")} → ${esc(rule.action || "")}</li>`).join("")}</ul></div>
+        <div><strong>执行边界</strong><p>${esc(plan.safety_envelope?.hard_boundary_note || "")}</p><p>${esc(plan.safety_envelope?.field_gate_note || "")}</p></div>
+      </div>
+    </details>`;
+    body.innerHTML = `
+      <div class="plan-overview">
+        <div class="plan-progress"><div class="plan-progress-head"><span>里程碑进度</span><b>${fmt(pct, 1)}%</b></div><div class="plan-bar"><i style="width:${pct}%"></i></div></div>
+        <div class="plan-kpi"><span>已完成里程碑</span><b>${done}/${ms.length}</b></div>
+        <div class="plan-kpi"><span>当前里程碑</span><b>${esc(plan.current_milestone || "—")}</b></div>
+        <div class="plan-kpi"><span>重规划 / 安全事件</span><b>${adapts.length}</b></div>
+      </div>
+      <div class="plan-rail">${stepsHtml}</div>
+      ${checkHtml}
+      ${eventsHtml}
+      ${detailsHtml}`;
+  }
+
+  async function loadAiPlanPreview(options = {}) {
+    const body = $("#ai-plan-body");
+    if (!body) return;
+    if (!options.force && state.aiDetail?.summary?.task_plan) {
+      renderAiPlan(state.aiDetail.summary.task_plan, "cycle");
+      return;
+    }
+    const seq = ++state.aiPlanSeq;
+    try {
+      const form = readAiFormRequest();
+      const res = await api("/api/v1/ai/plan/preview", {method: "POST", body: JSON.stringify(form.body)});
+      if (seq !== state.aiPlanSeq) return;
+      state.aiPlanPreview = res.plan || null;
+      if (!state.aiDetail?.summary?.task_plan) renderAiPlan(res.plan, "preview");
+    } catch (error) {
+      if (seq !== state.aiPlanSeq) return;
+      if (!state.aiDetail?.summary?.task_plan) body.innerHTML = `<div class="empty">任务计划预览不可用：${esc(error.message)}</div>`;
+    }
+  }
+
   async function startAiCycle() {
     if (state.aiBusy) return;
     state.aiBusy = true;
     applyRoleGates();
     try {
-      const cycles = Math.max(1, Math.min(96, Math.round(num($("#ai-cycles").value, 24))));
-      const cycleMin = Math.max(1, Math.min(720, num($("#ai-cycle-min").value, 60)));
-      const warmupMin = Math.max(0, Math.min(10080, num($("#ai-warmup-min").value, 1440)));
-      const capRaw = num($("#ai-aeration-cap").value, 36000);
-      const mode = $("#ai-mode").value || "auto";
+      const form = readAiFormRequest();
+      const {cycles, mode, scenario, mpcEnabled, fieldPolicy, body} = form;
       const nameInput = $("#ai-name");
-      let name = (nameInput?.value || "").trim();
-      if (!name || /^GB18918 一级 A · \d+ 周期$/.test(name)) {
-        name = `GB18918 一级 A · ${cycles} 周期`;
-        if (nameInput) nameInput.value = name;
+      if (!nameInput?.value || /^GB18918 一级 A · \d+ 周期$/.test(nameInput.value.trim())) {
+        if (nameInput) nameInput.value = form.name;
       }
-      const faultKey = $("#ai-faults")?.value || "none";
-      const sensorFaults = aiFaultSpecs(faultKey);
-      const scenario = $("#ai-scenario")?.value || "normal";
-      const mpcEnabled = ($("#ai-mpc")?.value || "on") !== "off";
-      const fieldPolicy = $("#ai-field-policy")?.value || "";
-      const fieldFault = $("#ai-field-fault")?.value || "none";
-      const body = {
-        name,
-        model: "asm2d",
-        mode,
-        cycles,
-        cycle_min: cycleMin,
-        warmup_min: warmupMin,
-        goal: {name: "GB18918 一级 A + 曝气负荷上限", ...(capRaw > 0 ? {aeration_cap: capRaw} : {aeration_cap: null})},
-        disturbance_amplitude: 0.08,
-        sensor_faults: sensorFaults,
-        scenario,
-        mpc_enabled: mpcEnabled,
-        field_fault: fieldFault,
-      };
-      if (fieldPolicy) body.field_policy = fieldPolicy;
       const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
       state.aiCycleId = created.id;
       state.aiDetail = null;
@@ -6974,6 +7171,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     $("#ai-explain").addEventListener("click", explainExperiment);
     $("#gw-point").addEventListener("change", renderIndustrial);
     $("#ai-start").addEventListener("click", startAiCycle);
+    $("#ai-plan-refresh").addEventListener("click", () => loadAiPlanPreview({force: true}));
     $("#mpc-solve").addEventListener("click", solveMpc);
     $("#mpc-pareto").addEventListener("click", solveMpcPareto);
     $("#autolab-run").addEventListener("click", runAutolab);
@@ -7069,7 +7267,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     state.booted = true;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
-    if (state.tab === "ai") loadAiCycles();
+    if (state.tab === "ai") { loadAiCycles(); loadAiPlanPreview({force: true}); }
     if (state.tab === "est") loadEstimationTab();
     if (state.tab === "bench") loadBenchTab();
     pollHealth();
