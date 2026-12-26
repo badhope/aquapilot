@@ -1,0 +1,74 @@
+AquaPilot V2 v0.2.2 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.1)
+Baseline: v0.2.1 457097e63ae716e935a58d776689cbebc11cf50e
+Scope: boundary closure II — real background dead-man watchdog timeout test + release wall-clock E2E; real Modbus TCP loopback field auto-write + 5-point FC06 mapping replay; executable rollback drill for current release line; current-default ASM2d full-plant 30 d six-item benchmark (COD/BOD5 proxy/SS/NH4/TN/TP); v0.2.2 soak smoke + auto Cutover gate; Cargo 0.2.2; docs + evidence + 1 screenshot.
+
+Source checks (final code + final HTML)
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (223 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 167 passed (new: field_watchdog::tests::real_background_thread_latches_stale_heartbeat_timer; spawn_with_interval helper)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5958 lines / 355120 bytes
+- inline JS: 4831 lines / 267485 bytes; new EventSource( count = 0
+- python3 -m py_compile scripts/rollback_drill.py scripts/field_modbus_e2e.py scripts/deadman_real_e2e.py scripts/benchmark_asm2d_30d.py scripts/soak_v3.py scripts/cutover_gate_v3.py: PASS
+- 45 s smoke output JSON parse + gate JSON schema aquapilot.cutover.auto_gate.v1: PASS
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 30,209,088 bytes
+- mtime: 2026-12-26 13:43:19 +0800
+- sha256: d53b3c86e6a015da5ce915e9309081e7cf9c138ac64f49ec6421bbd01e6f8816
+- version reported by /api/health: 0.2.2
+
+Boundary evidence (all generated against the v0.2.2 release binary unless noted)
+1. Dead-man real wall-clock timeout
+- Rust test: real background thread with 1 s timeout, 80 ms poll; latched emergency_stop, reason deadman_watchdog_stale_heartbeat + decision cycle id, audit field.emergency_stop actor field-watchdog target field-safety, armed=false. PASS.
+- Release E2E: scripts/deadman_real_e2e.py; env AQUAPILOT_FIELD_DEADMAN_SECONDS=2 / AQUAPILOT_FIELD_WATCHDOG_POLL_SECONDS=1; API set policy auto_with_guardrails (audit seq=1); seeded stale armed heartbeat (last_beat_at=now-30, decision_cycle_id=dc-deadman-real-thread-e2e) directly in SQLite; observed latch after 1.01 s; emergency_stop=true; reason text includes deadman_watchdog_stale_heartbeat; audit seq=2 field.emergency_stop actor=field-watchdog target=field-safety; field_heartbeat.armed=0. Evidence docs/cutover/deadman-real-thread-v0.2.2.json (passed=true).
+
+2. Real Modbus TCP loopback field writes (NOT physical PLC)
+- scripts/field_modbus_e2e.py schema aquapilot.gateway.modbus_e2e.v1: real loopback Modbus TCP server FC03/FC06, config via AQUAPILOT_GATEWAY_CONFIG with 7 read mappings (reactor.temperature reg0, aerobic.kla reg1, five controls reg10..14; scale 0.1) and 5 write mappings (FC06).
+- adapters: modbus connected=true mode=real-tcp; gateway_real_configured=true; applied step gateway.simulated=false.
+- autolab POST 201 strategy_id=b52c53f6-fa52-42d1-a423-211d6ae350a5 status=accepted (do_setpoint=1.5, internal_recirc=2.5).
+- AI 1-cycle field_policy=auto_with_guardrails: status=applied, writes_applied=2, write_cycles=1, blocked_cycles=0; FC06 frames: aerobic.do reg10 raw15 value1.5, anoxic.recirc reg11 raw25 value2.5.
+- Five-point mapping drill via operator POST /api/v1/industrial/write: aerobic.do 1.2, anoxic.recirc 2.4, clarifier.ras 600, clarifier.was 10, pac.dose 5 — all 201; 7 wire FC06 frames total; registers after match targets; industrial.write.intent + industrial.write audit count=14 (7 pairs).
+- Evidence docs/cutover/field-modbus-e2e-v0.2.2.json (passed=true). Boundary note: loopback protocol peer with real gateway config path; not a physical PLC/on-site DCS commissioning.
+
+3. Rollback drill (current release line)
+- scripts/rollback_drill.py: old TS dist/server/index.mjs ran against an isolated copy of retained data on 127.0.0.1:5185; /api/health 200 ok=true, /api/snapshot 200, /api/topology 200; old exit 0.
+- V2 0.2.2 release server ran twice on the same SQLite: /api/health 200 version 0.2.2, /api/openapi.json 200 OpenAPI 3.1.0; SIGTERM exit -15 and port closed each round; second round health 200 proves restart/data readable.
+- Retained data SHA-256 before/after identical: data/aquapilot.db 1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4; data/topology.json 03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6; data/topology-history.json c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9.
+- Evidence docs/cutover/rollback-drill-v0.3.0.json: passed=true, old_health_ok=true, v2_stop_verified=true, old_data_untouched=true. Gate rollback_drill: PASS.
+
+4. 30-day ASM2d full-plant benchmark (current default)
+- scripts/benchmark_asm2d_30d.py: POST /api/v1/experiments model=asm2d config=rust-v2/fixtures/a2o-asm2d-pac-tertiary.json duration_min=43200 dt_min=1 sample_every_min=60; release 0.2.2; experiment d565706f-2380-483d-8ab2-9bb9365ebfeb; status succeeded; runtime 0.506 s; step_count=43200.
+- six_items: cod=32.4569, bod(proxy)=0.4404, ss=1.1511, nh4_n=0.7540, tn=9.2409, tp=0.1497; six_items_complete=true; all_six_pass=true (limits cod<=50, bod<=10, ss<=10, nh4_n<=5, tn<=15, tp<=0.5).
+- mass_balance cod/nitrogen/phosphorus closed=true; inventory reactors=5 + clarifier + waste; PAC 20 mg/L product 14,400 kg + MeOH 9,063.53 kg; tertiary capture 0.9 outlet_tss=1.1511.
+- Evidence docs/cutover/asm2d-30d-v2-summary.json. Old 0.0.21 A2O-only evidence archived to docs/cutover/asm2d-30d-v2-summary-old-a2o-0.0.21.json. Gate thirty_day_cod_ss_tp: PASS.
+- Note: six_items.bod is ASM2d BOD5 proxy, NOT lab measurement; does not satisfy lab_validated BOD5 gate.
+
+5. v0.2.2 soak smoke + auto Cutover gate
+- Command: python3 scripts/soak_v3.py --duration 45 --interval 6 --fault-first-delay 5 --fault-every 7 --progress-interval 4 --workdir /tmp/soak-v022 --summary docs/soak-v3-smoke-v0.2.2.json --progress /tmp/soak-v022-progress.json --gate-out docs/cutover/auto-gate-v0.2.2.json
+- elapsed=45.084 s; completed_24h=false; soak_24h_pass=false; only soak reason: wall-clock duration not 24 h.
+- AI cycles: submitted 9, succeeded 9, failed 0; p50 254.63 ms, p95 2268.08 ms, max 2268.08 ms. Faults all verified: llm_timeout, sensor_fault, queue_full, service_restart (restarts=1). max_rss_kb=20464, max_open_fds=14, db_bytes=5631456.
+- Auto gate docs/cutover/auto-gate-v0.2.2.json: verdict NO-GO, cutover_approved=false, 2/5 PASS.
+  - PASS: thirty_day_cod_ss_tp, rollback_drill.
+  - FAIL: bsm2_full_plant (BSM2 partial, official_parity=false, scope_complete=false, 9 missing modules); bod5 (no docs/cutover/bod5-validation.json lab_validated=true); soak_24h (45.084 s, completed_24h=false).
+- 24 h run not completed; docs/soak-24h-summary.json not generated; do not claim v0.3.0 done.
+
+Release UI acceptance (5331, DB /tmp/ui022/ui.sqlite, local-dev no auth)
+- Page AI closed-loop tab loaded; header #svc-version = v0.2.2; console messages 1 (no errors); desktop innerWidth 1920 / documentElement.scrollWidth 1905 (no horizontal overflow).
+- Screenshot: docs/screenshots/v2-ui-audit-v0.2.2-release.png (1800x931 clean viewport screenshot at 1920x993 viewport).
+
+Honest boundary
+- No physical PLC/DCS/field commissioning; Modbus evidence is loopback real TCP protocol peer, not onsite hardware. No OPC UA real-hardware test this round.
+- 24 h wall-clock soak not completed (45 s smoke only); environment processes do not survive across conversation turns, so no fake/compressed 24 h result.
+- BSM2 full plant (9 missing modules), BOD5 lab validation, standards ledger 7 aligned / 5 partial / 6 gap (not a certification), GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 remain open.
+- Historical knowledge backfill remains read-only archive, not auto-training/regression samples.
+- Cutover remains NO-GO (automatic gate and manual conclusion agree).
+- Untracked soak-24h-run-020/ and soak-24h-run-030/ runtime dirs must not be committed.

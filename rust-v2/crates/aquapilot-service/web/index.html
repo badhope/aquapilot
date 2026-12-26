@@ -881,7 +881,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
     <div class="page-head">
       <h2>AI 闭环</h2>
-      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。</p>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。v0.2.2 补齐独立心跳真实超时验证、Modbus TCP 现场写回放、回滚演练与 30 天全厂六项达标证据。</p>
     </div>
 
     <section class="card ai-launch" id="ai-launch">

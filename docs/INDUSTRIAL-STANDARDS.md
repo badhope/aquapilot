@@ -1,6 +1,6 @@
 # AquaPilot 工业标准对齐总册
 
-> 日期：2026-12-26（0.0.44 启动，0.0.45 BSM1 闭合，0.0.46 更新：MPC 内核 + Clarabel/nalgebra/uom 数值栈进口）
+> 日期：2026-12-26（0.0.44 启动，0.0.45 BSM1 闭合，0.0.46 更新：MPC 内核 + Clarabel/nalgebra/uom 数值栈进口；v0.2.2 增加 Modbus TCP loopback 真实协议回放与 30 天全厂达标证据；标准状态仍 7 aligned / 5 partial / 6 gap）
 > 目标：把 AquaPilot 用到的模型、数值方法、接口与工程配套逐项对齐到可核验的工业/行业标准；缺什么就引进或替换，直到每一项都有**明确标准、可复算证据、已声明边界**。
 > 事实源：`GET /api/v1/standards/industrial` 返回机器可读状态；本文件解释标准、证据与下一步。**状态只代表代码/测试/基准证据，不代表第三方认证。**
 
@@ -39,6 +39,8 @@
 | `num-uom` | uom 0.38.0（Apache-2.0 OR MIT） | aligned | 0.0.46 MPC 请求边界用 `Time`/`MassConcentration`/`Ratio` 校验 24–72 h、mg/L 与回流比，单测覆盖越界拒绝 | 尚未覆盖全部旧 API 与报告边界 |
 
 > 注：`aligned` 只表示“在本项目声明的代码范围内按标准实现并有回归证据”，不表示 IWA 或 ISO 的官方认证。0.0.46 的数值栈 aligned 是“进口成熟库并有使用/回归证据”，不是求解器安全认证。BSM2、GMP、ISO 15839 等仍为 `gap`，必须继续补齐。
+>
+> **v0.2.2 补充证据**：`modbus-tcp` 仍为 partial——loopback 真实 Modbus TCP 协议端已完成 FC03/FC06 现场写回放（AI 自动写 2 点 + 5/5 映射演练，7 帧 FC06、14 条写审计，`docs/cutover/field-modbus-e2e-v0.2.2.json`），但仍是自研客户端、无独立一致性认证、无物理 PLC/DCS 现场验收；`iwa-asm2d` 仍 partial——当前默认 A2O+PAC+三级过滤 30 天全厂六项达标（`docs/cutover/asm2d-30d-v2-summary.json`，BOD5 为模型代理，非实验室校验）。BSM2 仍 gap、BOD5 无实验室校验、标准台账不变、仍非任何第三方认证。
 
 ## 3. 0.0.44 已做的“引进来/按标准改”
 

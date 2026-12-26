@@ -3,6 +3,15 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.2.2 值班补充（2026-12-26，patch）**
+>
+> - 本版无新增 HTTP 路由；`AUTH_READ_PATHS` 仍 39。新增边界验证脚本与证据：
+>   - 独立心跳真实超时：`python3 scripts/deadman_real_e2e.py --out docs/cutover/deadman-real-thread-v0.2.2.json`（真实 release 进程 + 2 s 超时/1 s 轮询，过期 armed 心跳 1.01 s 锁存急停）；真实挂死只会锁存 `emergency_stop=true`，按急停流程人工排查后解除，不会自动写点。
+>   - 真实 Modbus TCP loopback 现场写回放：`python3 scripts/field_modbus_e2e.py --out docs/cutover/field-modbus-e2e-v0.2.2.json`（FC03/FC06 + `AQUAPILOT_GATEWAY_CONFIG` 真实网关配置，AI 自动写 2 点 + 5/5 映射演练）。**仅 loopback 协议端，不是物理 PLC 现场验收**。
+>   - 回滚演练：`python3 scripts/rollback_drill.py --out docs/cutover/rollback-drill-v0.3.0.json`（旧 TS 健康、V2 停启、旧数据哈希不变；旧服务只读隔离副本）。
+>   - 当前默认全厂 30 d：`python3 scripts/benchmark_asm2d_30d.py --out docs/cutover/asm2d-30d-v2-summary.json`（A2O+PAC+三级过滤六项全达标，BOD5 为模型代理）。
+> - v0.2.2 45 s smoke 与自动 gate：`docs/soak-v3-smoke-v0.2.2.json`、`docs/cutover/auto-gate-v0.2.2.json`（**NO-GO，2/5 PASS**：30 d 六项+回滚演练通过；BSM2 全厂/BOD5 实验室校验/24 h soak 仍 FAIL）。24 h 命令仍见 v0.2.1 补充；未跑满 `docs/soak-24h-summary.json` 前不要称 v0.3.0 完成。
+
 > **v0.2.1 值班补充（2026-12-26）**
 >
 > - `manual_confirm` 待确认清单已持久化在 SQLite `field_confirmations`：`GET /api/v1/automation/field-confirmations?status=pending` 查看；operator 在「工业网关 → 待确认写入清单」点「确认写入」或「拒绝」，或调用 `POST .../{id}/confirm|reject {note?}`。确认时按最新点位/质量/硬限+联锁/当前限速复核，失败 409 且 pending 保留；写失败会回滚并锁存急停（502 `FIELD_CONFIRM_WRITE_FAILED`），需排查后解除急停。确认/拒绝/阻断/失败分别审计 `field.confirm.applied|rejected|blocked|failed`，实际写点仍为 `industrial.write.intent` / `industrial.write`（`client_id=fc:<id>:<n>`，reason 带 `manual_confirm=true confirmation=... dc=... approved_by=...`）。

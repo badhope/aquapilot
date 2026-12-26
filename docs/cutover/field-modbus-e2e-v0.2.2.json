@@ -1,0 +1,3524 @@
+{
+  "schema": "aquapilot.gateway.modbus_e2e.v1",
+  "generated_at": "2026-12-26T05:43:28Z",
+  "passed": true,
+  "boundary_note": "Loopback Modbus TCP peer with real FC03/FC06 frames: proves the V2 service real-gateway configuration path, AI auto_with_guardrails field writes, wire registers and audit chain. It is not a physical PLC or on-site commissioning.",
+  "checks": {
+    "gateway_config": {
+      "modbus": {
+        "endpoint": "127.0.0.1:42751",
+        "unit": 1,
+        "timeout_seconds": 2,
+        "read": [
+          {
+            "point_id": "reactor.temperature",
+            "register": 0,
+            "scale": 0.1
+          },
+          {
+            "point_id": "aerobic.kla",
+            "register": 1,
+            "scale": 0.1
+          },
+          {
+            "point_id": "aerobic.do",
+            "register": 10,
+            "scale": 0.1
+          },
+          {
+            "point_id": "anoxic.recirc",
+            "register": 11,
+            "scale": 0.1
+          },
+          {
+            "point_id": "clarifier.ras",
+            "register": 12,
+            "scale": 0.1
+          },
+          {
+            "point_id": "clarifier.was",
+            "register": 13,
+            "scale": 0.1
+          },
+          {
+            "point_id": "pac.dose",
+            "register": 14,
+            "scale": 0.1
+          }
+        ],
+        "write": [
+          {
+            "point_id": "aerobic.do",
+            "register": 10,
+            "scale": 0.1
+          },
+          {
+            "point_id": "anoxic.recirc",
+            "register": 11,
+            "scale": 0.1
+          },
+          {
+            "point_id": "clarifier.ras",
+            "register": 12,
+            "scale": 0.1
+          },
+          {
+            "point_id": "clarifier.was",
+            "register": 13,
+            "scale": 0.1
+          },
+          {
+            "point_id": "pac.dose",
+            "register": 14,
+            "scale": 0.1
+          }
+        ]
+      }
+    },
+    "initial_registers": {
+      "reactor.temperature": 20.0,
+      "aerobic.kla": 8.0,
+      "aerobic.do": 2.0,
+      "anoxic.recirc": 2.0,
+      "clarifier.ras": 500.0,
+      "clarifier.was": 20.0,
+      "pac.dose": 20.0
+    },
+    "health": {
+      "status": 200,
+      "body": {
+        "auth": {
+          "enabled": false,
+          "mode": "local-dev"
+        },
+        "authRequired": false,
+        "lastTickMs": 0.0,
+        "ok": true,
+        "paused": false,
+        "persistence": "sqlite",
+        "queue": {
+          "active": 0,
+          "capacity": 4,
+          "error": null
+        },
+        "simulationMinutes": 0,
+        "status": "ok",
+        "tickErrors": 0,
+        "uptimeSeconds": 0,
+        "uptime_seconds": 0.001477949,
+        "version": "0.2.2",
+        "watchdog": {
+          "checked_at": 1798263809,
+          "fresh": true,
+          "healthy": true,
+          "oldest_running_seconds": null,
+          "stale_after_seconds": 300
+        }
+      }
+    },
+    "adapters_probe": {
+      "status": 200,
+      "body_last": {
+        "adapters": [
+          {
+            "connected": true,
+            "endpoint": "127.0.0.1:42751",
+            "error": null,
+            "kind": "modbus",
+            "mode": "real-tcp",
+            "points": 5,
+            "unit": 1,
+            "values": [
+              {
+                "point_id": "reactor.temperature",
+                "raw": 200,
+                "register": 0,
+                "value": 20.0
+              },
+              {
+                "point_id": "aerobic.kla",
+                "raw": 80,
+                "register": 1,
+                "value": 8.0
+              },
+              {
+                "point_id": "aerobic.do",
+                "raw": 20,
+                "register": 10,
+                "value": 2.0
+              },
+              {
+                "point_id": "anoxic.recirc",
+                "raw": 20,
+                "register": 11,
+                "value": 2.0
+              },
+              {
+                "point_id": "clarifier.ras",
+                "raw": 5000,
+                "register": 12,
+                "value": 500.0
+              },
+              {
+                "point_id": "clarifier.was",
+                "raw": 200,
+                "register": 13,
+                "value": 20.0
+              },
+              {
+                "point_id": "pac.dose",
+                "raw": 200,
+                "register": 14,
+                "value": 20.0
+              }
+            ]
+          }
+        ],
+        "all_connected": true,
+        "config_error": false,
+        "last_check": {
+          "adapters": [
+            {
+              "connected": true,
+              "endpoint": "127.0.0.1:42751",
+              "error": null,
+              "kind": "modbus",
+              "mode": "real-tcp",
+              "unit": 1,
+              "values": [
+                {
+                  "point_id": "reactor.temperature",
+                  "raw": 200,
+                  "register": 0,
+                  "value": 20.0
+                },
+                {
+                  "point_id": "aerobic.kla",
+                  "raw": 80,
+                  "register": 1,
+                  "value": 8.0
+                },
+                {
+                  "point_id": "aerobic.do",
+                  "raw": 20,
+                  "register": 10,
+                  "value": 2.0
+                },
+                {
+                  "point_id": "anoxic.recirc",
+                  "raw": 20,
+                  "register": 11,
+                  "value": 2.0
+                },
+                {
+                  "point_id": "clarifier.ras",
+                  "raw": 5000,
+                  "register": 12,
+                  "value": 500.0
+                },
+                {
+                  "point_id": "clarifier.was",
+                  "raw": 200,
+                  "register": 13,
+                  "value": 20.0
+                },
+                {
+                  "point_id": "pac.dose",
+                  "raw": 200,
+                  "register": 14,
+                  "value": 20.0
+                }
+              ]
+            }
+          ],
+          "all_connected": true,
+          "checked_at_unix": 1798263809,
+          "config": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json",
+          "excluded": [
+            "opcua",
+            "mqtt"
+          ],
+          "fail_closed": true,
+          "note": "Only a completed protocol handshake is reported as connected. Sync checks exclude async OPC UA sessions; use gateway-check or the service runtime for OPC UA.",
+          "schema": "aquapilot.gateway.check.v1",
+          "scope": "sync-adapters-excluding-async",
+          "service_version": "0.2.2"
+        },
+        "mqtt_runtime": {
+          "bad_payloads": 0,
+          "bad_values": 0,
+          "connected": false,
+          "messages": 0,
+          "state": "disabled",
+          "topics": []
+        },
+        "note": "Real gateway: polling is fail-closed; MQTT and OPC UA telemetry are consumed by service runtime sessions. Only configured endpoints are contacted. Writes require an opcua.write or modbus.write mapping; OPC UA writes additionally require secure+authenticated transport or an explicit local allow_insecure_write flag.",
+        "opcua_runtime": {
+          "bad_values": 0,
+          "connected": false,
+          "last_values": [],
+          "notifications": 0,
+          "polls": 0,
+          "state": "disabled",
+          "subscription_items": 0,
+          "transport": "disabled"
+        },
+        "real": true,
+        "source": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json"
+      }
+    },
+    "adapters": {
+      "adapters": [
+        {
+          "connected": true,
+          "endpoint": "127.0.0.1:42751",
+          "error": null,
+          "kind": "modbus",
+          "mode": "real-tcp",
+          "points": 5,
+          "unit": 1,
+          "values": [
+            {
+              "point_id": "reactor.temperature",
+              "raw": 200,
+              "register": 0,
+              "value": 20.0
+            },
+            {
+              "point_id": "aerobic.kla",
+              "raw": 80,
+              "register": 1,
+              "value": 8.0
+            },
+            {
+              "point_id": "aerobic.do",
+              "raw": 20,
+              "register": 10,
+              "value": 2.0
+            },
+            {
+              "point_id": "anoxic.recirc",
+              "raw": 20,
+              "register": 11,
+              "value": 2.0
+            },
+            {
+              "point_id": "clarifier.ras",
+              "raw": 5000,
+              "register": 12,
+              "value": 500.0
+            },
+            {
+              "point_id": "clarifier.was",
+              "raw": 200,
+              "register": 13,
+              "value": 20.0
+            },
+            {
+              "point_id": "pac.dose",
+              "raw": 200,
+              "register": 14,
+              "value": 20.0
+            }
+          ]
+        }
+      ],
+      "all_connected": true,
+      "config_error": false,
+      "last_check": {
+        "adapters": [
+          {
+            "connected": true,
+            "endpoint": "127.0.0.1:42751",
+            "error": null,
+            "kind": "modbus",
+            "mode": "real-tcp",
+            "unit": 1,
+            "values": [
+              {
+                "point_id": "reactor.temperature",
+                "raw": 200,
+                "register": 0,
+                "value": 20.0
+              },
+              {
+                "point_id": "aerobic.kla",
+                "raw": 80,
+                "register": 1,
+                "value": 8.0
+              },
+              {
+                "point_id": "aerobic.do",
+                "raw": 20,
+                "register": 10,
+                "value": 2.0
+              },
+              {
+                "point_id": "anoxic.recirc",
+                "raw": 20,
+                "register": 11,
+                "value": 2.0
+              },
+              {
+                "point_id": "clarifier.ras",
+                "raw": 5000,
+                "register": 12,
+                "value": 500.0
+              },
+              {
+                "point_id": "clarifier.was",
+                "raw": 200,
+                "register": 13,
+                "value": 20.0
+              },
+              {
+                "point_id": "pac.dose",
+                "raw": 200,
+                "register": 14,
+                "value": 20.0
+              }
+            ]
+          }
+        ],
+        "all_connected": true,
+        "checked_at_unix": 1798263809,
+        "config": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json",
+        "excluded": [
+          "opcua",
+          "mqtt"
+        ],
+        "fail_closed": true,
+        "note": "Only a completed protocol handshake is reported as connected. Sync checks exclude async OPC UA sessions; use gateway-check or the service runtime for OPC UA.",
+        "schema": "aquapilot.gateway.check.v1",
+        "scope": "sync-adapters-excluding-async",
+        "service_version": "0.2.2"
+      },
+      "mqtt_runtime": {
+        "bad_payloads": 0,
+        "bad_values": 0,
+        "connected": false,
+        "messages": 0,
+        "state": "disabled",
+        "topics": []
+      },
+      "note": "Real gateway: polling is fail-closed; MQTT and OPC UA telemetry are consumed by service runtime sessions. Only configured endpoints are contacted. Writes require an opcua.write or modbus.write mapping; OPC UA writes additionally require secure+authenticated transport or an explicit local allow_insecure_write flag.",
+      "opcua_runtime": {
+        "bad_values": 0,
+        "connected": false,
+        "last_values": [],
+        "notifications": 0,
+        "polls": 0,
+        "state": "disabled",
+        "subscription_items": 0,
+        "transport": "disabled"
+      },
+      "real": true,
+      "source": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json"
+    },
+    "points_before": {
+      "status": 200,
+      "points": [
+        {
+          "adapter": "modbus",
+          "id": "influent.flow",
+          "kind": "setpoint",
+          "label": "进水流量",
+          "max": 3000.0,
+          "min": 200.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 1000.0,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "aerobic.do",
+          "kind": "setpoint",
+          "label": "好氧 DO 设定",
+          "max": 10.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 2.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "anoxic.recirc",
+          "kind": "setpoint",
+          "label": "内回流比",
+          "max": 5.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "ratio",
+          "value": 2.0,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "aerobic.kla",
+          "kind": "setpoint",
+          "label": "好氧 KLa",
+          "max": 600.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "1/h",
+          "value": 8.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "clarifier.ras",
+          "kind": "setpoint",
+          "label": "RAS 流量",
+          "max": 2000.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 500.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "clarifier.was",
+          "kind": "setpoint",
+          "label": "WAS 流量",
+          "max": 200.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 20.0,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "pac.dose",
+          "kind": "setpoint",
+          "label": "PAC 剂量",
+          "max": 200.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 20.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "reactor.temperature",
+          "kind": "setpoint",
+          "label": "反应器温度",
+          "max": 40.0,
+          "min": 5.0,
+          "quality": "good",
+          "unit": "°C",
+          "value": 20.0,
+          "writable": true
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.cod",
+          "kind": "measurement",
+          "label": "出水 COD",
+          "max": 1000.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 32.5,
+          "writable": false
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.nh4",
+          "kind": "measurement",
+          "label": "出水 NH4-N",
+          "max": 100.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 0.75,
+          "writable": false
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.tp",
+          "kind": "measurement",
+          "label": "出水 TP",
+          "max": 50.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 0.15,
+          "writable": false
+        }
+      ],
+      "registers": {
+        "reactor.temperature": 20.0,
+        "aerobic.kla": 8.0,
+        "aerobic.do": 2.0,
+        "anoxic.recirc": 2.0,
+        "clarifier.ras": 500.0,
+        "clarifier.was": 20.0,
+        "pac.dose": 20.0
+      }
+    },
+    "autolab": {
+      "status": 201,
+      "strategy_id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+      "strategy_status": "accepted",
+      "change": {
+        "do_setpoint": 1.5,
+        "internal_recirc": 2.5,
+        "pac_dose": 20.0,
+        "ras_ratio": 1.0,
+        "was_ratio": 0.02
+      },
+      "accepted": true
+    },
+    "cycle": {
+      "status": 200,
+      "accepted_body": {
+        "created_at": 1798263809,
+        "cycles_completed": 0,
+        "cycles_requested": 1,
+        "degraded": false,
+        "error": null,
+        "id": "4c463d24-4bdb-4032-981d-e33c587f7c21",
+        "mode": "auto",
+        "model": "deterministic-v1",
+        "name": "v0.2.2 real Modbus field E2E",
+        "provider": "local-policy",
+        "request": {
+          "config": null,
+          "cycle_min": 60.0,
+          "cycles": 1,
+          "disturbance_amplitude": 0.08,
+          "dt_min": 1.0,
+          "field_fault": "none",
+          "field_policy": "auto_with_guardrails",
+          "goal": {
+            "aeration_cap": 36000.0,
+            "effluent_limits": {
+              "cod": 50.0,
+              "nh4_n": 5.0,
+              "ss": 10.0,
+              "tn": 15.0,
+              "tp": 0.5
+            },
+            "max_balance_residual_pct": null,
+            "name": "GB18918 一级 A + 曝气负荷上限"
+          },
+          "initial_controls": null,
+          "max_iterations": 0,
+          "mode": "auto",
+          "model": "asm2d",
+          "mpc_enabled": true,
+          "name": "v0.2.2 real Modbus field E2E",
+          "relaxation": 0.0,
+          "sample_every_min": null,
+          "scenario": "normal",
+          "sensor_faults": [],
+          "sludge_days": 30.0,
+          "sludge_dt_days": 0.002,
+          "warmup_min": 1440.0
+        },
+        "status": "running",
+        "summary": null,
+        "updated_at": 1798263809
+      },
+      "body": {
+        "created_at": 1798263809,
+        "cycles_completed": 1,
+        "cycles_requested": 1,
+        "degraded": false,
+        "error": null,
+        "id": "4c463d24-4bdb-4032-981d-e33c587f7c21",
+        "mode": "auto",
+        "model": "deterministic-v1",
+        "name": "v0.2.2 real Modbus field E2E",
+        "provider": "local-policy",
+        "request": {
+          "config": null,
+          "cycle_min": 60.0,
+          "cycles": 1,
+          "disturbance_amplitude": 0.08,
+          "dt_min": 1.0,
+          "field_fault": "none",
+          "field_policy": "auto_with_guardrails",
+          "goal": {
+            "aeration_cap": 36000.0,
+            "effluent_limits": {
+              "cod": 50.0,
+              "nh4_n": 5.0,
+              "ss": 10.0,
+              "tn": 15.0,
+              "tp": 0.5
+            },
+            "max_balance_residual_pct": null,
+            "name": "GB18918 一级 A + 曝气负荷上限"
+          },
+          "initial_controls": null,
+          "max_iterations": 0,
+          "mode": "auto",
+          "model": "asm2d",
+          "mpc_enabled": true,
+          "name": "v0.2.2 real Modbus field E2E",
+          "relaxation": 0.0,
+          "sample_every_min": null,
+          "scenario": "normal",
+          "sensor_faults": [],
+          "sludge_days": 30.0,
+          "sludge_dt_days": 0.002,
+          "warmup_min": 1440.0
+        },
+        "status": "succeeded",
+        "steps": [
+          {
+            "action": null,
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "cycle": 1,
+              "cycle_min": 60.0,
+              "flow_factor": 1.0,
+              "note": "0.0.43 的 observe 使用确定性 ASM2d 数字孪生终态；传感器健康与隐藏状态不确定性由下一步 EKF-ASM1-CSTR 基准守护提供，不是 ASM2d 整厂观测器",
+              "outcome": {
+                "aeration_load": 35978.96605589851,
+                "balance_residual_pct": 43.99401326017438,
+                "bod": 0.8358079412391015,
+                "cod": 31.0627207156595,
+                "cost": 1.0309296176284628,
+                "feasible": true,
+                "nh4_n": 0.056331770515425345,
+                "ss": 1.1719689845549834,
+                "tn": 9.638591818062856,
+                "tp": 0.08620286730876679,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "warmup_min": 1440.0
+            },
+            "id": 1,
+            "reason": "观测：流量系数 1.000，当前控制下曝气负荷 35979，满足目标",
+            "stage": "observe",
+            "status": "ok"
+          },
+          {
+            "action": null,
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "auto_execution_allowed": true,
+              "confidence": 0.847,
+              "confidence_level": "high",
+              "cycle": 1,
+              "data_quality_score": 100.0,
+              "degraded": false,
+              "estimated": {
+                "aeration_load": 35978.96605589851,
+                "balance_residual_pct": 43.99401326017438,
+                "bod": 0.8358079412391015,
+                "cod": 31.0627207156595,
+                "cost": 1.0309296176284628,
+                "feasible": true,
+                "nh4_n": 0.056331770515425345,
+                "ss": 1.1719689845549834,
+                "tn": 9.638591818062856,
+                "tp": 0.08620286730876679,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "faults": [],
+              "faulty_sensors": [],
+              "field_write": false,
+              "guard_window_min": 720.0,
+              "hidden_state_within_threshold": true,
+              "max_hidden_state_error_pct": 16.588990046475885,
+              "method": "EKF-ASM1-CSTR",
+              "safe_strategy": {
+                "auto_execution_allowed": true,
+                "calibration_experiment_request": {
+                  "note": "not requested while the estimate is trusted",
+                  "status": "not_needed",
+                  "suggested_endpoint": "POST /api/v1/calibrations",
+                  "type": "calibration_experiment"
+                },
+                "degraded": false,
+                "diagnostic_requests": [],
+                "field_write": false,
+                "hold_current_controls": false,
+                "reason": "在线通道健康；数据质量 100.0/100；后验不确定度 15.3%，低于 25% 门槛",
+                "recommended_profile": {
+                  "do_setpoint_mg_l": 2.0,
+                  "internal_recirc_ratio": 1.0,
+                  "pac_dose_mg_l": 0.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "simulation_only": true,
+                "strategy": "normal_simulation"
+              },
+              "scenario": "clean",
+              "scope": "ASM1 single-reactor CSTR observer benchmark (12-state EKF; alkalinity held); not a full-plant ASM2d observer and not live plant data",
+              "simulation_only": true,
+              "soft_sensors": {
+                "bod": {
+                  "ci95_high": 437.70823758242295,
+                  "ci95_low": 427.38471978383086,
+                  "key": "bod",
+                  "kind": "soft_sensor",
+                  "label": "BOD5（模型代理）",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 0.6088479709376575,
+                  "std": 2.6335504588245056,
+                  "unit": "mg/L",
+                  "value": 432.5464786831269
+                },
+                "cod": {
+                  "ci95_high": 2310.3018613116465,
+                  "ci95_low": 2263.4132303862925,
+                  "key": "cod",
+                  "kind": "soft_sensor",
+                  "label": "COD",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 0.5230489962898343,
+                  "std": 11.96138544014137,
+                  "unit": "mg/L",
+                  "value": 2286.8575458489695
+                },
+                "do": {
+                  "ci95_high": 7.939831568867316,
+                  "ci95_low": 7.896881949458148,
+                  "key": "do",
+                  "kind": "soft_sensor",
+                  "label": "DO",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                  "relative_std_pct": 0.13836880424571157,
+                  "std": 0.010956535563562953,
+                  "unit": "mg/L",
+                  "value": 7.918356759162732
+                },
+                "nh4_n": {
+                  "ci95_high": 0.03954556064586055,
+                  "ci95_low": 0.021261291726738372,
+                  "key": "nh4_n",
+                  "kind": "soft_sensor",
+                  "label": "NH4-N",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                  "relative_std_pct": 15.341541731255505,
+                  "std": 0.004664354316102596,
+                  "unit": "mg/L",
+                  "value": 0.030403426186299463
+                },
+                "no3_n": {
+                  "ci95_high": 60.275785938378974,
+                  "ci95_low": 58.31694862346531,
+                  "key": "no3_n",
+                  "kind": "soft_sensor",
+                  "label": "NO3-N",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                  "relative_std_pct": 0.842721771292091,
+                  "std": 0.4997033966616509,
+                  "unit": "mg/L",
+                  "value": 59.29636728092214
+                },
+                "ss": {
+                  "ci95_high": 1622.6504246229529,
+                  "ci95_low": 1589.7169105105895,
+                  "key": "ss",
+                  "kind": "soft_sensor",
+                  "label": "SS",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 0.5230663734767383,
+                  "std": 8.40140666131718,
+                  "unit": "mg/L",
+                  "value": 1606.1836675667712
+                },
+                "tn": {
+                  "ci95_high": 258.045056357407,
+                  "ci95_low": 222.0769399609064,
+                  "key": "tn",
+                  "kind": "soft_sensor",
+                  "label": "TN",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 3.822170184839125,
+                  "std": 9.17553989706649,
+                  "unit": "mg/L",
+                  "value": 240.06099815915672
+                },
+                "x_ba": {
+                  "ci95_high": 111.39993080129847,
+                  "ci95_low": 101.08429692787135,
+                  "key": "x_ba",
+                  "kind": "hidden_state",
+                  "label": "自养菌 X_BA",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 2.4769266703215402,
+                  "std": 2.631539253425282,
+                  "unit": "mg/L",
+                  "value": 106.24211386458491
+                },
+                "x_bh": {
+                  "ci95_high": 1058.2999699083623,
+                  "ci95_low": 882.9889379661371,
+                  "key": "x_bh",
+                  "kind": "hidden_state",
+                  "label": "异养菌 X_BH",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 4.607475151655176,
+                  "std": 44.722202026077845,
+                  "unit": "mg/L",
+                  "value": 970.6444539372496
+                },
+                "xs": {
+                  "ci95_high": 819.6534993470818,
+                  "ci95_low": 658.1383975262738,
+                  "key": "xs",
+                  "kind": "hidden_state",
+                  "label": "慢速可降解基质 X_S",
+                  "measured": false,
+                  "method": "EKF-ASM1-CSTR",
+                  "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                  "relative_std_pct": 5.576269863750092,
+                  "std": 41.202832097144885,
+                  "unit": "mg/L",
+                  "value": 738.8959484366778
+                }
+              },
+              "uncertainty_pct": 15.3
+            },
+            "id": 2,
+            "reason": "估计：EKF-ASM1-CSTR 收敛，数据质量 100.0，后验不确定度 15.300%，隐藏状态误差 16.59%%，自动执行门槛通过",
+            "stage": "estimate",
+            "status": "ok"
+          },
+          {
+            "action": null,
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "flow_factor": 1.0,
+              "horizon_min": 1500.0,
+              "predicted": {
+                "aeration_load": 35978.96605589851,
+                "balance_residual_pct": 43.99401326017438,
+                "bod": 0.8358079412391015,
+                "cod": 31.0627207156595,
+                "cost": 1.0309296176284628,
+                "feasible": true,
+                "nh4_n": 0.056331770515425345,
+                "ss": 1.1719689845549834,
+                "tn": 9.638591818062856,
+                "tp": 0.08620286730876679,
+                "violation_magnitude": 0.0,
+                "violations": []
+              }
+            },
+            "id": 3,
+            "reason": "预测：未来 1500 分钟 COD 31.06 / SS 1.17 / NH4-N 0.06 / TN 9.64 / TP 0.086，曝气负荷 35979",
+            "stage": "forecast",
+            "status": "ok"
+          },
+          {
+            "action": {
+              "applied": false,
+              "candidate_index": 12,
+              "confidence": 0.95,
+              "confidence_basis": "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议",
+              "control": null,
+              "expected_effect": {
+                "baseline": {
+                  "aeration_load": 35978.96605589851,
+                  "balance_residual_pct": 43.99401326017438,
+                  "bod": 0.8358079412391015,
+                  "cod": 31.0627207156595,
+                  "cost": 1.0309296176284628,
+                  "feasible": true,
+                  "nh4_n": 0.056331770515425345,
+                  "ss": 1.1719689845549834,
+                  "tn": 9.638591818062856,
+                  "tp": 0.08620286730876679,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "delta": {
+                  "aeration_load": -1345.129062544991,
+                  "bod": -0.051029330030253894,
+                  "cod": -0.2240853037392121,
+                  "nh4_n": 0.00824733197858904,
+                  "ss": 6.214348466926367e-06,
+                  "tn": -1.1411081124712528,
+                  "tp": -0.0017287120647449389
+                },
+                "mpc_preset": null,
+                "multi_control": null,
+                "predicted": {
+                  "aeration_load": 34633.83699335352,
+                  "balance_residual_pct": 44.00111393180592,
+                  "bod": 0.7847786112088476,
+                  "cod": 30.838635411920286,
+                  "cost": 0.9919176986192466,
+                  "feasible": true,
+                  "nh4_n": 0.06457910249401438,
+                  "ss": 1.1719751989034504,
+                  "tn": 8.497483705591604,
+                  "tp": 0.08447415524402185,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "rollback_controls": {
+                  "do_setpoint": 2.0,
+                  "internal_recirc": 2.0,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "strategy": {
+                  "controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "name": "自动实验策略：combo_low_do_high_recirc"
+                },
+                "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
+              },
+              "forecast_window_min": 1500.0,
+              "previous_value": null,
+              "rationale": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc；预测满足全部约束，成本 0.99192",
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "rollback_value": null,
+              "scope": "自动实验策略（已通过情景回归门）",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            },
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "candidates": [
+                {
+                  "control": null,
+                  "index": 0,
+                  "label": "保持当前控制",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 35978.96605589851,
+                    "balance_residual_pct": 43.99401326017438,
+                    "bod": 0.8358079412391015,
+                    "cod": 31.0627207156595,
+                    "cost": 1.0309296176284628,
+                    "feasible": true,
+                    "nh4_n": 0.056331770515425345,
+                    "ss": 1.1719689845549834,
+                    "tn": 9.638591818062856,
+                    "tp": 0.08620286730876679,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": null,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": null
+                },
+                {
+                  "control": "do_setpoint",
+                  "index": 1,
+                  "label": "好氧区 DO 设定 2.000 → 1.500",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 35210.240702857474,
+                    "balance_residual_pct": 43.92172886098521,
+                    "bod": 0.8177163993826462,
+                    "cod": 30.989857961668232,
+                    "cost": 1.0094905272855519,
+                    "feasible": true,
+                    "nh4_n": 0.06238455902577095,
+                    "ss": 1.1720688871680949,
+                    "tn": 9.520143919520782,
+                    "tp": 0.08813831185179194,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": 2.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 1.5
+                },
+                {
+                  "control": "do_setpoint",
+                  "index": 2,
+                  "label": "好氧区 DO 设定 2.000 → 2.500",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 37911.61399764591,
+                    "balance_residual_pct": 43.981635624513856,
+                    "bod": 0.8675719049677559,
+                    "cod": 31.190025106733533,
+                    "cost": 1.0847654448401718,
+                    "feasible": false,
+                    "nh4_n": 0.05479112844918838,
+                    "ss": 1.1719138459529999,
+                    "tn": 9.676440329484638,
+                    "tp": 0.0876056287710658,
+                    "violation_magnitude": 0.05310038882349747,
+                    "violations": [
+                      "曝气负荷 37912 > 36000"
+                    ]
+                  },
+                  "previous_value": 2.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 2.5
+                },
+                {
+                  "control": "internal_recirc",
+                  "index": 3,
+                  "label": "内回流比 2.000 → 1.500",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 35730.315070722965,
+                    "balance_residual_pct": 43.989647564269056,
+                    "bod": 0.8457804777244089,
+                    "cod": 31.128087985781455,
+                    "cost": 1.0259070875429415,
+                    "feasible": true,
+                    "nh4_n": 0.05074112267397343,
+                    "ss": 1.17209092377534,
+                    "tn": 11.039150823318572,
+                    "tp": 0.08652845109023634,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": 2.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 1.5
+                },
+                {
+                  "control": "internal_recirc",
+                  "index": 4,
+                  "label": "内回流比 2.000 → 2.500",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 36380.862756691124,
+                    "balance_residual_pct": 43.968299078348586,
+                    "bod": 0.8311859777476184,
+                    "cod": 31.024784819561578,
+                    "cost": 1.0407402622776187,
+                    "feasible": false,
+                    "nh4_n": 0.0625143269039306,
+                    "ss": 1.1718720074255777,
+                    "tn": 8.590646865334573,
+                    "tp": 0.08707471730728712,
+                    "violation_magnitude": 0.010579521019197879,
+                    "violations": [
+                      "曝气负荷 36381 > 36000"
+                    ]
+                  },
+                  "previous_value": 2.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 2.5
+                },
+                {
+                  "control": "ras_ratio",
+                  "index": 5,
+                  "label": "RAS 回流比 1.000 → 0.800",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 36045.245169540336,
+                    "balance_residual_pct": 43.97570611996579,
+                    "bod": 0.8250967894442944,
+                    "cod": 31.065082117182456,
+                    "cost": 1.033417636849445,
+                    "feasible": false,
+                    "nh4_n": 0.05602199710268118,
+                    "ss": 1.16028231370712,
+                    "tn": 10.154455680637616,
+                    "tp": 0.08577470875719417,
+                    "violation_magnitude": 0.0012568102650093351,
+                    "violations": [
+                      "曝气负荷 36045 > 36000"
+                    ]
+                  },
+                  "previous_value": 1.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 0.8
+                },
+                {
+                  "control": "ras_ratio",
+                  "index": 6,
+                  "label": "RAS 回流比 1.000 → 1.200",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 36415.12334687056,
+                    "balance_residual_pct": 43.988498270704916,
+                    "bod": 0.856525140012979,
+                    "cod": 31.109324637569184,
+                    "cost": 1.0425391164441764,
+                    "feasible": false,
+                    "nh4_n": 0.059818549417294024,
+                    "ss": 1.1820109800162462,
+                    "tn": 9.176989065269854,
+                    "tp": 0.08762396099989812,
+                    "violation_magnitude": 0.011531204079737815,
+                    "violations": [
+                      "曝气负荷 36415 > 36000"
+                    ]
+                  },
+                  "previous_value": 1.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 1.2
+                },
+                {
+                  "control": "was_ratio",
+                  "index": 7,
+                  "label": "WAS 排放比 0.020 → 0.010",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 35664.38998041676,
+                    "balance_residual_pct": 44.04119600819308,
+                    "bod": 0.8416077087857721,
+                    "cod": 31.092435957717115,
+                    "cost": 1.0222687098159384,
+                    "feasible": true,
+                    "nh4_n": 0.053525022157819804,
+                    "ss": 1.1844350756737474,
+                    "tn": 9.689900322540067,
+                    "tp": 0.08577981650226504,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": 0.02,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 0.01
+                },
+                {
+                  "control": "was_ratio",
+                  "index": 8,
+                  "label": "WAS 排放比 0.020 → 0.030",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 35235.098188784425,
+                    "balance_residual_pct": 44.02728969879048,
+                    "bod": 0.8147967683523101,
+                    "cod": 30.972195871824233,
+                    "cost": 1.0100278720470004,
+                    "feasible": true,
+                    "nh4_n": 0.055999763071247995,
+                    "ss": 1.1595519483909054,
+                    "tn": 9.59098225911227,
+                    "tp": 0.08337626222482393,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": 0.02,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 0.03
+                },
+                {
+                  "control": "pac_dose",
+                  "index": 9,
+                  "label": "PAC 投加量 20.000 → 0.000",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 34852.54834456381,
+                    "balance_residual_pct": 44.079305243928545,
+                    "bod": 0.8282508976642748,
+                    "cod": 31.034620215685106,
+                    "cost": 0.9994929184262341,
+                    "feasible": true,
+                    "nh4_n": 0.05437539482912793,
+                    "ss": 1.1715950516263718,
+                    "tn": 9.63490410846301,
+                    "tp": 0.0831275103834219,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": 20.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 0.0
+                },
+                {
+                  "control": "pac_dose",
+                  "index": 10,
+                  "label": "PAC 投加量 20.000 → 40.000",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 36091.34221944891,
+                    "balance_residual_pct": 43.97076480464707,
+                    "bod": 0.8344066381675788,
+                    "cod": 31.05501599367138,
+                    "cost": 1.0340790428907105,
+                    "feasible": false,
+                    "nh4_n": 0.0560936415066322,
+                    "ss": 1.1723417243872511,
+                    "tn": 9.643479201349008,
+                    "tp": 0.08682171280928619,
+                    "violation_magnitude": 0.0025372838735808426,
+                    "violations": [
+                      "曝气负荷 36091 > 36000"
+                    ]
+                  },
+                  "previous_value": 20.0,
+                  "rollback_controls": null,
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": 40.0
+                },
+                {
+                  "control": null,
+                  "index": 11,
+                  "label": "MPC 多变量协同（均衡，首步）",
+                  "mpc_preset": "balanced",
+                  "multi_control": {
+                    "do_setpoint": 1.5000000000103522,
+                    "internal_recirc": 2.4999999999852576,
+                    "pac_dose": 5.000000013181575,
+                    "ras_ratio": 1.1999999999924655,
+                    "was_ratio": 0.010000000002171742
+                  },
+                  "outcome": {
+                    "aeration_load": 35731.32929356045,
+                    "balance_residual_pct": 43.931530210961064,
+                    "bod": 0.8363361387155613,
+                    "cod": 31.019109878275884,
+                    "cost": 1.0223473575913524,
+                    "feasible": true,
+                    "nh4_n": 0.06945227399487808,
+                    "ss": 1.194270059302147,
+                    "tn": 8.180303784767151,
+                    "tp": 0.09024275600643128,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": null,
+                  "rollback_controls": {
+                    "do_setpoint": 2.0,
+                    "internal_recirc": 2.0,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "strategy_controls": null,
+                  "strategy_name": null,
+                  "target_value": null
+                },
+                {
+                  "control": null,
+                  "index": 12,
+                  "label": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc",
+                  "mpc_preset": null,
+                  "multi_control": null,
+                  "outcome": {
+                    "aeration_load": 34633.83699335352,
+                    "balance_residual_pct": 44.00111393180592,
+                    "bod": 0.7847786112088476,
+                    "cod": 30.838635411920286,
+                    "cost": 0.9919176986192466,
+                    "feasible": true,
+                    "nh4_n": 0.06457910249401438,
+                    "ss": 1.1719751989034504,
+                    "tn": 8.497483705591604,
+                    "tp": 0.08447415524402185,
+                    "violation_magnitude": 0.0,
+                    "violations": []
+                  },
+                  "previous_value": null,
+                  "rollback_controls": {
+                    "do_setpoint": 2.0,
+                    "internal_recirc": 2.0,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "strategy_controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "strategy_name": "自动实验策略：combo_low_do_high_recirc",
+                  "target_value": null
+                }
+              ],
+              "degraded": false,
+              "fallback_reason": null,
+              "feasible_indexes": [
+                12,
+                11,
+                9,
+                1,
+                8,
+                7,
+                3,
+                0
+              ],
+              "llm_used": false,
+              "note": "auto 模式：下一阶段先通过护栏，再在仿真内执行",
+              "rejected_candidates": [],
+              "selected_index": 12,
+              "selection_source": "local-policy"
+            },
+            "id": 4,
+            "reason": "规划：13 个候选，8 个可行；自动实验策略：combo_low_do_high_recirc（DO 1.50 · 内回流 2.50 · RAS 1.00 · WAS 0.020 · PAC 20.0）",
+            "stage": "plan",
+            "status": "ok"
+          },
+          {
+            "action": {
+              "applied": false,
+              "candidate_index": 12,
+              "confidence": 0.95,
+              "confidence_basis": "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议",
+              "control": null,
+              "expected_effect": {
+                "baseline": {
+                  "aeration_load": 35978.96605589851,
+                  "balance_residual_pct": 43.99401326017438,
+                  "bod": 0.8358079412391015,
+                  "cod": 31.0627207156595,
+                  "cost": 1.0309296176284628,
+                  "feasible": true,
+                  "nh4_n": 0.056331770515425345,
+                  "ss": 1.1719689845549834,
+                  "tn": 9.638591818062856,
+                  "tp": 0.08620286730876679,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "delta": {
+                  "aeration_load": -1345.129062544991,
+                  "bod": -0.051029330030253894,
+                  "cod": -0.2240853037392121,
+                  "nh4_n": 0.00824733197858904,
+                  "ss": 6.214348466926367e-06,
+                  "tn": -1.1411081124712528,
+                  "tp": -0.0017287120647449389
+                },
+                "mpc_preset": null,
+                "multi_control": null,
+                "predicted": {
+                  "aeration_load": 34633.83699335352,
+                  "balance_residual_pct": 44.00111393180592,
+                  "bod": 0.7847786112088476,
+                  "cod": 30.838635411920286,
+                  "cost": 0.9919176986192466,
+                  "feasible": true,
+                  "nh4_n": 0.06457910249401438,
+                  "ss": 1.1719751989034504,
+                  "tn": 8.497483705591604,
+                  "tp": 0.08447415524402185,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "rollback_controls": {
+                  "do_setpoint": 2.0,
+                  "internal_recirc": 2.0,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "strategy": {
+                  "controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "name": "自动实验策略：combo_low_do_high_recirc"
+                },
+                "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
+              },
+              "forecast_window_min": 1500.0,
+              "previous_value": null,
+              "rationale": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc；预测满足全部约束，成本 0.99192",
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "rollback_value": null,
+              "scope": "自动实验策略（已通过情景回归门）",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            },
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "blocked": null,
+              "estimation_blocked": false,
+              "estimation_guard": null,
+              "executable_candidate_index": 12,
+              "fallback_used": false,
+              "guardrail": {
+                "checks": [
+                  {
+                    "detail": "accepted auto-lab strategy uses only whitelisted control quantities",
+                    "name": "whitelist",
+                    "passed": true
+                  },
+                  {
+                    "detail": "all requested controls exist in the config",
+                    "name": "actuator_presence",
+                    "passed": true
+                  },
+                  {
+                    "detail": "all requested values are finite and within hard bounds",
+                    "name": "hard_range",
+                    "passed": true
+                  },
+                  {
+                    "detail": "all changes are within per-cycle rate limits",
+                    "name": "rate_limit",
+                    "passed": true
+                  },
+                  {
+                    "detail": "control patch applies cleanly",
+                    "name": "config_apply",
+                    "passed": true
+                  },
+                  {
+                    "detail": "simulation request validates against the step/sample budget",
+                    "name": "simulation_budget",
+                    "passed": true
+                  },
+                  {
+                    "detail": "all effluent, aeration and balance constraints pass",
+                    "name": "goal_compliance",
+                    "passed": true
+                  }
+                ],
+                "passed": true
+              },
+              "note": "执行前必须通过控制白名单、硬上下限、单周期速率、配置形状、步数预算、目标可行性与状态估计可信度检查"
+            },
+            "id": 5,
+            "reason": "护栏：候选通过全部硬约束，可进入执行阶段",
+            "stage": "verify",
+            "status": "ok"
+          },
+          {
+            "action": {
+              "applied": true,
+              "candidate_index": 12,
+              "confidence": 0.95,
+              "confidence_basis": "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议",
+              "control": null,
+              "expected_effect": {
+                "baseline": {
+                  "aeration_load": 35978.96605589851,
+                  "balance_residual_pct": 43.99401326017438,
+                  "bod": 0.8358079412391015,
+                  "cod": 31.0627207156595,
+                  "cost": 1.0309296176284628,
+                  "feasible": true,
+                  "nh4_n": 0.056331770515425345,
+                  "ss": 1.1719689845549834,
+                  "tn": 9.638591818062856,
+                  "tp": 0.08620286730876679,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "delta": {
+                  "aeration_load": -1345.129062544991,
+                  "bod": -0.051029330030253894,
+                  "cod": -0.2240853037392121,
+                  "nh4_n": 0.00824733197858904,
+                  "ss": 6.214348466926367e-06,
+                  "tn": -1.1411081124712528,
+                  "tp": -0.0017287120647449389
+                },
+                "mpc_preset": null,
+                "multi_control": null,
+                "predicted": {
+                  "aeration_load": 34633.83699335352,
+                  "balance_residual_pct": 44.00111393180592,
+                  "bod": 0.7847786112088476,
+                  "cod": 30.838635411920286,
+                  "cost": 0.9919176986192466,
+                  "feasible": true,
+                  "nh4_n": 0.06457910249401438,
+                  "ss": 1.1719751989034504,
+                  "tn": 8.497483705591604,
+                  "tp": 0.08447415524402185,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "rollback_controls": {
+                  "do_setpoint": 2.0,
+                  "internal_recirc": 2.0,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "strategy": {
+                  "controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "name": "自动实验策略：combo_low_do_high_recirc"
+                },
+                "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
+              },
+              "forecast_window_min": 1500.0,
+              "previous_value": null,
+              "rationale": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc；预测满足全部约束，成本 0.99192",
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "rollback_value": null,
+              "scope": "自动实验策略（已通过情景回归门）",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            },
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "applied_controls": {
+                "do_setpoint": 1.5,
+                "internal_recirc": 2.5,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "error": null,
+              "estimation_blocked": false,
+              "estimation_guard": null,
+              "executed": true,
+              "field_blocked": false,
+              "field_execution": {
+                "blocked": false,
+                "checks": [
+                  {
+                    "detail": "设备联锁正常",
+                    "name": "device_interlock",
+                    "passed": true
+                  },
+                  {
+                    "detail": "全部控制量均在点表白名单内",
+                    "name": "point_whitelist",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标值均在点位硬上下限与设备联锁范围内",
+                    "name": "hard_interlock_range",
+                    "passed": true
+                  },
+                  {
+                    "detail": "单周期变化均在字段限速内",
+                    "name": "per_cycle_rate_limit",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标点位质量均为 good",
+                    "name": "point_quality",
+                    "passed": true
+                  },
+                  {
+                    "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+                    "name": "pre_simulation_verified",
+                    "passed": true
+                  }
+                ],
+                "commands": [
+                  {
+                    "adapter": "opcua",
+                    "applied_value": 1.5,
+                    "audit_intent_seq": 3,
+                    "audit_seq": 4,
+                    "control": "do_setpoint",
+                    "field_write": {
+                      "applied_value": 1.5,
+                      "protocol": "modbus",
+                      "raw": 15.0,
+                      "register": 10
+                    },
+                    "point_id": "aerobic.do",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 1.5,
+                    "target_point_value": 1.5
+                  },
+                  {
+                    "adapter": "modbus",
+                    "applied_value": 2.5,
+                    "audit_intent_seq": 5,
+                    "audit_seq": 6,
+                    "control": "internal_recirc",
+                    "field_write": {
+                      "applied_value": 2.5,
+                      "protocol": "modbus",
+                      "raw": 25.0,
+                      "register": 11
+                    },
+                    "point_id": "anoxic.recirc",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 2.5,
+                    "target_point_value": 2.5
+                  }
+                ],
+                "elapsed_ms": 2,
+                "emergency_stop": false,
+                "fault_injected": "none",
+                "field_write": true,
+                "gateway": {
+                  "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+                  "simulated": false
+                },
+                "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+                "policy": "auto_with_guardrails",
+                "safe_hold_triggered": false,
+                "status": "applied"
+              },
+              "field_policy": "auto_with_guardrails",
+              "field_status": "applied",
+              "field_write": true,
+              "mode": "auto",
+              "note": "在数字孪生内应用并通过工业网关写入设定点（v0.2.0 安全包络内自动写）",
+              "outcome": {
+                "aeration_load": 34633.83699335352,
+                "balance_residual_pct": 44.00111393180592,
+                "bod": 0.7847786112088476,
+                "cod": 30.838635411920286,
+                "cost": 0.9919176986192466,
+                "feasible": true,
+                "nh4_n": 0.06457910249401438,
+                "ss": 1.1719751989034504,
+                "tn": 8.497483705591604,
+                "tp": 0.08447415524402185,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "rollback_value": null,
+              "simulation_only": false
+            },
+            "id": 6,
+            "reason": "执行：已在仿真内应用 自动实验策略：combo_low_do_high_recirc（DO 1.50 · 内回流 2.50 · RAS 1.00 · WAS 0.020 · PAC 20.0）；现场写入 2 个设定点（安全包络内自动写）",
+            "stage": "execute",
+            "status": "ok"
+          },
+          {
+            "action": {
+              "applied": true,
+              "candidate_index": 12,
+              "confidence": 0.95,
+              "confidence_basis": "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议",
+              "control": null,
+              "expected_effect": {
+                "baseline": {
+                  "aeration_load": 35978.96605589851,
+                  "balance_residual_pct": 43.99401326017438,
+                  "bod": 0.8358079412391015,
+                  "cod": 31.0627207156595,
+                  "cost": 1.0309296176284628,
+                  "feasible": true,
+                  "nh4_n": 0.056331770515425345,
+                  "ss": 1.1719689845549834,
+                  "tn": 9.638591818062856,
+                  "tp": 0.08620286730876679,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "delta": {
+                  "aeration_load": -1345.129062544991,
+                  "bod": -0.051029330030253894,
+                  "cod": -0.2240853037392121,
+                  "nh4_n": 0.00824733197858904,
+                  "ss": 6.214348466926367e-06,
+                  "tn": -1.1411081124712528,
+                  "tp": -0.0017287120647449389
+                },
+                "mpc_preset": null,
+                "multi_control": null,
+                "predicted": {
+                  "aeration_load": 34633.83699335352,
+                  "balance_residual_pct": 44.00111393180592,
+                  "bod": 0.7847786112088476,
+                  "cod": 30.838635411920286,
+                  "cost": 0.9919176986192466,
+                  "feasible": true,
+                  "nh4_n": 0.06457910249401438,
+                  "ss": 1.1719751989034504,
+                  "tn": 8.497483705591604,
+                  "tp": 0.08447415524402185,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "rollback_controls": {
+                  "do_setpoint": 2.0,
+                  "internal_recirc": 2.0,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "strategy": {
+                  "controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "name": "自动实验策略：combo_low_do_high_recirc"
+                },
+                "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
+              },
+              "forecast_window_min": 1500.0,
+              "previous_value": null,
+              "rationale": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc；预测满足全部约束，成本 0.99192",
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "rollback_value": null,
+              "scope": "自动实验策略（已通过情景回归门）",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            },
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "action": "automation.decision",
+              "actor": "local-dev",
+              "audit_hash": "cef0226dc62a8fb13d0c151b41aa2039a0f5109f1b7d61d9dd942a7e2dedb6e0",
+              "audit_seq": 7,
+              "previous_hash": "9cdd3ad671a979b0c8570ab660c4c1db03c6f5b045f1fffb3cd80d6955e90d04"
+            },
+            "id": 7,
+            "reason": "审计：已写入哈希链 seq=7，目标 4c463d24-4bdb-4032-981d-e33c587f7c21",
+            "stage": "audit",
+            "status": "ok"
+          },
+          {
+            "action": {
+              "applied": true,
+              "candidate_index": 12,
+              "confidence": 0.95,
+              "confidence_basis": "确定性 ASM2d 数值滚动 + 硬护栏；0.0.46 MPC 候选另经 24 h 全厂仿真 + 情景树复核，仍为仿真内建议",
+              "control": null,
+              "expected_effect": {
+                "baseline": {
+                  "aeration_load": 35978.96605589851,
+                  "balance_residual_pct": 43.99401326017438,
+                  "bod": 0.8358079412391015,
+                  "cod": 31.0627207156595,
+                  "cost": 1.0309296176284628,
+                  "feasible": true,
+                  "nh4_n": 0.056331770515425345,
+                  "ss": 1.1719689845549834,
+                  "tn": 9.638591818062856,
+                  "tp": 0.08620286730876679,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "delta": {
+                  "aeration_load": -1345.129062544991,
+                  "bod": -0.051029330030253894,
+                  "cod": -0.2240853037392121,
+                  "nh4_n": 0.00824733197858904,
+                  "ss": 6.214348466926367e-06,
+                  "tn": -1.1411081124712528,
+                  "tp": -0.0017287120647449389
+                },
+                "mpc_preset": null,
+                "multi_control": null,
+                "predicted": {
+                  "aeration_load": 34633.83699335352,
+                  "balance_residual_pct": 44.00111393180592,
+                  "bod": 0.7847786112088476,
+                  "cod": 30.838635411920286,
+                  "cost": 0.9919176986192466,
+                  "feasible": true,
+                  "nh4_n": 0.06457910249401438,
+                  "ss": 1.1719751989034504,
+                  "tn": 8.497483705591604,
+                  "tp": 0.08447415524402185,
+                  "violation_magnitude": 0.0,
+                  "violations": []
+                },
+                "rollback_controls": {
+                  "do_setpoint": 2.0,
+                  "internal_recirc": 2.0,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "strategy": {
+                  "controls": {
+                    "do_setpoint": 1.5,
+                    "internal_recirc": 2.5,
+                    "pac_dose": 20.0,
+                    "ras_ratio": 1.0,
+                    "was_ratio": 0.02
+                  },
+                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "name": "自动实验策略：combo_low_do_high_recirc"
+                },
+                "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
+              },
+              "forecast_window_min": 1500.0,
+              "previous_value": null,
+              "rationale": "已通过回归门的自动实验策略：自动实验策略：combo_low_do_high_recirc；预测满足全部约束，成本 0.99192",
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "rollback_value": null,
+              "scope": "自动实验策略（已通过情景回归门）",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            },
+            "created_at": 1798263809,
+            "cycle": 1,
+            "evidence": {
+              "degraded": false,
+              "executed_outcome": {
+                "aeration_load": 34633.83699335352,
+                "balance_residual_pct": 44.00111393180592,
+                "bod": 0.7847786112088476,
+                "cod": 30.838635411920286,
+                "cost": 0.9919176986192466,
+                "feasible": true,
+                "nh4_n": 0.06457910249401438,
+                "ss": 1.1719751989034504,
+                "tn": 8.497483705591604,
+                "tp": 0.08447415524402185,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "field_execution": {
+                "blocked": false,
+                "checks": [
+                  {
+                    "detail": "设备联锁正常",
+                    "name": "device_interlock",
+                    "passed": true
+                  },
+                  {
+                    "detail": "全部控制量均在点表白名单内",
+                    "name": "point_whitelist",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标值均在点位硬上下限与设备联锁范围内",
+                    "name": "hard_interlock_range",
+                    "passed": true
+                  },
+                  {
+                    "detail": "单周期变化均在字段限速内",
+                    "name": "per_cycle_rate_limit",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标点位质量均为 good",
+                    "name": "point_quality",
+                    "passed": true
+                  },
+                  {
+                    "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+                    "name": "pre_simulation_verified",
+                    "passed": true
+                  }
+                ],
+                "commands": [
+                  {
+                    "adapter": "opcua",
+                    "applied_value": 1.5,
+                    "audit_intent_seq": 3,
+                    "audit_seq": 4,
+                    "control": "do_setpoint",
+                    "field_write": {
+                      "applied_value": 1.5,
+                      "protocol": "modbus",
+                      "raw": 15.0,
+                      "register": 10
+                    },
+                    "point_id": "aerobic.do",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 1.5,
+                    "target_point_value": 1.5
+                  },
+                  {
+                    "adapter": "modbus",
+                    "applied_value": 2.5,
+                    "audit_intent_seq": 5,
+                    "audit_seq": 6,
+                    "control": "internal_recirc",
+                    "field_write": {
+                      "applied_value": 2.5,
+                      "protocol": "modbus",
+                      "raw": 25.0,
+                      "register": 11
+                    },
+                    "point_id": "anoxic.recirc",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 2.5,
+                    "target_point_value": 2.5
+                  }
+                ],
+                "elapsed_ms": 2,
+                "emergency_stop": false,
+                "fault_injected": "none",
+                "field_write": true,
+                "gateway": {
+                  "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+                  "simulated": false
+                },
+                "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+                "policy": "auto_with_guardrails",
+                "safe_hold_triggered": false,
+                "status": "applied"
+              },
+              "field_write": true,
+              "guardrail_blocks": 0,
+              "guardrail_fallbacks": 0,
+              "guardrail_passed": true,
+              "llm_used": false,
+              "review": "第 1 周期：自动实验策略：combo_low_do_high_recirc（DO 1.50 · 内回流 2.50 · RAS 1.00 · WAS 0.020 · PAC 20.0）；预测达标；实际执行后达标；闸门通过；来源 local-policy。",
+              "selection_source": "local-policy"
+            },
+            "id": 8,
+            "reason": "第 1 周期：自动实验策略：combo_low_do_high_recirc（DO 1.50 · 内回流 2.50 · RAS 1.00 · WAS 0.020 · PAC 20.0）；预测达标；实际执行后达标；闸门通过；来源 local-policy。",
+            "stage": "review",
+            "status": "ok"
+          }
+        ],
+        "summary": {
+          "aeration_proxy": "Σ(reactor.volume_m3 * reactor.kla_h)，0.0.41 的曝气负荷代理，不是现场电表",
+          "auto_cycles": 1,
+          "control_changes": 1,
+          "cycle_min": 60.0,
+          "cycle_summaries": [
+            {
+              "baseline": {
+                "aeration_load": 35978.96605589851,
+                "balance_residual_pct": 43.99401326017438,
+                "bod": 0.8358079412391015,
+                "cod": 31.0627207156595,
+                "cost": 1.0309296176284628,
+                "feasible": true,
+                "nh4_n": 0.056331770515425345,
+                "ss": 1.1719689845549834,
+                "tn": 9.638591818062856,
+                "tp": 0.08620286730876679,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "control": null,
+              "controls_after": {
+                "do_setpoint": 1.5,
+                "internal_recirc": 2.5,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "cycle": 1,
+              "degraded": false,
+              "estimation_blocked": false,
+              "executed": true,
+              "fallback_reason": null,
+              "field_execution": {
+                "blocked": false,
+                "checks": [
+                  {
+                    "detail": "设备联锁正常",
+                    "name": "device_interlock",
+                    "passed": true
+                  },
+                  {
+                    "detail": "全部控制量均在点表白名单内",
+                    "name": "point_whitelist",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标值均在点位硬上下限与设备联锁范围内",
+                    "name": "hard_interlock_range",
+                    "passed": true
+                  },
+                  {
+                    "detail": "单周期变化均在字段限速内",
+                    "name": "per_cycle_rate_limit",
+                    "passed": true
+                  },
+                  {
+                    "detail": "目标点位质量均为 good",
+                    "name": "point_quality",
+                    "passed": true
+                  },
+                  {
+                    "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+                    "name": "pre_simulation_verified",
+                    "passed": true
+                  }
+                ],
+                "commands": [
+                  {
+                    "adapter": "opcua",
+                    "applied_value": 1.5,
+                    "audit_intent_seq": 3,
+                    "audit_seq": 4,
+                    "control": "do_setpoint",
+                    "field_write": {
+                      "applied_value": 1.5,
+                      "protocol": "modbus",
+                      "raw": 15.0,
+                      "register": 10
+                    },
+                    "point_id": "aerobic.do",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 1.5,
+                    "target_point_value": 1.5
+                  },
+                  {
+                    "adapter": "modbus",
+                    "applied_value": 2.5,
+                    "audit_intent_seq": 5,
+                    "audit_seq": 6,
+                    "control": "internal_recirc",
+                    "field_write": {
+                      "applied_value": 2.5,
+                      "protocol": "modbus",
+                      "raw": 25.0,
+                      "register": 11
+                    },
+                    "point_id": "anoxic.recirc",
+                    "previous_control": 2.0,
+                    "previous_point_value": 2.0,
+                    "scale": 1.0,
+                    "status": "applied",
+                    "target_control": 2.5,
+                    "target_point_value": 2.5
+                  }
+                ],
+                "elapsed_ms": 2,
+                "emergency_stop": false,
+                "fault_injected": "none",
+                "field_write": true,
+                "gateway": {
+                  "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+                  "simulated": false
+                },
+                "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+                "policy": "auto_with_guardrails",
+                "safe_hold_triggered": false,
+                "status": "applied"
+              },
+              "field_write": true,
+              "flow_factor": 1.0,
+              "guardrail_fallbacks": 0,
+              "guardrail_passed": true,
+              "llm_used": false,
+              "mpc_preset": null,
+              "multi_control": null,
+              "outcome": {
+                "aeration_load": 34633.83699335352,
+                "balance_residual_pct": 44.00111393180592,
+                "bod": 0.7847786112088476,
+                "cod": 30.838635411920286,
+                "cost": 0.9919176986192466,
+                "feasible": true,
+                "nh4_n": 0.06457910249401438,
+                "ss": 1.1719751989034504,
+                "tn": 8.497483705591604,
+                "tp": 0.08447415524402185,
+                "violation_magnitude": 0.0,
+                "violations": []
+              },
+              "previous_value": null,
+              "rollback_controls": {
+                "do_setpoint": 2.0,
+                "internal_recirc": 2.0,
+                "pac_dose": 20.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "selected_index": 12,
+              "selection_source": "local-policy",
+              "strategy": {
+                "controls": {
+                  "do_setpoint": 1.5,
+                  "internal_recirc": 2.5,
+                  "pac_dose": 20.0,
+                  "ras_ratio": 1.0,
+                  "was_ratio": 0.02
+                },
+                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "name": "自动实验策略：combo_low_do_high_recirc"
+              },
+              "target_value": null
+            }
+          ],
+          "cycles_completed": 1,
+          "cycles_requested": 1,
+          "degraded": false,
+          "estimation_blocks": 0,
+          "estimation_guard": {
+            "auto_execution_allowed": true,
+            "confidence": 0.847,
+            "confidence_level": "high",
+            "data_quality_score": 100.0,
+            "degraded": false,
+            "faults": [],
+            "faulty_sensors": [],
+            "field_write": false,
+            "hidden_state_within_threshold": true,
+            "max_hidden_state_error_pct": 16.588990046475885,
+            "method": "EKF-ASM1-CSTR",
+            "safe_strategy": {
+              "auto_execution_allowed": true,
+              "calibration_experiment_request": {
+                "note": "not requested while the estimate is trusted",
+                "status": "not_needed",
+                "suggested_endpoint": "POST /api/v1/calibrations",
+                "type": "calibration_experiment"
+              },
+              "degraded": false,
+              "diagnostic_requests": [],
+              "field_write": false,
+              "hold_current_controls": false,
+              "reason": "在线通道健康；数据质量 100.0/100；后验不确定度 15.3%，低于 25% 门槛",
+              "recommended_profile": {
+                "do_setpoint_mg_l": 2.0,
+                "internal_recirc_ratio": 1.0,
+                "pac_dose_mg_l": 0.0,
+                "ras_ratio": 1.0,
+                "was_ratio": 0.02
+              },
+              "simulation_only": true,
+              "strategy": "normal_simulation"
+            },
+            "scenario": "clean",
+            "scope": "ASM1 single-reactor CSTR observer benchmark (12-state EKF; alkalinity held); not a full-plant ASM2d observer and not live plant data",
+            "simulation_only": true,
+            "soft_sensors": {
+              "bod": {
+                "ci95_high": 437.70823758242295,
+                "ci95_low": 427.38471978383086,
+                "key": "bod",
+                "kind": "soft_sensor",
+                "label": "BOD5（模型代理）",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 0.6088479709376575,
+                "std": 2.6335504588245056,
+                "unit": "mg/L",
+                "value": 432.5464786831269
+              },
+              "cod": {
+                "ci95_high": 2310.3018613116465,
+                "ci95_low": 2263.4132303862925,
+                "key": "cod",
+                "kind": "soft_sensor",
+                "label": "COD",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 0.5230489962898343,
+                "std": 11.96138544014137,
+                "unit": "mg/L",
+                "value": 2286.8575458489695
+              },
+              "do": {
+                "ci95_high": 7.939831568867316,
+                "ci95_low": 7.896881949458148,
+                "key": "do",
+                "kind": "soft_sensor",
+                "label": "DO",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                "relative_std_pct": 0.13836880424571157,
+                "std": 0.010956535563562953,
+                "unit": "mg/L",
+                "value": 7.918356759162732
+              },
+              "nh4_n": {
+                "ci95_high": 0.03954556064586055,
+                "ci95_low": 0.021261291726738372,
+                "key": "nh4_n",
+                "kind": "soft_sensor",
+                "label": "NH4-N",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                "relative_std_pct": 15.341541731255505,
+                "std": 0.004664354316102596,
+                "unit": "mg/L",
+                "value": 0.030403426186299463
+              },
+              "no3_n": {
+                "ci95_high": 60.275785938378974,
+                "ci95_low": 58.31694862346531,
+                "key": "no3_n",
+                "kind": "soft_sensor",
+                "label": "NO3-N",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "模型状态估计值；虽有对应在线仪表，仍以滤波融合结果给出，不是实验室实测",
+                "relative_std_pct": 0.842721771292091,
+                "std": 0.4997033966616509,
+                "unit": "mg/L",
+                "value": 59.29636728092214
+              },
+              "ss": {
+                "ci95_high": 1622.6504246229529,
+                "ci95_low": 1589.7169105105895,
+                "key": "ss",
+                "kind": "soft_sensor",
+                "label": "SS",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 0.5230663734767383,
+                "std": 8.40140666131718,
+                "unit": "mg/L",
+                "value": 1606.1836675667712
+              },
+              "tn": {
+                "ci95_high": 258.045056357407,
+                "ci95_low": 222.0769399609064,
+                "key": "tn",
+                "kind": "soft_sensor",
+                "label": "TN",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 3.822170184839125,
+                "std": 9.17553989706649,
+                "unit": "mg/L",
+                "value": 240.06099815915672
+              },
+              "x_ba": {
+                "ci95_high": 111.39993080129847,
+                "ci95_low": 101.08429692787135,
+                "key": "x_ba",
+                "kind": "hidden_state",
+                "label": "自养菌 X_BA",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 2.4769266703215402,
+                "std": 2.631539253425282,
+                "unit": "mg/L",
+                "value": 106.24211386458491
+              },
+              "x_bh": {
+                "ci95_high": 1058.2999699083623,
+                "ci95_low": 882.9889379661371,
+                "key": "x_bh",
+                "kind": "hidden_state",
+                "label": "异养菌 X_BH",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 4.607475151655176,
+                "std": 44.722202026077845,
+                "unit": "mg/L",
+                "value": 970.6444539372496
+              },
+              "xs": {
+                "ci95_high": 819.6534993470818,
+                "ci95_low": 658.1383975262738,
+                "key": "xs",
+                "kind": "hidden_state",
+                "label": "慢速可降解基质 X_S",
+                "measured": false,
+                "method": "EKF-ASM1-CSTR",
+                "note": "由在线仪表经 EKF 估计的软测量，不是实验室实测",
+                "relative_std_pct": 5.576269863750092,
+                "std": 41.202832097144885,
+                "unit": "mg/L",
+                "value": 738.8959484366778
+              }
+            },
+            "uncertainty_pct": 15.3
+          },
+          "executed_actions": 1,
+          "fallback_cycles": 0,
+          "fallback_reason": null,
+          "field_execution": {
+            "blocked_cycles": 0,
+            "effective_policy": "auto_with_guardrails",
+            "fault_injected": "none",
+            "gateway_configured": true,
+            "gateway_note": "真实网关配置已加载；写入受点白名单/联锁/限速/两阶段审计/回滚约束",
+            "gateway_real_configured": true,
+            "note": "两阶段写审计：industrial.write.intent / industrial.write / industrial.write.failed / field.write.blocked / field.write.dry_run / field.write.pending_confirmation / field.write.safe_hold；reason 含 policy/dc/cycle/model/strategy/evidence 摘要",
+            "pending_confirmations": [],
+            "request_override": "auto_with_guardrails",
+            "rollback_cycles": 0,
+            "runtime_emergency_stop_at_start": false,
+            "runtime_policy": "simulation",
+            "safe_hold_latched": false,
+            "safe_hold_triggers": 0,
+            "write_cycles": 1,
+            "writes_applied": 2
+          },
+          "field_write": true,
+          "final_controls": {
+            "do_setpoint": 1.5,
+            "internal_recirc": 2.5,
+            "pac_dose": 20.0,
+            "ras_ratio": 1.0,
+            "was_ratio": 0.02
+          },
+          "final_outcome": {
+            "aeration_load": 34633.83699335352,
+            "balance_residual_pct": 44.00111393180592,
+            "bod": 0.7847786112088476,
+            "cod": 30.838635411920286,
+            "cost": 0.9919176986192466,
+            "feasible": true,
+            "nh4_n": 0.06457910249401438,
+            "ss": 1.1719751989034504,
+            "tn": 8.497483705591604,
+            "tp": 0.08447415524402185,
+            "violation_magnitude": 0.0,
+            "violations": []
+          },
+          "goal": {
+            "aeration_cap": 36000.0,
+            "effluent_limits": {
+              "cod": 50.0,
+              "nh4_n": 5.0,
+              "ss": 10.0,
+              "tn": 15.0,
+              "tp": 0.5
+            },
+            "max_balance_residual_pct": null,
+            "name": "GB18918 一级 A + 曝气负荷上限"
+          },
+          "guardrail_blocks": 0,
+          "guardrail_fallbacks": 0,
+          "horizon_min": 1500.0,
+          "initial_controls": {
+            "do_setpoint": 2.0,
+            "internal_recirc": 2.0,
+            "pac_dose": 20.0,
+            "ras_ratio": 1.0,
+            "was_ratio": 0.02
+          },
+          "llm_configured": false,
+          "llm_cycles": 0,
+          "mode": "auto",
+          "model": "deterministic-v1",
+          "mpc_candidates_generated": 1,
+          "mpc_enabled": true,
+          "mpc_executed": 0,
+          "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC；v0.2.1 增加人工确认持久化与独立心跳 dead-man 看门狗；24 h soak 在 v0.3.0）。",
+          "provider": "local-policy",
+          "scenario": "normal",
+          "sensor_faults_requested": [],
+          "simulation_only": false,
+          "strategy_adopted": {
+            "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+            "name": "自动实验策略：combo_low_do_high_recirc"
+          },
+          "strategy_candidates_generated": 1,
+          "strategy_executed": 1,
+          "warmup_min": 1440.0,
+          "zero_violation_execution": true
+        },
+        "updated_at": 1798263809
+      }
+    },
+    "field_execution": {
+      "blocked_cycles": 0,
+      "effective_policy": "auto_with_guardrails",
+      "fault_injected": "none",
+      "gateway_configured": true,
+      "gateway_note": "真实网关配置已加载；写入受点白名单/联锁/限速/两阶段审计/回滚约束",
+      "gateway_real_configured": true,
+      "note": "两阶段写审计：industrial.write.intent / industrial.write / industrial.write.failed / field.write.blocked / field.write.dry_run / field.write.pending_confirmation / field.write.safe_hold；reason 含 policy/dc/cycle/model/strategy/evidence 摘要",
+      "pending_confirmations": [],
+      "request_override": "auto_with_guardrails",
+      "rollback_cycles": 0,
+      "runtime_emergency_stop_at_start": false,
+      "runtime_policy": "simulation",
+      "safe_hold_latched": false,
+      "safe_hold_triggers": 0,
+      "write_cycles": 1,
+      "writes_applied": 2
+    },
+    "field_execution_steps": [
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      },
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      },
+      {
+        "blocked_cycles": 0,
+        "effective_policy": "auto_with_guardrails",
+        "fault_injected": "none",
+        "gateway_configured": true,
+        "gateway_note": "真实网关配置已加载；写入受点白名单/联锁/限速/两阶段审计/回滚约束",
+        "gateway_real_configured": true,
+        "note": "两阶段写审计：industrial.write.intent / industrial.write / industrial.write.failed / field.write.blocked / field.write.dry_run / field.write.pending_confirmation / field.write.safe_hold；reason 含 policy/dc/cycle/model/strategy/evidence 摘要",
+        "pending_confirmations": [],
+        "request_override": "auto_with_guardrails",
+        "rollback_cycles": 0,
+        "runtime_emergency_stop_at_start": false,
+        "runtime_policy": "simulation",
+        "safe_hold_latched": false,
+        "safe_hold_triggers": 0,
+        "write_cycles": 1,
+        "writes_applied": 2
+      },
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      }
+    ],
+    "applied_field_executions": [
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      },
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      },
+      {
+        "blocked": false,
+        "checks": [
+          {
+            "detail": "设备联锁正常",
+            "name": "device_interlock",
+            "passed": true
+          },
+          {
+            "detail": "全部控制量均在点表白名单内",
+            "name": "point_whitelist",
+            "passed": true
+          },
+          {
+            "detail": "目标值均在点位硬上下限与设备联锁范围内",
+            "name": "hard_interlock_range",
+            "passed": true
+          },
+          {
+            "detail": "单周期变化均在字段限速内",
+            "name": "per_cycle_rate_limit",
+            "passed": true
+          },
+          {
+            "detail": "目标点位质量均为 good",
+            "name": "point_quality",
+            "passed": true
+          },
+          {
+            "detail": "前置 ASM2d 全厂仿真可行；成本变化 -3.78%",
+            "name": "pre_simulation_verified",
+            "passed": true
+          }
+        ],
+        "commands": [
+          {
+            "adapter": "opcua",
+            "applied_value": 1.5,
+            "audit_intent_seq": 3,
+            "audit_seq": 4,
+            "control": "do_setpoint",
+            "field_write": {
+              "applied_value": 1.5,
+              "protocol": "modbus",
+              "raw": 15.0,
+              "register": 10
+            },
+            "point_id": "aerobic.do",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 1.5,
+            "target_point_value": 1.5
+          },
+          {
+            "adapter": "modbus",
+            "applied_value": 2.5,
+            "audit_intent_seq": 5,
+            "audit_seq": 6,
+            "control": "internal_recirc",
+            "field_write": {
+              "applied_value": 2.5,
+              "protocol": "modbus",
+              "raw": 25.0,
+              "register": 11
+            },
+            "point_id": "anoxic.recirc",
+            "previous_control": 2.0,
+            "previous_point_value": 2.0,
+            "scale": 1.0,
+            "status": "applied",
+            "target_control": 2.5,
+            "target_point_value": 2.5
+          }
+        ],
+        "elapsed_ms": 2,
+        "emergency_stop": false,
+        "fault_injected": "none",
+        "field_write": true,
+        "gateway": {
+          "note": "真实网关配置已加载；写入仍受点白名单、联锁、限速、两阶段审计与回滚约束",
+          "simulated": false
+        },
+        "note": "现场写入 2 个设定点（真实网关配置）；两阶段写审计带 decision_cycle_id/model/strategy/evidence",
+        "policy": "auto_with_guardrails",
+        "safe_hold_triggered": false,
+        "status": "applied"
+      }
+    ],
+    "real_gateway_proven": true,
+    "ai_cycle_modbus_writes": [
+      {
+        "register": 10,
+        "raw": 15,
+        "value": 1.5,
+        "at_unix": 1798263809
+      },
+      {
+        "register": 11,
+        "raw": 25,
+        "value": 2.5,
+        "at_unix": 1798263809
+      }
+    ],
+    "mapping_drill": [
+      {
+        "point_id": "aerobic.do",
+        "target": 1.2,
+        "status": 201,
+        "applied_value": 1.2000000000000002,
+        "response_keys": [
+          "applied_value",
+          "audit",
+          "audit_intent",
+          "field_write",
+          "point",
+          "previous_value",
+          "requested_value"
+        ]
+      },
+      {
+        "point_id": "anoxic.recirc",
+        "target": 2.4,
+        "status": 201,
+        "applied_value": 2.4000000000000004,
+        "response_keys": [
+          "applied_value",
+          "audit",
+          "audit_intent",
+          "field_write",
+          "point",
+          "previous_value",
+          "requested_value"
+        ]
+      },
+      {
+        "point_id": "clarifier.ras",
+        "target": 600.0,
+        "status": 201,
+        "applied_value": 600.0,
+        "response_keys": [
+          "applied_value",
+          "audit",
+          "audit_intent",
+          "field_write",
+          "point",
+          "previous_value",
+          "requested_value"
+        ]
+      },
+      {
+        "point_id": "clarifier.was",
+        "target": 10.0,
+        "status": 201,
+        "applied_value": 10.0,
+        "response_keys": [
+          "applied_value",
+          "audit",
+          "audit_intent",
+          "field_write",
+          "point",
+          "previous_value",
+          "requested_value"
+        ]
+      },
+      {
+        "point_id": "pac.dose",
+        "target": 5.0,
+        "status": 201,
+        "applied_value": 5.0,
+        "response_keys": [
+          "applied_value",
+          "audit",
+          "audit_intent",
+          "field_write",
+          "point",
+          "previous_value",
+          "requested_value"
+        ]
+      }
+    ],
+    "modbus_writes": [
+      {
+        "register": 10,
+        "raw": 15,
+        "value": 1.5,
+        "at_unix": 1798263809
+      },
+      {
+        "register": 11,
+        "raw": 25,
+        "value": 2.5,
+        "at_unix": 1798263809
+      },
+      {
+        "register": 10,
+        "raw": 12,
+        "value": 1.2,
+        "at_unix": 1798263810
+      },
+      {
+        "register": 11,
+        "raw": 24,
+        "value": 2.4,
+        "at_unix": 1798263810
+      },
+      {
+        "register": 12,
+        "raw": 6000,
+        "value": 600.0,
+        "at_unix": 1798263810
+      },
+      {
+        "register": 13,
+        "raw": 100,
+        "value": 10.0,
+        "at_unix": 1798263810
+      },
+      {
+        "register": 14,
+        "raw": 50,
+        "value": 5.0,
+        "at_unix": 1798263810
+      }
+    ],
+    "registers_after": {
+      "reactor.temperature": 20.0,
+      "aerobic.kla": 8.0,
+      "aerobic.do": 1.2,
+      "anoxic.recirc": 2.4,
+      "clarifier.ras": 600.0,
+      "clarifier.was": 10.0,
+      "pac.dose": 5.0
+    },
+    "targets_after": {
+      "aerobic.do": 1.2,
+      "anoxic.recirc": 2.4,
+      "clarifier.ras": 600.0,
+      "clarifier.was": 10.0,
+      "pac.dose": 5.0
+    },
+    "points_after": {
+      "status": 200,
+      "points": [
+        {
+          "adapter": "modbus",
+          "id": "influent.flow",
+          "kind": "setpoint",
+          "label": "进水流量",
+          "max": 3000.0,
+          "min": 200.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 1000.0,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "aerobic.do",
+          "kind": "setpoint",
+          "label": "好氧 DO 设定",
+          "max": 10.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 1.2000000000000002,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "anoxic.recirc",
+          "kind": "setpoint",
+          "label": "内回流比",
+          "max": 5.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "ratio",
+          "value": 2.4000000000000004,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "aerobic.kla",
+          "kind": "setpoint",
+          "label": "好氧 KLa",
+          "max": 600.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "1/h",
+          "value": 8.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "clarifier.ras",
+          "kind": "setpoint",
+          "label": "RAS 流量",
+          "max": 2000.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 600.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "clarifier.was",
+          "kind": "setpoint",
+          "label": "WAS 流量",
+          "max": 200.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "m³/h",
+          "value": 10.0,
+          "writable": true
+        },
+        {
+          "adapter": "opcua",
+          "id": "pac.dose",
+          "kind": "setpoint",
+          "label": "PAC 剂量",
+          "max": 200.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 5.0,
+          "writable": true
+        },
+        {
+          "adapter": "modbus",
+          "id": "reactor.temperature",
+          "kind": "setpoint",
+          "label": "反应器温度",
+          "max": 40.0,
+          "min": 5.0,
+          "quality": "good",
+          "unit": "°C",
+          "value": 20.0,
+          "writable": true
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.cod",
+          "kind": "measurement",
+          "label": "出水 COD",
+          "max": 1000.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 32.5,
+          "writable": false
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.nh4",
+          "kind": "measurement",
+          "label": "出水 NH4-N",
+          "max": 100.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 0.75,
+          "writable": false
+        },
+        {
+          "adapter": "mqtt",
+          "id": "effluent.tp",
+          "kind": "measurement",
+          "label": "出水 TP",
+          "max": 50.0,
+          "min": 0.0,
+          "quality": "good",
+          "unit": "mg/L",
+          "value": 0.15,
+          "writable": false
+        }
+      ]
+    },
+    "write_audit_count": 14,
+    "write_audit_actions": [
+      {
+        "seq": 17,
+        "action": "industrial.write",
+        "target": "pac.dose",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 16,
+        "action": "industrial.write.intent",
+        "target": "pac.dose",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 15,
+        "action": "industrial.write",
+        "target": "clarifier.was",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 14,
+        "action": "industrial.write.intent",
+        "target": "clarifier.was",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 13,
+        "action": "industrial.write",
+        "target": "clarifier.ras",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 12,
+        "action": "industrial.write.intent",
+        "target": "clarifier.ras",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 11,
+        "action": "industrial.write",
+        "target": "anoxic.recirc",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 10,
+        "action": "industrial.write.intent",
+        "target": "anoxic.recirc",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 9,
+        "action": "industrial.write",
+        "target": "aerobic.do",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 8,
+        "action": "industrial.write.intent",
+        "target": "aerobic.do",
+        "reason": "v0.2.2 Modbus FC06 five-point mapping drill; client_id=v0.2.2-modbus-mapping-drill"
+      },
+      {
+        "seq": 6,
+        "action": "industrial.write",
+        "target": "anoxic.recirc",
+        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
+      },
+      {
+        "seq": 5,
+        "action": "industrial.write.intent",
+        "target": "anoxic.recirc",
+        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
+      },
+      {
+        "seq": 4,
+        "action": "industrial.write",
+        "target": "aerobic.do",
+        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
+      },
+      {
+        "seq": 3,
+        "action": "industrial.write.intent",
+        "target": "aerobic.do",
+        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
+      }
+    ],
+    "exit_code": -15,
+    "peer_requests_served": 21,
+    "v2_log_tail": ""
+  }
+}

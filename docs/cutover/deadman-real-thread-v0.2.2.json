@@ -1,0 +1,171 @@
+{
+  "schema": "aquapilot.field.deadman_real_thread.v1",
+  "generated_at": "2026-12-26T05:43:32Z",
+  "passed": true,
+  "note": "Real server process + independent background watchdog thread + wall-clock timeout: policy auto_with_guardrails, stale armed heartbeat seeded directly in SQLite to simulate a hung AI loop, 2 s timeout / 1 s poll; emergency stop must latch and audit.",
+  "checks": {
+    "health": {
+      "status": 200,
+      "body": {
+        "auth": {
+          "enabled": false,
+          "mode": "local-dev"
+        },
+        "authRequired": false,
+        "lastTickMs": 0.0,
+        "ok": true,
+        "paused": false,
+        "persistence": "sqlite",
+        "queue": {
+          "active": 0,
+          "capacity": 4,
+          "error": null
+        },
+        "simulationMinutes": 0,
+        "status": "ok",
+        "tickErrors": 0,
+        "uptimeSeconds": 0,
+        "uptime_seconds": 0.007964284,
+        "version": "0.2.2",
+        "watchdog": {
+          "checked_at": 1798263812,
+          "fresh": true,
+          "healthy": true,
+          "oldest_running_seconds": null,
+          "stale_after_seconds": 300
+        }
+      }
+    },
+    "set_policy": {
+      "status": 200,
+      "policy": "auto_with_guardrails",
+      "audit_seq": 1
+    },
+    "seeded_heartbeat": {
+      "armed": true,
+      "decision_cycle_id": "dc-deadman-real-thread-e2e",
+      "last_beat_at": 1798263782,
+      "timeout_seconds": 2,
+      "seeded_at_unix": 1798263812,
+      "age_at_seed_seconds": 30
+    },
+    "field_state": {
+      "status": 200,
+      "body": {
+        "actor": "field-watchdog",
+        "allowed_policies": [
+          {
+            "label": "仿真内（不写现场）",
+            "value": "simulation"
+          },
+          {
+            "label": "只读检查",
+            "value": "read_only"
+          },
+          {
+            "label": "影子模式 dry-run",
+            "value": "dry_run"
+          },
+          {
+            "label": "安全包络内自动写",
+            "value": "auto_with_guardrails"
+          },
+          {
+            "label": "人工确认",
+            "value": "manual_confirm"
+          }
+        ],
+        "deadman": {
+          "age_seconds": 0,
+          "armed": false,
+          "decision_cycle_id": "dc-deadman-real-thread-e2e",
+          "last_beat_at": 1798263813,
+          "note": "独立心跳看门狗：仅在安全包络内自动写周期 armed；超过 timeout_seconds 未更新会由独立线程锁存急停并写 field.emergency_stop 审计",
+          "stale": false,
+          "timeout_seconds": 2
+        },
+        "emergency_stop": true,
+        "gateway": {
+          "note": "模拟适配网关（未接现场）：只更新服务内点镜像并写审计链，不连接真实 PLC",
+          "real_configured": false,
+          "simulated": true
+        },
+        "mappings": [
+          {
+            "control": "do_setpoint",
+            "interlock_max": 5.0,
+            "interlock_min": 0.5,
+            "max_delta": 1.0,
+            "point_id": "aerobic.do",
+            "scale": 1.0
+          },
+          {
+            "control": "internal_recirc",
+            "interlock_max": 5.0,
+            "interlock_min": 0.5,
+            "max_delta": 1.0,
+            "point_id": "anoxic.recirc",
+            "scale": 1.0
+          },
+          {
+            "control": "ras_ratio",
+            "interlock_max": 2000.0,
+            "interlock_min": 100.0,
+            "max_delta": 250.0,
+            "point_id": "clarifier.ras",
+            "scale": 500.0
+          },
+          {
+            "control": "was_ratio",
+            "interlock_max": 200.0,
+            "interlock_min": 0.0,
+            "max_delta": 50.0,
+            "point_id": "clarifier.was",
+            "scale": 1000.0
+          },
+          {
+            "control": "pac_dose",
+            "interlock_max": 150.0,
+            "interlock_min": 0.0,
+            "max_delta": 40.0,
+            "point_id": "pac.dose",
+            "scale": 1.0
+          }
+        ],
+        "policy": "auto_with_guardrails",
+        "reason": "deadman_watchdog_stale_heartbeat; dc=dc-deadman-real-thread-e2e age_seconds=31 timeout_seconds=2 last_beat_at=1798263782 policy=auto_with_guardrails action=emergency_stop_latched",
+        "updated_at": 1798263813
+      }
+    },
+    "latch_observed": true,
+    "latch_observed_after_seconds": 1.01,
+    "heartbeat_after": {
+      "armed": 0,
+      "decision_cycle_id": "dc-deadman-real-thread-e2e",
+      "last_beat_at": 1798263813,
+      "timeout_seconds": 2,
+      "updated_at": 1798263813
+    },
+    "audit_records": [
+      {
+        "seq": 2,
+        "action": "field.emergency_stop",
+        "actor": "field-watchdog",
+        "target": "field-safety",
+        "reason": "deadman_watchdog_stale_heartbeat; dc=dc-deadman-real-thread-e2e age_seconds=31 timeout_seconds=2 last_beat_at=1798263782 policy=auto_with_guardrails action=emergency_stop_latched",
+        "created_at": 1798263813
+      },
+      {
+        "seq": 1,
+        "action": "field.policy_changed",
+        "actor": "local-dev",
+        "target": "field-safety",
+        "reason": "policy=auto_with_guardrails previous_policy=simulation emergency_stop=false previous_emergency_stop=false reason=v0.2.2 real dead-man thread E2E",
+        "created_at": 1798263812
+      }
+    ],
+    "watchdog_emergency_audit_found": true,
+    "exit_code": -15,
+    "v2_log_tail": ""
+  }
+}

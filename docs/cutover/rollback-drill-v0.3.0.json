@@ -1,0 +1,106 @@
+{
+  "schema": "aquapilot.cutover.rollback_drill.v1",
+  "generated_at": "2026-12-26T05:43:23Z",
+  "passed": true,
+  "old_health_ok": true,
+  "v2_stop_verified": true,
+  "old_data_untouched": true,
+  "checks": {
+    "old_data_hashes_before": {
+      "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+      "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+      "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+    },
+    "old_server": {
+      "binary": "dist/server/index.mjs",
+      "port": 5185,
+      "isolated_data_copy": "/tmp/aquapilot-rollback-drill-ti65zs4i/old-data",
+      "health_status": 200,
+      "health": {
+        "ok": true,
+        "authRequired": false,
+        "uptimeSeconds": 4
+      },
+      "snapshot_status": 200,
+      "snapshot_keys": [
+        "activeAlarms",
+        "alarmAttribution",
+        "alarms",
+        "assets",
+        "benchmark",
+        "clarifier",
+        "controlLayer",
+        "controls",
+        "cost",
+        "effluent",
+        "energy",
+        "fmRatio",
+        "forecast",
+        "forecastBand",
+        "health",
+        "hydraulics",
+        "influent",
+        "instruments",
+        "limits",
+        "margins",
+        "modelMode",
+        "paused",
+        "plant",
+        "reactorCount",
+        "recommendation",
+        "scenario",
+        "score",
+        "scorecard",
+        "simulatedAt",
+        "speed",
+        "srtDays",
+        "stormStorageM3",
+        "tanks",
+        "timeMin",
+        "totals",
+        "trends"
+      ],
+      "topology_status": 200,
+      "topology_keys": [
+        "issues",
+        "readiness",
+        "revision",
+        "solved",
+        "topology"
+      ]
+    },
+    "old_exit_code": 0,
+    "old_log_tail": "(node:3674) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+    "v2_rounds": [
+      {
+        "round": 1,
+        "health_status": 200,
+        "version": "0.2.2",
+        "openapi_status": 200,
+        "openapi_version": "3.1.0",
+        "exit_code": -15,
+        "port_closed_after_stop": true
+      },
+      {
+        "round": 2,
+        "health_status": 200,
+        "version": "0.2.2",
+        "openapi_status": 200,
+        "openapi_version": "3.1.0",
+        "exit_code": -15,
+        "port_closed_after_stop": true
+      }
+    ],
+    "v2_db_exists": true,
+    "v2_log_tail": "",
+    "old_data_hashes_after": {
+      "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+      "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+      "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+    }
+  },
+  "notes": [
+    "Rollback drill executed on loopback: old TS server ran against an isolated copy of retained data, V2 ran on its own SQLite with stop/restart verification, and the retained old data hashes stayed byte-for-byte unchanged.",
+    "A passing rollback drill proves reversibility only; Cutover remains NO-GO until the other independent gates (BSM2, BOD5, 30 d COD/SS/TP, 24 h soak) also pass."
+  ]
+}

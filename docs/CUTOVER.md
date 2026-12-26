@@ -149,10 +149,10 @@
 
 同时满足以下条件才可把 `cutover_approved` 改为 true：
 
-1. `docs/soak-24h-summary.json` 存在且 `completed_24h=true`、`request_failure=0`、`health_failure=0`；
-2. ASM2d 六项出水（含可用 BOD5 证据，不得用 COD 代替）+ 反应器库存 + COD/N/P 三本账在同一拓扑/进水/初始条件下 30 天对照通过；0.0.21 只完成库存与三本账，出水与 BOD 未过；0.0.42 已补显式 BOD5 代理与 BSM1/BSM2 部分基准，但未做真实水厂/30 天六项对照，条件仍未满足；
-3. `studies` API 与旧 live 读路径有迁移层或明确下线窗口；
-4. 回滚演练再次通过。
+1. `docs/soak-24h-summary.json` 存在且 `completed_24h=true`、`request_failure=0`、`health_failure=0`（v0.2.2 未满足：仅 45 s smoke）；
+2. ASM2d 六项出水（含可用 BOD5 证据，不得用 COD 代替）+ 反应器库存 + COD/N/P 三本账在同一拓扑/进水/初始条件下 30 天对照通过；v0.2.2 当前默认 A2O+PAC+三级过滤全厂 30 天六项已达标（`docs/cutover/asm2d-30d-v2-summary.json`，BOD5 为 ASM2d 代理），自动 Gate 的 `thirty_day_cod_ss_tp` PASS，但“可用 BOD5 实验室校验”与旧/新同拓扑并排 30 天对照仍未满足，条件 2 仍不完整；
+3. `studies` API 与旧 live 读路径有迁移层或明确下线窗口（v0.2.2 未变，仍待做）；
+4. 回滚演练再次通过（v0.2.2 已通过：`docs/cutover/rollback-drill-v0.3.0.json` passed，旧 TS 健康、V2 停启、旧数据哈希不变）。
 
 在那之前，任何“V2 已替换旧产品”的表述都是假的。
 
@@ -197,3 +197,9 @@
 - v0.2.1（patch）补齐 v0.2.0 三项边界：① `manual_confirm` 待确认清单持久化 `field_confirmations` + `GET /api/v1/automation/field-confirmations` + `POST .../{id}/confirm|reject`（确认按最新网关复核，写失败回滚+急停锁存，审计 `field.confirm.applied|rejected|blocked|failed`）+ UI 待确认卡；② `POST /api/v1/knowledge/backfill` 幂等只读归集历史实验/决策链 + UI 按钮；③ 独立心跳 dead-man `field_watchdog.rs` + `field_heartbeat` 表（自动写周期 arm/touch/disarm，超时锁存急停并审计，`field-state.deadman`）。`AUTH_READ_PATHS` 38→39；222 tests；5 张截图。
 - v0.3.0 工具就绪：`scripts/soak_v3.py`（连续 AI 闭环 + EKF/MPC/决策链 + mock LLM 超时/sensor offline/queue full/service restart 四类故障 + 严格 `completed_24h` + `--gate-out`）与 `scripts/cutover_gate_v3.py`（BSM2 / BOD5 / 30 d COD·SS·TP / 24 h soak / rollback drill 纯证据自动 PASS/FAIL）。50 s release smoke：37/37 AI 周期 succeeded、四类故障全部 verified、`field_write_runs=0`、`completed_24h=false`、`soak_gate.soak_24h_pass=false`（唯一原因 wall-clock 未满 24 h）；自动 gate `docs/cutover/auto-gate-v0.2.1-smoke.json`：**NO-GO，0/5 PASS**（BSM2 缺 9 模块/非官方对齐；BOD5 null 且无 lab validation；30 d COD 85.33/SS 46.30/TP 4.948 超标且六项不完整；24 h 未完成；无 v0.3.0 回滚演练）。
 - **仍不改变 Cutover**：24 h wall-clock soak 未完成（仅 smoke；`docs/soak-24h-summary.json` 不存在）；未接真实 PLC；回滚演练未做；BSM2 全厂/BOD5/30 d 六项仍 FAIL；dead-man 超时未用真实长挂起验证。**判定保持 NO-GO（双轨）**，自动 gate 与人工结论一致。详见 `docs/V2-v0.2.1.md`。
+
+## 4.22 v0.2.2 增量（边界收口 II；Gate 2/5 PASS，仍 NO-GO）
+
+- v0.2.2 把可验证边界落成 release 证据：① 独立 dead-man 真实后台线程超时（Rust 测试 1 s + release 2 s 超时/1 s 轮询实测 1.01 s 锁存急停并审计，`docs/cutover/deadman-real-thread-v0.2.2.json`）；② loopback 真实 Modbus TCP FC03/FC06 现场写回放（真实网关配置 `simulated=false`，AI 自动写 2 点 + operator 5/5 映射演练，7 帧 FC06、14 条写审计，`docs/cutover/field-modbus-e2e-v0.2.2.json`；**不是物理 PLC 现场验收**）；③ 当前 release 线可执行回滚演练（旧 TS 健康、V2 停启与同库重启、旧数据 SHA-256 不变，`docs/cutover/rollback-drill-v0.3.0.json` passed）；④ 当前默认 A2O+PAC+三级过滤全厂 30 天六项达标（COD 32.46 / BOD5 代理 0.44 / SS 1.15 / NH4 0.75 / TN 9.24 / TP 0.15，三本账闭合，`docs/cutover/asm2d-30d-v2-summary.json`；旧 0.0.21 仅 A2O 失败证据归档为 `asm2d-30d-v2-summary-old-a2o-0.0.21.json`）。223 tests；1 张截图。
+- 45 s smoke（`docs/soak-v3-smoke-v0.2.2.json`）：9/9 AI 周期、四类故障全部 verified、`completed_24h=false`；自动 Gate `docs/cutover/auto-gate-v0.2.2.json`：**NO-GO，2/5 PASS**——`thirty_day_cod_ss_tp` 与 `rollback_drill` PASS；`bsm2_full_plant`（9 模块缺失）、`bod5`（无 `docs/cutover/bod5-validation.json` lab_validated=true）、`soak_24h`（45.084 s，非 24 h）仍 FAIL。
+- **仍不改变 Cutover**：24 h wall-clock soak 未完成；BSM2 全厂未齐；BOD5 无真实水厂/实验室校验；物理 PLC/DCS 与 IEC 62443 现场验收未做；30 d 已过的是当前默认全厂 V2 六项达标，**旧/新同拓扑并排 30 天对照**与“含实验室可用 BOD5 证据”的 §5 条件仍未完整满足；标准台账仍 7/5/6；Cutover 仍 NO-GO（双轨一致）。详见 `docs/V2-v0.2.2.md`。

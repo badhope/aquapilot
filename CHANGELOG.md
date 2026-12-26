@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.2] — 2026-12-26
+
+### Added
+
+- `FieldDeadmanWatchdog::spawn_with_interval(Duration)` + 真实后台线程单测 `real_background_thread_latches_stale_heartbeat_timer`：1 s wall-clock 超时真实挂死心跳锁存急停并审计（不依赖注入时钟）。
+- 边界证据脚本（均可复跑）：`scripts/deadman_real_e2e.py`（release 服务 2 s 超时/1 s 轮询，写入 stale armed 心跳后 1.01 s 锁存急停）、`scripts/field_modbus_e2e.py`（loopback 真实 Modbus TCP FC03/FC06 + 真实网关配置：AI 自动写 2 点，5/5 写入映射演练，共 7 帧 FC06、14 条工业写审计）、`scripts/rollback_drill.py`（旧 TS 健康 + V2 停启 + 旧数据哈希不变，输出 `docs/cutover/rollback-drill-v0.3.0.json`）、`scripts/benchmark_asm2d_30d.py`（当前默认 A2O+PAC+三级过滤 30 天六项达标，归档旧 0.0.21 失败证据）。
+- 自动 Cutover Gate v0.2.2 证据：`docs/soak-v3-smoke-v0.2.2.json`（45 s，9/9 周期、四类故障 verified、`completed_24h=false`）与 `docs/cutover/auto-gate-v0.2.2.json`（**NO-GO，2/5 PASS**：30 天六项 + 回滚演练 PASS；BSM2 全厂、BOD5 实验室校验、24 h soak 仍 FAIL）。
+
+### Verification
+
+- `cargo test --workspace` 223 项通过（service lib 167，新增真实线程 dead-man 超时 1 项）；fmt/clippy/JS 语法/Python compile 通过；release 30,209,088 bytes sha256 `d53b3c86e6a015da5ce915e9309081e7cf9c138ac64f49ec6421bbd01e6f8816`；`/api/health` version 0.2.2；1 张 release 截图 `v2-ui-audit-v0.2.2-release.png`；`docs/V2-v0.2.2.md`、`docs/cutover/quality-gate-v0.2.2.txt`。
+- 30 天当前默认全厂实验 `d565706f-2380-483d-8ab2-9bb9365ebfeb`：COD 32.46 / BOD5 代理 0.44 / SS 1.15 / NH4-N 0.75 / TN 9.24 / TP 0.15 mg/L 全部达标；三本账 closed=true。
+- **仍未闭合（诚实边界）**：24 h wall-clock soak 未跑满；Modbus 仅为 loopback 协议端，无物理 PLC/DCS 现场验收；BSM2 全厂缺 9 模块、BOD5 无实验室校验、标准台账仍 7 aligned / 5 partial / 6 gap；历史知识归集仍是只读归档；Cutover 仍 NO-GO。
+
 ## [0.2.1] — 2026-12-26
 
 ### Added

@@ -126,15 +126,22 @@ impl FieldDeadmanWatchdog {
     }
 
     pub fn spawn(&self) {
+        self.spawn_with_interval(Duration::from_secs(poll_interval_seconds()));
+    }
+
+    /// Spawn the real independent watchdog thread with an explicit poll
+    /// interval. Production uses `spawn()` (env-configured seconds); tests use
+    /// this to exercise the real wall-clock timer path without sleeping 5 s.
+    pub fn spawn_with_interval(&self, interval: Duration) {
         // Check synchronously first so a stale heartbeat from a crashed
         // previous process is latched before serving requests.
         let _ = self.check_now();
         let watchdog = self.clone();
-        let interval = poll_interval_seconds();
+        let interval = interval.max(Duration::from_millis(20));
         let _ = thread::Builder::new()
             .name("aquapilot-field-deadman".to_owned())
             .spawn(move || loop {
-                thread::sleep(Duration::from_secs(interval));
+                thread::sleep(interval);
                 let _ = watchdog.check_now();
             });
     }
@@ -219,6 +226,51 @@ mod tests {
         assert_eq!(evidence["action"], "disarmed_policy_not_auto");
         let state = store.field_state().expect("state");
         assert!(!state.emergency_stop);
+        assert!(!store.field_heartbeat().expect("heartbeat").armed);
+    }
+
+    #[test]
+    fn real_background_thread_latches_stale_heartbeat_timer() {
+        let store = Store::in_memory(4).expect("store");
+        store
+            .update_field_state(
+                false,
+                FieldExecutionPolicy::AutoWithGuardrails.as_str(),
+                "test",
+                "auto",
+            )
+            .expect("policy");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_secs() as i64)
+            .unwrap_or_default();
+        // 1 s timeout seeded at current wall clock; no further heartbeat touches
+        // (simulates the AI loop arming then hanging forever).
+        store
+            .arm_field_heartbeat("dc-thread-hang", 1, now)
+            .expect("arm");
+        let watchdog = FieldDeadmanWatchdog::new(store.clone());
+        watchdog.spawn_with_interval(Duration::from_millis(80));
+        let mut latched = false;
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(100));
+            if store.field_state().expect("state").emergency_stop {
+                latched = true;
+                break;
+            }
+        }
+        assert!(
+            latched,
+            "real watchdog thread must latch emergency stop after 1 s timeout"
+        );
+        let state = store.field_state().expect("state");
+        assert!(state.reason.contains("deadman_watchdog_stale_heartbeat"));
+        assert!(state.reason.contains("dc-thread-hang"));
+        let audit = store.list_audit(10).expect("audit");
+        assert!(audit
+            .iter()
+            .any(|record| record.action == "field.emergency_stop"
+                && record.actor == "field-watchdog"));
         assert!(!store.field_heartbeat().expect("heartbeat").armed);
     }
 }

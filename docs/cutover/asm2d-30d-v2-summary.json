@@ -1,193 +1,381 @@
 {
- "experiment_id": "03bd6c0a-d89c-4106-8f7c-1042842439ec",
- "model": "asm2d",
- "status": "succeeded",
- "duration_min": 43200.0,
- "config": "docs/cutover/translated-a2o-asm2d.json",
- "effluent": {
-  "alkalinity": 294.839357337035,
-  "cod": 85.32723816764239,
-  "do": 1.9998360653791696,
-  "flow_m3_h": 1760.4,
-  "nh4_n": 0.2187243372561452,
-  "no3_n": 9.309146381418117,
-  "po4_p": 3.0505270262264426,
-  "s_s": 0.7028536296415083,
-  "ss": 46.2964853933972,
-  "tn": 12.367493932414083,
-  "tp": 4.948163293648866
- },
- "six_items": {
-  "cod": 85.32723816764239,
-  "ss": 46.2964853933972,
-  "nh4_n": 0.2187243372561452,
-  "tn": 12.367493932414083,
-  "tp": 4.948163293648866,
-  "bod": null
- },
- "six_items_complete": false,
- "six_items_note": "ASM2d exposes COD/SS/NH4-N/TN/TP; it does not expose BOD5. BOD is null, not estimated.",
- "scorecard": {
-  "grade": "D",
-  "limits": [
-   {
-    "label": "COD",
-    "limit": 50.0,
-    "metric": "cod",
-    "passed": false,
-    "unit": "mg/L",
-    "value": 85.32723816764239
-   },
-   {
-    "label": "SS",
-    "limit": 10.0,
-    "metric": "ss",
-    "passed": false,
-    "unit": "mg/L",
-    "value": 46.2964853933972
-   },
-   {
-    "label": "NH4-N",
-    "limit": 5.0,
-    "metric": "nh4_n",
-    "passed": true,
-    "unit": "mg/L",
-    "value": 0.2187243372561452
-   },
-   {
-    "label": "TN",
-    "limit": 15.0,
-    "metric": "tn",
-    "passed": true,
-    "unit": "mg/L",
-    "value": 12.367493932414083
-   },
-   {
-    "label": "TP",
-    "limit": 0.5,
-    "metric": "tp",
-    "passed": false,
-    "unit": "mg/L",
-    "value": 4.948163293648866
-   },
-   {
-    "label": "PO4-P",
-    "limit": 0.5,
-    "metric": "po4_p",
-    "passed": false,
-    "unit": "mg/L",
-    "value": 3.0505270262264426
-   }
+  "schema": "aquapilot.benchmark.asm2d_30d.v2",
+  "generated_at": "2026-12-26T05:43:34Z",
+  "service_version": "0.2.2",
+  "experiment_id": "d565706f-2380-483d-8ab2-9bb9365ebfeb",
+  "model": "asm2d",
+  "status": "succeeded",
+  "duration_min": 43200.0,
+  "config": "rust-v2/fixtures/a2o-asm2d-pac-tertiary.json",
+  "plant_name": "A2O ASM2d 1000 m3/h + PAC 20 mg/L + tertiary filter 90% + PO4 polish 70%",
+  "topology_note": "Current default full plant: A2O + PAC 20 mg/L + tertiary filter; supersedes the old 0.0.21 translated A2O-only evidence archived separately.",
+  "runtime_seconds": 0.506,
+  "effluent": {
+    "alkalinity": 275.1520863900082,
+    "bod5_mg_l": 0.44038634994117815,
+    "cod": 32.456893344717635,
+    "do": 1.9993374191145479,
+    "flow_m3_h": 980.0,
+    "nh4_n": 0.7540123936877355,
+    "no3_n": 8.097435742617625,
+    "po4_p": 0.05147175749842929,
+    "s_s": 1.2338151137016267,
+    "ss": 1.1510810644546043,
+    "tn": 9.240886836388174,
+    "tp": 0.14966573433664068
+  },
+  "six_items": {
+    "cod": 32.456893344717635,
+    "bod": 0.44038634994117815,
+    "ss": 1.1510810644546043,
+    "nh4_n": 0.7540123936877355,
+    "tn": 9.240886836388174,
+    "tp": 0.14966573433664068
+  },
+  "six_items_complete": true,
+  "limits": {
+    "cod": 50.0,
+    "bod": 10.0,
+    "ss": 10.0,
+    "nh4_n": 5.0,
+    "tn": 15.0,
+    "tp": 0.5
+  },
+  "limit_checks": [
+    {
+      "metric": "cod",
+      "label": "COD",
+      "value": 32.456893344717635,
+      "limit": 50.0,
+      "passed": true
+    },
+    {
+      "metric": "bod",
+      "label": "BOD",
+      "value": 0.44038634994117815,
+      "limit": 10.0,
+      "passed": true
+    },
+    {
+      "metric": "ss",
+      "label": "SS",
+      "value": 1.1510810644546043,
+      "limit": 10.0,
+      "passed": true
+    },
+    {
+      "metric": "nh4_n",
+      "label": "NH4_N",
+      "value": 0.7540123936877355,
+      "limit": 5.0,
+      "passed": true
+    },
+    {
+      "metric": "tn",
+      "label": "TN",
+      "value": 9.240886836388174,
+      "limit": 15.0,
+      "passed": true
+    },
+    {
+      "metric": "tp",
+      "label": "TP",
+      "value": 0.14966573433664068,
+      "limit": 0.5,
+      "passed": true
+    }
   ],
-  "mass_balance_closed": true,
-  "max_balance_residual_pct": 2.223557650200718,
-  "note": "Effluent score = passed limits / checked limits. Missing indicators are excluded, not treated as passed.",
-  "passed": 2,
-  "score": 33.3,
-  "total": 6
- },
- "inventory": {
-  "time_min": 43200.0,
-  "total_cod_kg": 60580.23017047966,
-  "total_nitrogen_kg": 3015.801562523762,
-  "total_phosphorus_kg": 2124.644575894083,
-  "total_mlss_kg": 50476.005276333206,
-  "note": "Reactor inventory is C*V/1000 for each reported reactor; it excludes clarifier/tertiary solids and is not a plant-wide inventory proof."
- },
- "reactor_inventory": [
-  {
-   "cod_kg": 7548.603406504603,
-   "id": "anaerobic",
-   "kind": "anaerobic",
-   "mlss_kg": 6147.136548729279,
-   "name": "厌氧池",
-   "nitrogen_kg": 392.26535883790683,
-   "phosphorus_kg": 257.0726918497294,
-   "volume_m3": 3000.0
+  "all_six_pass": true,
+  "inventory": {
+    "time_min": 43200.0,
+    "reactors": [
+      {
+        "cod": 3671.5988039706212,
+        "do": 0.0,
+        "flow_m3_h": 2000.0,
+        "hrt_h": 2.0,
+        "id": "anaerobic",
+        "kind": "anaerobic",
+        "kla_h": 0.0,
+        "name": "厌氧池",
+        "ss": 3382.1623338766403,
+        "state": {
+          "sa": 3.8276753334254727,
+          "salk": 291.8483919397997,
+          "sf": 3.9167999053669162,
+          "si": 29.999999999999062,
+          "sn2": 0.0,
+          "snh4": 18.69514636023691,
+          "sno3": 0.07285920195153987,
+          "so": 0.0,
+          "spo4": 31.64722751688406,
+          "xaut": 63.72554044053165,
+          "xh": 772.5658792039251,
+          "xi": 1878.7421232575248,
+          "xmeoh": 131.53856869236043,
+          "xmep": 128.9048681673175,
+          "xpao": 738.6296988384427,
+          "xpha": 78.26723048255094,
+          "xpp": 140.52317507501778,
+          "xs": 101.92385650885433
+        },
+        "temperature_c": 20.0,
+        "tn": 171.0817845786571,
+        "tp": 249.98382486655603,
+        "volume_m3": 4000.0
+      },
+      {
+        "cod": 3615.187205125263,
+        "do": 0.016661149427586328,
+        "flow_m3_h": 4000.0,
+        "hrt_h": 1.0,
+        "id": "anoxic",
+        "kind": "anoxic",
+        "kla_h": 0.0,
+        "name": "缺氧池",
+        "ss": 3361.135695724135,
+        "state": {
+          "sa": 0.5428172889197356,
+          "salk": 288.975824428176,
+          "sf": 1.257607288279859,
+          "si": 29.9999999999987,
+          "sn2": 0.0,
+          "snh4": 9.933047191056549,
+          "sno3": 0.4188524043841258,
+          "so": 0.016661149427586328,
+          "spo4": 9.78053999959533,
+          "xaut": 64.4417372223967,
+          "xh": 778.929751611085,
+          "xi": 1886.141261819608,
+          "xmeoh": 134.09936074054824,
+          "xmep": 128.97852773669132,
+          "xpao": 752.1469965439791,
+          "xpha": 36.06615477918224,
+          "xpp": 162.1734103344322,
+          "xs": 65.66087857181385
+        },
+        "temperature_c": 20.0,
+        "tn": 162.72518216977602,
+        "tp": 249.87921479490174,
+        "volume_m3": 4000.0
+      },
+      {
+        "cod": 3600.599855744501,
+        "do": 2.000931321264411,
+        "flow_m3_h": 4000.0,
+        "hrt_h": 0.5,
+        "id": "aerobic-1",
+        "kind": "aerobic",
+        "kla_h": 8.0,
+        "name": "好氧池 1",
+        "ss": 3356.144333775916,
+        "state": {
+          "sa": 0.05499118836931782,
+          "salk": 283.87135708491644,
+          "sf": 1.4223021756417162,
+          "si": 29.99999999999865,
+          "sn2": 0.0,
+          "snh4": 5.667883618612134,
+          "sno3": 3.8306271031607246,
+          "so": 2.000931321264411,
+          "spo4": 0.8187753427448878,
+          "xaut": 65.13727916195614,
+          "xh": 784.4309841890829,
+          "xi": 1887.200863698592,
+          "xmeoh": 137.86799545526057,
+          "xmep": 123.57218427523304,
+          "xpao": 759.3982970228354,
+          "xpha": 17.850134568886666,
+          "xpp": 172.05471456175076,
+          "xs": 55.10500373913869
+        },
+        "temperature_c": 20.0,
+        "tn": 162.4170564367507,
+        "tp": 249.86426795702533,
+        "volume_m3": 2000.0
+      },
+      {
+        "cod": 3590.4192256176316,
+        "do": 2.00038513221292,
+        "flow_m3_h": 4000.0,
+        "hrt_h": 0.5,
+        "id": "aerobic-2",
+        "kind": "aerobic",
+        "kla_h": 5.78281834634595,
+        "name": "好氧池 2",
+        "ss": 3347.0731014387407,
+        "state": {
+          "sa": 0.013310562683114398,
+          "salk": 278.5907894842476,
+          "sf": 1.4122033669111396,
+          "si": 29.9999999999986,
+          "sn2": 0.0,
+          "snh4": 2.5492202413944813,
+          "sno3": 6.465045646564557,
+          "so": 2.00038513221292,
+          "spo4": 0.08655244520957911,
+          "xaut": 65.62748408523439,
+          "xh": 788.8198575890743,
+          "xi": 1888.2657080463773,
+          "xmeoh": 142.61030068716016,
+          "xmep": 116.7913210613997,
+          "xpao": 762.7071432405819,
+          "xpha": 7.106412237604985,
+          "xpp": 174.07642012751685,
+          "xs": 46.46710648916558
+        },
+        "temperature_c": 20.0,
+        "tn": 162.18144435350285,
+        "tp": 249.84930322241013,
+        "volume_m3": 2000.0
+      },
+      {
+        "cod": 3582.841982879061,
+        "do": 1.9993374191145479,
+        "flow_m3_h": 4000.0,
+        "hrt_h": 0.5,
+        "id": "aerobic-3",
+        "kind": "aerobic",
+        "kla_h": 4.05927294808349,
+        "name": "好氧池 3",
+        "ss": 3343.138924596641,
+        "state": {
+          "sa": 0.006645774330108847,
+          "salk": 275.1520863900082,
+          "sf": 1.2271693393715177,
+          "si": 29.99999999999855,
+          "sn2": 0.0,
+          "snh4": 0.7540123936877355,
+          "sno3": 8.097435742617625,
+          "so": 1.9993374191145479,
+          "spo4": 0.17157252499476427,
+          "xaut": 65.86384930422741,
+          "xh": 792.2316872038365,
+          "xi": 1889.3334504460588,
+          "xmeoh": 149.9839118003514,
+          "xmep": 110.59032051841328,
+          "xpao": 762.4991501045379,
+          "xpha": 2.113078306791708,
+          "xpp": 175.24109388526787,
+          "xs": 39.566952399908885
+        },
+        "temperature_c": 20.0,
+        "tn": 161.99923838428617,
+        "tp": 249.83432057040775,
+        "volume_m3": 2000.0
+      }
+    ],
+    "clarifier": {
+      "feed_flow_m3_h": 2000.0,
+      "feed_tss": 3343.138924596641,
+      "layer_tss": [
+        6544.351181431833,
+        374.7984784254496,
+        374.7982476678564,
+        374.79801704918236,
+        374.7977865489848,
+        374.7975570259227,
+        79.87072776079427,
+        34.05764282675166,
+        19.452697552125848,
+        11.510810514530919
+      ],
+      "overflow_flow_m3_h": 980.0,
+      "overflow_tss": 11.510810514530919,
+      "ras_flow_m3_h": 1000.0,
+      "underflow_flow_m3_h": 1020.0,
+      "underflow_tss": 6544.351181431833,
+      "was_flow_m3_h": 20.0
+    },
+    "waste": {
+      "cod": 6984.918319569778,
+      "flow_m3_h": 20.0,
+      "ss": 6544.35207681868,
+      "state": {
+        "sa": 0.006645774330108847,
+        "salk": 275.1520863900082,
+        "sf": 1.2271693393715177,
+        "si": 29.99999999999855,
+        "sn2": 0.0,
+        "snh4": 0.7540123936877355,
+        "sno3": 8.097435742617625,
+        "so": 0.0,
+        "spo4": 0.17157252499476427,
+        "xaut": 128.99780341653116,
+        "xh": 1550.9358538740103,
+        "xi": 3699.164078834992,
+        "xmeoh": 293.10411313224193,
+        "xmep": 216.11042878326074,
+        "xpao": 1492.9853521823534,
+        "xpha": 4.138315706880032,
+        "xpp": 342.9017262134661,
+        "xs": 77.4631004413103
+      },
+      "tn": 308.37439947394137,
+      "tp": 488.6860804804535
+    }
   },
-  {
-   "cod_kg": 11048.906999124218,
-   "id": "anoxic",
-   "kind": "anoxic",
-   "mlss_kg": 9209.612661312396,
-   "name": "缺氧池",
-   "nitrogen_kg": 544.7106675921954,
-   "phosphorus_kg": 386.2045561016964,
-   "volume_m3": 4500.0
+  "mass_balance": {
+    "cod": {
+      "closed": true,
+      "effluent_kg": 23033.848003532854,
+      "gas_kg": 0.0,
+      "inflow_kg": 273600.00000012555,
+      "inventory_change_kg": -28938.32408595126,
+      "oxidized_kg": 166795.66299884432,
+      "residual_fraction": 0.021294247039254397,
+      "unaccounted_kg": -5826.105989942676,
+      "waste_kg": 118534.91907364232
+    },
+    "nitrogen": {
+      "closed": true,
+      "effluent_kg": 6393.315198321701,
+      "gas_kg": 20142.167011468195,
+      "inflow_kg": 30023.999999989566,
+      "inventory_change_kg": -2178.100726806216,
+      "oxidized_kg": 0.0,
+      "residual_fraction": 0.01086602074014342,
+      "unaccounted_kg": 326.24140670195266,
+      "waste_kg": 5340.377110303931
+    },
+    "note": "ASM2d COD/N/P ledger closed at the 5% threshold; tertiary filter solids are included in waste_kg",
+    "phosphorus": {
+      "closed": true,
+      "effluent_kg": 86.0393704228784,
+      "gas_kg": 0.0,
+      "inflow_kg": 8207.99999999244,
+      "inventory_change_kg": 1000.4324295871293,
+      "oxidized_kg": 0.0,
+      "residual_fraction": 0.014870927492808174,
+      "unaccounted_kg": 122.06057286085706,
+      "waste_kg": 6999.467627121576
+    }
   },
-  {
-   "cod_kg": 14043.17686531911,
-   "id": "aerobic-1",
-   "kind": "aerobic",
-   "mlss_kg": 11740.465747750462,
-   "name": "好氧池 1",
-   "nitrogen_kg": 694.1877648877714,
-   "phosphorus_kg": 493.6361013446091,
-   "volume_m3": 5750.0
+  "pac": {
+    "al2o3_fraction": 0.3,
+    "aluminum_kg_d": 76.23529411764706,
+    "basis_flow_m3_h": 1000.0,
+    "dose_mg_l": 20.0,
+    "meoh_kg_d": 302.1176470588235,
+    "meoh_per_al": 3.962962962962963,
+    "net_chemical_p_removed_kg": 908.7939828362847,
+    "product_kg_d": 480.0,
+    "reactor": "aerobic-3",
+    "total_meoh_kg": 9063.529411769337,
+    "total_product_kg": 14400.000000008311
   },
-  {
-   "cod_kg": 13990.626540929094,
-   "id": "aerobic-2",
-   "kind": "aerobic",
-   "mlss_kg": 11706.396436094023,
-   "name": "好氧池 2",
-   "nitrogen_kg": 692.842788091836,
-   "phosphorus_kg": 493.78898249911344,
-   "volume_m3": 5750.0
+  "tertiary": {
+    "capture_fraction": 0.9,
+    "captured_cod_kg": 8396.326202228505,
+    "captured_nitrogen_kg": 370.99960821624904,
+    "captured_phosphorus_kg": 537.7836412714096,
+    "captured_solids_kg": 7619.707158475731,
+    "inlet_tss": 11.510810644546046,
+    "outlet_tss": 1.1510810644546043,
+    "po4_removal_fraction": 0.7,
+    "polishing_po4_removed_kg": 45.30835718685712,
+    "removed_tss": 10.359729580091441
   },
-  {
-   "cod_kg": 13948.916358602632,
-   "id": "aerobic-3",
-   "kind": "aerobic",
-   "mlss_kg": 11672.393882447048,
-   "name": "好氧池 3",
-   "nitrogen_kg": 691.7949831140529,
-   "phosphorus_kg": 493.9422440989348,
-   "volume_m3": 5750.0
-  }
- ],
- "mass_balance": {
-  "cod": {
-   "closed": true,
-   "effluent_kg": 109669.26617036224,
-   "gas_kg": 0.0,
-   "inflow_kg": 492480.000000376,
-   "inventory_change_kg": -43369.83437591202,
-   "oxidized_kg": 269158.5627768338,
-   "residual_fraction": 0.022235576502007182,
-   "unaccounted_kg": -10950.57671571686,
-   "waste_kg": 167972.5821448088
-  },
-  "nitrogen": {
-   "closed": true,
-   "effluent_kg": 16148.785559937727,
-   "gas_kg": 34711.97004515497,
-   "inflow_kg": 56451.89580985063,
-   "inventory_change_kg": -2736.7569830364773,
-   "oxidized_kg": 0.0,
-   "residual_fraction": 0.004987044399302043,
-   "unaccounted_kg": 281.52811082849803,
-   "waste_kg": 8046.369076965901
-  },
-  "note": "ASM2d COD/N/P ledger closed at the 5% threshold",
-  "phosphorus": {
-   "closed": true,
-   "effluent_kg": 5838.946023019378,
-   "gas_kg": 0.0,
-   "inflow_kg": 10724.009639735614,
-   "inventory_change_kg": -2038.2819406645983,
-   "oxidized_kg": 0.0,
-   "residual_fraction": 0.004588389938174642,
-   "unaccounted_kg": 49.205937927850755,
-   "waste_kg": 6874.139619452983
-  }
- },
- "ledger_max_residual_pct": 2.223557650200718,
- "cutover_gate": "NO-GO",
- "gate_reasons": [
-  "BOD5 not represented by ASM2d, so six-item comparison is incomplete",
-  "old TypeScript ASM2d 30 d output is not a valid oracle (NH4-N mean 28.19 mg/L, ledger max residual 70.6%)",
-  "this 30 d run fails COD/SS/TP limits at the translated geometry and does not replace 24 h soak"
- ],
- "samples": "docs/cutover/asm2d-30d-v2-samples.csv"
+  "step_count": 43200,
+  "note": "Real V2 release API run on the current default ASM2d full plant (A2O+PAC+tertiary) for 30 d; six_items.bod is the ASM2d BOD5 proxy (not a lab measurement). This closes the 30-day COD/SS/TP gate item; lab-validated BOD5 remains a separate evidence item."
 }
