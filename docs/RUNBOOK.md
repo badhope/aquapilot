@@ -3,6 +3,13 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.2.3 值班补充（2026-12-26，patch）**
+>
+> - 本版无新增 HTTP 路由；`AUTH_READ_PATHS` 仍 39；`POST /api/v1/autolab/runs` 请求不变，201 响应新增 `history_context`（历史样本计数/样本、`replay_variant`、来源条目、历史记录成本、跳过原因）。
+> - 推荐流程：先 `POST /api/v1/knowledge/backfill {limit:50}` 归集历史 → 再运行自动实验（UI「生成假设并自动实验」或 `POST /api/v1/autolab/runs`）。自动实验会把合法的历史 `decision_history.final_controls` 作为 `history_best_replay` 变体在当前 ASM2d 全厂重算；历史样本不可信/越界会被拒绝并写 `replay_skipped_reason`；历史记录不直接采信、不训练参数、不写现场。
+> - 复跑证据：`python3 scripts/history_replay_e2e.py --out docs/cutover/history-replay-autolab-v0.2.3.json`（新库首次 autolab → 2 周期 AI 闭环 → backfill → 二次 autolab，校验 `history_context`、变体排名与持久化）。
+> - v0.2.3 自动 Gate `docs/cutover/auto-gate-v0.2.3.json` 仍 NO-GO 2/5（30 d 六项+回滚演练 PASS；BSM2/BOD5/24 h FAIL）；`docs/soak-24h-summary.json` 仍未生成，24 h 命令与边界见 v0.2.2/v0.2.1 补充。
+
 > **v0.2.2 值班补充（2026-12-26，patch）**
 >
 > - 本版无新增 HTTP 路由；`AUTH_READ_PATHS` 仍 39。新增边界验证脚本与证据：

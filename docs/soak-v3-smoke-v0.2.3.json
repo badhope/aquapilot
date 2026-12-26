@@ -1,0 +1,1261 @@
+{
+  "schema": "aquapilot.soak.v3",
+  "version": "0.2.1",
+  "requested_duration_seconds": 40.0,
+  "elapsed_seconds": 40.448,
+  "completed_24h": false,
+  "started_at_unix": 1798264983,
+  "finished_at_unix": 1798265024,
+  "phase_final": "finalizing",
+  "binary": "/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/target/release/aquapilot-v2",
+  "binary_size_bytes": 30224960,
+  "binary_sha256": "fa810a406271f49ed66cdf0811d6adde3380d5aedd41be96b145691f918ad1e3",
+  "db_path": "/tmp/soak-v023/aquapilot.sqlite",
+  "workdir": "/tmp/soak-v023",
+  "service_log": "/tmp/soak-v023/service.log",
+  "policy": "simulation",
+  "field_write_expected": false,
+  "real_gateway": false,
+  "cycles": {
+    "submitted": 8,
+    "succeeded": 8,
+    "failed": 0,
+    "cycles_requested_per_run": 2,
+    "latency_ms": {
+      "count": 8,
+      "p50": 255.21,
+      "p95": 2267.3,
+      "max": 2267.3
+    }
+  },
+  "ai_totals": {
+    "executed_actions": 8,
+    "guardrail_blocks": 4,
+    "guardrail_fallbacks": 0,
+    "estimation_blocks": 1,
+    "mpc_candidates_generated": 13,
+    "mpc_executed": 1,
+    "strategy_executed": 0,
+    "llm_cycles": 8,
+    "fallback_cycles": 1,
+    "degraded_runs": 1,
+    "cycles_executed_total": 13,
+    "decision_steps_total": 104,
+    "field_write_runs": 0,
+    "simulation_only_runs": 8
+  },
+  "estimation": {
+    "submitted": 5,
+    "succeeded": 5,
+    "failed": 0
+  },
+  "experiments": {
+    "submitted": 10,
+    "accepted_202": 4,
+    "replayed_200": 0,
+    "queue_full_429": 6,
+    "request_failures": 0,
+    "cancelled_after_fault": 4,
+    "final_status_counts": {
+      "cancelled": 4
+    }
+  },
+  "request_failures": 0,
+  "health_failures": 0,
+  "max_rss_kb": 20500,
+  "max_open_fds": 14,
+  "db_bytes": 3662496,
+  "db_bytes_note": "main + WAL + SHM",
+  "restarts": 1,
+  "faults": {
+    "llm_timeout": {
+      "triggered": true,
+      "verified": true,
+      "attempts": 1,
+      "detail": {
+        "run_id": "b5448a06-84f8-46a4-82a1-2564a0c12560",
+        "status": "succeeded",
+        "degraded": true,
+        "llm_cycles": 0,
+        "fallback_cycles": 1,
+        "fallback_reason": "http://127.0.0.1:34245/v1/chat/completions: Network Error: Network Error: Error encountered in the status line: timed out reading response",
+        "latency_ms": 2267.3,
+        "llm_timeout_seconds": 2,
+        "mock_delay_seconds": 4.0
+      }
+    },
+    "sensor_fault": {
+      "triggered": true,
+      "verified": true,
+      "attempts": 1,
+      "detail": {
+        "run_id": "81c61e6c-fcd4-4b19-b05c-070c6b5d6f89",
+        "status": "succeeded",
+        "estimation_blocks": 1,
+        "executed_actions": 0,
+        "zero_violation_execution": true,
+        "sensor_fault": "do offline",
+        "latency_ms": 254.8
+      }
+    },
+    "queue_full": {
+      "triggered": true,
+      "verified": true,
+      "attempts": 1,
+      "detail": {
+        "queue_capacity": 4,
+        "burst": 10,
+        "accepted_this_fault": 4,
+        "queue_full_429_total": 6,
+        "cancelled_after_fault_total": 4,
+        "queue_active_after_drain": 0
+      }
+    },
+    "service_restart": {
+      "triggered": true,
+      "verified": true,
+      "attempts": 1,
+      "detail": {
+        "restarts": 1,
+        "previous_cycle_id": "dda85015-200c-4e67-a75b-2fb91108fdcd",
+        "previous_cycle_persisted_succeeded": true,
+        "post_restart_run_id": "a674b1d1-e381-44f3-b294-4f31ba813bb2",
+        "post_restart_status": "succeeded",
+        "post_restart_latency_ms": 253.9
+      }
+    }
+  },
+  "mock_llm_requests": 9,
+  "benchmark_snapshot": {
+    "benchmarks": [
+      {
+        "id": "bsm1-official",
+        "items": [
+          {
+            "actual": 0.8782806800743531,
+            "metric": "effluent.S_S",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 0.889,
+            "relative_error_pct": 1.205772770039021,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 1.4065741203838134,
+            "metric": "effluent.S_NH",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 1.733,
+            "relative_error_pct": 18.835884571043664,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 11.07283771424943,
+            "metric": "effluent.S_NO",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 10.415,
+            "relative_error_pct": 6.316252657219684,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.5167509434334169,
+            "metric": "effluent.S_O",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 0.491,
+            "relative_error_pct": 5.244591330634804,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 12.654681685259552,
+            "metric": "effluent.TSS",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 12.5,
+            "relative_error_pct": 1.2374534820764183,
+            "tolerance_pct": 20.0,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 6574.874733965961,
+            "metric": "clarifier.underflow_TSS",
+            "note": "BSM1 Table 6 underflow solids",
+            "passed": true,
+            "reference": 6394.0,
+            "relative_error_pct": 2.8288197367213206,
+            "tolerance_pct": 20.0,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 47.75118959375376,
+            "metric": "effluent.COD",
+            "note": "computed aggregate; no Table 6 row locked",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 2.646694434470493,
+            "metric": "effluent.BOD5",
+            "note": "model-derived CBOD5: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); not a lab measurement",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg BOD5/L"
+          },
+          {
+            "actual": 2.752093880481453,
+            "metric": "anx1.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 2.81,
+            "relative_error_pct": 2.0607159971013194,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 5.991927821406621,
+            "metric": "anx1.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 5.37,
+            "relative_error_pct": 11.581523676100955,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 7.617920644231916,
+            "metric": "anx1.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 7.92,
+            "relative_error_pct": 3.8141332799000547,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.019858328668484942,
+            "metric": "anx1.S_O",
+            "note": "trace anaerobic DO: informational only, relative tolerance is not meaningful near zero",
+            "passed": null,
+            "reference": 0.0043,
+            "relative_error_pct": 361.8215969415103,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3376.2079409949165,
+            "metric": "anx1.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 1.4290776550264606,
+            "metric": "anx2.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.46,
+            "relative_error_pct": 2.117968833804069,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 4.277963653408562,
+            "metric": "anx2.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 3.66,
+            "relative_error_pct": 16.88425282537053,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 8.040007705567492,
+            "metric": "anx2.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 8.34,
+            "relative_error_pct": 3.5970299092626883,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.0,
+            "metric": "anx2.S_O",
+            "note": "trace anaerobic DO: informational only, relative tolerance is not meaningful near zero",
+            "passed": null,
+            "reference": 6.31e-05,
+            "relative_error_pct": 100.0,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3373.559507700039,
+            "metric": "anx2.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 1.132302085316382,
+            "metric": "aer1.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.15,
+            "relative_error_pct": 1.538949102923288,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 7.213187174176946,
+            "metric": "aer1.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 6.54,
+            "relative_error_pct": 10.293381868149023,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 5.187038083507635,
+            "metric": "aer1.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 5.55,
+            "relative_error_pct": 6.5398543512137834,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 1.6617864715928965,
+            "metric": "aer1.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.72,
+            "relative_error_pct": 3.3845074655292717,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3368.980241639352,
+            "metric": "aer1.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 0.9819813054555918,
+            "metric": "aer2.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 0.995,
+            "relative_error_pct": 1.3084115120008224,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 9.975407737376354,
+            "metric": "aer2.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 9.3,
+            "relative_error_pct": 7.26244878899305,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 2.604599178396119,
+            "metric": "aer2.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 2.97,
+            "relative_error_pct": 12.303057966460642,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 2.4101952302509173,
+            "metric": "aer2.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 2.43,
+            "relative_error_pct": 0.8150111007853025,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3364.860775523989,
+            "metric": "aer2.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 0.8782806800743531,
+            "metric": "aer3.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 0.889,
+            "relative_error_pct": 1.205772770039021,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 11.07283771424943,
+            "metric": "aer3.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 10.4,
+            "relative_error_pct": 6.469593406244507,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 1.4065741203838134,
+            "metric": "aer3.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.73,
+            "relative_error_pct": 18.69513755006859,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.5167509434334169,
+            "metric": "aer3.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 0.491,
+            "relative_error_pct": 5.244591330634804,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3361.145628383603,
+            "metric": "aer3.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          }
+        ],
+        "missing_modules": [],
+        "notes": [
+          "Reference: IWA BSM1 Technical Report Table 6 (30-day steady state, temperature 15 C).",
+          "Gate: 20% relative tolerance on every gated row; trace anaerobic DO rows are informational only.",
+          "BOD5 is a BSM carbonaceous proxy derived from ASM1 fractions; it is not an independent lab measurement.",
+          "All gated Table 6 rows pass with the official BSM1 parameter set after 0.0.45 IWA alignment (ASM1 stoichiometry, analytic oxygen integration, Takacs settler, X_ND settling and 0.75 TSS conversion)."
+        ],
+        "official_parameter_set": true,
+        "official_parity": true,
+        "reference": "IWA BSM1 Table 6 steady-state reference",
+        "reference_aligned": true,
+        "scope": "BSM1 waterline: 5 reactors + secondary clarifier, 30 d, 1 min step",
+        "scope_complete": true,
+        "status": "pass",
+        "title": "BSM1 Table 6 — official parameter set"
+      },
+      {
+        "id": "bsm1-calibrated",
+        "items": [
+          {
+            "actual": 0.9450078554661232,
+            "metric": "effluent.S_S",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 0.889,
+            "relative_error_pct": 6.3000962279103705,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 3.728838782435469,
+            "metric": "effluent.S_NH",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": false,
+            "reference": 1.733,
+            "relative_error_pct": 115.16669258138886,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 8.733293351517071,
+            "metric": "effluent.S_NO",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 10.415,
+            "relative_error_pct": 16.146967340210544,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.24840001749521046,
+            "metric": "effluent.S_O",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": false,
+            "reference": 0.491,
+            "relative_error_pct": 49.40936507225856,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 12.650311230007432,
+            "metric": "effluent.TSS",
+            "note": "BSM1 Table 6, 30 d steady state",
+            "passed": true,
+            "reference": 12.5,
+            "relative_error_pct": 1.2024898400594566,
+            "tolerance_pct": 20.0,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 6569.9474622417365,
+            "metric": "clarifier.underflow_TSS",
+            "note": "BSM1 Table 6 underflow solids",
+            "passed": true,
+            "reference": 6394.0,
+            "relative_error_pct": 2.7517588714691352,
+            "tolerance_pct": 20.0,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 47.81208949547604,
+            "metric": "effluent.COD",
+            "note": "computed aggregate; no Table 6 row locked",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 2.6629557349614954,
+            "metric": "effluent.BOD5",
+            "note": "model-derived CBOD5: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); not a lab measurement",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg BOD5/L"
+          },
+          {
+            "actual": 2.545305268967422,
+            "metric": "anx1.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 2.81,
+            "relative_error_pct": 9.419741317885338,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 4.279896944066792,
+            "metric": "anx1.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 5.37,
+            "relative_error_pct": 20.299870687769243,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 9.55611760473843,
+            "metric": "anx1.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 7.92,
+            "relative_error_pct": 20.658050564879176,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.009545786201535688,
+            "metric": "anx1.S_O",
+            "note": "trace anaerobic DO: informational only, relative tolerance is not meaningful near zero",
+            "passed": null,
+            "reference": 0.0043,
+            "relative_error_pct": 121.99502794269041,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3374.5181956347005,
+            "metric": "anx1.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 1.2415574486416971,
+            "metric": "anx2.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.46,
+            "relative_error_pct": 14.961818586185125,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 2.840474675993046,
+            "metric": "anx2.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 3.66,
+            "relative_error_pct": 22.391402295271973,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 9.982604116979832,
+            "metric": "anx2.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 8.34,
+            "relative_error_pct": 19.69549300935051,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.0,
+            "metric": "anx2.S_O",
+            "note": "trace anaerobic DO: informational only, relative tolerance is not meaningful near zero",
+            "passed": null,
+            "reference": 6.31e-05,
+            "relative_error_pct": 100.0,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3372.470385447419,
+            "metric": "anx2.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 1.2743134741537192,
+            "metric": "aer1.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 1.15,
+            "relative_error_pct": 10.809867317714723,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 5.446452567363739,
+            "metric": "aer1.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 6.54,
+            "relative_error_pct": 16.720908755906134,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 7.302773596662419,
+            "metric": "aer1.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 5.55,
+            "relative_error_pct": 31.58150624616972,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 1.2143230768867752,
+            "metric": "aer1.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 1.72,
+            "relative_error_pct": 29.399821111233997,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3367.0745904429505,
+            "metric": "aer1.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 1.125319169915986,
+            "metric": "aer2.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 0.995,
+            "relative_error_pct": 13.097404011656877,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 8.149320504235888,
+            "metric": "aer2.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 9.3,
+            "relative_error_pct": 12.372897803915189,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 4.688472237092733,
+            "metric": "aer2.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 2.97,
+            "relative_error_pct": 57.8610180839304,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 1.623779908467693,
+            "metric": "aer2.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 2.43,
+            "relative_error_pct": 33.17778154453939,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3362.3804849395538,
+            "metric": "aer2.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 0.9450078554661232,
+            "metric": "aer3.S_S",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 0.889,
+            "relative_error_pct": 6.3000962279103705,
+            "tolerance_pct": 20.0,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 8.733293351517071,
+            "metric": "aer3.S_NO",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": true,
+            "reference": 10.4,
+            "relative_error_pct": 16.026025466182013,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 3.728838782435469,
+            "metric": "aer3.S_NH",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 1.73,
+            "relative_error_pct": 115.53981401361094,
+            "tolerance_pct": 20.0,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 0.24840001749521046,
+            "metric": "aer3.S_O",
+            "note": "BSM1 Table 6 reactor profile",
+            "passed": false,
+            "reference": 0.491,
+            "relative_error_pct": 49.40936507225856,
+            "tolerance_pct": 20.0,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 3358.610280800967,
+            "metric": "aer3.MLSS",
+            "note": "must remain inside the 2500-3600 mg/L operating band (checked by engine tests)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          }
+        ],
+        "missing_modules": [],
+        "notes": [
+          "Reference: IWA BSM1 Technical Report Table 6 (30-day steady state, temperature 15 C).",
+          "Gate: 20% relative tolerance on every gated row; trace anaerobic DO rows are informational only.",
+          "BOD5 is a BSM carbonaceous proxy derived from ASM1 fractions; it is not an independent lab measurement.",
+          "This parameter set does not close every Table 6 gate; failed rows: effluent.S_NH, effluent.S_O, anx1.S_NO, anx1.S_NH, anx2.S_NO, aer1.S_NH, aer1.S_O, aer2.S_NH, aer2.S_O, aer3.S_NH, aer3.S_O.",
+          "This is the documented site-calibrated candidate (eta_h = 0.6), not the official BSM1 parameter set.",
+          "Withdrawn legacy candidate: its eta_h=0.6 and reduced-KLa fixture were fitted around the pre-0.0.44 operator-splitting and settler defects. It is kept only for audit traceability and must not be used as a compliance/parity claim."
+        ],
+        "official_parameter_set": false,
+        "official_parity": false,
+        "reference": "IWA BSM1 Table 6 steady-state reference",
+        "reference_aligned": false,
+        "scope": "BSM1 waterline: 5 reactors + secondary clarifier, 30 d, 1 min step",
+        "scope_complete": true,
+        "status": "partial",
+        "title": "BSM1 Table 6 — legacy calibration candidate (withdrawn)"
+      },
+      {
+        "id": "bsm2-waterline",
+        "items": [
+          {
+            "actual": 49.398047569682674,
+            "metric": "effluent.COD",
+            "note": "seeded 30 d waterline baseline; no published BSM2 reference row locked",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 2.7377355312575453,
+            "metric": "effluent.BOD5",
+            "note": "model-derived CBOD5 proxy from ASM1 fractions; not a lab measurement",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg BOD5/L"
+          },
+          {
+            "actual": 0.8767700448534121,
+            "metric": "effluent.S_S",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg COD/L"
+          },
+          {
+            "actual": 0.3099167800910633,
+            "metric": "effluent.S_NH",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 27.68812817173738,
+            "metric": "effluent.S_NO",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 29.602198316427845,
+            "metric": "effluent.TN",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg N/L"
+          },
+          {
+            "actual": 15.971314893621246,
+            "metric": "effluent.TSS",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg TSS/L"
+          },
+          {
+            "actual": 2.657398411258321,
+            "metric": "effluent.S_O",
+            "note": "seeded 30 d waterline baseline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "mg O2/L"
+          },
+          {
+            "actual": 7520.0,
+            "metric": "energy.aeration",
+            "note": "BSM2 AE = S_O_sat/(1.8*1000) * sum(V_i*KLa_i[d^-1]); fixed open-loop KLa (10, 10, 3.5 h^-1)",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "kWh/d"
+          },
+          {
+            "actual": 432.212888,
+            "metric": "energy.pumping",
+            "note": "BSM2 PE = 0.004*Qint + 0.008*Qr + 0.05*Qw; Qpu/Qtu/Qdo absent on the waterline",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "kWh/d"
+          },
+          {
+            "actual": 7952.212888,
+            "metric": "energy.aeration_plus_pumping",
+            "note": "partial cost scope: mixing, heating, chemicals, sludge production and methane are absent",
+            "passed": null,
+            "reference": null,
+            "relative_error_pct": null,
+            "tolerance_pct": null,
+            "unit": "kWh/d"
+          }
+        ],
+        "missing_modules": [
+          "primary clarifier",
+          "thickener",
+          "ADM1 anaerobic digester",
+          "dewatering",
+          "recycle storage",
+          "dynamic 609-day influent",
+          "245-609 day evaluation window",
+          "default DO controllers",
+          "mixing/heating/chemicals/sludge-production/methane terms in OCI"
+        ],
+        "notes": [
+          "Partial scope by design: official_parity is false and no BSM2 full-plant parity is claimed.",
+          "Official BSM2 influent, tank volumes, clarifier geometry, recycle/waste flows and AE/PE coefficients are used.",
+          "Initial reactor state is seeded from the stabilized BSM1 Table 5 profile, not the official BSM2 dynamic start-up; values are a deterministic CI baseline, not official reference outputs.",
+          "KLa is fixed open-loop (no default DO controller); this is not the default BSM2 control strategy.",
+          "Missing items above are reported explicitly and are never zero-filled or hidden."
+        ],
+        "official_parameter_set": true,
+        "official_parity": false,
+        "reference": "IWA BSM2 General Description + Evaluation Criteria (AE/PE equations)",
+        "reference_aligned": null,
+        "scope": "BSM2 waterline (5 reactors 1500/1500/3000/3000/3000 m3 + clarifier) + AE/PE energy; 30 d; seeded initial state",
+        "scope_complete": false,
+        "status": "partial",
+        "title": "BSM2 waterline + aeration/pumping energy (partial scope)"
+      }
+    ],
+    "note": "Honest benchmark reports. BSM1 official passes all 24 gated Table 6 rows after 0.0.45 IWA alignment; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
+    "version": "0.2.3"
+  },
+  "standards_snapshot": {
+    "note": "Honest standards registry: status reflects code/tests/benchmarks, not a certification. Imported reference data is used only as a third-party cross-check.",
+    "reference_oracles": [
+      {
+        "caveat": "Simulation reference values from another implementation, not statutory plant measurements or IWA certification",
+        "license": "BSD-3-Clause",
+        "name": "bsm2-python",
+        "path": "rust-v2/fixtures/reference/bsm2-python",
+        "purpose": "IWA/BSM reference data oracle for BSM1/BSM2 parity work (optional, not a runtime dependency)",
+        "version": "0.0.19"
+      }
+    ],
+    "standards": [
+      {
+        "evidence": [
+          "No FMU export/import is implemented"
+        ],
+        "gaps": [
+          "Third-party co-simulation/interchange is unavailable"
+        ],
+        "id": "fmi-3",
+        "next_action": "Evaluate an FMI 3.0 Rust/C-ABI wrapper as an optional sidecar after model parity closes",
+        "scope": "Portable model exchange with other simulation tools",
+        "standard": "FMI 3.0 / FMU model exchange",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "Software guardrails, interlocks, rate limits and fail-closed simulation holds exist; they are not a certified SIS"
+        ],
+        "gaps": [
+          "No SIL determination, safety requirements specification, proof test or independent assessment"
+        ],
+        "id": "iec-61508-61511",
+        "next_action": "Keep SIS/ESD certification as a site gate; never represent software interlocks as SIL-rated",
+        "scope": "Safety instrumented functions and automatic write interlocks",
+        "standard": "IEC 61508 / IEC 61511 functional safety (SIS/SIL)",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "Bearer RBAC, write throttling, hash-chained audit, TLS/mTLS and certificate pinning exist in the product"
+        ],
+        "gaps": [
+          "No formal zone/conduit architecture, risk assessment, patch SL thresholds or certification"
+        ],
+        "id": "iec-62443",
+        "next_action": "Write an IEC 62443 gap assessment and deployment hardening guide before any on-site write activation (0.0.47)",
+        "scope": "Network zones/conduits, least privilege, audit, secure remote access",
+        "standard": "IEC 62443 industrial automation and control systems security",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "async-opcua 0.19 client with certificate/key configuration, security policies, username auth and browse/read/write tests"
+        ],
+        "gaps": [
+          "No OPC UA conformance test or security certification",
+          "Real PLC/DCS endpoint acceptance remains a field gate"
+        ],
+        "id": "iec-62541-opcua",
+        "next_action": "Run an OPC UA conformance profile against a vendor-neutral test server and add IEC 62443 zone/conduit deployment checklist",
+        "scope": "Industrial OPC UA read/write/subscribe gateway",
+        "standard": "OPC UA (IEC 62541) client security session",
+        "status": "partial"
+      },
+      {
+        "evidence": [
+          "EKF residual gating detects stuck/drift/bias/offline/out-of-range and enforces fail-closed hold"
+        ],
+        "gaps": [
+          "No ISO 15839 performance-test protocol or sensor acceptance certificate",
+          "No wet-lab reference sample comparison or response-time test"
+        ],
+        "id": "iso-15839",
+        "next_action": "Add ISO 15839-style sensor qualification fixtures (step response, drift, recovery) and field sample comparison protocol",
+        "scope": "Online sensor/analyser performance, drift, response time, availability and diagnostics",
+        "standard": "ISO 15839 online water quality analyser performance testing",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "Standalone CSTR, sludge-line and ASM2d-ADM1 recycle loop are implemented",
+          "No BOD5 is fabricated for ADM1 (explicitly absent)"
+        ],
+        "gaps": [
+          "Not yet integrated into a full BSM2 whole-plant benchmark run",
+          "No independent ADM1 benchmark fixture beyond tutorial/sludge-line tests"
+        ],
+        "id": "iwa-adm1",
+        "next_action": "Import/validate official BSM2 ADM1 initial state and evaluation criteria",
+        "scope": "24 dynamic components + 2 ions, 22 biochemical processes; sludge line, digester, dewatering recycle",
+        "standard": "IWA ADM1 (Batstone et al. 2002, IWA STR No. 13)",
+        "status": "partial"
+      },
+      {
+        "evidence": [
+          "BSM1 official Table 6: 24/24 gated rows pass at 20% tolerance; failed: none",
+          "0.0.44/0.0.45 corrected 1/Y_A nitrate production, (i_XB + 1/Y_A) ammonium assimilation, analytic CSTR oxygen integration, 0.75 TSS conversion and X_ND settling",
+          "Unit tests lock IWA stoichiometry and BSM1 open-loop Table 6 dynamics"
+        ],
+        "gaps": [
+          "No site-specific calibration (BSM1 official is a reference parameter set, not a plant calibration)"
+        ],
+        "id": "iwa-asm1",
+        "next_action": "Maintain CI Table 6 regression; site calibration and GMP uncertainty workflow tracked separately",
+        "scope": "13-component activated sludge kinetics; heterotrophic/autotrophic growth, hydrolysis, ammonification, alkalinity",
+        "standard": "IWA ASM1 (Henze et al. 1987/2000, IWA STR No. 9)",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "Implemented 19 components and 21 processes with COD/N/P mass-balance ledgers",
+          "Model tests include ASM2d kinetics, conservation and PAC/tertiary paths"
+        ],
+        "gaps": [
+          "Not yet validated against the full BSM2 plant benchmark (primary clarifier, thickener, ADM1, dewatering, storage)",
+          "Parameters are reference sets, not site-calibrated"
+        ],
+        "id": "iwa-asm2d",
+        "next_action": "Complete full BSM2 plant parity and calibration workflow",
+        "scope": "19-component biological phosphorus and nitrogen removal; A2O/whole-plant/parallel trains",
+        "standard": "IWA ASM2d (Henze et al. 1999/2000)",
+        "status": "partial"
+      },
+      {
+        "evidence": [
+          "Official parameter set passes 24/24 gated Table 6 rows (status=pass)",
+          "The legacy eta_h=0.6/reduced-KLa candidate is withdrawn and marked non-compliant in /api/v1/benchmarks",
+          "All 33 report items (24 gated + 9 informational) are reproduced from the official fixture in CI"
+        ],
+        "gaps": [
+          "No published BSM1 uncertainty certification; this is a deterministic Table 6 gate, not an IWA certificate"
+        ],
+        "id": "iwa-bsm1",
+        "next_action": "Keep Table 6 gate in CI; use bsm2-python oracle for full BSM2 plant parity",
+        "scope": "5 reactors + 10-layer clarifier, 15 C, KLa 240/240/84 d^-1, 1 min step",
+        "standard": "IWA BSM1 (Alex et al. 2008) Table 6, 30-day open-loop steady state",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "Waterline + AE/PE energy baseline is implemented and reported as partial",
+          "Explicit missing modules: primary clarifier; thickener; ADM1 anaerobic digester; dewatering; recycle storage; dynamic 609-day influent; 245-609 day evaluation window; default DO controllers; mixing/heating/chemicals/sludge-production/methane terms in OCI"
+        ],
+        "gaps": [
+          "Primary clarifier, thickener, ADM1 digester, dewatering, recycle storage, dynamic 609-day influent and 245-609 day evaluation window are absent",
+          "Initial reactor state is borrowed from a stabilized BSM1 profile, not the official BSM2 dynamic start-up"
+        ],
+        "id": "iwa-bsm2",
+        "next_action": "Import reference BSM2 layout/data and implement all missing unit operations before any full-plant parity claim",
+        "scope": "Full-plant 609-day dynamic benchmark",
+        "standard": "IWA BSM2 (Nopens et al. 2010; Jeppsson et al. 2007)",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "Bounded LM calibration reports residuals, FIM/posterior and identifiability diagnostics",
+          "Calibration results never auto-apply (requires_approval=true)"
+        ],
+        "gaps": [
+          "No formal GMP protocol, uncertainty propagation across plant-wide outputs, or independent validation data set"
+        ],
+        "id": "iwa-gmp",
+        "next_action": "Add ISO/IWA GMP checklist and validation/uncertainty report to calibration workflow",
+        "scope": "Model calibration/validation, uncertainty and acceptance reporting",
+        "standard": "IWA Good Modelling Practice (Rieger et al. 2012, IWA STR No. 22)",
+        "status": "gap"
+      },
+      {
+        "evidence": [
+          "0.0.44 replaced the engineering-approximation flux with the top-down IWA/BSM Takacs equations, v0_max cap and non-settleable fraction",
+          "Explicit substep integration closes the one-hour layer mass balance to <1e-8 relative error",
+          "BSM1 official: effluent TSS 12.23 vs 12.50 mg/L (2.2%) and underflow TSS 6091 vs 6394 mg/L (4.7%), both within the 20% gate"
+        ],
+        "gaps": [
+          "Soluble components are transported as pass-through rather than 10-layer advection (steady-state equivalent, transient simplification)"
+        ],
+        "id": "iwa-takacs",
+        "next_action": "Add multi-layer soluble transport for dynamic settler transients if required by BSM2 soak",
+        "scope": "10-layer secondary clarifier, feed layer, hindered/flocculent flux, v0_max=250 m/d, f_ns=0.00228, X_t=3000 g/m3",
+        "standard": "Takacs et al. 1991 ten-layer hindered settling; BSM1/BSM2 settler parameterisation (Alex et al. 2008)",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "Real socket integration tests cover FC03/04/06/16, transaction/protocol/unit validation and exception frames"
+        ],
+        "gaps": [
+          "Hand-rolled client rather than an independently certified protocol stack",
+          "No IEC 61158/62443 field security assessment or redundant link test"
+        ],
+        "id": "modbus-tcp",
+        "next_action": "Evaluate tokio-modbus import or complete a formal protocol test suite; keep strict validation regression tests",
+        "scope": "Modbus TCP client, FC03/04/06/16, strict response validation",
+        "standard": "Modbus Application Protocol V1.1b3 / Modbus TCP V1.0b",
+        "status": "partial"
+      },
+      {
+        "evidence": [
+          "Hand-rolled MQTT 3.1.1 CONNECT/PUBLISH/SUBSCRIBE with TLS, mTLS, certificate pinning and QoS 1 tests"
+        ],
+        "gaps": [
+          "No MQTT 5.0 features, Sparkplug B state management or independent interoperability certification",
+          "Hand-rolled protocol stack is a maintenance/risk gap"
+        ],
+        "id": "mqtt",
+        "next_action": "Import rumqttc (Apache-2.0) as the protocol stack while preserving cert pinning and topic validation",
+        "scope": "Telemetry/command gateway TLS/mTLS, QoS 0/1, cert pinning",
+        "standard": "MQTT 3.1.1 (OASIS) and MQTT 5.0 + Sparkplug B (Eclipse)",
+        "status": "partial"
+      },
+      {
+        "evidence": [
+          "0.0.46 imports Clarabel 0.11.1 from crates.io as a runtime optimizer for the ASM2d MPC module",
+          "CI MPC test solves a constrained QP and records solver status/iterations/solve time; a non-solved status falls back to holding current controls"
+        ],
+        "gaps": [
+          "Not a certified safety PLC solver; MPC remains a simulation-only advisory layer and does not write field actuators"
+        ],
+        "id": "num-clarabel",
+        "next_action": "Keep solve fallback tests in CI; revisit solver assurance only if automatic field execution is approved",
+        "scope": "MPC quadratic program: bounds, move limits, soft effluent constraints and multi-objective cost",
+        "standard": "Clarabel 0.11.1 (Apache-2.0) conic interior-point solver",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "0.0.46 imports nalgebra 0.35.0 and uses DMatrix/DVector for the MPC QP and finite-difference gain matrix"
+        ],
+        "gaps": [],
+        "id": "num-nalgebra",
+        "next_action": "Keep the linear algebra stack on the imported crate; no hand-rolled dense solver",
+        "scope": "MPC normalized gain matrices, Hessian assembly and QP vector construction",
+        "standard": "nalgebra 0.35.0 (Apache-2.0) linear algebra",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "0.0.46 imports uom 0.38.0 and validates the 24-72 h horizon, mg/L DO/effluent limits and recycle ratios through typed quantities"
+        ],
+        "gaps": [],
+        "id": "num-uom",
+        "next_action": "Extend typed units to calibration and reporting boundaries as those modules are touched",
+        "scope": "Typed time, mass-concentration and ratio units at the MPC request boundary",
+        "standard": "uom 0.38.0 (Apache-2.0 OR MIT) SI units",
+        "status": "aligned"
+      },
+      {
+        "evidence": [
+          "OpenAPI document is served at /api/openapi.json; authenticated read paths and error codes have regression tests"
+        ],
+        "gaps": [
+          "No external consumer contract test suite"
+        ],
+        "id": "openapi-3-1",
+        "next_action": "Add schema-validation CI for every API test response",
+        "scope": "HTTP API contract and error shape",
+        "standard": "OpenAPI 3.1.0 + RFC 9457 problem details",
+        "status": "aligned"
+      }
+    ],
+    "summary": {
+      "aligned": 7,
+      "gap": 6,
+      "partial": 5
+    },
+    "version": "0.2.3"
+  },
+  "soak_gate": {
+    "soak_24h_pass": false,
+    "required_faults": [
+      "llm_timeout",
+      "sensor_fault",
+      "queue_full",
+      "service_restart"
+    ],
+    "all_faults_verified": true,
+    "reasons": [
+      "wall-clock duration not 24 h (requested=40.0s elapsed=40.448s)"
+    ]
+  },
+  "note": "simulation policy only: field_write_runs must be 0 and real_gateway=false; short runs are smoke tests, not 24 h acceptance"
+}

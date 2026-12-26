@@ -1,0 +1,60 @@
+AquaPilot V2 v0.2.3 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.2)
+Baseline: v0.2.2 b04f3ec2bc3f7cff5e375db8233ba826bd10dfbf
+Scope: historical knowledge enters auto-lab regression — backfilled decision_history final_controls validated against FIELD_MAPPINGS interlock bounds and re-simulated by the current ASM2d full plant as history_best_replay variant; history_context response; historical_replay_evaluated check; UI history line; release E2E + refreshed boundary evidence + auto gate; Cargo 0.2.3.
+
+Source checks (final code + final HTML)
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (226 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 170 passed (new: autolab replay variant test, out-of-bounds history rejection test, API history replay test)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5963 lines / 355888 bytes
+- inline JS: 4836 lines / 268095 bytes; new EventSource( count = 0
+- python3 -m py_compile scripts/history_replay_e2e.py scripts/soak_v3.py scripts/cutover_gate_v3.py scripts/rollback_drill.py scripts/field_modbus_e2e.py scripts/deadman_real_e2e.py scripts/benchmark_asm2d_30d.py: PASS
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 30,224,960 bytes
+- mtime: 2026-12-26 14:01:54 +0800
+- sha256: fa810a406271f49ed66cdf0811d6adde3380d5aedd41be96b145691f918ad1e3
+- version reported by /api/health: 0.2.3
+
+History replay release E2E
+- Command: python3 scripts/history_replay_e2e.py --out docs/cutover/history-replay-autolab-v0.2.3.json
+- schema aquapilot.autolab.history_replay.v1, passed=true, version=0.2.3
+- Step 1 first autolab: 201, strategy_status=accepted (strategy id recorded in evidence).
+- Step 2 AI closed loop 2 cycles: succeeded, executed_actions=2, field_write=false, adopted accepted strategy; final_controls={do_setpoint:1.5, internal_recirc:2.5, ras_ratio:0.8, was_ratio:0.02, pac_dose:20.0} (differs from baseline).
+- Step 3 knowledge backfill limit=50: inserted_decision_cycles=1, inserted=1, skipped_existing=0 -> kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344.
+- Step 4 second autolab: 201; history_context.backfilled_entries=1, decision_histories=1, sampled_entries=1, replay_variant=history_best_replay, replay_source_entry=kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344, replay_recorded_cost=0.9459661707983679.
+- Variants: do_minus_0.5, recirc_plus_0.5, pac_minus_10, combo_low_do_high_recirc, history_best_replay.
+- Re-simulated history variant: rank=2, pareto_optimal=true, feasible=true, cost=0.9940232079513891 (differs from recorded 0.945966 — history record not trusted as conclusion); controls={do_setpoint:1.5, internal_recirc:2.5, ras_ratio:0.8, was_ratio:0.02, pac_dose:20.0}.
+- Check historical_replay_evaluated passed=true, detail references source entry and ASM2d re-simulation; strategy candidate accepted; best_variant=combo_low_do_high_recirc; simulation_only=true; field_write=false.
+- GET /api/v1/autolab/runs/{id} persisted result includes same history_context (detail_persisted_history_context=true).
+- Unit tests: out-of-bounds final_controls (do_setpoint=99) rejected with replay_variant=null and no history variant; empty-history autolab unchanged (no replay variant); existing 4-variant / 5-scenario tests unchanged.
+
+Release UI acceptance (5334, DB /tmp/ui023/ui.sqlite, local-dev no auth)
+- Seeded history via API: autolab accepted, 2-cycle AI run final_controls changed, backfill inserted 1 decision history.
+- Browser clicked #autolab-run: result shows 5 hypotheses / 5 variants; history line text: “历史归集样本 1 条；已将 kn-hist-dc-5baaf471-c757-47cb-bd19-072a2925f99d 的控制作为 history_best_replay 重新仿真”; table shows combo_low_do_high_recirc #1 0.89923 (-10.9%) and history_best_replay #2 Pareto 前沿 0.99402 (-1.5%).
+- Fresh reload after draining console buffer: console messages 1, errors 0; header version v0.2.3; desktop innerWidth=1920, scrollWidth=1905; mobile 390x844 innerWidth=390, scrollWidth=390, bodyScrollWidth=390 (no horizontal overflow).
+- Screenshot: docs/screenshots/v2-ui-audit-v0.2.3-history-replay.png (1800x931 clean viewport at 1920x993 desktop).
+
+Refreshed boundary evidence against v0.2.3 release (all pass)
+- deadman real thread: docs/cutover/deadman-real-thread-v0.2.2.json passed, latch observed 1.00 s, audit field.emergency_stop actor field-watchdog target field-safety, armed=0.
+- Modbus TCP loopback: docs/cutover/field-modbus-e2e-v0.2.2.json passed, gateway_real_configured=true/simulated=false, AI auto writes 2 points + 5/5 mapping drill, 7 FC06 frames, 14 write audit rows; NOT physical PLC.
+- rollback drill: docs/cutover/rollback-drill-v0.3.0.json passed=true, old TS healthy, v2 0.2.3 stop/restart verified, old data hashes unchanged.
+- 30-day current default full plant: docs/cutover/asm2d-30d-v2-summary.json experiment 976c857d-fb71-4cc7-bef3-727708727cb1, succeeded, six items COD 32.46 / BOD5 proxy 0.44 / SS 1.15 / NH4 0.75 / TN 9.24 / TP 0.15 all pass, mass balance cod/nitrogen/phosphorus closed=true.
+- 40 s soak smoke: docs/soak-v3-smoke-v0.2.3.json elapsed=40.448 s, completed_24h=false, 8/8 AI cycles succeeded/0 failed, p50 255.21 ms / p95 2267.3 ms, all 4 faults verified, max_rss_kb=20500, max_open_fds=14, db_bytes=3662496.
+- Auto gate docs/cutover/auto-gate-v0.2.3.json: NO-GO, 2/5 PASS (PASS thirty_day_cod_ss_tp, rollback_drill; FAIL bsm2_full_plant, bod5, soak_24h).
+
+Honest boundary
+- History integration is a computed regression/replay variant, not ML parameter/weight training; experiment_history entries are counted as context but not replayed; historical outcomes are never copied as conclusions and never written to field.
+- 24 h wall-clock soak not completed; docs/soak-24h-summary.json not generated; environment processes do not survive across turns, no fake/compressed result.
+- No physical PLC/DCS commissioning; Modbus loopback is a real protocol peer only; BSM2 full plant still 9 missing modules; BOD5 lab validation evidence absent; standards ledger still 7 aligned / 5 partial / 6 gap (not a certification).
+- Cutover remains NO-GO (automatic gate and manual conclusion agree).
+- Untracked soak-24h-run-020/ and soak-24h-run-030/ runtime dirs must not be committed.

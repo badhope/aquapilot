@@ -1,5 +1,7 @@
 # AquaPilot V2 Rust 服务 API
 
+> **v0.2.3 历史知识进入自动实验回归（2026-12-26，patch）**：无新增/变更 HTTP path 或请求字段；`AUTH_READ_PATHS` 仍 39。`POST /api/v1/autolab/runs`（及 `GET /api/v1/autolab/runs/{id}` 的 `result`）201 响应新增顶层 `history_context{backfilled_entries,decision_histories,experiment_histories,sampled_entries,samples[],replay_variant,replay_source_entry,replay_source_id,replay_recorded_cost,replay_skipped_reason,note}`；当存在合法且历史可行的 `decision_history.final_controls` 时，变体新增 `history_best_replay`，并新增回归检查 `historical_replay_evaluated`，历史控制经现场互锁安全范围校验后在当前 ASM2d 全厂重算，不直接采信、不训练模型、不写现场（`simulation_only=true`、`field_write=false`）。OpenAPI 描述与 UI 自动实验卡历史行同步；证据 `docs/cutover/history-replay-autolab-v0.2.3.json`；自动 Gate `docs/cutover/auto-gate-v0.2.3.json` 仍 NO-GO 2/5。详见 `docs/V2-v0.2.3.md`。
+
 > **v0.2.2 边界收口 II（2026-12-26，patch）**：无新增/变更 HTTP path 或请求字段；`AUTH_READ_PATHS` 仍 39，OpenAPI 3.1 契约不变。代码新增 `FieldDeadmanWatchdog::spawn_with_interval(Duration)` 供真实后台线程超时测试/释放 E2E 使用（生产 `spawn()` 行为不变）；新增可复跑验证脚本 `scripts/rollback_drill.py`、`scripts/field_modbus_e2e.py`、`scripts/deadman_real_e2e.py`、`scripts/benchmark_asm2d_30d.py` 与证据 `docs/cutover/rollback-drill-v0.3.0.json`、`docs/cutover/field-modbus-e2e-v0.2.2.json`、`docs/cutover/deadman-real-thread-v0.2.2.json`、`docs/cutover/asm2d-30d-v2-summary.json`；自动 Gate `docs/cutover/auto-gate-v0.2.2.json` 2/5 PASS（30 天六项+回滚演练）、仍 NO-GO（BSM2/BOD5/24 h soak FAIL）。详见 `docs/V2-v0.2.2.md`。
 
 > **v0.2.1 边界补齐 + v0.3.0 soak 工具（2026-12-26，patch）**：`AUTH_READ_PATHS` 38→39；OpenAPI 3.1 已登记 4 个新 path：

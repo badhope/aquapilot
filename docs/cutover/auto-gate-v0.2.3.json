@@ -1,0 +1,311 @@
+{
+  "schema": "aquapilot.cutover.auto_gate.v1",
+  "generated_at": "2026-12-26T06:03:44Z",
+  "generated_at_unix": 1798265024,
+  "verdict": "NO-GO",
+  "cutover_approved": false,
+  "items": [
+    {
+      "id": "bsm2_full_plant",
+      "title": "BSM2 全厂基准（水线 + 泥线 + 能量）",
+      "status": "FAIL",
+      "criteria": "status==pass AND official_parity==true AND scope_complete==true",
+      "evidence": {
+        "source": "/tmp/soak-v023/benchmarks.json",
+        "report_id": "bsm2-waterline",
+        "status": "partial",
+        "official_parity": false,
+        "scope_complete": false,
+        "missing_modules_count": 9,
+        "missing_modules": [
+          "primary clarifier",
+          "thickener",
+          "ADM1 anaerobic digester",
+          "dewatering",
+          "recycle storage",
+          "dynamic 609-day influent",
+          "245-609 day evaluation window",
+          "default DO controllers",
+          "mixing/heating/chemicals/sludge-production/methane terms in OCI"
+        ],
+        "note": [
+          "Partial scope by design: official_parity is false and no BSM2 full-plant parity is claimed.",
+          "Official BSM2 influent, tank volumes, clarifier geometry, recycle/waste flows and AE/PE coefficients are used.",
+          "Initial reactor state is seeded from the stabilized BSM1 Table 5 profile, not the official BSM2 dynamic start-up; values are a deterministic CI baseline, not official reference outputs.",
+          "KLa is fixed open-loop (no default DO controller); this is not the default BSM2 control strategy.",
+          "Missing items above are reported explicitly and are never zero-filled or hidden."
+        ]
+      }
+    },
+    {
+      "id": "bod5",
+      "title": "BOD5 口径与实测校验",
+      "status": "FAIL",
+      "criteria": "30 d six_items.bod is numeric AND lab validation evidence has lab_validated=true",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/asm2d-30d-v2-summary.json",
+        "asm2d_six_items_bod": 0.44038634994117815,
+        "asm2d_six_items_complete": true,
+        "bod5_lab_validation": null,
+        "benchmark_bod5_proxy": {
+          "report": "bsm1-official",
+          "metric": "effluent.BOD5",
+          "value": null,
+          "note": "model-derived CBOD5: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); not a lab measurement"
+        },
+        "reasons": [
+          "no BOD5 lab-validation evidence (docs/cutover/bod5-validation.json with lab_validated=true)"
+        ]
+      }
+    },
+    {
+      "id": "thirty_day_cod_ss_tp",
+      "title": "30 天 ASM2d COD / SS / TP 六项对照",
+      "status": "PASS",
+      "criteria": "status==succeeded AND duration_min>=43200 AND six_items_complete==true AND cod<=50 AND ss<=10 AND tp<=0.5",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/asm2d-30d-v2-summary.json",
+        "experiment_id": "976c857d-fb71-4cc7-bef3-727708727cb1",
+        "duration_min": 43200.0,
+        "six_items": {
+          "cod": 32.456893344717635,
+          "ss": 1.1510810644546043,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.240886836388174,
+          "tp": 0.14966573433664068,
+          "bod": 0.44038634994117815
+        },
+        "limits": {
+          "cod": 50.0,
+          "ss": 10.0,
+          "tp": 0.5
+        },
+        "reasons": []
+      }
+    },
+    {
+      "id": "soak_24h",
+      "title": "24 h 无人值守 soak + 故障注入",
+      "status": "FAIL",
+      "criteria": "completed_24h==true AND elapsed>=86400 AND request_failures==0 AND health_failures==0 AND cycles.failed==0 AND llm_timeout/sensor_fault/queue_full/service_restart all verified",
+      "evidence": {
+        "source": "docs/soak-v3-smoke-v0.2.3.json",
+        "schema": "aquapilot.soak.v3",
+        "completed_24h": false,
+        "elapsed_seconds": 40.448,
+        "cycles": {
+          "submitted": 8,
+          "succeeded": 8,
+          "failed": 0,
+          "cycles_requested_per_run": 2,
+          "latency_ms": {
+            "count": 8,
+            "p50": 255.21,
+            "p95": 2267.3,
+            "max": 2267.3
+          }
+        },
+        "faults": {
+          "llm_timeout": {
+            "triggered": true,
+            "verified": true,
+            "attempts": 1,
+            "detail": {
+              "run_id": "b5448a06-84f8-46a4-82a1-2564a0c12560",
+              "status": "succeeded",
+              "degraded": true,
+              "llm_cycles": 0,
+              "fallback_cycles": 1,
+              "fallback_reason": "http://127.0.0.1:34245/v1/chat/completions: Network Error: Network Error: Error encountered in the status line: timed out reading response",
+              "latency_ms": 2267.3,
+              "llm_timeout_seconds": 2,
+              "mock_delay_seconds": 4.0
+            }
+          },
+          "sensor_fault": {
+            "triggered": true,
+            "verified": true,
+            "attempts": 1,
+            "detail": {
+              "run_id": "81c61e6c-fcd4-4b19-b05c-070c6b5d6f89",
+              "status": "succeeded",
+              "estimation_blocks": 1,
+              "executed_actions": 0,
+              "zero_violation_execution": true,
+              "sensor_fault": "do offline",
+              "latency_ms": 254.8
+            }
+          },
+          "queue_full": {
+            "triggered": true,
+            "verified": true,
+            "attempts": 1,
+            "detail": {
+              "queue_capacity": 4,
+              "burst": 10,
+              "accepted_this_fault": 4,
+              "queue_full_429_total": 6,
+              "cancelled_after_fault_total": 4,
+              "queue_active_after_drain": 0
+            }
+          },
+          "service_restart": {
+            "triggered": true,
+            "verified": true,
+            "attempts": 1,
+            "detail": {
+              "restarts": 1,
+              "previous_cycle_id": "dda85015-200c-4e67-a75b-2fb91108fdcd",
+              "previous_cycle_persisted_succeeded": true,
+              "post_restart_run_id": "a674b1d1-e381-44f3-b294-4f31ba813bb2",
+              "post_restart_status": "succeeded",
+              "post_restart_latency_ms": 253.9
+            }
+          }
+        },
+        "max_rss_kb": 20500,
+        "max_open_fds": 14,
+        "reasons": [
+          "completed_24h is not true (elapsed=40.448s, requested=40.0s)",
+          "elapsed_seconds < 86400"
+        ]
+      }
+    },
+    {
+      "id": "rollback_drill",
+      "title": "回滚演练（当前版本线）",
+      "status": "PASS",
+      "criteria": "rollback drill evidence passed==true AND old_health_ok==true AND v2_stop_verified==true AND old_data_untouched==true",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/rollback-drill-v0.3.0.json",
+        "drill": {
+          "schema": "aquapilot.cutover.rollback_drill.v1",
+          "generated_at": "2026-12-26T06:02:52Z",
+          "passed": true,
+          "old_health_ok": true,
+          "v2_stop_verified": true,
+          "old_data_untouched": true,
+          "checks": {
+            "old_data_hashes_before": {
+              "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+              "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+              "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+            },
+            "old_server": {
+              "binary": "dist/server/index.mjs",
+              "port": 5185,
+              "isolated_data_copy": "/tmp/aquapilot-rollback-drill-zy8vddxy/old-data",
+              "health_status": 200,
+              "health": {
+                "ok": true,
+                "authRequired": false,
+                "uptimeSeconds": 4
+              },
+              "snapshot_status": 200,
+              "snapshot_keys": [
+                "activeAlarms",
+                "alarmAttribution",
+                "alarms",
+                "assets",
+                "benchmark",
+                "clarifier",
+                "controlLayer",
+                "controls",
+                "cost",
+                "effluent",
+                "energy",
+                "fmRatio",
+                "forecast",
+                "forecastBand",
+                "health",
+                "hydraulics",
+                "influent",
+                "instruments",
+                "limits",
+                "margins",
+                "modelMode",
+                "paused",
+                "plant",
+                "reactorCount",
+                "recommendation",
+                "scenario",
+                "score",
+                "scorecard",
+                "simulatedAt",
+                "speed",
+                "srtDays",
+                "stormStorageM3",
+                "tanks",
+                "timeMin",
+                "totals",
+                "trends"
+              ],
+              "topology_status": 200,
+              "topology_keys": [
+                "issues",
+                "readiness",
+                "revision",
+                "solved",
+                "topology"
+              ]
+            },
+            "old_exit_code": 0,
+            "old_log_tail": "(node:9379) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+            "v2_rounds": [
+              {
+                "round": 1,
+                "health_status": 200,
+                "version": "0.2.3",
+                "openapi_status": 200,
+                "openapi_version": "3.1.0",
+                "exit_code": -15,
+                "port_closed_after_stop": true
+              },
+              {
+                "round": 2,
+                "health_status": 200,
+                "version": "0.2.3",
+                "openapi_status": 200,
+                "openapi_version": "3.1.0",
+                "exit_code": -15,
+                "port_closed_after_stop": true
+              }
+            ],
+            "v2_db_exists": true,
+            "v2_log_tail": "",
+            "old_data_hashes_after": {
+              "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+              "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+              "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+            }
+          },
+          "notes": [
+            "Rollback drill executed on loopback: old TS server ran against an isolated copy of retained data, V2 ran on its own SQLite with stop/restart verification, and the retained old data hashes stayed byte-for-byte unchanged.",
+            "A passing rollback drill proves reversibility only; Cutover remains NO-GO until the other independent gates (BSM2, BOD5, 30 d COD/SS/TP, 24 h soak) also pass."
+          ]
+        },
+        "api_rollback_plan_source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/api-rollback.json",
+        "reasons": []
+      }
+    }
+  ],
+  "summary": {
+    "passed_items": 2,
+    "failed_items": 3,
+    "pass_ids": [
+      "thirty_day_cod_ss_tp",
+      "rollback_drill"
+    ],
+    "fail_ids": [
+      "bsm2_full_plant",
+      "bod5",
+      "soak_24h"
+    ]
+  },
+  "standards_ledger": {
+    "aligned": 7,
+    "gap": 6,
+    "partial": 5
+  },
+  "note": "Automatically derived from machine-readable evidence only; no hand-edited verdict. Current blocker items are listed under summary.fail_ids."
+}

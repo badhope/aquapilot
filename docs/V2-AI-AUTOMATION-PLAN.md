@@ -184,6 +184,10 @@
 
 > 交付：`docs/V2-v0.2.2.md`、`docs/cutover/quality-gate-v0.2.2.txt`、1 张截图 `docs/screenshots/v2-ui-audit-v0.2.2-release.png`。真实后台线程 dead-man 超时测试 + release E2E（2 s 超时/1 s 轮询，stale armed 心跳 1.01 s 后锁存急停并写 `field.emergency_stop` actor `field-watchdog`）；`scripts/field_modbus_e2e.py` 用 loopback 真实 Modbus TCP（FC03/FC06）验证真实网关配置、AI 自动写 2 点与 5/5 写入映射（7 帧 FC06、14 条写审计），明确非物理 PLC；`scripts/rollback_drill.py` 实测旧 TS 健康、V2 停启与旧数据哈希不变；`scripts/benchmark_asm2d_30d.py` 当前默认 A2O+PAC+三级过滤 30 天六项达标（COD 32.46 / BOD5 代理 0.44 / SS 1.15 / NH4 0.75 / TN 9.24 / TP 0.15，三本账闭合）。45 s release smoke 9/9 周期、四类故障 verified、`completed_24h=false`；自动 gate **2/5 PASS**（30 天六项 + 回滚演练），**verdict NO-GO**，fail_ids=`bsm2_full_plant`、`bod5`、`soak_24h`。**仍未闭合**：24 h wall-clock soak、BSM2 全厂 9 模块、BOD5 实验室校验、物理 PLC 现场验收、历史知识自动训练/回归、标准认证台账 7/5/6。
 
+### v0.2.3 历史知识进入自动实验回归 ✅ 已完成（2026-12-26）
+
+> 交付：`docs/V2-v0.2.3.md`、`docs/cutover/quality-gate-v0.2.3.txt`、截图 `docs/screenshots/v2-ui-audit-v0.2.3-history-replay.png`。把 v0.2.2 的“历史知识只读归档”边界推进为：`autolab` 读取已归集 `decision_history`，历史 `final_controls` 经 `FIELD_MAPPINGS` 互锁安全范围校验后，选记录成本最低的合法可行样本生成 `history_best_replay` 变体，在**当前 ASM2d 全厂重新仿真**并参与排名/Pareto/5 情景策略回归；历史记录仅作对照，不直接采信、不训练模型参数/权重、不写现场。响应新增 `history_context` 与检查 `historical_replay_evaluated`；UI 自动实验卡新增历史上下文行；`scripts/history_replay_e2e.py` release 实测：2 周期闭环产生真实控制变化 → backfill 1 条 → 二次 autolab 5 变体，历史变体重算成本 0.994023（历史记录 0.945966）、排名 #2、Pareto 前沿；226 tests。v0.2.3 自动 Gate 仍 **NO-GO 2/5 PASS**（30 d 六项 + 回滚演练；BSM2/BOD5/24 h FAIL）。**边界**：不是模型训练；`experiment_history` 只计数不重放；24 h soak、BSM2 全厂 9 模块、BOD5 实验室校验、物理 PLC 现场验收、标准认证仍缺。
+
 ### v0.3.0 24 h 无人值守 soak 与 Cutover 复评（原 0.0.50）⏳ 30 d 六项/回滚演练已过，24 h + BSM2/BOD5 待完成
 
 **目标**：把“全程自动化”跑成硬证据。
@@ -221,9 +225,10 @@
 | v0.2.0 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计（含 IEC 62443 差距评估，原 0.0.49） | v0.1.0（可先仿真网关） | 已完成（2026-12-26；仿真网关验收，真实硬件未接） |
 | v0.2.1 | 边界补齐（manual_confirm 确认 API、历史知识归集、独立心跳 dead-man）+ v0.3.0 soak/自动 Cutover Gate 工具 | v0.2.0 | 已完成（2026-12-26；50 s smoke 全故障通过，24 h 属 v0.3.0） |
 | v0.2.2 | 边界收口 II（真实 dead-man 超时、Modbus TCP loopback 现场写、回滚演练、30 d 全厂六项） | v0.2.1 | 已完成（2026-12-26；自动 Gate 2/5 PASS，仍 NO-GO） |
+| v0.2.3 | 历史知识进入自动实验回归（历史控制安全校验+全厂重算变体+history_context/UI） | v0.2.2 | 已完成（2026-12-26；226 tests；Gate 仍 NO-GO 2/5） |
 | v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑 24 h（smoke 通过；`soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2 已完成；剩 v0.3.0 真 24 h soak + BSM2 全厂/BOD5 实验室证据 + Cutover 复评。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3 已完成；剩 v0.3.0 真 24 h soak + BSM2 全厂/BOD5 实验室证据 + Cutover 复评。
 
 ## 7. 最终完成定义（Definition of Done）
 

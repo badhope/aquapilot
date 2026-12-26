@@ -68,7 +68,7 @@ pub struct StudyVariant {
     pub extra: BTreeMap<String, Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct StudyControls {
     #[serde(default, alias = "doSetpoint")]

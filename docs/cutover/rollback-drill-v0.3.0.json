@@ -1,6 +1,6 @@
 {
   "schema": "aquapilot.cutover.rollback_drill.v1",
-  "generated_at": "2026-12-26T05:43:23Z",
+  "generated_at": "2026-12-26T06:02:52Z",
   "passed": true,
   "old_health_ok": true,
   "v2_stop_verified": true,
@@ -14,7 +14,7 @@
     "old_server": {
       "binary": "dist/server/index.mjs",
       "port": 5185,
-      "isolated_data_copy": "/tmp/aquapilot-rollback-drill-ti65zs4i/old-data",
+      "isolated_data_copy": "/tmp/aquapilot-rollback-drill-zy8vddxy/old-data",
       "health_status": 200,
       "health": {
         "ok": true,
@@ -70,12 +70,12 @@
       ]
     },
     "old_exit_code": 0,
-    "old_log_tail": "(node:3674) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+    "old_log_tail": "(node:9379) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
     "v2_rounds": [
       {
         "round": 1,
         "health_status": 200,
-        "version": "0.2.2",
+        "version": "0.2.3",
         "openapi_status": 200,
         "openapi_version": "3.1.0",
         "exit_code": -15,
@@ -84,7 +84,7 @@
       {
         "round": 2,
         "health_status": 200,
-        "version": "0.2.2",
+        "version": "0.2.3",
         "openapi_status": 200,
         "openapi_version": "3.1.0",
         "exit_code": -15,

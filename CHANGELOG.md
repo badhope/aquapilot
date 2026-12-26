@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.3] — 2026-12-26
+
+### Added
+
+- 历史知识进入自动实验回归：`autolab.rs` 读取 `knowledge_entries` 中已归集的 `decision_history`，将历史 `final_controls` 按 `FIELD_MAPPINGS` 互锁安全范围（DO 0.5–5.0、内回流 0.5–5.0、RAS 100–2000、WAS 0–200、PAC 0–150）校验，合法且历史可行者取记录成本最低作为 `history_best_replay` 变体，在当前 ASM2d 全厂重新仿真后参与排名/Pareto/5 情景策略回归；不直接采信历史记录、不训练模型权重、不写现场（`simulation_only=true`、`field_write=false`）。
+- `POST /api/v1/autolab/runs` 201 响应新增 `history_context{backfilled_entries,decision_histories,experiment_histories,sampled_entries,samples[],replay_variant,replay_source_entry,replay_source_id,replay_recorded_cost,replay_skipped_reason,note}`；`experiment` 知识条目证据含 `history_context`；`autolab.completed` 审计带 `history_entries/history_samples/history_replay`；新增回归检查 `historical_replay_evaluated`；OpenAPI 描述更新；无新增 HTTP path，`AUTH_READ_PATHS` 仍 39。
+- UI 自动实验结果卡新增 `#autolab-history-context` 历史上下文行；`scripts/history_replay_e2e.py` release E2E 与证据 `docs/cutover/history-replay-autolab-v0.2.3.json`；用 v0.2.3 release 刷新 dead-man/Modbus/回滚/30 d 证据与 40 s soak smoke / 自动 Gate（`docs/cutover/auto-gate-v0.2.3.json` 仍 NO-GO 2/5）。
+
+### Verification
+
+- `cargo test --workspace` **226 项通过**（service lib 170，新增历史回放/越界拒绝/API 历史回放 3 项）；fmt/clippy/JS 语法/Python compile 通过；release 30,224,960 bytes sha256 `fa810a406271f49ed66cdf0811d6adde3380d5aedd41be96b145691f918ad1e3`，`/api/health` version 0.2.3；1 张截图 `v2-ui-audit-v0.2.3-history-replay.png`；`docs/V2-v0.2.3.md`、`docs/cutover/quality-gate-v0.2.3.txt`。
+- Release E2E：新库首次 autolab accepted → 2 周期 AI 闭环执行 accepted 策略（final_controls DO1.5/recirc2.5/RAS0.8/WAS0.02/PAC20）→ backfill 1 条 `kn-hist-dc-...` → 第二次 autolab 生成 `history_best_replay`（5 变体，重算成本 0.994023 vs 历史记录 0.945966，排名 #2、Pareto 前沿、`historical_replay_evaluated` passed）。
+- **仍未闭合边界**：24 h wall-clock soak 未完成；无物理 PLC/DCS 现场验收（Modbus 为 loopback 协议端）；BSM2 全厂缺 9 模块；BOD5 无实验室校验；标准台账 7 aligned / 5 partial / 6 gap；历史知识只进入可复算回归/候选（不是训练）；Cutover 仍 NO-GO。
+
 ## [0.2.2] — 2026-12-26
 
 ### Added

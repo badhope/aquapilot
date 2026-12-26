@@ -216,6 +216,9 @@ pub struct AutoLabResult {
     pub best_variant: Option<String>,
     pub strategy_candidate: AutoLabStrategy,
     pub knowledge_ids: Vec<String>,
+    /// Historical knowledge context (backfilled experiment/decision history)
+    /// that was re-simulated as a computed variant, not copied as a conclusion.
+    pub history_context: Value,
     pub notes: Vec<String>,
     pub evidence_note: &'static str,
 }
@@ -237,6 +240,7 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
     )?;
     let run_id = Uuid::new_v4().to_string();
     let created_at = now_seconds();
+    let (mut history_context, history_replay) = load_history_context(store, &baseline_controls)?;
 
     let mut hypotheses = Vec::new();
     let mut variant_controls: Vec<(String, Option<String>, StudyControls)> = Vec::new();
@@ -340,6 +344,40 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
             "do_setpoint+internal_recirc",
         );
         variant_controls.push(("combo_low_do_high_recirc".to_owned(), Some(id), combo));
+    }
+
+    if let Some(replay) = &history_replay {
+        if replay.controls != baseline_controls {
+            let id = next_hypothesis(
+                "历史闭环最优控制可作为可复算的候选基线",
+                &format!(
+                    "来源知识条目 {}（历史记录成本 {}）；在相同 ASM2d 全厂拓扑与当前目标下重新仿真，不直接采信历史记录，不写现场。",
+                    replay.entry_id,
+                    replay
+                        .recorded_cost
+                        .map(|cost| format!("{cost:.5}"))
+                        .unwrap_or_else(|| "—".to_owned())
+                ),
+                "history_best_replay",
+                "cost",
+                "history_controls",
+            );
+            variant_controls.push((
+                "history_best_replay".to_owned(),
+                Some(id),
+                replay.controls.clone(),
+            ));
+            history_context["replay_variant"] = json!("history_best_replay");
+            history_context["replay_source_entry"] = json!(replay.entry_id);
+            history_context["replay_source_id"] = json!(replay.source_id);
+            history_context["replay_recorded_cost"] = json!(replay.recorded_cost);
+        } else {
+            history_context["replay_skipped_reason"] =
+                json!("historical best controls equal the current baseline");
+        }
+    } else if history_context["sampled_entries"].as_u64().unwrap_or(0) > 0 {
+        history_context["replay_skipped_reason"] =
+            json!("no valid replayable historical controls within the safe control bounds");
     }
 
     if variant_controls.is_empty() {
@@ -627,6 +665,18 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
             );
         }
     }
+    if history_context["replay_variant"].as_str() == Some("history_best_replay") {
+        checks.push(AutoLabCheck {
+            name: "historical_replay_evaluated".to_owned(),
+            passed: true,
+            detail: format!(
+                "historical knowledge entry {} controls re-simulated by the current ASM2d full plant and ranked with the deterministic variants",
+                history_context["replay_source_entry"]
+                    .as_str()
+                    .unwrap_or("unknown")
+            ),
+        });
+    }
     let regression_passed = checks.iter().all(|check| check.passed)
         && checks
             .iter()
@@ -742,6 +792,7 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
             "ranking": ranking,
             "pareto_front": pareto_front,
             "best_variant": best_variant,
+            "history_context": history_context,
         })
         .to_string(),
         tags_json: json!(["autolab", "experiment"]).to_string(),
@@ -820,6 +871,7 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
         best_variant,
         strategy_candidate: strategy.clone(),
         knowledge_ids,
+        history_context: history_context.clone(),
         notes: vec![
             "假设由确定性策略从当前控制量与安全边界生成，不代表现场因果证明。".to_owned(),
             "成本为 0.0.41 曝气负荷代理 + 0.02×归一化出水；不是电表或药剂账单。".to_owned(),
@@ -853,12 +905,15 @@ pub fn run_autolab(store: &Store, request: &AutoLabRequest, actor: &str) -> Resu
             None,
             None,
             &format!(
-                "variants={} best_variant={} strategy_id={} strategy_status={} regression_passed={} simulation_only=true field_write=false",
+                "variants={} best_variant={} strategy_id={} strategy_status={} regression_passed={} history_entries={} history_samples={} history_replay={} simulation_only=true field_write=false",
                 result.variants.len(),
                 result.best_variant.as_deref().unwrap_or("none"),
                 strategy.id,
                 strategy.status,
-                regression_passed
+                regression_passed,
+                result.history_context["backfilled_entries"].as_u64().unwrap_or(0),
+                result.history_context["sampled_entries"].as_u64().unwrap_or(0),
+                result.history_context["replay_variant"].as_str().unwrap_or("none")
             ),
         )
         .map_err(|error| error.to_string())?;
@@ -986,6 +1041,158 @@ fn set_control(controls: &mut StudyControls, name: &str, value: f64) {
         "pac_dose" => controls.pac_dose = Some(value),
         _ => {}
     }
+}
+
+#[derive(Debug, Clone)]
+struct HistoryReplay {
+    entry_id: String,
+    source_id: String,
+    recorded_cost: Option<f64>,
+    controls: StudyControls,
+}
+
+/// Read backfilled historical knowledge and turn the best replayable decision
+/// controls into a computed auto-lab variant. History is never trusted as a
+/// conclusion: the controls are validated against the same field interlock
+/// bounds and re-simulated by the current ASM2d plant in the normal variant
+/// loop. This bridges backfill -> autolab regression sample without writing
+/// any field point.
+fn load_history_context(
+    store: &Store,
+    baseline: &StudyControls,
+) -> Result<(Value, Option<HistoryReplay>), String> {
+    let entries = store
+        .list_knowledge_entries(200, None, None)
+        .map_err(|error| error.to_string())?;
+    let mut decision_histories = 0usize;
+    let mut experiment_histories = 0usize;
+    let mut samples = Vec::new();
+    let mut replay: Option<HistoryReplay> = None;
+    for entry in entries.iter() {
+        if entry.kind == "experiment_history" {
+            experiment_histories += 1;
+            continue;
+        }
+        if entry.kind != "decision_history" {
+            continue;
+        }
+        decision_histories += 1;
+        let evidence = serde_json::from_str::<Value>(&entry.evidence_json).unwrap_or(Value::Null);
+        let outcome = evidence
+            .get("final_outcome")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let recorded_cost = outcome
+            .get("cost")
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite());
+        let recorded_feasible = outcome.get("feasible").and_then(Value::as_bool);
+        let controls_value = evidence
+            .get("final_controls")
+            .cloned()
+            .unwrap_or(Value::Null);
+        let parsed_controls = serde_json::from_value::<StudyControls>(controls_value.clone()).ok();
+        let merged_controls = parsed_controls
+            .as_ref()
+            .map(|controls| merge_controls(baseline, controls));
+        let validation = merged_controls
+            .as_ref()
+            .map(validate_history_controls)
+            .unwrap_or_else(|| Err("final_controls missing or invalid".to_owned()));
+        let valid = validation.is_ok();
+        if samples.len() < 5 {
+            samples.push(json!({
+                "entry_id": entry.id,
+                "source_id": entry.source_id,
+                "title": entry.title,
+                "recorded_cost": recorded_cost,
+                "recorded_feasible": recorded_feasible,
+                "controls_valid": valid,
+                "invalid_reason": validation.as_ref().err(),
+                "final_controls": controls_value,
+            }));
+        }
+        if !valid || recorded_feasible == Some(false) {
+            continue;
+        }
+        let controls = merged_controls.expect("validated controls exist");
+        let candidate = HistoryReplay {
+            entry_id: entry.id.clone(),
+            source_id: entry.source_id.clone().unwrap_or_default(),
+            recorded_cost,
+            controls,
+        };
+        let replace = match &replay {
+            None => true,
+            Some(current) => {
+                let current_key = current.recorded_cost.unwrap_or(f64::INFINITY);
+                let candidate_key = candidate.recorded_cost.unwrap_or(f64::INFINITY);
+                candidate_key.total_cmp(&current_key).is_lt()
+            }
+        };
+        if replace {
+            replay = Some(candidate);
+        }
+    }
+    let total_history = decision_histories + experiment_histories;
+    let sampled_entries = samples.len();
+    let context = json!({
+        "backfilled_entries": total_history,
+        "decision_histories": decision_histories,
+        "experiment_histories": experiment_histories,
+        "sampled_entries": sampled_entries,
+        "samples": samples,
+        "replay_variant": null,
+        "replay_source_entry": null,
+        "replay_source_id": null,
+        "replay_recorded_cost": null,
+        "note": "读取知识库已归集的 history 条目；仅把合法且历史可行的 final_controls 作为待重算变体，重新用当前 ASM2d 全厂仿真，不直接采信历史结论，不写现场",
+    });
+    Ok((context, replay))
+}
+
+fn merge_controls(baseline: &StudyControls, historical: &StudyControls) -> StudyControls {
+    StudyControls {
+        do_setpoint: historical.do_setpoint.or(baseline.do_setpoint),
+        internal_recirc: historical.internal_recirc.or(baseline.internal_recirc),
+        ras_ratio: historical.ras_ratio.or(baseline.ras_ratio),
+        was_ratio: historical.was_ratio.or(baseline.was_ratio),
+        pac_dose: historical.pac_dose.or(baseline.pac_dose),
+    }
+}
+
+fn validate_history_controls(controls: &StudyControls) -> Result<(), String> {
+    let values = [
+        ("do_setpoint", controls.do_setpoint, "aerobic.do", 1.0),
+        (
+            "internal_recirc",
+            controls.internal_recirc,
+            "anoxic.recirc",
+            1.0,
+        ),
+        ("ras_ratio", controls.ras_ratio, "clarifier.ras", 500.0),
+        ("was_ratio", controls.was_ratio, "clarifier.was", 1000.0),
+        ("pac_dose", controls.pac_dose, "pac.dose", 1.0),
+    ];
+    for (control, value, point_id, scale) in values {
+        let Some(value) = value.filter(|value| value.is_finite()) else {
+            return Err(format!("{control} is missing or not finite"));
+        };
+        let mapping = crate::field::FIELD_MAPPINGS
+            .iter()
+            .find(|mapping| mapping.point_id == point_id)
+            .ok_or_else(|| format!("{control} has no field mapping"))?;
+        let engineering = value * scale;
+        if engineering < mapping.interlock_min - 1.0e-9
+            || engineering > mapping.interlock_max + 1.0e-9
+        {
+            return Err(format!(
+                "{control}={value} (engineering {engineering}) outside safe range [{}, {}] for {point_id}",
+                mapping.interlock_min, mapping.interlock_max
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn backfill_now_unix() -> i64 {
@@ -1249,6 +1456,142 @@ mod tests {
         assert!(filtered.iter().all(|entry| entry.kind == "strategy"));
         let runs = store.list_autolab_runs(10).expect("autolab runs");
         assert_eq!(runs.len(), 1);
+    }
+
+    fn history_entry(id: &str, kind: &str, evidence: Value) -> KnowledgeEntryRecord {
+        KnowledgeEntryRecord {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            title: format!("history {id}"),
+            summary: "historical test entry".to_owned(),
+            evidence_json: evidence.to_string(),
+            tags_json: json!(["history"]).to_string(),
+            source_id: Some(id.to_owned()),
+            created_at: 1_790_000_000,
+        }
+    }
+
+    #[test]
+    fn auto_lab_replays_best_backfilled_history_controls_as_computed_variant() {
+        let store = Store::in_memory(4).expect("store");
+        store
+            .insert_knowledge_entry(&history_entry(
+                "kn-hist-dc-old",
+                "decision_history",
+                json!({
+                    "source": "historical_backfill",
+                    "decision_cycle_id": "dc-old",
+                    "final_controls": {
+                        "do_setpoint": 1.35,
+                        "internal_recirc": 2.4,
+                        "ras_ratio": 1.0,
+                        "was_ratio": 0.02,
+                        "pac_dose": 20.0
+                    },
+                    "final_outcome": {"cost": 0.70, "feasible": true}
+                }),
+            ))
+            .expect("insert better history");
+        store
+            .insert_knowledge_entry(&history_entry(
+                "kn-hist-dc-newer-worse",
+                "decision_history",
+                json!({
+                    "source": "historical_backfill",
+                    "decision_cycle_id": "dc-newer",
+                    "final_controls": {
+                        "do_setpoint": 1.6,
+                        "internal_recirc": 2.2,
+                        "ras_ratio": 1.0,
+                        "was_ratio": 0.02,
+                        "pac_dose": 20.0
+                    },
+                    "final_outcome": {"cost": 0.90, "feasible": true}
+                }),
+            ))
+            .expect("insert worse history");
+        store
+            .insert_knowledge_entry(&history_entry(
+                "kn-hist-exp-1",
+                "experiment_history",
+                json!({"experiment_id": "exp-1"}),
+            ))
+            .expect("insert experiment history");
+
+        let result = run_autolab(&store, &request(), "test-actor").expect("autolab run");
+        let history = &result["history_context"];
+        assert_eq!(history["backfilled_entries"], 3);
+        assert_eq!(history["decision_histories"], 2);
+        assert_eq!(history["experiment_histories"], 1);
+        assert_eq!(history["replay_variant"], "history_best_replay");
+        assert_eq!(history["replay_source_entry"], "kn-hist-dc-old");
+        assert_eq!(history["replay_recorded_cost"], 0.70);
+        let variants = result["variants"].as_array().expect("variants");
+        let replay = variants
+            .iter()
+            .find(|variant| variant["name"] == "history_best_replay")
+            .expect("history replay variant must be simulated");
+        assert_eq!(replay["controls"]["do_setpoint"], 1.35);
+        assert!(
+            result["strategy_candidate"]["checks"]
+                .as_array()
+                .expect("checks")
+                .iter()
+                .any(|check| check["name"] == "historical_replay_evaluated"
+                    && check["passed"] == true)
+        );
+        assert_eq!(result["simulation_only"], true);
+        assert_eq!(result["field_write"], false);
+        let experiment = store
+            .list_knowledge_entries(50, Some("experiment"), None)
+            .expect("experiment knowledge");
+        assert!(experiment.iter().any(|entry| {
+            entry.evidence_json.contains("history_context")
+                && entry.evidence_json.contains("history_best_replay")
+        }));
+        let audits = store.list_audit(50).expect("audit");
+        assert!(audits
+            .iter()
+            .any(|audit| audit.action == "autolab.completed"
+                && audit.reason.contains("history_entries=3")
+                && audit.reason.contains("history_samples=2")
+                && audit.reason.contains("history_replay=history_best_replay")));
+    }
+
+    #[test]
+    fn auto_lab_rejects_out_of_bounds_history_controls() {
+        let store = Store::in_memory(4).expect("store");
+        store
+            .insert_knowledge_entry(&history_entry(
+                "kn-hist-dc-bad",
+                "decision_history",
+                json!({
+                    "decision_cycle_id": "dc-bad",
+                    "final_controls": {
+                        "do_setpoint": 99.0,
+                        "internal_recirc": 2.0,
+                        "ras_ratio": 1.0,
+                        "was_ratio": 0.02,
+                        "pac_dose": 20.0
+                    },
+                    "final_outcome": {"cost": 0.5, "feasible": true}
+                }),
+            ))
+            .expect("insert bad history");
+        let result = run_autolab(&store, &request(), "test-actor").expect("autolab run");
+        let history = &result["history_context"];
+        assert_eq!(history["backfilled_entries"], 1);
+        assert!(history["replay_variant"].is_null());
+        assert!(history["replay_skipped_reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("no valid replayable"));
+        assert!(result["variants"]
+            .as_array()
+            .expect("variants")
+            .iter()
+            .all(|variant| variant["name"] != "history_best_replay"));
+        assert_eq!(result["field_write"], false);
     }
 
     #[test]

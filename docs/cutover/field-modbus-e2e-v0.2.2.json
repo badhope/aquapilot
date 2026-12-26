@@ -1,12 +1,12 @@
 {
   "schema": "aquapilot.gateway.modbus_e2e.v1",
-  "generated_at": "2026-12-26T05:43:28Z",
+  "generated_at": "2026-12-26T06:02:58Z",
   "passed": true,
   "boundary_note": "Loopback Modbus TCP peer with real FC03/FC06 frames: proves the V2 service real-gateway configuration path, AI auto_with_guardrails field writes, wire registers and audit chain. It is not a physical PLC or on-site commissioning.",
   "checks": {
     "gateway_config": {
       "modbus": {
-        "endpoint": "127.0.0.1:42751",
+        "endpoint": "127.0.0.1:37483",
         "unit": 1,
         "timeout_seconds": 2,
         "read": [
@@ -105,10 +105,10 @@
         "status": "ok",
         "tickErrors": 0,
         "uptimeSeconds": 0,
-        "uptime_seconds": 0.001477949,
-        "version": "0.2.2",
+        "uptime_seconds": 0.008018596,
+        "version": "0.2.3",
         "watchdog": {
-          "checked_at": 1798263809,
+          "checked_at": 1798264978,
           "fresh": true,
           "healthy": true,
           "oldest_running_seconds": null,
@@ -122,7 +122,7 @@
         "adapters": [
           {
             "connected": true,
-            "endpoint": "127.0.0.1:42751",
+            "endpoint": "127.0.0.1:37483",
             "error": null,
             "kind": "modbus",
             "mode": "real-tcp",
@@ -180,7 +180,7 @@
           "adapters": [
             {
               "connected": true,
-              "endpoint": "127.0.0.1:42751",
+              "endpoint": "127.0.0.1:37483",
               "error": null,
               "kind": "modbus",
               "mode": "real-tcp",
@@ -232,8 +232,8 @@
             }
           ],
           "all_connected": true,
-          "checked_at_unix": 1798263809,
-          "config": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json",
+          "checked_at_unix": 1798264978,
+          "config": "/tmp/aquapilot-modbus-e2e-zesyr8fk/gateway-modbus.json",
           "excluded": [
             "opcua",
             "mqtt"
@@ -242,7 +242,7 @@
           "note": "Only a completed protocol handshake is reported as connected. Sync checks exclude async OPC UA sessions; use gateway-check or the service runtime for OPC UA.",
           "schema": "aquapilot.gateway.check.v1",
           "scope": "sync-adapters-excluding-async",
-          "service_version": "0.2.2"
+          "service_version": "0.2.3"
         },
         "mqtt_runtime": {
           "bad_payloads": 0,
@@ -264,14 +264,14 @@
           "transport": "disabled"
         },
         "real": true,
-        "source": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json"
+        "source": "/tmp/aquapilot-modbus-e2e-zesyr8fk/gateway-modbus.json"
       }
     },
     "adapters": {
       "adapters": [
         {
           "connected": true,
-          "endpoint": "127.0.0.1:42751",
+          "endpoint": "127.0.0.1:37483",
           "error": null,
           "kind": "modbus",
           "mode": "real-tcp",
@@ -329,7 +329,7 @@
         "adapters": [
           {
             "connected": true,
-            "endpoint": "127.0.0.1:42751",
+            "endpoint": "127.0.0.1:37483",
             "error": null,
             "kind": "modbus",
             "mode": "real-tcp",
@@ -381,8 +381,8 @@
           }
         ],
         "all_connected": true,
-        "checked_at_unix": 1798263809,
-        "config": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json",
+        "checked_at_unix": 1798264978,
+        "config": "/tmp/aquapilot-modbus-e2e-zesyr8fk/gateway-modbus.json",
         "excluded": [
           "opcua",
           "mqtt"
@@ -391,7 +391,7 @@
         "note": "Only a completed protocol handshake is reported as connected. Sync checks exclude async OPC UA sessions; use gateway-check or the service runtime for OPC UA.",
         "schema": "aquapilot.gateway.check.v1",
         "scope": "sync-adapters-excluding-async",
-        "service_version": "0.2.2"
+        "service_version": "0.2.3"
       },
       "mqtt_runtime": {
         "bad_payloads": 0,
@@ -413,7 +413,7 @@
         "transport": "disabled"
       },
       "real": true,
-      "source": "/tmp/aquapilot-modbus-e2e-zr2z0q90/gateway-modbus.json"
+      "source": "/tmp/aquapilot-modbus-e2e-zesyr8fk/gateway-modbus.json"
     },
     "points_before": {
       "status": 200,
@@ -563,7 +563,7 @@
     },
     "autolab": {
       "status": 201,
-      "strategy_id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+      "strategy_id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
       "strategy_status": "accepted",
       "change": {
         "do_setpoint": 1.5,
@@ -577,12 +577,12 @@
     "cycle": {
       "status": 200,
       "accepted_body": {
-        "created_at": 1798263809,
+        "created_at": 1798264978,
         "cycles_completed": 0,
         "cycles_requested": 1,
         "degraded": false,
         "error": null,
-        "id": "4c463d24-4bdb-4032-981d-e33c587f7c21",
+        "id": "c36b35fd-478c-4311-bd86-4a81c633ad5a",
         "mode": "auto",
         "model": "deterministic-v1",
         "name": "v0.2.2 real Modbus field E2E",
@@ -623,15 +623,15 @@
         },
         "status": "running",
         "summary": null,
-        "updated_at": 1798263809
+        "updated_at": 1798264978
       },
       "body": {
-        "created_at": 1798263809,
+        "created_at": 1798264978,
         "cycles_completed": 1,
         "cycles_requested": 1,
         "degraded": false,
         "error": null,
-        "id": "4c463d24-4bdb-4032-981d-e33c587f7c21",
+        "id": "c36b35fd-478c-4311-bd86-4a81c633ad5a",
         "mode": "auto",
         "model": "deterministic-v1",
         "name": "v0.2.2 real Modbus field E2E",
@@ -674,7 +674,7 @@
         "steps": [
           {
             "action": null,
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "controls": {
@@ -711,7 +711,7 @@
           },
           {
             "action": null,
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "auto_execution_allowed": true,
@@ -918,7 +918,7 @@
           },
           {
             "action": null,
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "flow_factor": 1.0,
@@ -1005,7 +1005,7 @@
                     "ras_ratio": 1.0,
                     "was_ratio": 0.02
                   },
-                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                   "name": "自动实验策略：combo_low_do_high_recirc"
                 },
                 "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
@@ -1030,12 +1030,12 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
             },
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "candidates": [
@@ -1497,7 +1497,7 @@
                     "ras_ratio": 1.0,
                     "was_ratio": 0.02
                   },
-                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                   "name": "自动实验策略：combo_low_do_high_recirc"
                 },
                 "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
@@ -1522,12 +1522,12 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
             },
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "blocked": null,
@@ -1644,7 +1644,7 @@
                     "ras_ratio": 1.0,
                     "was_ratio": 0.02
                   },
-                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                   "name": "自动实验策略：combo_low_do_high_recirc"
                 },
                 "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
@@ -1669,12 +1669,12 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
             },
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "applied_controls": {
@@ -1765,7 +1765,7 @@
                     "target_point_value": 2.5
                   }
                 ],
-                "elapsed_ms": 2,
+                "elapsed_ms": 1,
                 "emergency_stop": false,
                 "fault_injected": "none",
                 "field_write": true,
@@ -1867,7 +1867,7 @@
                     "ras_ratio": 1.0,
                     "was_ratio": 0.02
                   },
-                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                   "name": "自动实验策略：combo_low_do_high_recirc"
                 },
                 "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
@@ -1892,22 +1892,22 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
             },
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "action": "automation.decision",
               "actor": "local-dev",
-              "audit_hash": "cef0226dc62a8fb13d0c151b41aa2039a0f5109f1b7d61d9dd942a7e2dedb6e0",
+              "audit_hash": "eab9141f2a7dfd871b73887bd89e32c31b11b962f371e4119f445877b9d1ed7b",
               "audit_seq": 7,
-              "previous_hash": "9cdd3ad671a979b0c8570ab660c4c1db03c6f5b045f1fffb3cd80d6955e90d04"
+              "previous_hash": "74e8c3b2de7d08e07d8a3540fde25fecb6cad7788b667ca4959940af379b3288"
             },
             "id": 7,
-            "reason": "审计：已写入哈希链 seq=7，目标 4c463d24-4bdb-4032-981d-e33c587f7c21",
+            "reason": "审计：已写入哈希链 seq=7，目标 c36b35fd-478c-4311-bd86-4a81c633ad5a",
             "stage": "audit",
             "status": "ok"
           },
@@ -1973,7 +1973,7 @@
                     "ras_ratio": 1.0,
                     "was_ratio": 0.02
                   },
-                  "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                  "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                   "name": "自动实验策略：combo_low_do_high_recirc"
                 },
                 "summary": "预测出水 COD 30.84、BOD5 0.78、SS 1.17、NH4-N 0.06、TN 8.50、TP 0.084；曝气负荷 34634"
@@ -1998,12 +1998,12 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
             },
-            "created_at": 1798263809,
+            "created_at": 1798264978,
             "cycle": 1,
             "evidence": {
               "degraded": false,
@@ -2097,7 +2097,7 @@
                     "target_point_value": 2.5
                   }
                 ],
-                "elapsed_ms": 2,
+                "elapsed_ms": 1,
                 "emergency_stop": false,
                 "fault_injected": "none",
                 "field_write": true,
@@ -2234,7 +2234,7 @@
                     "target_point_value": 2.5
                   }
                 ],
-                "elapsed_ms": 2,
+                "elapsed_ms": 1,
                 "emergency_stop": false,
                 "fault_injected": "none",
                 "field_write": true,
@@ -2286,7 +2286,7 @@
                   "ras_ratio": 1.0,
                   "was_ratio": 0.02
                 },
-                "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+                "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
                 "name": "自动实验策略：combo_low_do_high_recirc"
               },
               "target_value": null
@@ -2556,7 +2556,7 @@
           "sensor_faults_requested": [],
           "simulation_only": false,
           "strategy_adopted": {
-            "id": "b52c53f6-fa52-42d1-a423-211d6ae350a5",
+            "id": "4acfe373-e1f0-43b7-9c83-234c6744a4f6",
             "name": "自动实验策略：combo_low_do_high_recirc"
           },
           "strategy_candidates_generated": 1,
@@ -2564,7 +2564,7 @@
           "warmup_min": 1440.0,
           "zero_violation_execution": true
         },
-        "updated_at": 1798263809
+        "updated_at": 1798264978
       }
     },
     "field_execution": {
@@ -2662,7 +2662,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -2751,7 +2751,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -2858,7 +2858,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -2949,7 +2949,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -3038,7 +3038,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -3127,7 +3127,7 @@
             "target_point_value": 2.5
           }
         ],
-        "elapsed_ms": 2,
+        "elapsed_ms": 1,
         "emergency_stop": false,
         "fault_injected": "none",
         "field_write": true,
@@ -3147,13 +3147,13 @@
         "register": 10,
         "raw": 15,
         "value": 1.5,
-        "at_unix": 1798263809
+        "at_unix": 1798264978
       },
       {
         "register": 11,
         "raw": 25,
         "value": 2.5,
-        "at_unix": 1798263809
+        "at_unix": 1798264978
       }
     ],
     "mapping_drill": [
@@ -3238,43 +3238,43 @@
         "register": 10,
         "raw": 15,
         "value": 1.5,
-        "at_unix": 1798263809
+        "at_unix": 1798264978
       },
       {
         "register": 11,
         "raw": 25,
         "value": 2.5,
-        "at_unix": 1798263809
+        "at_unix": 1798264978
       },
       {
         "register": 10,
         "raw": 12,
         "value": 1.2,
-        "at_unix": 1798263810
+        "at_unix": 1798264978
       },
       {
         "register": 11,
         "raw": 24,
         "value": 2.4,
-        "at_unix": 1798263810
+        "at_unix": 1798264978
       },
       {
         "register": 12,
         "raw": 6000,
         "value": 600.0,
-        "at_unix": 1798263810
+        "at_unix": 1798264978
       },
       {
         "register": 13,
         "raw": 100,
         "value": 10.0,
-        "at_unix": 1798263810
+        "at_unix": 1798264978
       },
       {
         "register": 14,
         "raw": 50,
         "value": 5.0,
-        "at_unix": 1798263810
+        "at_unix": 1798264978
       }
     ],
     "registers_after": {
@@ -3496,25 +3496,25 @@
         "seq": 6,
         "action": "industrial.write",
         "target": "anoxic.recirc",
-        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
+        "reason": "policy=auto_with_guardrails dc=c36b35fd-478c-4311-bd86-4a81c633ad5a cycle=1 model=deterministic-v1 strategy=4acfe373-e1f0-43b7-9c83-234c6744a4f6 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
       },
       {
         "seq": 5,
         "action": "industrial.write.intent",
         "target": "anoxic.recirc",
-        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
+        "reason": "policy=auto_with_guardrails dc=c36b35fd-478c-4311-bd86-4a81c633ad5a cycle=1 model=deterministic-v1 strategy=4acfe373-e1f0-43b7-9c83-234c6744a4f6 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=internal_recirc point"
       },
       {
         "seq": 4,
         "action": "industrial.write",
         "target": "aerobic.do",
-        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
+        "reason": "policy=auto_with_guardrails dc=c36b35fd-478c-4311-bd86-4a81c633ad5a cycle=1 model=deterministic-v1 strategy=4acfe373-e1f0-43b7-9c83-234c6744a4f6 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
       },
       {
         "seq": 3,
         "action": "industrial.write.intent",
         "target": "aerobic.do",
-        "reason": "policy=auto_with_guardrails dc=4c463d24-4bdb-4032-981d-e33c587f7c21 cycle=1 model=deterministic-v1 strategy=b52c53f6-fa52-42d1-a423-211d6ae350a5 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
+        "reason": "policy=auto_with_guardrails dc=c36b35fd-478c-4311-bd86-4a81c633ad5a cycle=1 model=deterministic-v1 strategy=4acfe373-e1f0-43b7-9c83-234c6744a4f6 evidence=feasible:true,guardrail:true,ekf:true,cost_delta:-3.78%; control=do_setpoint point=aer"
       }
     ],
     "exit_code": -15,

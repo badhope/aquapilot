@@ -881,7 +881,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
     <div class="page-head">
       <h2>AI 闭环</h2>
-      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。v0.2.2 补齐独立心跳真实超时验证、Modbus TCP 现场写回放、回滚演练与 30 天全厂六项达标证据。</p>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。v0.2.2 补齐独立心跳真实超时验证、Modbus TCP 现场写回放、回滚演练与 30 天全厂六项达标证据；v0.2.3 把归集的历史决策控制样本接入自动实验的可复算候选（重新仿真后再参与排名/回归门，不直接采信历史结论）。</p>
     </div>
 
     <section class="card ai-launch" id="ai-launch">
@@ -5707,6 +5707,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     const accepted = strategy.status === "accepted";
     const baseline = result.baseline?.outcome || {};
     const bestName = result.best_variant || "无";
+    const history = result.history_context || {};
+    const historySummary = history.sampled_entries
+      ? `历史归集样本 ${history.backfilled_entries ?? history.sampled_entries} 条${history.replay_variant ? `；已将 ${history.replay_source_entry} 的控制作为 ${history.replay_variant} 重新仿真` : history.replay_skipped_reason ? `；未重算：${history.replay_skipped_reason}` : ""}`
+      : "暂无历史归集样本（可先点击上方「归集历史记录」再跑自动实验）";
     const variantRows = variants.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99)).map((v) => {
       const o = v.outcome || {};
       return `<tr><td style="padding:6px 4px">${esc(v.name)}${v.pareto_optimal ? " · 前沿" : ""}</td><td class="mono" style="padding:6px 4px">#${esc(v.rank ?? "—")}</td><td class="mono" style="padding:6px 4px">${o.feasible ? "达标" : "越界"}</td><td class="mono" style="padding:6px 4px">${mpcValue(o.cost, 5)}</td><td class="mono" style="padding:6px 4px">${o.tn != null ? Number(o.tn).toFixed(2) : "—"}</td><td class="mono" style="padding:6px 4px">${mpcValue(v.delta_cost_pct, 1)}%</td></tr>`;
@@ -5719,6 +5723,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="metric ${accepted ? "good" : "warn"}"><div class="k">策略候选回归门</div><div class="v">${accepted ? "通过" : "拒绝"}<span class="u">${esc(strategy.status || "")} · ${strategy.benchmark?.length ?? 0} 情景</span></div></div>
       </div>
       <p class="hint" style="margin:12px 0 4px">基线成本 ${mpcValue(baseline.cost, 5)}；Pareto：${esc((result.pareto_front || []).join(", "))}；${esc(result.evidence_note || "")}</p>
+      <p class="hint" style="margin:6px 0 4px" id="autolab-history-context">${esc(historySummary)}</p>
       <div style="max-width:100%"><table class="data-table" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;overflow-wrap:anywhere">
         <colgroup><col style="width:34%"><col style="width:10%"><col style="width:12%"><col style="width:16%"><col style="width:12%"><col style="width:16%"></colgroup>
         <thead><tr><th style="text-align:left;padding:6px 4px">变体</th><th style="text-align:left;padding:6px 4px">排名</th><th style="text-align:left;padding:6px 4px">可行</th><th style="text-align:left;padding:6px 4px">成本</th><th style="text-align:left;padding:6px 4px">TN</th><th style="text-align:left;padding:6px 4px">成本变化</th></tr></thead>

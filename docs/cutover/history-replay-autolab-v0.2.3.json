@@ -1,0 +1,168 @@
+{
+  "schema": "aquapilot.autolab.history_replay.v1",
+  "generated_at": "2026-12-26T06:02:07Z",
+  "passed": true,
+  "note": "Backfilled historical decision controls are validated against field interlock bounds and re-simulated by the current ASM2d full plant as the history_best_replay variant; historical records are context, not accepted conclusions; simulation_only=true field_write=false.",
+  "checks": {
+    "health": {
+      "auth": {
+        "enabled": false,
+        "mode": "local-dev"
+      },
+      "authRequired": false,
+      "lastTickMs": 0.0,
+      "ok": true,
+      "paused": false,
+      "persistence": "sqlite",
+      "queue": {
+        "active": 0,
+        "capacity": 8,
+        "error": null
+      },
+      "simulationMinutes": 0,
+      "status": "ok",
+      "tickErrors": 0,
+      "uptimeSeconds": 0,
+      "uptime_seconds": 0.012759402,
+      "version": "0.2.3",
+      "watchdog": {
+        "checked_at": 1798264927,
+        "fresh": true,
+        "healthy": true,
+        "oldest_running_seconds": null,
+        "stale_after_seconds": 300
+      }
+    },
+    "first_autolab": {
+      "status": 201,
+      "id": "7ee2444c-07ad-452f-b9fc-486e7296d234",
+      "strategy_id": "e155844c-1f75-48b6-990b-a060051ecfbc",
+      "strategy_status": "accepted",
+      "history_context": {
+        "backfilled_entries": 0,
+        "decision_histories": 0,
+        "experiment_histories": 0,
+        "note": "读取知识库已归集的 history 条目；仅把合法且历史可行的 final_controls 作为待重算变体，重新用当前 ASM2d 全厂仿真，不直接采信历史结论，不写现场",
+        "replay_recorded_cost": null,
+        "replay_source_entry": null,
+        "replay_source_id": null,
+        "replay_variant": null,
+        "sampled_entries": 0,
+        "samples": []
+      }
+    },
+    "source_cycle": {
+      "http_status": 202,
+      "accepted_status": "running",
+      "final_status": "succeeded",
+      "id": "653fa811-0a11-4613-9ac3-9ee83fa56344",
+      "executed_actions": 2,
+      "initial_controls": {
+        "do_setpoint": 2.0,
+        "internal_recirc": 2.0,
+        "pac_dose": 20.0,
+        "ras_ratio": 1.0,
+        "was_ratio": 0.02
+      },
+      "final_controls": {
+        "do_setpoint": 1.5,
+        "internal_recirc": 2.5,
+        "pac_dose": 20.0,
+        "ras_ratio": 0.8,
+        "was_ratio": 0.02
+      },
+      "strategy_adopted": {
+        "id": "e155844c-1f75-48b6-990b-a060051ecfbc",
+        "name": "自动实验策略：combo_low_do_high_recirc"
+      },
+      "field_write": false
+    },
+    "backfill": {
+      "status": 200,
+      "result": {
+        "audit_seq": 5,
+        "entry_ids": [
+          "kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344"
+        ],
+        "inserted": 1,
+        "inserted_decision_cycles": 1,
+        "inserted_experiments": 0,
+        "note": "历史归档只读复盘，不改写历史决策、不触发执行、不写现场",
+        "scanned_decision_cycles": 1,
+        "scanned_experiments": 0,
+        "skipped_decision_cycles": 0,
+        "skipped_existing": 0,
+        "skipped_experiments": 0
+      }
+    },
+    "second_autolab": {
+      "status": 201,
+      "id": "9798fdf2-e895-4770-a838-18c81549e43e",
+      "history_context": {
+        "backfilled_entries": 1,
+        "decision_histories": 1,
+        "experiment_histories": 0,
+        "note": "读取知识库已归集的 history 条目；仅把合法且历史可行的 final_controls 作为待重算变体，重新用当前 ASM2d 全厂仿真，不直接采信历史结论，不写现场",
+        "replay_recorded_cost": 0.9459661707983679,
+        "replay_source_entry": "kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344",
+        "replay_source_id": "653fa811-0a11-4613-9ac3-9ee83fa56344",
+        "replay_variant": "history_best_replay",
+        "sampled_entries": 1,
+        "samples": [
+          {
+            "controls_valid": true,
+            "entry_id": "kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344",
+            "final_controls": {
+              "do_setpoint": 1.5,
+              "internal_recirc": 2.5,
+              "pac_dose": 20.0,
+              "ras_ratio": 0.8,
+              "was_ratio": 0.02
+            },
+            "invalid_reason": null,
+            "recorded_cost": 0.9459661707983679,
+            "recorded_feasible": true,
+            "source_id": "653fa811-0a11-4613-9ac3-9ee83fa56344",
+            "title": "历史 AI 闭环复盘 · v0.2.3 history source cycle"
+          }
+        ]
+      },
+      "replay_variants": [
+        {
+          "name": "history_best_replay",
+          "rank": 2,
+          "pareto_optimal": true,
+          "controls": {
+            "do_setpoint": 1.5,
+            "internal_recirc": 2.5,
+            "pac_dose": 20.0,
+            "ras_ratio": 0.8,
+            "was_ratio": 0.02
+          },
+          "feasible": true,
+          "cost": 0.9940232079513891
+        }
+      ],
+      "variant_names": [
+        "do_minus_0.5",
+        "recirc_plus_0.5",
+        "pac_minus_10",
+        "combo_low_do_high_recirc",
+        "history_best_replay"
+      ],
+      "historical_check": [
+        {
+          "detail": "historical knowledge entry kn-hist-dc-653fa811-0a11-4613-9ac3-9ee83fa56344 controls re-simulated by the current ASM2d full plant and ranked with the deterministic variants",
+          "name": "historical_replay_evaluated",
+          "passed": true
+        }
+      ],
+      "strategy_status": "accepted",
+      "best_variant": "combo_low_do_high_recirc",
+      "simulation_only": true,
+      "field_write": false
+    },
+    "detail_persisted_history_context": true,
+    "v2_log_tail": ""
+  }
+}

@@ -3293,7 +3293,7 @@ fn openapi_document() -> Value {
                         }
                     }}}},
                     "responses": {
-                        "201": {"description": "Auto-lab completed; result and Location header"},
+                        "201": {"description": "Auto-lab completed; result includes history_context (backfilled history samples re-simulated as computed variants when valid) and Location header"},
                         "401": {"description": "Missing or invalid bearer token"},
                         "403": {"description": "Operator role required"},
                         "413": {"description": "Request body exceeds 64 KiB"},
@@ -6429,6 +6429,8 @@ mod tests {
         assert!(html.contains("/api/v1/autolab/runs"));
         assert!(html.contains("/api/v1/knowledge"));
         assert!(html.contains("id=\"autolab-run\""));
+        assert!(html.contains("id=\"autolab-history-context\""));
+        assert!(html.contains("history_context"));
         assert!(html.contains("/api/v1/mpc/pareto"));
         assert!(html.contains("function solveMpc("));
         assert!(html.contains("function solveMpcPareto("));
@@ -6440,6 +6442,82 @@ mod tests {
         assert!(html.contains("mpc_enabled: mpcEnabled"));
         assert!(html.contains("MPC 联动"));
         assert!(html.contains("const scenario = $(\"#ai-scenario\")"));
+    }
+
+    #[tokio::test]
+    async fn autolab_api_replays_backfilled_history_context_as_computed_variant() {
+        use crate::store::KnowledgeEntryRecord;
+        let store = Store::in_memory(8).expect("store");
+        store
+            .insert_knowledge_entry(&KnowledgeEntryRecord {
+                id: "kn-hist-dc-api".to_owned(),
+                kind: "decision_history".to_owned(),
+                title: "历史 AI 闭环复盘 · API".to_owned(),
+                summary: "historical decision".to_owned(),
+                evidence_json: json!({
+                    "decision_cycle_id": "dc-api",
+                    "final_controls": {
+                        "do_setpoint": 1.35,
+                        "internal_recirc": 2.4,
+                        "ras_ratio": 1.0,
+                        "was_ratio": 0.02,
+                        "pac_dose": 20.0
+                    },
+                    "final_outcome": {"cost": 0.70, "feasible": true}
+                })
+                .to_string(),
+                tags_json: json!(["history", "decision"]).to_string(),
+                source_id: Some("dc-api".to_owned()),
+                created_at: 1_790_000_000,
+            })
+            .expect("insert history");
+        let security = Security::with_tokens(&[("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+        let created = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/autolab/runs")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "name": "api-history-autolab",
+                            "model": "asm2d",
+                            "duration_min": 1440
+                        }))
+                        .expect("json"),
+                    ))
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let body = body_json(created).await;
+        assert_eq!(body["history_context"]["backfilled_entries"], 1);
+        assert_eq!(
+            body["history_context"]["replay_variant"],
+            "history_best_replay"
+        );
+        assert_eq!(
+            body["history_context"]["replay_source_entry"],
+            "kn-hist-dc-api"
+        );
+        assert!(body["variants"]
+            .as_array()
+            .expect("variants")
+            .iter()
+            .any(|variant| variant["name"] == "history_best_replay"));
+        assert!(
+            body["strategy_candidate"]["checks"]
+                .as_array()
+                .expect("checks")
+                .iter()
+                .any(|check| check["name"] == "historical_replay_evaluated"
+                    && check["passed"] == true)
+        );
+        assert_eq!(body["simulation_only"], true);
+        assert_eq!(body["field_write"], false);
     }
 
     #[tokio::test]
