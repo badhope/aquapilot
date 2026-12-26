@@ -3,6 +3,14 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.2.0 值班补充（2026-12-26，原 0.0.49）**
+>
+> - 现场执行默认 `simulation`（不写网关）；要启用自动写，在「工业网关 → 现场自动执行与急停」选「安全包络内自动写」并保存，或调用 `POST /api/v1/automation/field-control {action:"set_policy",policy:"auto_with_guardrails"}`。默认/未配置真实网关时为**模拟适配网关（未接现场）**，只更新点镜像与审计，不连接真实 PLC；真实网关需配置 `anoxic.recirc` 等映射并通过安全写门。
+> - 五档策略：`simulation`（仅仿真）/`read_only`/`dry_run`（跑检查+审计不写）/`auto_with_guardrails`（白名单+硬限+联锁+限速+两阶段审计真实写）/`manual_confirm`（生成待确认 `pending` 清单，不自动写；由 operator 用工业网关/写接口人工执行）。`POST /api/v1/ai/cycles` 可用 `field_policy` 覆盖一次运行、`field_fault` 注入验收故障。
+> - 自动写失败关闭：AI 护栏/EKF/前置仿真未过、点位白名单/质量/硬限/联锁（`reactor.temperature` 5–40°C、`aerobic.kla`>0）/限速任一失败，整批不写并写 `field.write.blocked`。通信超时/联锁/质量坏故障会回滚已写点并锁存 `field_state.emergency_stop=true`（重启保留），后续周期不自动写；需人工排查后点「解除急停」或 `POST field-control {action:"clear_emergency_stop"}`；解除急停不会自动改回 `simulation`，请确认策略下拉。
+> - 写审计如何反查：`industrial.write.intent`/`industrial.write`/`industrial.write.failed` 的 `reason` 带 `policy/dc/cycle/model/strategy/evidence`（回滚带 `rollback=true`）；`client_id=dc:<decision_cycle_id>:c<cycle>`。`GET /api/v1/industrial/audit` 仍 admin-only；AI 回放 summary 有 `field_execution`（writes_applied/write_cycles/blocked_cycles/safe_hold_latched/rollback_cycles）。故障排查先看 `GET /api/v1/automation/field-state` 与周期 `field_execution`。
+> - 边界：**未在真实 PLC/OPC UA/Modbus 硬件验收**；manual_confirm 尚无专用确认 API；dead-man 是失败/联锁/超时自动回滚+持久化急停锁存，不是独立心跳定时断电。v0.3.0 24 h soak 未完成，Cutover 仍 NO-GO。
+
 > **v0.1.0 值班补充（2026-12-26，语义化版本起点；原 0.0.48）**
 >
 > - AI 页签新增「3 · 自动实验与复盘知识库」：`POST /api/v1/autolab/runs`（operator，同步、无后台队列，release 1440 min 实测 0.076 s）生成 4 个确定性变体并跑 ASM2d 全厂排名/Pareto；每次写 6 条知识（4 hypothesis + experiment + strategy）与审计 `autolab.completed`/`strategy.evaluated`。只做仿真（`simulation_only=true`、`field_write=false`），不写现场。

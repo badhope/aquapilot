@@ -99,6 +99,8 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/ai/cycles/{id}", get(get_ai_cycle))
         .route("/api/v1/mpc/solve", post(solve_mpc))
         .route("/api/v1/mpc/pareto", post(solve_mpc_pareto))
+        .route("/api/v1/automation/field-state", get(field_state))
+        .route("/api/v1/automation/field-control", post(field_control))
         .route(
             "/api/v1/autolab/runs",
             post(create_autolab_run).get(list_autolab_runs),
@@ -539,6 +541,158 @@ fn decision_step_view(step: &DecisionStepRecord) -> Value {
     })
 }
 
+fn field_state_view(record: &crate::store::FieldStateRecord, hub: &IndustrialHub) -> Value {
+    json!({
+        "emergency_stop": record.emergency_stop,
+        "policy": record.policy,
+        "actor": record.actor,
+        "reason": record.reason,
+        "updated_at": record.updated_at,
+        "allowed_policies": crate::field::FieldExecutionPolicy::ALL
+            .iter()
+            .map(|policy| json!({"value": policy.as_str(), "label": policy.label()}))
+            .collect::<Vec<_>>(),
+        "gateway": {
+            "simulated": !hub.real_configured(),
+            "real_configured": hub.real_configured(),
+            "note": if hub.real_configured() {
+                "真实网关配置已加载；写入仍受白名单/联锁/限速/两阶段审计/回滚约束"
+            } else {
+                "模拟适配网关（未接现场）：只更新服务内点镜像并写审计链，不连接真实 PLC"
+            },
+        },
+        "mappings": crate::field::mapping_summary(),
+    })
+}
+
+async fn field_state(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let record = state.store.field_state().map_err(to_api_error)?;
+    Ok(Json(field_state_view(&record, &state.industrial)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FieldControlRequest {
+    action: String,
+    #[serde(default)]
+    policy: Option<String>,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn field_control(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: FieldControlRequest = parse_request_json(&body, "field control request")?;
+    let action = request.action.trim();
+    if !matches!(
+        action,
+        "emergency_stop" | "clear_emergency_stop" | "set_policy"
+    ) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "action".to_owned(),
+            code: "UNSUPPORTED".to_owned(),
+            detail: "action must be emergency_stop, clear_emergency_stop or set_policy".to_owned(),
+        }]));
+    }
+    let reason = request.reason.trim();
+    if reason.chars().count() > 200 || reason.chars().any(char::is_control) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "reason".to_owned(),
+            code: "INVALID".to_owned(),
+            detail: "reason must be at most 200 characters without control characters".to_owned(),
+        }]));
+    }
+    let current = state.store.field_state().map_err(to_api_error)?;
+    let (next_emergency_stop, next_policy, audit_action) = match action {
+        "emergency_stop" => (true, current.policy.clone(), "field.emergency_stop"),
+        "clear_emergency_stop" => (false, current.policy.clone(), "field.emergency_clear"),
+        "set_policy" => {
+            let raw = request
+                .policy
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| {
+                    ApiError::invalid_request(vec![FieldError {
+                        field: "policy".to_owned(),
+                        code: "REQUIRED".to_owned(),
+                        detail: "set_policy requires policy".to_owned(),
+                    }])
+                })?;
+            let Some(policy) = crate::field::FieldExecutionPolicy::parse(raw) else {
+                let allowed = crate::field::FieldExecutionPolicy::ALL
+                    .iter()
+                    .map(|p| p.as_str())
+                    .collect::<Vec<_>>()
+                    .join("|");
+                return Err(ApiError::invalid_request(vec![FieldError {
+                    field: "policy".to_owned(),
+                    code: "UNSUPPORTED".to_owned(),
+                    detail: format!("policy must be one of {allowed}"),
+                }]));
+            };
+            (
+                current.emergency_stop,
+                policy.as_str().to_owned(),
+                "field.policy_changed",
+            )
+        }
+        _ => unreachable!(),
+    };
+    let reason_text = if reason.is_empty() {
+        format!(
+            "action={action}; previous_policy={} previous_emergency_stop={} actor={}",
+            current.policy, current.emergency_stop, auth.subject
+        )
+    } else {
+        format!(
+            "action={action}; previous_policy={} previous_emergency_stop={} actor={}; operator_reason={reason}",
+            current.policy, current.emergency_stop, auth.subject
+        )
+    };
+    let updated = state
+        .store
+        .update_field_state(
+            next_emergency_stop,
+            &next_policy,
+            &auth.subject,
+            &reason_text,
+        )
+        .map_err(to_api_error)?;
+    let audit = state
+        .store
+        .append_audit(
+            audit_action,
+            &auth.subject,
+            "field-safety",
+            Some(if current.emergency_stop { 1.0 } else { 0.0 }),
+            Some(if next_emergency_stop { 1.0 } else { 0.0 }),
+            &format!(
+                "policy={} previous_policy={} emergency_stop={} previous_emergency_stop={} reason={}",
+                next_policy,
+                current.policy,
+                next_emergency_stop,
+                current.emergency_stop,
+                if reason.is_empty() { "operator field control" } else { reason }
+            ),
+        )
+        .map_err(to_api_error)?;
+    let mut view = field_state_view(&updated, &state.industrial);
+    view["audit_seq"] = json!(audit.seq);
+    view["audit_action"] = json!(audit.action);
+    Ok(Json(view))
+}
+
 async fn create_ai_cycle(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -578,6 +732,7 @@ async fn create_ai_cycle(
     if let Err(error) = spawn_decision_cycle(
         state.store.clone(),
         state.ai.clone(),
+        state.industrial.clone(),
         record.clone(),
         resolved,
         auth.subject.clone(),
@@ -2598,7 +2753,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 37] = [
+const AUTH_READ_PATHS: [&str; 38] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2607,6 +2762,7 @@ const AUTH_READ_PATHS: [&str; 37] = [
     "/api/v1/industrial/adapters",
     "/api/v1/industrial/audit",
     "/api/v1/watchdog",
+    "/api/v1/automation/field-state",
     "/api/v1/ai/status",
     "/api/v1/ai/cycles",
     "/api/v1/ai/cycles/{id}",
@@ -2707,8 +2863,8 @@ fn openapi_document() -> Value {
             },
             "/api/v1/ai/cycles": {
                 "post": {
-                    "summary": "Start a simulation-only AI decision cycle: observe, estimate, forecast, plan, verify, execute (sim), audit, review",
-                    "description": "0.0.41 runs on the deterministic ASM2d / ASM2d-parallel digital twin. Each cycle executes only candidates that pass whitelist, hard-range, rate-limit, config-shape, simulation-budget and goal-compliance guardrails. Only one cycle may run at a time. No field write is performed.",
+                    "summary": "Start an AI decision cycle: observe, estimate, forecast, plan, verify, execute, audit, review (simulation by default; guarded gateway write when field policy permits)",
+                    "description": "v0.2.0 runs on the deterministic ASM2d / ASM2d-parallel digital twin. Each cycle executes only candidates that pass whitelist, hard-range, rate-limit, config-shape, simulation-budget, goal-compliance and EKF guardrails. Only one cycle may run at a time. Field policy defaults to the persisted runtime policy (default simulation, no gateway write); auto_with_guardrails writes whitelisted setpoints through the industrial gateway with interlocks, rate limits, two-phase audit and rollback; simulated gateway is explicitly labeled when no real gateway config is present.",
                     "requestBody": {"required": true, "content": {"application/json": {"schema": {
                         "type": "object",
                         "properties": {
@@ -2735,6 +2891,8 @@ fn openapi_document() -> Value {
                             "disturbance_amplitude": {"type": "number", "minimum": 0, "maximum": 0.3, "default": 0.08},
                             "mpc_enabled": {"type": "boolean", "default": true, "description": "0.0.47: include a 24 h scenario-verified MPC candidate in the AI plan stage"},
                             "scenario": {"type": "string", "enum": ["normal", "storm", "low_temp", "shock_load", "fan_fault"], "default": "normal", "description": "Synthetic closed-loop stress scenario (asm2d only)"},
+                            "field_policy": {"type": "string", "enum": ["simulation", "read_only", "dry_run", "auto_with_guardrails", "manual_confirm"], "description": "Optional per-run override; omit to use persisted runtime field policy (default simulation)"},
+                            "field_fault": {"type": "string", "enum": ["none", "comm_timeout_once", "comm_timeout_persistent", "interlock_open", "point_quality_bad"], "default": "none", "description": "Synthetic field fault injection for acceptance; requires asm2d and auto_with_guardrails when combined with field_policy override"},
                             "sensor_faults": {
                                 "type": "array",
                                 "maxItems": 8,
@@ -2843,6 +3001,39 @@ fn openapi_document() -> Value {
                         "422": {"description": "Validation failed"},
                         "429": {"description": "Rate limit exceeded"},
                         "500": {"description": "MPC simulation or solver failure"}
+                    }
+                }
+            },
+            "/api/v1/automation/field-state": {
+                "get": {
+                    "summary": "Runtime field safety state: emergency stop, persisted field policy, gateway mode and control mapping",
+                    "responses": {
+                        "200": {"description": "Field safety state"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"}
+                    }
+                }
+            },
+            "/api/v1/automation/field-control": {
+                "post": {
+                    "summary": "Emergency stop / clear emergency stop / change persisted field execution policy",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "required": ["action"],
+                        "properties": {
+                            "action": {"type": "string", "enum": ["emergency_stop", "clear_emergency_stop", "set_policy"]},
+                            "policy": {"type": "string", "enum": ["simulation", "read_only", "dry_run", "auto_with_guardrails", "manual_confirm"]},
+                            "reason": {"type": "string", "maxLength": 200}
+                        }
+                    }}}},
+                    "responses": {
+                        "200": {"description": "Updated field safety state with audit_seq"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"}
                     }
                 }
             },
@@ -4830,6 +5021,8 @@ mod tests {
         assert!(document["paths"]["/api/v1/knowledge/{id}"].is_object());
         assert!(document["paths"]["/api/v1/strategies"].is_object());
         assert!(document["paths"]["/api/v1/strategies/{id}"].is_object());
+        assert!(document["paths"]["/api/v1/automation/field-state"].is_object());
+        assert!(document["paths"]["/api/v1/automation/field-control"].is_object());
 
         let legacy = router
             .clone()
@@ -5049,7 +5242,7 @@ mod tests {
             .expect("points response");
         assert_eq!(points.status(), StatusCode::OK);
         let document = body_json(points).await;
-        assert_eq!(document["points"].as_array().expect("points").len(), 10);
+        assert_eq!(document["points"].as_array().expect("points").len(), 11);
 
         let missing_value = router
             .clone()
@@ -5793,6 +5986,18 @@ mod tests {
             "id=\"study-objective-empty\"",
             "id=\"study-draft-state\"",
             "id=\"study-create-btn\"",
+            "id=\"field-safety-card\"",
+            "id=\"field-policy\"",
+            "id=\"field-policy-save\"",
+            "id=\"field-estop\"",
+            "id=\"field-clear-estop\"",
+            "id=\"ai-field-policy\"",
+            "id=\"ai-field-fault\"",
+            "function renderFieldState(",
+            "async function saveFieldPolicy(",
+            "async function fieldSafetyAction(",
+            "/api/v1/automation/field-state",
+            "/api/v1/automation/field-control",
             "function switchTab(",
             "function renderPresets(",
             "function handleStreamEvent(",
@@ -5902,7 +6107,7 @@ mod tests {
         assert!(html.contains("if (name === \"ai\" && state.booted) loadAiCycles({quiet: true});"));
         assert!(html.contains("if (state.tab === \"ai\") loadAiCycles();"));
         assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
-        assert!(html.contains("仅仿真；无可行候选或状态估计判定传感器故障/低置信时，会保持当前控制并告警，不会执行越界动作。"));
+        assert!(html.contains("默认跟随现场策略（默认仿真，不写现场）"));
         assert!(
             !html.contains("window.prompt("),
             "token entry must use the inline dialog, not a blocking prompt"
@@ -6215,6 +6420,220 @@ mod tests {
             .expect("strategy missing response");
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
         assert_eq!(body_json(missing).await["code"], "STRATEGY_NOT_FOUND");
+    }
+
+    #[tokio::test]
+    async fn field_control_api_gates_and_auto_cycle_writes_gateway_with_audit_trace() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store.clone(), security, None);
+
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/automation/field-state")
+                    .body(Body::empty())
+                    .expect("anon state"),
+            )
+            .await
+            .expect("anon state response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        let state_response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/automation/field-state")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer state"),
+            )
+            .await
+            .expect("viewer state response");
+        assert_eq!(state_response.status(), StatusCode::OK);
+        let state = body_json(state_response).await;
+        assert_eq!(state["emergency_stop"], false);
+        assert_eq!(state["policy"], "simulation");
+        assert_eq!(state["gateway"]["simulated"], true);
+        assert_eq!(
+            state["allowed_policies"]
+                .as_array()
+                .expect("policies")
+                .len(),
+            5
+        );
+        assert_eq!(state["mappings"].as_array().expect("mappings").len(), 5);
+
+        let control = |token: &'static str, body: Value| {
+            let router = router.clone();
+            async move {
+                router
+                    .oneshot(
+                        Request::builder()
+                            .method("POST")
+                            .uri("/api/v1/automation/field-control")
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                            .body(Body::from(serde_json::to_vec(&body).expect("json")))
+                            .expect("control request"),
+                    )
+                    .await
+                    .expect("control response")
+            }
+        };
+        let viewer = control("view", json!({"action": "emergency_stop"})).await;
+        assert_eq!(viewer.status(), StatusCode::FORBIDDEN);
+        let estop = control(
+            "ops",
+            json!({"action": "emergency_stop", "reason": "api-test"}),
+        )
+        .await;
+        assert_eq!(estop.status(), StatusCode::OK);
+        let estop = body_json(estop).await;
+        assert_eq!(estop["emergency_stop"], true);
+        assert!(estop["audit_seq"].as_i64().unwrap_or(0) > 0);
+        assert_eq!(estop["audit_action"], "field.emergency_stop");
+        let cleared = control(
+            "ops",
+            json!({"action": "clear_emergency_stop", "reason": "api-test"}),
+        )
+        .await;
+        assert_eq!(cleared.status(), StatusCode::OK);
+        assert_eq!(body_json(cleared).await["emergency_stop"], false);
+        let policy = control(
+            "ops",
+            json!({"action": "set_policy", "policy": "auto_with_guardrails", "reason": "api-test"}),
+        )
+        .await;
+        assert_eq!(policy.status(), StatusCode::OK);
+        let policy = body_json(policy).await;
+        assert_eq!(policy["policy"], "auto_with_guardrails");
+        assert_eq!(policy["audit_action"], "field.policy_changed");
+        let bad_action = control("ops", json!({"action": "nope"})).await;
+        assert_eq!(bad_action.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let bad_policy = control("ops", json!({"action": "set_policy", "policy": "yolo"})).await;
+        assert_eq!(bad_policy.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let body = json!({
+            "name": "api-field-auto",
+            "model": "asm2d",
+            "mode": "auto",
+            "cycles": 1,
+            "warmup_min": 1440.0,
+            "cycle_min": 60.0,
+            "field_policy": "auto_with_guardrails"
+        });
+        let created = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ai/cycles")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&body).expect("json")))
+                    .expect("create"),
+            )
+            .await
+            .expect("create response");
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let id = body_json(created).await["id"]
+            .as_str()
+            .expect("id")
+            .to_owned();
+        let mut detail = Value::Null;
+        for _ in 0..150 {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/ai/cycles/{id}"))
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("detail"),
+                )
+                .await
+                .expect("detail response");
+            assert_eq!(response.status(), StatusCode::OK);
+            detail = body_json(response).await;
+            if detail["status"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(detail["status"], "succeeded", "{detail}");
+        assert_eq!(
+            detail["summary"]["field_execution"]["effective_policy"],
+            "auto_with_guardrails"
+        );
+        assert_eq!(
+            detail["summary"]["field_execution"]["gateway_real_configured"],
+            false
+        );
+        assert_eq!(detail["summary"]["field_write"], true, "{detail}");
+        assert!(
+            detail["summary"]["field_execution"]["writes_applied"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1
+        );
+        let step = detail["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .find(|step| step["stage"] == "execute")
+            .expect("execute step");
+        assert_eq!(step["evidence"]["field_write"], true);
+        assert_eq!(step["evidence"]["field_policy"], "auto_with_guardrails");
+        let points = body_json(
+            router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/industrial/points")
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("points"),
+                )
+                .await
+                .expect("points response"),
+        )
+        .await;
+        assert_eq!(points["points"].as_array().expect("points").len(), 11);
+        let audit = body_json(
+            router
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/industrial/audit?limit=50")
+                        .header(header::AUTHORIZATION, "Bearer root")
+                        .body(Body::empty())
+                        .expect("audit"),
+                )
+                .await
+                .expect("audit response"),
+        )
+        .await;
+        let trace = format!("dc={id}");
+        assert!(audit["records"]
+            .as_array()
+            .expect("records")
+            .iter()
+            .any(|record| {
+                record["action"] == "industrial.write"
+                    && record["reason"].as_str().unwrap_or("").contains(&trace)
+                    && record["reason"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("policy=auto_with_guardrails")
+                    && record["reason"].as_str().unwrap_or("").contains("model=")
+            }));
     }
 
     #[tokio::test]

@@ -8,7 +8,7 @@
 // Axum handlers return this error type directly; keeping the RFC 9457
 // problem fields inline is more readable than boxing every handler result.
 #![allow(clippy::result_large_err)]
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 pub mod ai;
 pub mod analysis;
@@ -21,6 +21,7 @@ pub mod calibration;
 pub mod data;
 pub mod error;
 pub mod estimation;
+pub mod field;
 pub mod gateway;
 pub mod industrial;
 pub mod legacy;

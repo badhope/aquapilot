@@ -188,6 +188,11 @@ impl IndustrialHub {
     }
 
     #[cfg(test)]
+    pub(crate) fn simulated(store: Store) -> Self {
+        Self::with_real(store, None)
+    }
+
+    #[cfg(test)]
     fn with_real_config(store: Store, config: Value) -> Self {
         Self::with_real(
             store,
@@ -1580,6 +1585,17 @@ fn default_points() -> Vec<Point> {
             2.0,
             0.0,
             10.0,
+            true,
+        ),
+        point(
+            "anoxic.recirc",
+            "内回流比",
+            "ratio",
+            "setpoint",
+            "modbus",
+            2.0,
+            0.0,
+            5.0,
             true,
         ),
         point(

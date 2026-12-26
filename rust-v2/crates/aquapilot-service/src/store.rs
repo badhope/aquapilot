@@ -241,6 +241,27 @@ pub struct StrategyCandidateRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FieldStateRecord {
+    pub emergency_stop: bool,
+    pub policy: String,
+    pub actor: String,
+    pub reason: String,
+    pub updated_at: i64,
+}
+
+impl Default for FieldStateRecord {
+    fn default() -> Self {
+        Self {
+            emergency_stop: false,
+            policy: "simulation".to_owned(),
+            actor: String::new(),
+            reason: String::new(),
+            updated_at: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -469,7 +490,17 @@ impl Store {
              CREATE INDEX IF NOT EXISTS idx_strategy_candidates_created
                  ON strategy_candidates(created_at DESC, id DESC);
              CREATE INDEX IF NOT EXISTS idx_strategy_candidates_status
-                 ON strategy_candidates(status, created_at DESC);",
+                 ON strategy_candidates(status, created_at DESC);
+             CREATE TABLE IF NOT EXISTS field_state (
+                 id INTEGER PRIMARY KEY CHECK (id = 1),
+                 emergency_stop INTEGER NOT NULL DEFAULT 0,
+                 policy TEXT NOT NULL DEFAULT 'simulation',
+                 actor TEXT NOT NULL DEFAULT '',
+                 reason TEXT NOT NULL DEFAULT '',
+                 updated_at INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT OR IGNORE INTO field_state (id, emergency_stop, policy, actor, reason, updated_at)
+                 VALUES (1, 0, 'simulation', '', '', 0);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -1317,6 +1348,65 @@ impl Store {
         )
         .optional()
         .map_err(StoreError::from)
+    }
+
+    /// Runtime field safety state persisted in SQLite so an emergency stop
+    /// survives a service restart. Default policy is `simulation` to preserve
+    /// the v0.1.0 simulation-only contract until an operator opts into field
+    /// execution.
+    pub fn field_state(&self) -> Result<FieldStateRecord, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT emergency_stop, policy, actor, reason, updated_at FROM field_state WHERE id = 1",
+            [],
+            |row| {
+                Ok(FieldStateRecord {
+                    emergency_stop: row.get::<_, i64>(0)? != 0,
+                    policy: row.get(1)?,
+                    actor: row.get(2)?,
+                    reason: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            },
+        )
+        .optional()
+        .map(|value| value.unwrap_or_default())
+        .map_err(StoreError::from)
+    }
+
+    pub fn update_field_state(
+        &self,
+        emergency_stop: bool,
+        policy: &str,
+        actor: &str,
+        reason: &str,
+    ) -> Result<FieldStateRecord, StoreError> {
+        let conn = self.locked();
+        let updated_at = now_unix();
+        conn.execute(
+            "INSERT INTO field_state (id, emergency_stop, policy, actor, reason, updated_at)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+                 emergency_stop = excluded.emergency_stop,
+                 policy = excluded.policy,
+                 actor = excluded.actor,
+                 reason = excluded.reason,
+                 updated_at = excluded.updated_at",
+            params![
+                if emergency_stop { 1_i64 } else { 0_i64 },
+                policy,
+                actor,
+                reason,
+                updated_at
+            ],
+        )?;
+        Ok(FieldStateRecord {
+            emergency_stop,
+            policy: policy.to_owned(),
+            actor: actor.to_owned(),
+            reason: reason.to_owned(),
+            updated_at,
+        })
     }
 
     /// Requeue experiments that were running when the process stopped. A

@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 use crate::ai::AiProvider;
 use crate::error::FieldError;
 use crate::estimation::{self, EstimateGuard, SensorFaultSpec};
+use crate::field::{self, FieldExecutionPolicy, FieldFaultMode};
+use crate::industrial::IndustrialHub;
 use crate::mpc::{self, MpcEffluentLimits, MpcObjective, MpcRequest, MpcScenarioKind};
 use crate::runner::{run, ExperimentRequest, ModelKind};
 use crate::store::{DecisionCycleRecord, Store};
@@ -189,6 +191,14 @@ pub struct AutomationRequest {
     /// shock_load | fan_fault. Only model=asm2d supports non-normal scenarios.
     #[serde(default)]
     pub scenario: MpcScenarioKind,
+    /// Optional per-run field execution policy override; when omitted the
+    /// persisted runtime field policy (default `simulation`) is used.
+    #[serde(default)]
+    pub field_policy: Option<FieldExecutionPolicy>,
+    /// Synthetic field fault injection for acceptance tests; only applies to
+    /// auto_with_guardrails field execution.
+    #[serde(default)]
+    pub field_fault: FieldFaultMode,
 }
 
 fn default_automation_name() -> String {
@@ -415,6 +425,24 @@ impl AutomationRequest {
                 "UNSUPPORTED",
                 "non-normal closed-loop scenario requires model=asm2d",
             ));
+        }
+        if self.field_fault != FieldFaultMode::None {
+            if self.model != ModelKind::Asm2d {
+                errors.push(field(
+                    "field_fault",
+                    "UNSUPPORTED",
+                    "field fault injection requires model=asm2d",
+                ));
+            }
+            if let Some(policy) = self.field_policy {
+                if policy != FieldExecutionPolicy::AutoWithGuardrails {
+                    errors.push(field(
+                        "field_fault",
+                        "UNSUPPORTED",
+                        "field_fault only applies to field_policy=auto_with_guardrails",
+                    ));
+                }
+            }
         }
         let goal = &self.goal;
         if goal.name.trim().is_empty() || goal.name.chars().count() > 128 {
@@ -1768,6 +1796,7 @@ fn parse_llm_choice(content: &str, feasible: &[&Candidate]) -> Result<(usize, St
 pub fn spawn_decision_cycle(
     store: Store,
     ai: AiProvider,
+    industrial: IndustrialHub,
     record: DecisionCycleRecord,
     resolved: ResolvedAutomation,
     actor: String,
@@ -1775,7 +1804,7 @@ pub fn spawn_decision_cycle(
     std::thread::Builder::new()
         .name("aquapilot-ai-loop".to_owned())
         .spawn(move || {
-            run_decision_cycle(&store, &ai, &record, &resolved, &actor);
+            run_decision_cycle_with_hub(&store, &ai, Some(&industrial), &record, &resolved, &actor);
         })
         .map(|handle| {
             drop(handle);
@@ -1790,12 +1819,24 @@ pub fn run_decision_cycle(
     resolved: &ResolvedAutomation,
     actor: &str,
 ) {
+    run_decision_cycle_with_hub(store, ai, None, record, resolved, actor);
+}
+
+pub fn run_decision_cycle_with_hub(
+    store: &Store,
+    ai: &AiProvider,
+    industrial: Option<&IndustrialHub>,
+    record: &DecisionCycleRecord,
+    resolved: &ResolvedAutomation,
+    actor: &str,
+) {
     let (provider, model) = now_run_provider(ai);
     let mut completed = 0_i64;
     let mut degraded_any = false;
     match run_loop(
         store,
         ai,
+        industrial,
         record,
         resolved,
         actor,
@@ -1841,6 +1882,7 @@ pub fn run_decision_cycle(
 fn run_loop(
     store: &Store,
     ai: &AiProvider,
+    industrial: Option<&IndustrialHub>,
     record: &DecisionCycleRecord,
     resolved: &ResolvedAutomation,
     actor: &str,
@@ -1873,6 +1915,18 @@ fn run_loop(
     let mut mpc_executed = 0_usize;
     let mut strategy_candidates_generated = 0_usize;
     let mut strategy_executed = 0_usize;
+    let mut field_cycles_applied = 0_usize;
+    let mut field_writes_applied = 0_usize;
+    let mut field_write_blocks = 0_usize;
+    let mut field_safe_hold_triggers = 0_usize;
+    let mut field_rollback_cycles = 0_usize;
+    let mut field_safe_hold_latched = false;
+    let mut field_pending_confirmations: Vec<Value> = Vec::new();
+    let runtime_field_state = store.field_state().unwrap_or_default();
+    let effective_field_policy = resolved.request.field_policy.unwrap_or_else(|| {
+        FieldExecutionPolicy::parse(&runtime_field_state.policy)
+            .unwrap_or(FieldExecutionPolicy::Simulation)
+    });
     let mut estimation_blocks = 0_usize;
     let mut cycle_summaries = Vec::new();
     let mut final_outcome: Option<OutcomeMetrics> = None;
@@ -2282,33 +2336,104 @@ fn run_loop(
             },
         )?;
 
-        // 6. execute (simulation-only)
+        // 6. execute (digital twin + guarded field execution)
         let mode = resolved.request.mode;
+        let live_field_state = store
+            .field_state()
+            .unwrap_or_else(|_| runtime_field_state.clone());
+        let cycle_policy = resolved.request.field_policy.unwrap_or_else(|| {
+            FieldExecutionPolicy::parse(&live_field_state.policy)
+                .unwrap_or(FieldExecutionPolicy::Simulation)
+        });
         let mut executed = false;
         let mut executed_outcome: Option<OutcomeMetrics> = None;
         let mut executed_controls = current_controls.clone();
         let mut execution_error: Option<String> = None;
+        let mut field_execution_json: Option<Value> = None;
+        let mut field_blocked_this_cycle = false;
+        let mut field_written_this_cycle = false;
+        let mut field_writes_this_cycle = 0_usize;
         let can_execute = guardrail_passed && executable.is_some();
         if mode == AutomationMode::Auto && can_execute {
             let candidate = executable.expect("checked above");
             auto_cycles += 1;
             match evaluate_controls(resolved, &candidate.controls, flow_factor) {
                 Ok(outcome) => {
-                    executed = true;
-                    executed_actions += 1;
-                    executed_outcome = Some(outcome);
-                    executed_controls = candidate.controls.clone();
-                    if controls_differ(&current_controls, &candidate.controls) {
-                        control_changes += 1;
+                    let pre_sim_cost_delta_pct = if baseline.cost > 0.0 {
+                        (outcome.cost - baseline.cost) / baseline.cost * 100.0
+                    } else {
+                        0.0
+                    };
+                    let field_input = field::FieldExecutionInput {
+                        store,
+                        hub: industrial,
+                        actor,
+                        decision_cycle_id: cycle_id,
+                        cycle_no,
+                        policy: cycle_policy,
+                        emergency_stop: live_field_state.emergency_stop,
+                        fault: resolved.request.field_fault,
+                        model,
+                        strategy_id: candidate.strategy_id.as_deref(),
+                        baseline_controls: &current_controls,
+                        candidate_controls: &candidate.controls,
+                        pre_sim_feasible: outcome.feasible,
+                        pre_sim_cost_delta_pct,
+                        guardrail_passed,
+                        estimation_trusted: !auto_blocked,
+                    };
+                    let field_output = if cycle_policy == FieldExecutionPolicy::AutoWithGuardrails
+                        && field_safe_hold_latched
+                    {
+                        field::latched_safe_hold_result(&field_input)
+                    } else {
+                        field::execute_field_step(field_input)
+                            .unwrap_or_else(|error| field::internal_failure_result(&error))
+                    };
+                    field_execution_json = Some(field_output.result.clone());
+                    field_written_this_cycle = field_output.field_write;
+                    field_writes_this_cycle = field_output.writes_applied;
+                    if field_output.field_write {
+                        field_writes_applied += field_output.writes_applied;
+                        field_cycles_applied += 1;
                     }
-                    if candidate.mpc_controls.is_some() {
-                        mpc_executed += 1;
+                    if field_output.safe_hold_triggered {
+                        field_safe_hold_latched = true;
+                        field_safe_hold_triggers += 1;
                     }
-                    if candidate.strategy_controls.is_some() {
-                        strategy_executed += 1;
+                    if matches!(field_output.status.as_str(), "rolled_back" | "safe_hold") {
+                        field_rollback_cycles += 1;
                     }
-                    proposal.applied = true;
-                    current_controls = candidate.controls.clone();
+                    if let Some(pending) =
+                        field_output.result.get("pending").and_then(Value::as_array)
+                    {
+                        field_pending_confirmations.push(json!({
+                            "cycle": cycle_no,
+                            "decision_cycle_id": cycle_id,
+                            "pending": pending,
+                        }));
+                    }
+                    if field_output.blocked {
+                        field_blocked_this_cycle = true;
+                        field_write_blocks += 1;
+                        proposal.applied = false;
+                    } else {
+                        executed = true;
+                        executed_actions += 1;
+                        executed_outcome = Some(outcome);
+                        executed_controls = candidate.controls.clone();
+                        if controls_differ(&current_controls, &candidate.controls) {
+                            control_changes += 1;
+                        }
+                        if candidate.mpc_controls.is_some() {
+                            mpc_executed += 1;
+                        }
+                        if candidate.strategy_controls.is_some() {
+                            strategy_executed += 1;
+                        }
+                        proposal.applied = true;
+                        current_controls = candidate.controls.clone();
+                    }
                 }
                 Err(error) => {
                     execution_error = Some(error.clone());
@@ -2316,8 +2441,33 @@ fn run_loop(
             }
         }
         final_outcome = executed_outcome.clone().or(final_outcome);
+        let field_status = field_execution_json
+            .as_ref()
+            .and_then(|value| value.get("status"))
+            .and_then(Value::as_str)
+            .unwrap_or("not_evaluated")
+            .to_owned();
         let execute_reason = if executed {
-            format!("执行：已在仿真内应用 {}", action_text(&proposal))
+            if field_written_this_cycle {
+                format!(
+                    "执行：已在仿真内应用 {}；现场写入 {} 个设定点（{}）",
+                    action_text(&proposal),
+                    field_writes_this_cycle,
+                    cycle_policy.label()
+                )
+            } else {
+                format!(
+                    "执行：已在仿真内应用 {}（现场策略：{}，未写现场）",
+                    action_text(&proposal),
+                    cycle_policy.label()
+                )
+            }
+        } else if field_blocked_this_cycle {
+            format!(
+                "执行：现场执行护栏未通过（{}），保持当前控制 {}",
+                field_status,
+                action_text(&proposal)
+            )
         } else if auto_blocked {
             "执行：状态估计降级或传感器故障，禁止基于坏数据自动执行，保持当前控制".to_owned()
         } else if mode == AutomationMode::Auto {
@@ -2331,6 +2481,8 @@ fn run_loop(
                 "ok"
             } else if execution_error.is_some() {
                 "error"
+            } else if field_blocked_this_cycle {
+                "blocked"
             } else {
                 "skipped"
             },
@@ -2338,8 +2490,12 @@ fn run_loop(
             &json!({
                 "mode": mode.as_str(),
                 "executed": executed,
-                "simulation_only": true,
-                "field_write": false,
+                "simulation_only": !field_written_this_cycle,
+                "field_write": field_written_this_cycle,
+                "field_policy": cycle_policy.as_str(),
+                "field_blocked": field_blocked_this_cycle,
+                "field_status": field_status,
+                "field_execution": field_execution_json.clone().unwrap_or(Value::Null),
                 "applied_controls": executed_controls,
                 "outcome": executed_outcome.as_ref().map(outcome_json),
                 "rollback_value": proposal.rollback_value,
@@ -2347,7 +2503,11 @@ fn run_loop(
                 "estimation_blocked": auto_blocked,
                 "estimation_guard": if auto_blocked { guard_evidence.clone() } else { Value::Null },
                 "note": match mode {
-                    AutomationMode::Auto => "在数字孪生内执行；不写现场，现场执行闭环在 0.0.48",
+                    AutomationMode::Auto => if field_written_this_cycle {
+                        "在数字孪生内应用并通过工业网关写入设定点（v0.2.0 安全包络内自动写）"
+                    } else {
+                        "在数字孪生内应用；现场写入状态见 field_execution（默认 simulation 不写现场）"
+                    },
                     AutomationMode::Advise => "advise 模式只记录建议，不应用控制",
                     AutomationMode::Explain => "explain 模式只生成解释与证据",
                 },
@@ -2367,7 +2527,7 @@ fn run_loop(
                 proposal.previous_value,
                 proposal.target_value,
                 &format!(
-                    "cycle={cycle_no} mode={} control={} executed={executed} estimation_blocked={auto_blocked} source={selection_source} feasible={}",
+                    "cycle={cycle_no} mode={} control={} executed={executed} estimation_blocked={auto_blocked} field_write={field_written_this_cycle} field_status={field_status} source={selection_source} feasible={}",
                     mode.as_str(),
                     proposal.control.as_deref().unwrap_or(if proposal.strategy.is_some() {
                         "strategy"
@@ -2440,6 +2600,8 @@ fn run_loop(
                 "guardrail_blocks": guardrail_blocks,
                 "guardrail_fallbacks": guardrail_fallbacks,
                 "selection_source": selection_source,
+                "field_execution": field_execution_json.clone().unwrap_or(Value::Null),
+                "field_write": field_written_this_cycle,
             }),
             &review,
         )?;
@@ -2469,6 +2631,8 @@ fn run_loop(
             "estimation_blocked": auto_blocked,
             "outcome": outcome_json(review_outcome),
             "controls_after": current_controls,
+            "field_execution": field_execution_json.clone().unwrap_or(Value::Null),
+            "field_write": field_written_this_cycle,
         }));
 
         *completed = cycle_index;
@@ -2526,8 +2690,30 @@ fn run_loop(
         "strategy_executed": strategy_executed,
         "scenario": resolved.request.scenario.as_str(),
         "zero_violation_execution": true,
-        "simulation_only": true,
-        "field_write": false,
+        "simulation_only": field_writes_applied == 0,
+        "field_write": field_writes_applied > 0,
+        "field_execution": {
+            "request_override": resolved.request.field_policy.map(|policy| policy.as_str()),
+            "runtime_policy": runtime_field_state.policy,
+            "runtime_emergency_stop_at_start": runtime_field_state.emergency_stop,
+            "effective_policy": effective_field_policy.as_str(),
+            "fault_injected": resolved.request.field_fault.as_str(),
+            "gateway_configured": industrial.is_some(),
+            "gateway_real_configured": industrial.is_some_and(IndustrialHub::real_configured),
+            "gateway_note": match industrial {
+                Some(hub) if hub.real_configured() => "真实网关配置已加载；写入受点白名单/联锁/限速/两阶段审计/回滚约束",
+                Some(_) => "模拟适配网关（未接现场）：只更新服务内点镜像并写审计链，不连接真实 PLC",
+                None => "未连接工业网关（仅仿真）；非 simulation 现场策略会失败关闭",
+            },
+            "writes_applied": field_writes_applied,
+            "write_cycles": field_cycles_applied,
+            "blocked_cycles": field_write_blocks,
+            "safe_hold_triggers": field_safe_hold_triggers,
+            "safe_hold_latched": field_safe_hold_latched,
+            "rollback_cycles": field_rollback_cycles,
+            "pending_confirmations": field_pending_confirmations,
+            "note": "两阶段写审计：industrial.write.intent / industrial.write / industrial.write.failed / field.write.blocked / field.write.dry_run / field.write.pending_confirmation / field.write.safe_hold；reason 含 policy/dc/cycle/model/strategy/evidence 摘要",
+        },
         "warmup_min": resolved.request.warmup_min,
         "cycle_min": resolved.request.cycle_min,
         "horizon_min": resolved.horizon_min,
@@ -2536,7 +2722,7 @@ fn run_loop(
         "final_controls": current_controls,
         "final_outcome": final_outcome.as_ref().map(outcome_json),
         "cycle_summaries": cycle_summaries,
-        "note": "在 ASM2d 数字孪生内无人值守运行：0.0.47 把 0.0.46 MPC（24 h 多变量首步、情景树复核）纳入 AI Conductor 候选与决策链；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；现场写入与设备联锁在 0.0.48，24 h soak 在 0.0.49。",
+        "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC，24 h soak 在 v0.3.0）。",
     });
     Ok(summary)
 }
@@ -2576,6 +2762,8 @@ mod tests {
             sensor_faults: Vec::new(),
             mpc_enabled: true,
             scenario: MpcScenarioKind::Normal,
+            field_policy: None,
+            field_fault: FieldFaultMode::None,
         }
     }
 
@@ -2629,6 +2817,143 @@ mod tests {
         assert!(summary["cycle_summaries"]
             .as_array()
             .is_some_and(|cycles| cycles.iter().any(|cycle| cycle["strategy"].is_object())));
+    }
+
+    fn test_record(id: &str, resolved: &ResolvedAutomation, cycles: i64) -> DecisionCycleRecord {
+        let now = now_unix_for_test();
+        DecisionCycleRecord {
+            id: id.to_owned(),
+            name: "field-test".to_owned(),
+            mode: "auto".to_owned(),
+            status: "running".to_owned(),
+            provider: resolved.provider.clone(),
+            model: resolved.model.clone(),
+            degraded: false,
+            cycles_requested: cycles,
+            cycles_completed: 0,
+            request_json: "{}".to_owned(),
+            summary_json: None,
+            error: None,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    #[test]
+    fn auto_with_guardrails_writes_gateway_and_audits_cycle_traceability() {
+        let store = Store::in_memory(8).expect("store");
+        let ai = AiProvider::new(store.clone());
+        let hub = crate::industrial::IndustrialHub::simulated(store.clone());
+        let mut req = request(1);
+        req.field_policy = Some(FieldExecutionPolicy::AutoWithGuardrails);
+        let resolved = req.resolve(&ai).expect("resolve");
+        let record = test_record("cycle-test-field-write", &resolved, 1);
+        store.create_decision_cycle(&record).expect("create cycle");
+        run_decision_cycle_with_hub(&store, &ai, Some(&hub), &record, &resolved, "test-actor");
+        let saved = store
+            .get_decision_cycle(&record.id)
+            .expect("load")
+            .expect("cycle");
+        assert_eq!(saved.status, "succeeded", "error: {:?}", saved.error);
+        let summary: Value =
+            serde_json::from_str(saved.summary_json.as_deref().expect("summary")).expect("json");
+        assert_eq!(
+            summary["field_execution"]["effective_policy"],
+            "auto_with_guardrails"
+        );
+        assert_eq!(summary["field_execution"]["gateway_real_configured"], false);
+        assert!(
+            summary["field_execution"]["writes_applied"]
+                .as_u64()
+                .unwrap_or(0)
+                >= 1,
+            "summary: {summary}"
+        );
+        assert_eq!(summary["field_write"], true);
+        assert_eq!(summary["simulation_only"], false);
+        assert!(summary["cycle_summaries"]
+            .as_array()
+            .expect("cycles")
+            .iter()
+            .any(|cycle| cycle["field_execution"]["status"] == "applied"
+                && cycle["field_write"] == true));
+        let audits = store.list_audit(50).expect("audit");
+        let trace = format!("dc={}", record.id);
+        assert!(
+            audits.iter().any(|record| {
+                record.action == "industrial.write"
+                    && record.reason.contains(&trace)
+                    && record.reason.contains("policy=auto_with_guardrails")
+                    && record.reason.contains("model=")
+            }),
+            "field write audit missing cycle/model trace"
+        );
+    }
+
+    #[test]
+    fn comm_fault_in_ai_cycle_rolls_back_and_latches_emergency_stop() {
+        let store = Store::in_memory(8).expect("store");
+        let ai = AiProvider::new(store.clone());
+        let hub = crate::industrial::IndustrialHub::simulated(store.clone());
+        let lab_request = crate::autolab::AutoLabRequest {
+            name: "field-fault-strategy".to_owned(),
+            model: ModelKind::Asm2d,
+            config: None,
+            goal: AutomationGoal::default(),
+            duration_min: 1440.0,
+        };
+        let lab =
+            crate::autolab::run_autolab(&store, &lab_request, "test-actor").expect("autolab run");
+        assert_eq!(lab["strategy_candidate"]["status"], "accepted");
+        let mut req = request(1);
+        req.field_policy = Some(FieldExecutionPolicy::AutoWithGuardrails);
+        req.field_fault = FieldFaultMode::CommTimeoutOnce;
+        req.mpc_enabled = false;
+        let resolved = req.resolve(&ai).expect("resolve");
+        let record = test_record("cycle-test-field-fault", &resolved, 1);
+        store.create_decision_cycle(&record).expect("create cycle");
+        run_decision_cycle_with_hub(&store, &ai, Some(&hub), &record, &resolved, "test-actor");
+        let saved = store
+            .get_decision_cycle(&record.id)
+            .expect("load")
+            .expect("cycle");
+        assert_eq!(saved.status, "succeeded", "error: {:?}", saved.error);
+        let summary: Value =
+            serde_json::from_str(saved.summary_json.as_deref().expect("summary")).expect("json");
+        assert_eq!(summary["executed_actions"], 0, "summary: {summary}");
+        assert_eq!(summary["final_controls"], json!(resolved.initial_controls));
+        assert_eq!(summary["field_execution"]["rollback_cycles"], 1);
+        assert_eq!(summary["field_execution"]["safe_hold_latched"], true);
+        assert_eq!(summary["field_execution"]["safe_hold_triggers"], 1);
+        let cycle = &summary["cycle_summaries"][0];
+        assert_eq!(cycle["field_execution"]["status"], "rolled_back");
+        assert_eq!(cycle["field_execution"]["field_write"], true);
+        assert_eq!(cycle["field_write"], true);
+        let points = hub.points();
+        let do_point = points
+            .iter()
+            .find(|point| point.id == "aerobic.do")
+            .expect("do point");
+        let recirc = points
+            .iter()
+            .find(|point| point.id == "anoxic.recirc")
+            .expect("recirc point");
+        assert!(
+            (do_point.value - 2.0).abs() < 1e-9,
+            "DO should roll back to 2.0"
+        );
+        assert!(
+            (recirc.value - 2.0).abs() < 1e-9,
+            "recirc should remain 2.0"
+        );
+        assert!(store.field_state().expect("field state").emergency_stop);
+        let audits = store.list_audit(80).expect("audit");
+        let trace = format!("dc={}", record.id);
+        assert!(audits.iter().any(|record| {
+            record.action == "industrial.write"
+                && record.reason.contains("rollback=true")
+                && record.reason.contains(&trace)
+        }));
     }
 
     #[test]

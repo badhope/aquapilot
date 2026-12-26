@@ -881,7 +881,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
     <div class="page-head">
       <h2>AI 闭环</h2>
-      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门，只有通过的策略才进入后续 AI 闭环候选，仍只做仿真内执行，不写现场控制器。</p>
+      <p>人只定目标和边界，AI 在数字孪生里连续完成观察、估计、预测、规划、护栏校验、执行、审计和复盘。每一步写入 SQLite 决策链，可按周期回放；v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。</p>
     </div>
 
     <section class="card ai-launch" id="ai-launch">
@@ -891,16 +891,18 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="field"><label for="ai-cycle-min">每周期时长（分钟）</label><input id="ai-cycle-min" class="control mono" type="number" min="1" max="720" value="60"></div>
         <div class="field"><label for="ai-warmup-min">预热（分钟）</label><input id="ai-warmup-min" class="control mono" type="number" min="0" max="10080" value="1440"></div>
         <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
-        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行（仿真内）</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
+        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
         <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
         <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
         <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>
         <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
+        <div class="field"><label for="ai-field-policy">现场写入策略（覆盖）</label><select id="ai-field-policy" class="control"><option value="">跟随现场策略（当前：仿真内）</option><option value="simulation">仅仿真（不写现场）</option><option value="read_only">只读检查</option><option value="dry_run">影子模式 dry-run</option><option value="auto_with_guardrails">安全包络内自动写</option><option value="manual_confirm">人工确认</option></select></div>
+        <div class="field"><label for="ai-field-fault">现场故障注入（验收）</label><select id="ai-field-fault" class="control"><option value="none">无</option><option value="comm_timeout_once">单次通信超时 → 回滚</option><option value="comm_timeout_persistent">持续通信超时 → 保持安全态</option><option value="interlock_open">设备联锁打开</option><option value="point_quality_bad">点位质量坏</option></select></div>
       </div>
       <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
       <div class="ai-launch-actions">
         <button class="btn primary" id="ai-start" type="button">启动 24 周期闭环</button>
-        <span class="hint" id="ai-start-note" style="margin:0">仅仿真；无可行候选或状态估计判定传感器故障/低置信时，会保持当前控制并告警，不会执行越界动作。</span>
+        <span class="hint" id="ai-start-note" style="margin:0">默认跟随现场策略（默认仿真，不写现场）；选安全包络内自动写才会经工业网关写设定点。无可行候选、EKF 低置信、越界、联锁/限速失败或通信异常时保持安全设定并回滚/告警。</span>
       </div>
     </section>
 
@@ -1057,6 +1059,25 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       <p>OPC UA / Modbus / MQTT 适配层的连接状态、遥测与设定点写入。每次写入都会进入 SQLite 审计链。</p>
     </div>
 
+    <section class="card" id="field-safety-card">
+      <div class="card-step"><h3>现场自动执行与急停</h3><span class="card-note" id="field-safety-tag">—</span></div>
+      <p class="hint" style="margin-top:0">AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入；通信异常/联锁打开会自动回滚并触发死手（dead-man）安全保持，之后需人工解除急停。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场），不连接真实 PLC。</p>
+      <div class="form-row">
+        <div class="field"><label for="field-policy">现场执行策略</label><select id="field-policy" class="control">
+          <option value="simulation">仿真内（不写现场）</option>
+          <option value="read_only">只读检查</option>
+          <option value="dry_run">影子模式 dry-run</option>
+          <option value="auto_with_guardrails">安全包络内自动写</option>
+          <option value="manual_confirm">人工确认</option>
+        </select><span class="field-hint" id="field-gateway-note">模拟适配网关（未接现场）</span></div>
+        <div class="field"><label>现场安全控制</label><div class="btn-row" style="margin-top:0;flex-wrap:wrap">
+          <button class="btn primary" id="field-policy-save" type="button">保存策略</button>
+          <button class="btn amber" id="field-estop" type="button">急停</button>
+          <button class="btn ghost" id="field-clear-estop" type="button">解除急停</button>
+        </div><span class="field-hint" id="field-state-note">—</span></div>
+      </div>
+    </section>
+
     <div class="gw-grid">
       <section class="card gw-card">
         <div class="monitor-top">
@@ -1167,6 +1188,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     aiPollTimer: null,
     mpcBusy: false,
     autolabBusy: false,
+    fieldState: null,
+    fieldBusy: false,
     estRuns: [],
     estRunId: null,
     estDetail: null,
@@ -1427,6 +1450,18 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (write) {
       write.disabled = state.industrial.writing === true || !canOperate;
       write.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，写入设定点需要 operator`;
+    }
+    ["#field-policy-save", "#field-estop", "#field-clear-estop"].forEach((selector) => {
+      const button = $(selector);
+      if (button) {
+        button.disabled = state.fieldBusy === true || !canOperate;
+        button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，现场安全控制需要 operator`;
+      }
+    });
+    const fieldPolicy = $("#field-policy");
+    if (fieldPolicy) {
+      fieldPolicy.disabled = state.fieldBusy === true || !canOperate;
+      fieldPolicy.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，修改现场策略需要 operator`;
     }
     const study = $("#study-create-btn");
     if (study) {
@@ -4205,10 +4240,11 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
             return { __error: error.message };
           })
         : Promise.resolve({ __error: auditMessage });
-      const [points, adapters, audit] = await Promise.all([
+      const [points, adapters, audit, fieldState] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
         auditCall,
+        api("/api/v1/automation/field-state"),
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
@@ -4220,7 +4256,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.industrial.allConnected = adapters.all_connected === true;
       state.industrial.mqttRuntime = adapters.mqtt_runtime || null;
       state.industrial.opcuaRuntime = adapters.opcua_runtime || null;
+      state.fieldState = fieldState;
       renderIndustrial();
+      renderFieldState();
     } catch (error) {
       const needToken = error.problem && error.problem.status === 401;
       const offline = !error.problem;
@@ -4234,6 +4272,82 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         : offline
           ? "服务暂时连不上，恢复后会自动刷新。"
           : error.message;
+    }
+  }
+
+  function renderFieldState() {
+    const s = state.fieldState;
+    if (!s) return;
+    const tag = $("#field-safety-tag");
+    if (tag) tag.textContent = s.emergency_stop ? "急停中 · 禁止自动写" : (s.gateway?.simulated ? "模拟网关 · 未接现场" : "真实网关配置");
+    const select = $("#field-policy");
+    if (select && document.activeElement !== select) select.value = s.policy || "simulation";
+    const gw = $("#field-gateway-note");
+    if (gw) gw.textContent = s.gateway?.note || "—";
+    const labels = Object.fromEntries((s.allowed_policies || []).map((item) => [item.value, item.label]));
+    const note = $("#field-state-note");
+    if (note) {
+      const time = s.updated_at ? new Date(s.updated_at * 1000).toLocaleString() : "—";
+      note.textContent = `当前：${labels[s.policy] || s.policy || "simulation"}${s.emergency_stop ? " · 急停中" : ""} · 更新 ${time}${s.reason ? ` · ${String(s.reason).slice(0, 120)}` : ""}`;
+    }
+    const follow = $("#ai-field-policy")?.querySelector('option[value=""]');
+    if (follow) follow.textContent = `跟随现场策略（当前：${labels[s.policy] || s.policy || "simulation"}）`;
+    const estop = $("#field-estop");
+    if (estop) estop.disabled = state.fieldBusy === true || !hasRole("operator") || s.emergency_stop === true;
+    const clear = $("#field-clear-estop");
+    if (clear) clear.disabled = state.fieldBusy === true || !hasRole("operator") || s.emergency_stop !== true;
+  }
+
+  async function refreshFieldState() {
+    const s = await api("/api/v1/automation/field-state");
+    state.fieldState = s;
+    renderFieldState();
+    return s;
+  }
+
+  async function saveFieldPolicy() {
+    if (state.fieldBusy) return;
+    const policy = $("#field-policy")?.value || "simulation";
+    state.fieldBusy = true;
+    applyRoleGates();
+    try {
+      const result = await api("/api/v1/automation/field-control", {
+        method: "POST",
+        body: JSON.stringify({action: "set_policy", policy, reason: "UI 保存现场策略"}),
+      });
+      state.fieldState = result;
+      renderFieldState();
+      toast(`现场策略已保存：${policy}（审计 #${result.audit_seq}）`);
+      await loadIndustrial({force: true});
+    } catch (error) {
+      toast(`保存现场策略失败：${error.message}`, "error");
+    } finally {
+      state.fieldBusy = false;
+      applyRoleGates();
+      renderFieldState();
+    }
+  }
+
+  async function fieldSafetyAction(action) {
+    if (state.fieldBusy) return;
+    state.fieldBusy = true;
+    applyRoleGates();
+    try {
+      const reason = action === "emergency_stop" ? "UI 急停" : "UI 解除急停";
+      const result = await api("/api/v1/automation/field-control", {
+        method: "POST",
+        body: JSON.stringify({action, reason}),
+      });
+      state.fieldState = result;
+      renderFieldState();
+      toast(action === "emergency_stop" ? `现场急停已触发（审计 #${result.audit_seq}）` : `现场急停已解除（审计 #${result.audit_seq}）`);
+      await loadIndustrial({force: true});
+    } catch (error) {
+      toast(`${action === "emergency_stop" ? "急停" : "解除急停"}失败：${error.message}`, "error");
+    } finally {
+      state.fieldBusy = false;
+      applyRoleGates();
+      renderFieldState();
     }
   }
 
@@ -4481,7 +4595,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     const cs = (s.cycle_summaries || []).find((item) => Number(item.cycle) === view);
     const degraded = d.degraded === true || s.degraded === true;
     const running = d.status === "running";
-    const modeLabel = ({auto: "自动执行（仿真内）", advise: "只给建议", explain: "只做解释"})[d.mode] || d.mode || "—";
+    const modeLabel = ({auto: "自动执行", advise: "只给建议", explain: "只做解释"})[d.mode] || d.mode || "—";
     const providerBadge = degraded
       ? `<span class="ai-badge warn" title="${esc(s.fallback_reason || "远端 LLM 不可用，已自动回退本地策略")}">已降级 · 本地策略</span>`
       : d.provider === "local-policy"
@@ -4497,13 +4611,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       ? `<div class="ai-stats"><div class="ai-stat"><span>运行进度</span><b>${completed}<small>/${esc(d.cycles_requested)} 周期</small></b></div><div class="ai-stat"><span>当前阶段</span><b>${esc(aiStageLabel(steps[steps.length - 1]?.stage))}</b></div><div class="ai-stat"><span>执行边界</span><b>仅仿真</b></div></div>`
       : `<div class="ai-stats">
           <div class="ai-stat"><span>周期</span><b>${completed}<small>/${esc(d.cycles_requested)}</small></b></div>
-          <div class="ai-stat"><span>已执行动作</span><b>${s.executed_actions ?? "—"}<small>仿真内</small></b></div>
+          <div class="ai-stat"><span>已执行动作</span><b>${s.executed_actions ?? "—"}<small>${s.field_write ? "含现场写入" : "仿真内"}</small></b></div>
           <div class="ai-stat"><span>控制变更</span><b>${s.control_changes ?? "—"}<small>次</small></b></div>
           <div class="ai-stat"><span>护栏拦截</span><b>${s.guardrail_blocks ?? 0}<small>回退 ${s.guardrail_fallbacks ?? 0}</small></b></div>
           <div class="ai-stat"><span>越界执行</span><b>${s.zero_violation_execution === false ? "—" : "0"}<small>${s.zero_violation_execution === false ? "需复核" : "通过"}</small></b></div>
           <div class="ai-stat"><span>降级回退</span><b>${s.fallback_cycles ?? 0}<small>LLM · 估计保护 ${s.estimation_blocks ?? 0} 次</small></b></div>
           <div class="ai-stat"><span>MPC 联动</span><b>${s.mpc_executed ?? 0}<small>执行 / 生成 ${s.mpc_candidates_generated ?? 0}</small></b></div>
           ${s.strategy_adopted || s.strategy_candidates_generated != null ? `<div class="ai-stat" title="${s.strategy_adopted ? esc(s.strategy_adopted.name || "") : ""}"><span>自动实验策略</span><b>${s.strategy_executed ?? 0}<small>执行 / 生成 ${s.strategy_candidates_generated ?? 0}${s.strategy_adopted ? " · 已采纳" : ""}</small></b></div>` : ""}
+          ${s.field_execution ? `<div class="ai-stat" title="${esc(s.field_execution.gateway_note || "")}"><span>现场写入 · ${esc(s.field_execution.effective_policy || "simulation")}</span><b>${s.field_execution.writes_applied ?? 0}<small>点 · 拦截 ${s.field_execution.blocked_cycles ?? 0}${s.field_execution.safe_hold_latched ? " · 安全保持" : ""}${s.field_execution.runtime_emergency_stop_at_start ? " · 急停" : ""}</small></b></div>` : ""}
         </div>`;
     let cycleBlock = "";
     if (cs) {
@@ -4513,7 +4628,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         <div class="row"><strong>第 ${view} 周期快照</strong><span>${base.feasible ? "基线达标" : `基线越界：${(base.violations || []).join("；") || "—"}`}</span></div>
         <div class="row"><strong>动作：</strong>${esc(aiActionText(cs.control, cs.previous_value, cs.target_value, cs.multi_control, cs.strategy))}</div>
         ${cs.estimation_blocked ? `<div class="row"><strong>状态估计：</strong>检测到传感器故障或置信度不足，禁止自动执行并保持当前控制</div>` : ""}
-        <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? "已执行（仿真内）" : "未执行"}</div>
+        <div class="row"><strong>来源：</strong>${esc(aiSourceLabel(cs.selection_source))}${cs.llm_used ? " · LLM 选择" : ""}${cs.degraded ? " · 已降级" : ""} · ${cs.executed ? (cs.field_write ? "已执行（含现场写入）" : "已执行（仿真内）") : (cs.field_execution?.blocked ? `现场拦截：${esc(cs.field_execution.status || "blocked")}` : "未执行")}</div>
+        ${cs.field_execution && cs.field_execution.policy !== "simulation" ? `<div class="row"><strong>现场执行：</strong>${esc(cs.field_execution.policy)} · ${esc(cs.field_execution.status)}${cs.field_execution.blocked ? ` · 未写现场（${esc((cs.field_execution.note || "").slice(0, 90))}）` : (cs.field_execution.field_write ? ` · 已写 ${cs.field_execution.commands?.length ?? 0} 点（${cs.field_execution.gateway?.simulated ? "模拟网关" : "真实网关"}）` : " · 未写现场")}</div>` : ""}
         <div class="row"><strong>结果：</strong>COD ${fmt(outcome.cod, 2)} / BOD5 ${fmt(outcome.bod, 2)} / SS ${fmt(outcome.ss, 2)} / NH4-N ${fmt(outcome.nh4_n, 2)} / TN ${fmt(outcome.tn, 2)} / TP ${fmt(outcome.tp, 3)} · 曝气负荷 ${fmt(outcome.aeration_load, 0)}</div>
       </div>`;
     }
@@ -4602,6 +4718,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       const sensorFaults = aiFaultSpecs(faultKey);
       const scenario = $("#ai-scenario")?.value || "normal";
       const mpcEnabled = ($("#ai-mpc")?.value || "on") !== "off";
+      const fieldPolicy = $("#ai-field-policy")?.value || "";
+      const fieldFault = $("#ai-field-fault")?.value || "none";
       const body = {
         name,
         model: "asm2d",
@@ -4614,7 +4732,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
         sensor_faults: sensorFaults,
         scenario,
         mpc_enabled: mpcEnabled,
+        field_fault: fieldFault,
       };
+      if (fieldPolicy) body.field_policy = fieldPolicy;
       const created = await api("/api/v1/ai/cycles", {method: "POST", body: JSON.stringify(body)});
       state.aiCycleId = created.id;
       state.aiDetail = null;
@@ -4623,7 +4743,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.aiFollowLatest = true;
       await loadAiCycles({quiet: true});
       await loadAiDetail(created.id);
-      toast(`AI 闭环已启动：${cycles} 个周期${scenario !== "normal" ? `（${scenarioLabel(scenario)}）` : ""}${mpcEnabled ? " · MPC 联动" : " · 单变量基线"}，仅仿真执行`);
+      const fieldLabel = fieldPolicy ? ({simulation: "仅仿真", read_only: "只读检查", dry_run: "影子 dry-run", auto_with_guardrails: "安全包络自动写", manual_confirm: "人工确认"})[fieldPolicy] || fieldPolicy : "跟随现场策略";
+      toast(`AI 闭环已启动：${cycles} 个周期${scenario !== "normal" ? `（${scenarioLabel(scenario)}）` : ""}${mpcEnabled ? " · MPC 联动" : " · 单变量基线"} · ${fieldLabel}`);
     } catch (error) {
       toast(`启动 AI 闭环失败：${error.message}`, "error");
     } finally {
@@ -5630,6 +5751,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     renderScenarios();
     state.name = nowName();
     $("#gw-write").addEventListener("click", writeIndustrial);
+    $("#field-policy-save").addEventListener("click", saveFieldPolicy);
+    $("#field-estop").addEventListener("click", () => fieldSafetyAction("emergency_stop"));
+    $("#field-clear-estop").addEventListener("click", () => fieldSafetyAction("clear_emergency_stop"));
     $("#ai-explain").addEventListener("click", explainExperiment);
     $("#gw-point").addEventListener("change", renderIndustrial);
     $("#ai-start").addEventListener("click", startAiCycle);

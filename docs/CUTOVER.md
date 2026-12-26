@@ -184,3 +184,9 @@
 - v0.1.0（原 0.0.48，语义化版本起点）自动实验：4 个确定性控制变体复用 ASM2d 全厂仿真与既有指标，输出排名/Pareto/最佳可行变体；每次写 6 条带证据知识条目；最佳变体经 5 情景（normal/storm/low_temp/shock_load/fan_fault）回归门，全部检查通过才 `accepted`，否则 `rejected`。release 1440 min 实测 0.076 s：`combo_low_do_high_recirc` 成本 1.00941→0.89923（-10.92%）、TN 9.66→8.51、5/5 情景检查通过 accepted；随后 12 周期 AI 闭环第 1 周期执行该策略（成本 1.03093→0.99192、TN 9.64→8.50），12/12 执行、护栏 0、零越界、最终达标。新增 7 API path，`AUTH_READ_PATHS` 31→37；207 tests；6 张 release 截图。
 - 本版交付的是“仿真内自动实验 + 带证据知识库 + 策略回归门”，**不是**现场自动执行、不是人工审批替代、不是 24 h soak。仍不改变 Cutover：BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、现场自动写未做（顺延 v0.2.0）、24 h soak 未完成（顺延 v0.3.0）、知识库尚未归集历史决策链/实验。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-v0.1.0.md`。
 
+## 4.20 v0.2.0 增量（现场自动执行闭环，不改变 NO-GO）
+
+- v0.2.0（原 0.0.49）新增 `field.rs` 安全现场执行器与 `field_state` 持久化状态：5 档策略（默认 simulation / read_only / dry_run / auto_with_guardrails / manual_confirm）、5 控制量→网关点映射（新增 `anoxic.recirc`，11 个模拟点）、白名单/质量/硬上下限/设备联锁/限速/前置仿真门、两阶段写审计带 `dc/model/strategy/evidence`、模拟故障注入、回滚与死手急停锁存；新增 `GET /api/v1/automation/field-state` 与 `POST /api/v1/automation/field-control`（`AUTH_READ_PATHS` 37→38），AI 请求新增 `field_policy`/`field_fault`；UI 工业网关新增现场安全卡、AI 表单新增现场字段、回放显示现场写入与周期现场执行行。
+- release 实测：accepted 策略下 `auto_with_guardrails` 6 周期自动写 5 点/4 写周期、0 拦截、0 安全保持，网关点镜像与最终控制一致，5 条 `industrial.write` 审计均反查到 `dc/model/strategy/evidence`；单次通信超时注入回滚 1 点并锁存急停，急停后 AI 周期 0 执行/0 写入；217 tests；6 张 release 截图。
+- **未接真实 PLC**：验收使用模拟适配网关（明确标注 `未接现场`）；manual_confirm 无专用确认 API；dead-man 是失败/联锁/超时回滚+持久化急停锁存而非独立心跳定时器；知识库历史归集未做。仍不改变 Cutover：24 h soak 未完成（v0.3.0）、BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、真实硬件未验收。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-v0.2.0.md`。
+

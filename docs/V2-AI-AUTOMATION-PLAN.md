@@ -1,10 +1,10 @@
-# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.1.0，后续 v0.2.0/v0.3.0）
+# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.0，后续 v0.3.0）
 
 > 决策日期：2026-12-25（用户明确）
 > 基线：0.0.40，commit `a04a3b990e549331dfc321cff03c9bfd0fbc2e72`
 > 核心定位：**AquaPilot 与传统工业软件的区别，不是“多了一个聊天框”，而是 AI 全程自动化。**
 > 人只负责定目标、划边界、接管异常；感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。
-> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写与 24 h soak 顺延为 v0.2.0 / v0.3.0。**
+> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；24 h soak 与 Cutover 复评顺延为 v0.3.0。**
 
 ## 0. 一句话原则
 
@@ -162,7 +162,9 @@
 - 知识库每条 hypothesis/experiment/strategy 带 evidence JSON、support 结论与 source id，可检索（`GET /api/v1/knowledge?kind=&query=`），无依据不写“支持”；
 - 局限：知识库目前只归档自动实验产生的条目，尚未归集历史 `decision_cycles`/`experiments`；策略仅影响仿真内 AI 闭环，不能写现场。
 
-### v0.2.0 现场自动执行闭环（安全包络内自动写，原 0.0.49）
+### v0.2.0 现场自动执行闭环（安全包络内自动写、急停与回滚审计）✅ 已完成（2026-12-26，原 0.0.49）
+
+> 交付：`docs/V2-v0.2.0.md`、`docs/cutover/quality-gate-v0.2.0.txt`，6 张截图 `docs/screenshots/v2-ui-audit-v0.2.0-*.png`。新增 `field.rs` 安全执行器：5 档策略（simulation 默认 / read_only / dry_run / auto_with_guardrails / manual_confirm）、5 控制量→网关点映射（新增 `anoxic.recirc`，11 个模拟点）、白名单/点位质量/硬上下限/设备联锁（温度、KLa）/单周期限速/前置仿真门、两阶段写审计（intent+result 的 reason 带 `policy/dc/cycle/model/strategy/evidence`）、dry-run/待确认清单、模拟故障注入（单次/持续通信超时、联锁打开、点位质量坏）、失败回滚与持久化急停锁存（`field_state` 表，重启保留）。新增 `GET /api/v1/automation/field-state` 与 `POST /api/v1/automation/field-control`（急停/解除急停/设置策略），`AUTH_READ_PATHS` 37→38；`POST /api/v1/ai/cycles` 新增 `field_policy`/`field_fault`；UI 工业网关新增「现场自动执行与急停」卡、AI 表单新增现场策略/故障注入、回放新增现场写入统计与周期现场执行行。release 实测：accepted 策略下 `auto_with_guardrails` 6 周期写 5 点/4 写周期、0 拦截、最终网关点与最终控制一致；单次通信超时→回滚 1 点并锁存急停，急停后 AI 0 执行/0 写入；217 tests。**未接真实 PLC（模拟适配网关，明确标注）；manual_confirm 无专用确认 API；24 h soak 仍顺延 v0.3.0；Cutover 仍 NO-GO。**
 
 **目标**：让 AI 的决策真正自动协调到设备，同时保留硬安全边界。
 
@@ -208,10 +210,10 @@
 | 0.0.46 | 24–72 h 滚动 MPC + 多目标/Pareto + 情景树/鲁棒评估（引入 nalgebra/clarabel/uom） | 0.0.45 | 已完成（2026-12-26；MPC 内核/Pareto/CVaR/数值栈；AI 联动与闭环情景回归由 0.0.47 收口；BSM2 全厂仍待续） |
 | 0.0.47 | AI Conductor 联动 MPC + 闭环情景回归（`mpc_enabled`/`scenario`；原 0.0.46 遗留收口） | 0.0.46 | 已完成（2026-12-26） |
 | v0.1.0 | 自动实验设计 + 研究复盘 + 知识库 + 策略候选回归门（原 0.0.48；语义化版本起点） | 0.0.47 | 已完成（2026-12-26） |
-| v0.2.0 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计（含 IEC 62443 差距评估，原 0.0.49） | v0.1.0（可先仿真网关） | 待开始 |
+| v0.2.0 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计（含 IEC 62443 差距评估，原 0.0.49） | v0.1.0（可先仿真网关） | 已完成（2026-12-26；仿真网关验收，真实硬件未接） |
 | v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.0 | 待开始 |
 
-执行顺序：**0.0.41 → 0.0.42 → 0.0.43 → 0.0.44 → 0.0.45 → 0.0.46 → 0.0.47 → v0.1.0 → v0.2.0 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。
+执行顺序：**0.0.41 → 0.0.42 → 0.0.43 → 0.0.44 → 0.0.45 → 0.0.46 → 0.0.47 → v0.1.0 → v0.2.0 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0 已完成；剩 v0.3.0 24 h soak/Cutover 复评。
 
 ## 7. 最终完成定义（Definition of Done）
 

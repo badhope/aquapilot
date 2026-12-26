@@ -1,5 +1,13 @@
 # AquaPilot V2 Rust 服务 API
 
+> **v0.2.0 现场自动执行闭环（2026-12-26，原 0.0.49）**：新增 2 path（OpenAPI 3.1 已登记；`AUTH_READ_PATHS` 37→38，新增 Viewer GET `/api/v1/automation/field-state`；读匿名 401 / 角色不足 403）：
+> - `GET /api/v1/automation/field-state`（Viewer）：返回 `{emergency_stop,policy,actor,reason,updated_at,allowed_policies[5]{value,label},gateway{simulated,real_configured,note},mappings[5]{control,point_id,scale,max_delta,interlock_min,interlock_max}}`；默认 `policy=simulation`、`emergency_stop=false`、`gateway.simulated=true`（模拟网关/未接现场）。
+> - `POST /api/v1/automation/field-control`（Operator + 写限流 + JSON Content-Type；`{action,policy?,reason?}`）：`action=emergency_stop|clear_emergency_stop|set_policy`；`set_policy` 需 `policy ∈ simulation|read_only|dry_run|auto_with_guardrails|manual_confirm`；非法 action/policy 422 `VALIDATION_FAILED`；成功后持久化 `field_state` 并写审计 `field.emergency_stop`/`field.emergency_clear`/`field.policy_changed`，响应返回最新 field-state + `audit_seq`/`audit_action`。
+> - `POST /api/v1/ai/cycles` 请求新增可选 `field_policy`（覆盖本次运行，省略则跟随持久化现场策略；默认 `simulation`）与 `field_fault`（`none|comm_timeout_once|comm_timeout_persistent|interlock_open|point_quality_bad`，默认 none；仅 asm2d，显式覆盖策略时必须 auto_with_guardrails，否则 422）。
+> - 执行阶段：`mode=auto` 且护栏/EKF/前置仿真通过后，按策略执行：`simulation` 不碰网关；`read_only` 只检查；`dry_run` 跑全量现场检查并写 `field.write.dry_run` 审计；`auto_with_guardrails` 按映射（`do_setpoint→aerobic.do`、`internal_recirc→anoxic.recirc`、`ras_ratio→clarifier.ras×500`、`was_ratio→clarifier.was×1000`、`pac_dose→pac.dose`）校验白名单/点位质量/硬上下限+联锁范围/单周期限速/设备联锁（`reactor.temperature` 5–40°C、`aerobic.kla`>0）后，复用 `IndustrialHub::write` 两阶段审计真实写点；任一失败整批不写，失败自动回滚已写点并锁存 `emergency_stop=true`（写 `field.write.safe_hold` / `field.emergency_stop` 审计，重启保留）；`manual_confirm` 生成 `pending` 清单并写 `field.write.pending_confirmation` 审计，不自动写。`field_fault` 可注入超时/联锁/质量坏用于验收（证据 `fault_injected` 明示）。
+> - 写审计追溯：`client_id=dc:<decision_cycle_id>:c<cycle>`，每次 `industrial.write.intent` / `industrial.write` / `industrial.write.failed` 的 `reason` 都带 `policy=... dc=... cycle=... model=... strategy=... evidence=feasible:...,guardrail:...,ekf:...,cost_delta:...%`（回滚写带 `rollback=true`）。执行步骤/周期摘要/顶层 summary 新增 `field_execution`（`effective_policy,writes_applied,write_cycles,blocked_cycles,safe_hold_triggers,safe_hold_latched,rollback_cycles,pending_confirmations,gateway_simulated/real_configured,gateway_note...`）与真值化的 `field_write`/`simulation_only`（默认 simulation 仍 true/false 兼容 v0.1.0）。
+> - 模拟适配网关默认点由 10→11（新增 `anoxic.recirc` 内回流比设定点 0–5，默认 2.0，可写）；真实网关配置须提供 `anoxic.recirc` 的 opcua/modbus 写映射，否则自动写失败关闭（`NO_WRITE_MAPPING`）；未配置真实网关时明确标注模拟网关/未接现场，不冒充现场 PLC。release 实测：accepted 策略下 6 周期自动写 5 点/4 写周期/0 拦截/0 安全保持，网关点与最终控制一致；单次通信超时回滚 1 点并锁存急停；急停后 AI 0 执行/0 写入；217 tests；详见 `docs/V2-v0.2.0.md`。
+
 > **v0.1.0 自动实验、证据知识库与策略回归门（2026-12-26，语义化版本起点；原 0.0.48）**：新增 7 path / 8 operation（OpenAPI 3.1 已登记；`AUTH_READ_PATHS` 31→37，新增 6 条 Viewer GET；读接口匿名 401、角色不足 403）：
 > - `POST /api/v1/autolab/runs`（Operator + 写限流 + JSON Content-Type；请求 `name?` ≤128、`model=asm2d`、`config?`、`goal?`、`duration_min` 60..1440 默认 1440；同步执行，201 + `Location: /api/v1/autolab/runs/{id}`；非法 422 `VALIDATION_FAILED`，415/413/429 同其它写接口；无后台队列）；
 > - `GET /api/v1/autolab/runs?limit=`（Viewer，1..100，倒序，列表项 `{id,name,status,request,result,created_at,updated_at}`）与 `GET /api/v1/autolab/runs/{id}`（404 `AUTOLAB_RUN_NOT_FOUND`）；
@@ -393,3 +401,9 @@ python3 scripts/journeys_v2.py --summary docs/journeys-v2.json
 - 错误码：`AUTOLAB_RUN_NOT_FOUND`、`KNOWLEDGE_NOT_FOUND`、`STRATEGY_NOT_FOUND`、`INVALID_QUERY`、`VALIDATION_FAILED`。
 - accepted 策略只在后续 `POST /api/v1/ai/cycles`（`model=asm2d`）中作为仿真内候选；不改变现场写边界（`field_write=false`）。
 - 示例：`curl -sS -X POST http://127.0.0.1:5173/api/v1/autolab/runs -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"daily-auto-lab","model":"asm2d","duration_min":1440}'`。
+
+### v0.2.0 现场自动执行与急停
+
+- `GET /api/v1/automation/field-state`（Viewer）与 `POST /api/v1/automation/field-control`（Operator：`emergency_stop|clear_emergency_stop|set_policy`）。
+- AI 周期请求可选 `field_policy` 与 `field_fault`；默认跟随持久化策略（初始 `simulation`，不写网关）。
+- 审计动作：`field.write.blocked|dry_run|pending_confirmation|safe_hold`、`field.emergency_stop|emergency_clear|policy_changed`；真实写入复用 `industrial.write.intent|industrial.write|industrial.write.failed`，reason 带 `dc/model/strategy/evidence`。

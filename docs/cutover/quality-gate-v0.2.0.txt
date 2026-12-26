@@ -1,0 +1,78 @@
+AquaPilot V2 v0.2.0 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (former 0.0.49)
+Baseline: v0.1.0 5a03ff2843f4fb87a950643f45d8be4a4f625f4d
+Scope: field.rs guarded field executor (5 policies, mapping, whitelist/interlock/rate/quality/pre-sim gates, dry-run/manual-confirm, simulated fault injection, rollback, dead-man emergency stop latch); store.rs field_state table (persisted emergency_stop/policy); industrial.rs anoxic.recirc setpoint (11 points); automation.rs policy/fault request fields, per-cycle field execution, summary/replay/audit evidence; api.rs field-state + field-control endpoints (AUTH_READ_PATHS 38, OpenAPI), spawn passes industrial hub; web/index.html industrial field safety card, AI policy/fault controls, replay field stats/snapshot, viewer gating; Cargo 0.2.0; docs + 6 screenshots.
+
+Source checks (final code + final HTML)
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (217 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 161 passed (new: field 7 tests, automation field 2 tests, API field control/auto-cycle 1 test; UI/OpenAPI assertions updated; existing tests preserved)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5868 lines / 349648 bytes
+- inline JS: 4742 lines / 262538 bytes; new EventSource( count = 0
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 29,901,096 bytes
+- mtime: 2026-12-26 12:24:04 +0800
+- sha256: a566465a896b0eb6f2abc67a94aef363479a9c513a60bb050c1105c1a2681a65
+
+Release acceptance server (final binary)
+- bind: 127.0.0.1:5290
+- db: /tmp/ui020/accept.sqlite
+- tokens: local placeholder viewer/operator/admin tokens (not production)
+- GET /api/health: 200, version=0.2.0, ok=true
+- GET /api/v1/automation/field-state (viewer): 200; initial policy=simulation, emergency_stop=false, gateway.simulated=true, allowed_policies=5, mappings=5
+- GET /api/v1/industrial/points: 11 points incl. anoxic.recirc=2.0 (min 0, max 5, writable)
+- OpenAPI includes /api/v1/automation/field-state (GET, auth-gated 401/403) and /api/v1/automation/field-control (POST)
+
+Auto-lab + policy setup (release)
+- POST /api/v1/autolab/runs (1440 min): 201 accepted strategy id=570fe03b-d23d-4a69-9b37-2804ec1b999e (combo_low_do_high_recirc)
+- POST /api/v1/automation/field-control {action:set_policy, policy:auto_with_guardrails}: 200, audit_seq=3
+
+Simulated fault injection (1 cycle, follow persisted auto policy)
+- run id: 60ce57d9-3c22-4286-9cc8-e6d21a4d9ea0; status=succeeded; executed_actions=0; field_write=true (written then rolled back); simulation_only=false
+- field_execution: effective_policy=auto_with_guardrails; writes_applied=1; write_cycles=1; blocked_cycles=1; safe_hold_triggers=1; safe_hold_latched=true; rollback_cycles=1; fault_injected=comm_timeout_once
+- cycle 1 field status=rolled_back; commands: aerobic.do 2.0->1.5 applied_then_rolled_back (intent #4/result #5), anoxic.recirc 2.0->2.5 failed_simulated_timeout (intent #6/failed #7); rollback aerobic.do 1.5->2.0 (intent #8/result #9, rollback=true)
+- gateway points after fault: aerobic.do=2.0, anoxic.recirc=2.0, clarifier.ras=500, clarifier.was=20, pac.dose=20 (all baseline)
+- field_state.emergency_stop=true, reason=auto_latched_by_safe_hold; audit has industrial.write rollback=true with dc=60ce... and field.write.safe_hold
+- POST field-control clear_emergency_stop: 200, emergency_stop=false, audit_seq=13
+
+Normal field auto loop (6 cycles, follow persisted auto policy)
+- run id: e966e99d-d476-4539-9d5e-9850183906c1; status=succeeded; cycles 6/6; executed_actions=6; field_write=true; simulation_only=false
+- field_execution: writes_applied=5; write_cycles=4; blocked_cycles=0; safe_hold_triggers=0; safe_hold_latched=false; rollback_cycles=0; gateway_real_configured=false
+- cycle 1: applied aerobic.do 2.0->1.5 (audit #15), anoxic.recirc 2.0->2.5 (audit #17); strategy combo_low_do_high_recirc
+- cycle 2: applied clarifier.ras 500->400 (audit #20)
+- cycle 3: no_change
+- cycle 4: applied clarifier.was 20->30 (audit #24)
+- cycle 5: applied clarifier.was 30->40 (audit #27)
+- cycle 6: no_change
+- final controls: do=1.5, internal_recirc=2.5, ras=0.8, was=0.04, pac=20; gateway points match exactly (aerobic.do=1.5, anoxic.recirc=2.5, clarifier.ras=400, clarifier.was=40, pac.dose=20)
+- audit trace: 5 industrial.write records contain dc=e966..., model=deterministic-v1, strategy=570fe03b..., policy=auto_with_guardrails, evidence=feasible:true,guardrail:true,ekf:true,cost_delta:...%
+
+Emergency stop blocks auto loop
+- field-control emergency_stop -> 200; run id 828da65c-14b3-406f-8f01-553ec4c4fcfb (1 cycle) status=succeeded; executed_actions=0; field_write=false; simulation_only=true; blocked_cycles=1; cycle field status=blocked_emergency_stop; no gateway writes
+- estop cleared at cleanup; persisted policy stays auto_with_guardrails (cleared estop only, no unauthorized reset)
+
+Browser acceptance (final binary)
+- Operator industrial tab shows field safety card: title "模拟网关 · 未接现场", policy "安全包络内自动写", gateway note simulation no real PLC, Save/E-Stop/Clear-E-Stop controls.
+- Click 急停: header/tag changes to "急停中 · 禁止自动写"; click 解除急停: returns to "模拟网关 · 未接现场", policy remains auto_with_guardrails.
+- Operator AI form shows field policy override (follow runtime current) and field fault injection (none); UI-started 2-cycle run "v0.2.0 UI field auto clean" id=70691aa1-9ff0-4d7f-877a-e6700c4604f5: 2/2 succeeded, executed_actions=2, writes_applied=3 (2 write cycles, blocked 0); cycle1 writes aerobic.do 2.0->1.5 (audit #49) and anoxic.recirc 2.0->2.5 (audit #51); cycle2 writes clarifier.ras 500->400 (audit #54); 6 audit records carry dc=7069..., model=deterministic-v1, strategy=570fe03b...
+- Replay overview shows "现场写入 · auto_with_guardrails 3 点 · 拦截 0"; cycle 1 snapshot shows "现场执行：auto_with_guardrails · applied · 已写 2 点（模拟网关）" and action strategy combo_low_do_high_recirc.
+- Viewer: #field-policy, #field-policy-save, #field-estop, #field-clear-estop all disabled; console errors after final mobile viewer reload: [].
+- Mobile CDP 390x844: innerWidth=390, documentElement.scrollWidth=375 (no page horizontal overflow); field safety card single column with wrapped buttons.
+- Screenshots (6): docs/screenshots/v2-ui-audit-v0.2.0-field-safety.png, v2-ui-audit-v0.2.0-estop.png, v2-ui-audit-v0.2.0-ai-form.png, v2-ui-audit-v0.2.0-ai-field-replay.png, v2-ui-audit-v0.2.0-viewer-gated.png, v2-ui-audit-v0.2.0-mobile-field.png
+
+Honest boundary
+- Simulated gateway only (gateway.simulated=true, "未接现场"); no real PLC/OPC UA/Modbus hardware validation; real gateway requires explicit write mappings incl. anoxic.recirc and secure write gate.
+- manual_confirm produces audited pending list (no one-click confirmation API yet); dry_run validates/audits without writing; dead-man is failure/interlock latch + rollback, not an independent heartbeat timer.
+- Knowledge base still only auto-lab outputs (historical decision_cycles/experiments ingestion not done).
+- Not done: 24 h soak + Cutover re-evaluation (v0.3.0); full BSM2 plant (9 modules missing); GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3 remain gap; OPC UA/Modbus/MQTT remain partial; standards ledger remains 7 aligned / 5 partial / 6 gap (not a certification).
+- Cutover remains NO-GO.
+- Untracked soak-24h-run-020/ must not be committed.
