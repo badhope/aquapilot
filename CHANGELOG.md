@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1] — 2026-12-26
+
+### Added
+
+- `manual_confirm` 待确认清单持久化 `field_confirmations`；`GET /api/v1/automation/field-confirmations`、`POST .../{id}/confirm|reject`（Operator；确认按最新点位/质量/硬限+联锁/当前限速/设备联锁复核，写失败回滚并锁存急停；审计 `field.confirm.applied|rejected|blocked|failed`）；`AUTH_READ_PATHS` 38→39。
+- `POST /api/v1/knowledge/backfill` 幂等只读归集历史实验/决策链（`experiment_history`/`decision_history`，`knowledge.backfill` 审计）。
+- 独立心跳 dead-man：`field_watchdog.rs` + `field_heartbeat` 表，自动写周期 arm/touch/disarm，独立线程超时锁存急停并写 `field.emergency_stop`；`field-state.deadman`。
+- UI 工业网关待确认卡（确认写入/拒绝）与 AI 页签「归集历史记录」；Viewer 全禁用；390px 无溢出。
+- v0.3.0 工具：`scripts/soak_v3.py`（连续 AI 闭环 + LLM 超时/传感器掉线/队列满载/服务重启故障、严格 wall-clock `completed_24h`、自动 gate 输出）与 `scripts/cutover_gate_v3.py`（5 项自动 Cutover Gate）。
+
+### Verification
+
+- `cargo test --workspace` 222 项通过；fmt/clippy/release/JS 语法门通过；release 30,228,376 bytes sha256 `669ba6c64bcd9038d302cf7be8de3b9493f182dd1f02057753503b7ceb4c960e`；5 张 release 截图；`docs/V2-v0.2.1.md`、`docs/cutover/quality-gate-v0.2.1.txt`。
+- 50 s smoke（`docs/soak-v3-smoke-summary.json`）：37/37 AI 周期 succeeded、四类故障全部 verified、`field_write_runs=0`、`completed_24h=false`；自动 gate（`docs/cutover/auto-gate-v0.2.1-smoke.json`）NO-GO 0/5（BSM2/BOD5/30 d/24 h/rollback drill）。
+- **未完成 / 边界**：24 h wall-clock soak 未跑满；未接真实 PLC；回滚演练未做；dead-man 未用真实长挂起验证；Cutover 仍 NO-GO。
+
 ## [0.0.31] — 2026-11-29
 
 ### Added

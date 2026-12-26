@@ -3,6 +3,14 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.2.1 值班补充（2026-12-26）**
+>
+> - `manual_confirm` 待确认清单已持久化在 SQLite `field_confirmations`：`GET /api/v1/automation/field-confirmations?status=pending` 查看；operator 在「工业网关 → 待确认写入清单」点「确认写入」或「拒绝」，或调用 `POST .../{id}/confirm|reject {note?}`。确认时按最新点位/质量/硬限+联锁/当前限速复核，失败 409 且 pending 保留；写失败会回滚并锁存急停（502 `FIELD_CONFIRM_WRITE_FAILED`），需排查后解除急停。确认/拒绝/阻断/失败分别审计 `field.confirm.applied|rejected|blocked|failed`，实际写点仍为 `industrial.write.intent` / `industrial.write`（`client_id=fc:<id>:<n>`，reason 带 `manual_confirm=true confirmation=... dc=... approved_by=...`）。
+> - 知识库历史归集：operator 在「AI 闭环 → 自动实验与复盘知识库」点「归集历史记录」（或 `POST /api/v1/knowledge/backfill {limit?}`）；幂等、只读复盘，不改历史决策/不写现场；重复调用 `inserted=0`、`skipped_existing` 增加；审计 `knowledge.backfill`。
+> - 独立心跳 dead-man：新表 `field_heartbeat`；`AQUAPILOT_FIELD_WATCHDOG_POLL_SECONDS`（默认 5 s）控制独立线程轮询，`AQUAPILOT_FIELD_DEADMAN_SECONDS`（默认 600 s）控制超时。只有 `auto_with_guardrails` 循环 arm 并每周期 touch，循环结束 disarm；若进程挂死/崩溃令心跳超时，`field_watchdog` 将 `field_state.emergency_stop=true` 并写 `field.emergency_stop`（actor `field-watchdog`），之后按急停流程处理并人工解除。`GET /api/v1/automation/field-state` 的 `deadman` 字段看 armed/age/stale。**仍不是真实 PLC 硬件认证**。
+> - v0.3.0 24 h soak：`python3 scripts/soak_v3.py --duration 86400 --interval 30 --fault-first-delay 60 --fault-every 1800 --progress-interval 60 --queue-capacity 4 --bind 127.0.0.1:5325 --workdir soak-24h-run-030 --summary docs/soak-24h-summary.json --progress docs/soak-24h-progress.json --gate-out docs/cutover/auto-gate-v0.3.0.json`；短跑（如 50 s）只是 smoke，`completed_24h=false`，不要写入 `docs/soak-24h-summary.json`。自动重算 gate：`python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5325`（或 `--benchmarks-file`）输出 JSON，NO-GO 时不要手改结论。当前 smoke 证据 `docs/soak-v3-smoke-summary.json`、`docs/cutover/auto-gate-v0.2.1-smoke.json`（NO-GO 0/5）。
+> - 24 h 仍未完成，Cutover 仍 NO-GO；`soak-24h-run-030/` 等运行目录不得提交。
+
 > **v0.2.0 值班补充（2026-12-26，原 0.0.49）**
 >
 > - 现场执行默认 `simulation`（不写网关）；要启用自动写，在「工业网关 → 现场自动执行与急停」选「安全包络内自动写」并保存，或调用 `POST /api/v1/automation/field-control {action:"set_policy",policy:"auto_with_guardrails"}`。默认/未配置真实网关时为**模拟适配网关（未接现场）**，只更新点镜像与审计，不连接真实 PLC；真实网关需配置 `anoxic.recirc` 等映射并通过安全写门。

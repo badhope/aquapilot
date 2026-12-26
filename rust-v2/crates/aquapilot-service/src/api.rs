@@ -102,10 +102,23 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/automation/field-state", get(field_state))
         .route("/api/v1/automation/field-control", post(field_control))
         .route(
+            "/api/v1/automation/field-confirmations",
+            get(list_field_confirmations),
+        )
+        .route(
+            "/api/v1/automation/field-confirmations/{id}/confirm",
+            post(confirm_field_confirmation),
+        )
+        .route(
+            "/api/v1/automation/field-confirmations/{id}/reject",
+            post(reject_field_confirmation),
+        )
+        .route(
             "/api/v1/autolab/runs",
             post(create_autolab_run).get(list_autolab_runs),
         )
         .route("/api/v1/autolab/runs/{id}", get(get_autolab_run))
+        .route("/api/v1/knowledge/backfill", post(backfill_knowledge))
         .route("/api/v1/knowledge", get(list_knowledge))
         .route("/api/v1/knowledge/{id}", get(get_knowledge))
         .route("/api/v1/strategies", get(list_strategies))
@@ -565,13 +578,46 @@ fn field_state_view(record: &crate::store::FieldStateRecord, hub: &IndustrialHub
     })
 }
 
+fn field_state_payload(
+    store: &crate::store::Store,
+    record: &crate::store::FieldStateRecord,
+    hub: &IndustrialHub,
+) -> Value {
+    let mut view = field_state_view(record, hub);
+    let heartbeat = store.field_heartbeat().unwrap_or_default();
+    let now = now_seconds();
+    let age = if heartbeat.last_beat_at > 0 {
+        Some(now.saturating_sub(heartbeat.last_beat_at))
+    } else {
+        None
+    };
+    let stale = heartbeat.armed
+        && heartbeat.timeout_seconds > 0
+        && heartbeat.last_beat_at > 0
+        && age.unwrap_or_default() > heartbeat.timeout_seconds;
+    view["deadman"] = json!({
+        "armed": heartbeat.armed,
+        "decision_cycle_id": heartbeat.decision_cycle_id,
+        "last_beat_at": heartbeat.last_beat_at,
+        "timeout_seconds": heartbeat.timeout_seconds,
+        "age_seconds": age,
+        "stale": stale,
+        "note": "独立心跳看门狗：仅在安全包络内自动写周期 armed；超过 timeout_seconds 未更新会由独立线程锁存急停并写 field.emergency_stop 审计",
+    });
+    view
+}
+
 async fn field_state(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
     state.security.authorize(&headers, Role::Viewer)?;
     let record = state.store.field_state().map_err(to_api_error)?;
-    Ok(Json(field_state_view(&record, &state.industrial)))
+    Ok(Json(field_state_payload(
+        &state.store,
+        &record,
+        &state.industrial,
+    )))
 }
 
 #[derive(Debug, Deserialize)]
@@ -687,10 +733,149 @@ async fn field_control(
             ),
         )
         .map_err(to_api_error)?;
-    let mut view = field_state_view(&updated, &state.industrial);
+    let mut view = field_state_payload(&state.store, &updated, &state.industrial);
     view["audit_seq"] = json!(audit.seq);
     view["audit_action"] = json!(audit.action);
     Ok(Json(view))
+}
+
+#[derive(Debug, Deserialize)]
+struct FieldConfirmationQuery {
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn list_field_confirmations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<FieldConfirmationQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    let status_filter = query
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(status) = status_filter {
+        if !matches!(status, "pending" | "confirmed" | "rejected" | "failed") {
+            return Err(ApiError::bad_request(
+                "INVALID_QUERY",
+                "status must be pending, confirmed, rejected or failed",
+            ));
+        }
+    }
+    let records = state
+        .store
+        .list_field_confirmations(status_filter, limit)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records
+            .iter()
+            .map(crate::field::field_confirmation_view)
+            .collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct ConfirmationDecisionRequest {
+    #[serde(default)]
+    note: String,
+}
+
+async fn field_confirmation_decision(
+    state: AppState,
+    headers: HeaderMap,
+    id: &str,
+    body: &Bytes,
+    confirm: bool,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: ConfirmationDecisionRequest =
+        parse_request_json(body, "field confirmation decision request")?;
+    let note = request.note.trim();
+    if note.chars().count() > 200 || note.chars().any(char::is_control) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "note".to_owned(),
+            code: "INVALID".to_owned(),
+            detail: "note must be at most 200 characters without control characters".to_owned(),
+        }]));
+    }
+    match crate::field::decide_field_confirmation(
+        &state.store,
+        &state.industrial,
+        id,
+        &auth.subject,
+        confirm,
+        note,
+    )
+    .await
+    {
+        Ok(value) => Ok(Json(value)),
+        Err(error) => {
+            let status =
+                StatusCode::from_u16(error.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+            Err(ApiError::new(status, error.code, error.title, error.detail))
+        }
+    }
+}
+
+async fn confirm_field_confirmation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    field_confirmation_decision(state, headers, &id, &body, true).await
+}
+
+async fn reject_field_confirmation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    field_confirmation_decision(state, headers, &id, &body, false).await
+}
+
+fn default_knowledge_backfill_limit() -> usize {
+    50
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnowledgeBackfillRequest {
+    #[serde(default = "default_knowledge_backfill_limit")]
+    limit: usize,
+}
+
+async fn backfill_knowledge(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: KnowledgeBackfillRequest =
+        parse_request_json(&body, "knowledge backfill request")?;
+    if !(1..=200).contains(&request.limit) {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "limit".to_owned(),
+            code: "RANGE".to_owned(),
+            detail: "limit must be between 1 and 200".to_owned(),
+        }]));
+    }
+    let result =
+        crate::autolab::backfill_historical_knowledge(&state.store, request.limit, &auth.subject)
+            .map_err(|error| ApiError::internal("KNOWLEDGE_BACKFILL_FAILED", error))?;
+    Ok(Json(result))
 }
 
 async fn create_ai_cycle(
@@ -2753,7 +2938,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
 /// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
 /// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 38] = [
+const AUTH_READ_PATHS: [&str; 39] = [
     "/api/snapshot",
     "/api/topology",
     "/api/metrics",
@@ -2763,6 +2948,7 @@ const AUTH_READ_PATHS: [&str; 38] = [
     "/api/v1/industrial/audit",
     "/api/v1/watchdog",
     "/api/v1/automation/field-state",
+    "/api/v1/automation/field-confirmations",
     "/api/v1/ai/status",
     "/api/v1/ai/cycles",
     "/api/v1/ai/cycles/{id}",
@@ -3037,6 +3223,62 @@ fn openapi_document() -> Value {
                     }
                 }
             },
+            "/api/v1/automation/field-confirmations": {
+                "get": {
+                    "summary": "List persisted manual-confirm pending sets (newest first)",
+                    "parameters": [
+                        {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["pending", "confirmed", "rejected", "failed"]}},
+                        {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}
+                    ],
+                    "responses": {
+                        "200": {"description": "Field confirmation records with commands and decision result"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Insufficient role"},
+                        "422": {"description": "Invalid query"}
+                    }
+                }
+            },
+            "/api/v1/automation/field-confirmations/{id}/confirm": {
+                "post": {
+                    "summary": "Confirm a pending manual-confirm set after live safety revalidation; writes gateway points with two-phase audit, rollback and emergency-stop latch on failure",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {"note": {"type": "string", "maxLength": 200}}
+                    }}}},
+                    "responses": {
+                        "200": {"description": "Confirmation applied; field.confirm.applied plus industrial.write audits"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "404": {"description": "Unknown confirmation id"},
+                        "409": {"description": "Not pending, emergency stop active, invalid commands or live revalidation failed"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"},
+                        "502": {"description": "Gateway write failed; applied points rolled back where possible and emergency stop latched"}
+                    }
+                }
+            },
+            "/api/v1/automation/field-confirmations/{id}/reject": {
+                "post": {
+                    "summary": "Reject a pending manual-confirm set without writing gateway points",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {"note": {"type": "string", "maxLength": 200}}
+                    }}}},
+                    "responses": {
+                        "200": {"description": "Confirmation rejected with field.confirm.rejected audit"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "404": {"description": "Unknown confirmation id"},
+                        "409": {"description": "Not pending"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                }
+            },
             "/api/v1/autolab/runs": {
                 "post": {
                     "summary": "Run deterministic auto-lab: hypotheses, full-plant variants, Pareto, knowledge entries and strategy regression gate",
@@ -3080,6 +3322,25 @@ fn openapi_document() -> Value {
                         "401": {"description": "Missing or invalid bearer token"},
                         "403": {"description": "Insufficient role"},
                         "404": {"description": "Auto-lab run not found"}
+                    }
+                }
+            },
+            "/api/v1/knowledge/backfill": {
+                "post": {
+                    "summary": "Backfill historical experiments and AI decision cycles into the knowledge base (idempotent, read-only replay)",
+                    "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                        "type": "object",
+                        "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50}}
+                    }}}},
+                    "responses": {
+                        "200": {"description": "Backfill counts, inserted entry ids and audit_seq"},
+                        "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator role required"},
+                        "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"},
+                        "429": {"description": "Rate limit exceeded"},
+                        "500": {"description": "Backfill persistence failure"}
                     }
                 }
             },
@@ -5987,6 +6248,15 @@ mod tests {
             "id=\"study-draft-state\"",
             "id=\"study-create-btn\"",
             "id=\"field-safety-card\"",
+            "id=\"field-pending\"",
+            "id=\"knowledge-backfill\"",
+            "data-field-confirm",
+            "data-field-reject",
+            "function renderFieldPending(",
+            "async function decideFieldPending(",
+            "async function backfillKnowledge(",
+            "/api/v1/automation/field-confirmations",
+            "/api/v1/knowledge/backfill",
             "id=\"field-policy\"",
             "id=\"field-policy-save\"",
             "id=\"field-estop\"",
@@ -6609,6 +6879,7 @@ mod tests {
         assert_eq!(points["points"].as_array().expect("points").len(), 11);
         let audit = body_json(
             router
+                .clone()
                 .oneshot(
                     Request::builder()
                         .uri("/api/v1/industrial/audit?limit=50")
@@ -6634,6 +6905,252 @@ mod tests {
                         .contains("policy=auto_with_guardrails")
                     && record["reason"].as_str().unwrap_or("").contains("model=")
             }));
+        let field_state = body_json(
+            router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/automation/field-state")
+                        .header(header::AUTHORIZATION, "Bearer view")
+                        .body(Body::empty())
+                        .expect("field state"),
+                )
+                .await
+                .expect("field state response"),
+        )
+        .await;
+        assert_eq!(field_state["deadman"]["armed"], false);
+        assert!(
+            field_state["deadman"]["last_beat_at"].as_i64().unwrap_or(0) > 0,
+            "auto loop must have emitted at least one dead-man heartbeat: {field_state}"
+        );
+        let gate = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/openapi.json")
+                    .body(Body::empty())
+                    .expect("openapi"),
+            )
+            .await
+            .expect("openapi response");
+        assert_eq!(gate.status(), StatusCode::OK);
+        let document = body_json(gate).await;
+        assert!(document["paths"]["/api/v1/automation/field-confirmations"].is_object());
+        assert!(
+            document["paths"]["/api/v1/automation/field-confirmations/{id}/confirm"].is_object()
+        );
+        assert!(
+            document["paths"]["/api/v1/automation/field-confirmations/{id}/reject"].is_object()
+        );
+        assert!(document["paths"]["/api/v1/knowledge/backfill"].is_object());
+    }
+
+    #[tokio::test]
+    async fn manual_confirm_confirmation_api_and_knowledge_backfill_flow() {
+        let store = Store::in_memory(8).expect("store");
+        let security = Security::with_tokens(
+            &[
+                ("view", Role::Viewer),
+                ("ops", Role::Operator),
+                ("root", Role::Admin),
+            ],
+            10_000,
+        );
+        let router = build_router_with(store.clone(), security, None);
+        let post_json = |uri: String, token: &'static str, body: Value| {
+            let router = router.clone();
+            async move {
+                router
+                    .oneshot(
+                        Request::builder()
+                            .method("POST")
+                            .uri(uri)
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                            .body(Body::from(serde_json::to_vec(&body).expect("json")))
+                            .expect("request"),
+                    )
+                    .await
+                    .expect("response")
+            }
+        };
+        let get_json = |uri: String, token: &'static str| {
+            let router = router.clone();
+            async move {
+                router
+                    .oneshot(
+                        Request::builder()
+                            .uri(uri)
+                            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                            .body(Body::empty())
+                            .expect("request"),
+                    )
+                    .await
+                    .expect("response")
+            }
+        };
+        let policy = post_json(
+            "/api/v1/automation/field-control".to_owned(),
+            "ops",
+            json!({"action": "set_policy", "policy": "manual_confirm", "reason": "api manual test"}),
+        )
+        .await;
+        assert_eq!(policy.status(), StatusCode::OK);
+        let created = post_json(
+            "/api/v1/ai/cycles".to_owned(),
+            "ops",
+            json!({
+                "name": "api-manual-confirm",
+                "model": "asm2d",
+                "mode": "auto",
+                "cycles": 1,
+                "warmup_min": 1440.0,
+                "cycle_min": 60.0,
+                "field_policy": "manual_confirm"
+            }),
+        )
+        .await;
+        assert_eq!(created.status(), StatusCode::ACCEPTED);
+        let cycle_id = body_json(created).await["id"]
+            .as_str()
+            .expect("cycle id")
+            .to_owned();
+        let mut detail = Value::Null;
+        for _ in 0..150 {
+            let response = get_json(format!("/api/v1/ai/cycles/{cycle_id}"), "view").await;
+            assert_eq!(response.status(), StatusCode::OK);
+            detail = body_json(response).await;
+            if detail["status"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert_eq!(detail["status"], "succeeded", "{detail}");
+        assert_eq!(
+            detail["summary"]["field_execution"]["effective_policy"],
+            "manual_confirm"
+        );
+        assert_eq!(detail["summary"]["field_write"], false);
+        let pending = detail["summary"]["field_execution"]["pending_confirmations"]
+            .as_array()
+            .expect("pending confirmations");
+        assert_eq!(pending.len(), 1, "{detail}");
+        let confirmation_id = pending[0]["confirmation_id"]
+            .as_str()
+            .expect("confirmation id")
+            .to_owned();
+        assert!(confirmation_id.starts_with("fc-"));
+
+        let listed = body_json(
+            get_json(
+                "/api/v1/automation/field-confirmations?status=pending&limit=5".to_owned(),
+                "view",
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(listed["items"].as_array().expect("items").len(), 1);
+        assert_eq!(listed["items"][0]["id"], confirmation_id);
+        assert_eq!(listed["items"][0]["status"], "pending");
+        assert!(!listed["items"][0]["commands"]
+            .as_array()
+            .expect("commands")
+            .is_empty());
+
+        let viewer_confirm = post_json(
+            format!("/api/v1/automation/field-confirmations/{confirmation_id}/confirm"),
+            "view",
+            json!({"note": "viewer should not confirm"}),
+        )
+        .await;
+        assert_eq!(viewer_confirm.status(), StatusCode::FORBIDDEN);
+        let bad_note = post_json(
+            format!("/api/v1/automation/field-confirmations/{confirmation_id}/confirm"),
+            "ops",
+            json!({"note": "x".repeat(201)}),
+        )
+        .await;
+        assert_eq!(bad_note.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let confirmed = post_json(
+            format!("/api/v1/automation/field-confirmations/{confirmation_id}/confirm"),
+            "ops",
+            json!({"note": "api verified"}),
+        )
+        .await;
+        assert_eq!(confirmed.status(), StatusCode::OK);
+        let confirmed = body_json(confirmed).await;
+        assert_eq!(confirmed["audit_action"], "field.confirm.applied");
+        assert_eq!(confirmed["confirmation"]["status"], "confirmed");
+        assert!(confirmed["applied_count"].as_u64().unwrap_or(0) >= 1);
+        assert_eq!(confirmed["field_write"], true);
+        assert!(confirmed["audit_seq"].as_i64().unwrap_or(0) > 0);
+        let remaining = body_json(
+            get_json(
+                "/api/v1/automation/field-confirmations?status=pending&limit=5".to_owned(),
+                "view",
+            )
+            .await,
+        )
+        .await;
+        assert!(remaining["items"].as_array().expect("items").is_empty());
+        let not_found = post_json(
+            "/api/v1/automation/field-confirmations/fc-missing/confirm".to_owned(),
+            "ops",
+            json!({"note": "missing"}),
+        )
+        .await;
+        assert_eq!(not_found.status(), StatusCode::NOT_FOUND);
+
+        let viewer_backfill = post_json(
+            "/api/v1/knowledge/backfill".to_owned(),
+            "view",
+            json!({"limit": 20}),
+        )
+        .await;
+        assert_eq!(viewer_backfill.status(), StatusCode::FORBIDDEN);
+        let backfill = post_json(
+            "/api/v1/knowledge/backfill".to_owned(),
+            "ops",
+            json!({"limit": 20}),
+        )
+        .await;
+        assert_eq!(backfill.status(), StatusCode::OK);
+        let backfill = body_json(backfill).await;
+        assert!(
+            backfill["inserted_decision_cycles"].as_u64().unwrap_or(0) >= 1,
+            "{backfill}"
+        );
+        assert!(backfill["entry_ids"]
+            .as_array()
+            .expect("entry ids")
+            .iter()
+            .any(|id| id.as_str().unwrap_or("").starts_with("kn-hist-dc-")));
+        assert!(backfill["audit_seq"].as_i64().unwrap_or(0) > 0);
+        let again = post_json(
+            "/api/v1/knowledge/backfill".to_owned(),
+            "ops",
+            json!({"limit": 20}),
+        )
+        .await;
+        let again = body_json(again).await;
+        assert_eq!(again["inserted"], 0, "{again}");
+        assert!(again["skipped_existing"].as_u64().unwrap_or(0) >= 1);
+        let knowledge = body_json(
+            get_json(
+                "/api/v1/knowledge?kind=decision_history&limit=10".to_owned(),
+                "view",
+            )
+            .await,
+        )
+        .await;
+        assert!(!knowledge["entries"].as_array().expect("entries").is_empty());
+        let audits = store.list_audit(120).expect("audit");
+        assert!(audits
+            .iter()
+            .any(|record| record.action == "field.confirm.applied"));
+        assert!(audits
+            .iter()
+            .any(|record| record.action == "knowledge.backfill"));
     }
 
     #[tokio::test]

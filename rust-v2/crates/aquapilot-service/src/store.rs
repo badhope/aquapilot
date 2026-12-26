@@ -262,6 +262,43 @@ impl Default for FieldStateRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FieldConfirmationRecord {
+    pub id: String,
+    pub decision_cycle_id: String,
+    pub cycle_no: i64,
+    pub status: String,
+    pub created_by: String,
+    pub reason: String,
+    pub commands_json: String,
+    pub result_json: Option<String>,
+    pub decided_by: Option<String>,
+    pub decided_at: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FieldHeartbeatRecord {
+    pub armed: bool,
+    pub decision_cycle_id: String,
+    pub last_beat_at: i64,
+    pub timeout_seconds: i64,
+    pub updated_at: i64,
+}
+
+impl Default for FieldHeartbeatRecord {
+    fn default() -> Self {
+        Self {
+            armed: false,
+            decision_cycle_id: String::new(),
+            last_beat_at: 0,
+            timeout_seconds: 600,
+            updated_at: 0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -500,7 +537,33 @@ impl Store {
                  updated_at INTEGER NOT NULL DEFAULT 0
              );
              INSERT OR IGNORE INTO field_state (id, emergency_stop, policy, actor, reason, updated_at)
-                 VALUES (1, 0, 'simulation', '', '', 0);",
+                 VALUES (1, 0, 'simulation', '', '', 0);
+             CREATE TABLE IF NOT EXISTS field_confirmations (
+                 id TEXT PRIMARY KEY,
+                 decision_cycle_id TEXT NOT NULL,
+                 cycle_no INTEGER NOT NULL,
+                 status TEXT NOT NULL,
+                 created_by TEXT NOT NULL,
+                 reason TEXT NOT NULL,
+                 commands_json TEXT NOT NULL,
+                 result_json TEXT,
+                 decided_by TEXT,
+                 decided_at INTEGER,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_field_confirmations_status
+                 ON field_confirmations(status, created_at DESC, id DESC);
+             CREATE TABLE IF NOT EXISTS field_heartbeat (
+                 id INTEGER PRIMARY KEY CHECK (id = 1),
+                 armed INTEGER NOT NULL DEFAULT 0,
+                 decision_cycle_id TEXT NOT NULL DEFAULT '',
+                 last_beat_at INTEGER NOT NULL DEFAULT 0,
+                 timeout_seconds INTEGER NOT NULL DEFAULT 600,
+                 updated_at INTEGER NOT NULL DEFAULT 0
+             );
+             INSERT OR IGNORE INTO field_heartbeat (id, armed, decision_cycle_id, last_beat_at, timeout_seconds, updated_at)
+                 VALUES (1, 0, '', 0, 600, 0);",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -1101,6 +1164,32 @@ impl Store {
         Ok(())
     }
 
+    /// Idempotent insert used by historical knowledge backfill; returns true
+    /// when a new entry was written and false when the deterministic id already
+    /// existed.
+    pub fn insert_knowledge_entry_if_absent(
+        &self,
+        record: &KnowledgeEntryRecord,
+    ) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "INSERT OR IGNORE INTO knowledge_entries
+             (id, kind, title, summary, evidence_json, tags_json, source_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                record.id,
+                record.kind,
+                record.title,
+                record.summary,
+                record.evidence_json,
+                record.tags_json,
+                record.source_id,
+                record.created_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn list_knowledge_entries(
         &self,
         limit: usize,
@@ -1407,6 +1496,195 @@ impl Store {
             reason: reason.to_owned(),
             updated_at,
         })
+    }
+
+    pub fn upsert_field_confirmation(
+        &self,
+        record: &FieldConfirmationRecord,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO field_confirmations
+             (id, decision_cycle_id, cycle_no, status, created_by, reason, commands_json,
+              result_json, decided_by, decided_at, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET
+                 status = excluded.status,
+                 reason = excluded.reason,
+                 commands_json = excluded.commands_json,
+                 updated_at = excluded.updated_at",
+            params![
+                record.id,
+                record.decision_cycle_id,
+                record.cycle_no,
+                record.status,
+                record.created_by,
+                record.reason,
+                record.commands_json,
+                record.result_json,
+                record.decided_by,
+                record.decided_at,
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn row_to_field_confirmation(
+        row: &rusqlite::Row<'_>,
+    ) -> Result<FieldConfirmationRecord, rusqlite::Error> {
+        Ok(FieldConfirmationRecord {
+            id: row.get(0)?,
+            decision_cycle_id: row.get(1)?,
+            cycle_no: row.get(2)?,
+            status: row.get(3)?,
+            created_by: row.get(4)?,
+            reason: row.get(5)?,
+            commands_json: row.get(6)?,
+            result_json: row.get(7)?,
+            decided_by: row.get(8)?,
+            decided_at: row.get(9)?,
+            created_at: row.get(10)?,
+            updated_at: row.get(11)?,
+        })
+    }
+
+    pub fn get_field_confirmation(
+        &self,
+        id: &str,
+    ) -> Result<Option<FieldConfirmationRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, decision_cycle_id, cycle_no, status, created_by, reason, commands_json,
+                    result_json, decided_by, decided_at, created_at, updated_at
+             FROM field_confirmations WHERE id = ?1",
+            params![id],
+            Self::row_to_field_confirmation,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn list_field_confirmations(
+        &self,
+        status: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<FieldConfirmationRecord>, StoreError> {
+        let conn = self.locked();
+        let limit = limit.clamp(1, 100) as i64;
+        if let Some(status) = status {
+            let mut statement = conn.prepare(
+                "SELECT id, decision_cycle_id, cycle_no, status, created_by, reason, commands_json,
+                        result_json, decided_by, decided_at, created_at, updated_at
+                 FROM field_confirmations WHERE status = ?1
+                 ORDER BY created_at DESC, id DESC LIMIT ?2",
+            )?;
+            let rows =
+                statement.query_map(params![status, limit], Self::row_to_field_confirmation)?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(StoreError::from)
+        } else {
+            let mut statement = conn.prepare(
+                "SELECT id, decision_cycle_id, cycle_no, status, created_by, reason, commands_json,
+                        result_json, decided_by, decided_at, created_at, updated_at
+                 FROM field_confirmations ORDER BY created_at DESC, id DESC LIMIT ?1",
+            )?;
+            let rows = statement.query_map(params![limit], Self::row_to_field_confirmation)?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(StoreError::from)
+        }
+    }
+
+    /// Atomically move a pending confirmation to its terminal decision status.
+    /// Returns `None` when the record does not exist or is no longer pending.
+    pub fn decide_field_confirmation(
+        &self,
+        id: &str,
+        status: &str,
+        decided_by: &str,
+        decided_at: i64,
+        result_json: &str,
+    ) -> Result<Option<FieldConfirmationRecord>, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE field_confirmations
+             SET status = ?2, decided_by = ?3, decided_at = ?4, result_json = ?5, updated_at = ?4
+             WHERE id = ?1 AND status = 'pending'",
+            params![id, status, decided_by, decided_at, result_json],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        drop(conn);
+        self.get_field_confirmation(id)
+    }
+
+    pub fn field_heartbeat(&self) -> Result<FieldHeartbeatRecord, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT armed, decision_cycle_id, last_beat_at, timeout_seconds, updated_at
+             FROM field_heartbeat WHERE id = 1",
+            [],
+            |row| {
+                Ok(FieldHeartbeatRecord {
+                    armed: row.get::<_, i64>(0)? != 0,
+                    decision_cycle_id: row.get(1)?,
+                    last_beat_at: row.get(2)?,
+                    timeout_seconds: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            },
+        )
+        .optional()
+        .map(|value| value.unwrap_or_default())
+        .map_err(StoreError::from)
+    }
+
+    pub fn arm_field_heartbeat(
+        &self,
+        decision_cycle_id: &str,
+        timeout_seconds: i64,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO field_heartbeat
+             (id, armed, decision_cycle_id, last_beat_at, timeout_seconds, updated_at)
+             VALUES (1, 1, ?1, ?2, ?3, ?2)
+             ON CONFLICT(id) DO UPDATE SET
+                 armed = 1,
+                 decision_cycle_id = excluded.decision_cycle_id,
+                 last_beat_at = excluded.last_beat_at,
+                 timeout_seconds = excluded.timeout_seconds,
+                 updated_at = excluded.updated_at",
+            params![decision_cycle_id, now, timeout_seconds.max(1)],
+        )?;
+        Ok(())
+    }
+
+    pub fn touch_field_heartbeat(&self, now: i64) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE field_heartbeat SET last_beat_at = ?1, updated_at = ?1 WHERE id = 1 AND armed = 1",
+            params![now],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn disarm_field_heartbeat(
+        &self,
+        decision_cycle_id: &str,
+        now: i64,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "UPDATE field_heartbeat
+             SET armed = 0, last_beat_at = ?2, updated_at = ?2
+             WHERE id = 1 AND decision_cycle_id = ?1",
+            params![decision_cycle_id, now],
+        )?;
+        Ok(())
     }
 
     /// Requeue experiments that were running when the process stopped. A

@@ -1,4 +1,4 @@
-//! Guarded field execution (v0.2.0).
+//! Guarded field execution (v0.2.0; manual-confirm persistence in v0.2.1).
 //!
 //! Translates a verified AI control candidate into whitelisted industrial
 //! gateway setpoint writes. Every write goes through the existing two-phase
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::industrial::IndustrialHub;
-use crate::store::Store;
+use crate::store::{FieldConfirmationRecord, Store};
 use crate::study::StudyControls;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -714,6 +714,8 @@ async fn execute_async(
     }
 
     if input.policy == FieldExecutionPolicy::ManualConfirm {
+        let confirmation_id = format!("fc-{}-c{}", input.decision_cycle_id, input.cycle_no);
+        let created_at = now_unix();
         let reason = format!(
             "{base}; manual_confirm=true pending={}",
             would_write
@@ -722,11 +724,51 @@ async fn execute_async(
                 .collect::<Vec<_>>()
                 .join(",")
         );
+        let commands_json = serde_json::to_string(&would_write).unwrap_or_else(|_| "[]".to_owned());
+        let record = FieldConfirmationRecord {
+            id: confirmation_id.clone(),
+            decision_cycle_id: input.decision_cycle_id.to_owned(),
+            cycle_no: input.cycle_no as i64,
+            status: "pending".to_owned(),
+            created_by: input.actor.to_owned(),
+            reason: reason.clone(),
+            commands_json,
+            result_json: None,
+            decided_by: None,
+            decided_at: None,
+            created_at,
+            updated_at: created_at,
+        };
+        if let Err(error) = input.store.upsert_field_confirmation(&record) {
+            let blocked_reason =
+                format!("{base}; blocked_by=manual_confirm_persistence_failed; error={error}");
+            audit(
+                input.store,
+                "field.write.blocked",
+                input.actor,
+                &format!("{}:c{}", input.decision_cycle_id, input.cycle_no),
+                None,
+                None,
+                &blocked_reason,
+            );
+            let mut out = empty_result(
+                &input,
+                "blocked_guardrail",
+                false,
+                true,
+                false,
+                "人工确认待确认清单持久化失败，未写现场（失败关闭）",
+                json!({"reason": blocked_reason, "would_write": would_write}),
+            );
+            out.result["checks"] = json!(checks);
+            out.blocked_reason = Some("manual_confirm_persistence_failed".to_owned());
+            return out;
+        }
         let audit_seq = audit(
             input.store,
             "field.write.pending_confirmation",
             input.actor,
-            &format!("{}:c{}", input.decision_cycle_id, input.cycle_no),
+            &confirmation_id,
             None,
             None,
             &reason,
@@ -741,8 +783,10 @@ async fn execute_async(
                 "fault_injected": input.fault.as_str(),
                 "checks": checks,
                 "pending": would_write,
+                "pending_confirmation_id": confirmation_id,
+                "pending_confirmation_status": "pending",
                 "audit_seq": audit_seq,
-                "note": "人工确认策略：已生成待确认写入清单，未写现场；由 operator 通过工业网关/写接口人工执行",
+                "note": "人工确认策略：待确认清单已持久化（GET/POST /api/v1/automation/field-confirmations），未写现场；由 operator 确认或拒绝后执行",
             }),
             status: "awaiting_confirmation".to_owned(),
             field_write: false,
@@ -1147,6 +1191,504 @@ pub fn internal_failure_result(error: &str) -> FieldExecutionOutput {
     }
 }
 
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default()
+}
+
+#[derive(Debug, Clone)]
+pub struct ConfirmationDecisionError {
+    pub status: u16,
+    pub code: &'static str,
+    pub title: &'static str,
+    pub detail: String,
+}
+
+impl ConfirmationDecisionError {
+    fn new(
+        status: u16,
+        code: &'static str,
+        title: &'static str,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            status,
+            code,
+            title,
+            detail: detail.into(),
+        }
+    }
+}
+
+pub fn field_confirmation_view(record: &FieldConfirmationRecord) -> Value {
+    let commands = serde_json::from_str::<Value>(&record.commands_json).unwrap_or(Value::Null);
+    let result = record
+        .result_json
+        .as_deref()
+        .map(|raw| serde_json::from_str::<Value>(raw).unwrap_or(Value::String(raw.to_owned())))
+        .unwrap_or(Value::Null);
+    json!({
+        "id": record.id,
+        "decision_cycle_id": record.decision_cycle_id,
+        "cycle_no": record.cycle_no,
+        "status": record.status,
+        "created_by": record.created_by,
+        "reason": record.reason,
+        "commands": commands,
+        "result": result,
+        "decided_by": record.decided_by,
+        "decided_at": record.decided_at,
+        "created_at": record.created_at,
+        "updated_at": record.updated_at,
+    })
+}
+
+fn validate_pending_command(
+    command: &Value,
+    points: &[crate::industrial::Point],
+) -> Result<(String, f64, f64, String, f64, f64), String> {
+    let point_id = command["point_id"]
+        .as_str()
+        .ok_or_else(|| "pending command missing point_id".to_owned())?
+        .to_owned();
+    let target = command["target_point_value"]
+        .as_f64()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("{point_id} target_point_value must be finite"))?;
+    let target_control = command["target_control"]
+        .as_f64()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("{point_id} target_control must be finite"))?;
+    let control = command["control"].as_str().unwrap_or_default().to_owned();
+    let mapping = FIELD_MAPPINGS
+        .iter()
+        .find(|mapping| mapping.point_id == point_id)
+        .ok_or_else(|| format!("{point_id} 不在现场映射白名单内"))?;
+    if mapping.control != control {
+        return Err(format!(
+            "{point_id} 控制量 {control} 与映射 {} 不一致",
+            mapping.control
+        ));
+    }
+    if (target - target_control * mapping.scale).abs() > 1.0e-6 {
+        return Err(format!("{point_id} 目标工程值与控制量换算不一致"));
+    }
+    let point = points
+        .iter()
+        .find(|point| point.id == point_id)
+        .ok_or_else(|| format!("点位 {point_id} 不存在"))?;
+    if !point.writable || point.kind != "setpoint" {
+        return Err(format!("点位 {point_id} 不是可写设定点"));
+    }
+    if point.quality != "good" {
+        return Err(format!(
+            "点位 {point_id} 质量 {}，禁止确认写入",
+            point.quality
+        ));
+    }
+    if target < point.min
+        || target > point.max
+        || target < mapping.interlock_min
+        || target > mapping.interlock_max
+    {
+        return Err(format!(
+            "{point_id}={target:.3} 超出点位/联锁范围 [{}, {}]",
+            point.min.max(mapping.interlock_min),
+            point.max.min(mapping.interlock_max)
+        ));
+    }
+    let delta = (target - point.value).abs();
+    if delta > mapping.max_delta + 1.0e-9 {
+        return Err(format!(
+            "{point_id} 当前 {:.3} → 目标 {:.3}，变化 {:.3} 超过确认时单周期限速 {:.3}",
+            point.value, target, delta, mapping.max_delta
+        ));
+    }
+    let previous = command["previous_point_value"]
+        .as_f64()
+        .filter(|value| value.is_finite())
+        .unwrap_or(point.value);
+    Ok((point_id, target, previous, control, target_control, delta))
+}
+
+fn confirmation_safety_reasons(
+    commands: &[Value],
+    points: &[crate::industrial::Point],
+    skipped_noop: &mut usize,
+) -> Result<Vec<(String, f64, String)>, Vec<String>> {
+    let mut reasons = Vec::new();
+    match points
+        .iter()
+        .find(|point| point.id == "reactor.temperature")
+    {
+        Some(point) if point.quality == "good" && (5.0..=40.0).contains(&point.value) => {}
+        Some(point) => reasons.push(format!(
+            "反应器温度联锁不满足：value={} quality={}",
+            point.value, point.quality
+        )),
+        None => reasons.push("缺少 reactor.temperature 点位，联锁无法确认".to_owned()),
+    }
+    match points.iter().find(|point| point.id == "aerobic.kla") {
+        Some(point) if point.quality == "good" && point.value > 0.0 => {}
+        Some(point) => reasons.push(format!(
+            "曝气 KLa 联锁不满足：value={} quality={}",
+            point.value, point.quality
+        )),
+        None => reasons.push("缺少 aerobic.kla 点位，联锁无法确认".to_owned()),
+    }
+    let mut writes = Vec::new();
+    for command in commands {
+        match validate_pending_command(command, points) {
+            Ok((point_id, target, previous, control, target_control, delta)) => {
+                if delta < 1.0e-9 {
+                    *skipped_noop += 1;
+                } else {
+                    writes.push((point_id, target, format!(
+                        "control={control} target_control={target_control:.3} previous={previous:.3} target={target:.3}"
+                    )));
+                }
+            }
+            Err(reason) => reasons.push(reason),
+        }
+    }
+    if reasons.is_empty() {
+        Ok(writes)
+    } else {
+        Err(reasons)
+    }
+}
+
+/// Confirm or reject a persisted manual-confirm pending set. Confirmation
+/// revalidates the whitelist, point quality, hard/interlock ranges, current
+/// rate limit and device interlocks against the live gateway image, then
+/// writes through `IndustrialHub::write`. Any failed write rolls back applied
+/// points and latches emergency stop (fail-closed).
+pub async fn decide_field_confirmation(
+    store: &Store,
+    hub: &IndustrialHub,
+    id: &str,
+    actor: &str,
+    confirm: bool,
+    note: &str,
+) -> Result<Value, ConfirmationDecisionError> {
+    let Some(record) = store.get_field_confirmation(id).map_err(|error| {
+        ConfirmationDecisionError::new(
+            500,
+            "FIELD_CONFIRMATION_STORE_ERROR",
+            "Internal error",
+            error.to_string(),
+        )
+    })?
+    else {
+        return Err(ConfirmationDecisionError::new(
+            404,
+            "FIELD_CONFIRMATION_NOT_FOUND",
+            "Not found",
+            format!("field confirmation {id} does not exist"),
+        ));
+    };
+    if record.status != "pending" {
+        return Err(ConfirmationDecisionError::new(
+            409,
+            "FIELD_CONFIRMATION_NOT_PENDING",
+            "Conflict",
+            format!("field confirmation {id} is already {}", record.status),
+        ));
+    }
+    let now = now_unix();
+    let note_text = note.trim();
+    let (simulated, gateway) = gateway_note(Some(hub));
+
+    if !confirm {
+        let result = json!({"status": "rejected", "note": note_text, "applied_count": 0});
+        let decided = store
+            .decide_field_confirmation(
+                id,
+                "rejected",
+                actor,
+                now,
+                &serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_owned()),
+            )
+            .map_err(|error| {
+                ConfirmationDecisionError::new(
+                    500,
+                    "FIELD_CONFIRMATION_STORE_ERROR",
+                    "Internal error",
+                    error.to_string(),
+                )
+            })?
+            .ok_or_else(|| {
+                ConfirmationDecisionError::new(
+                    409,
+                    "FIELD_CONFIRMATION_NOT_PENDING",
+                    "Conflict",
+                    "field confirmation is no longer pending",
+                )
+            })?;
+        let audit_seq = audit(
+            store,
+            "field.confirm.rejected",
+            actor,
+            id,
+            None,
+            None,
+            &format!(
+                "confirmation={id} dc={} cycle={} status=rejected applied=0 note={}",
+                record.decision_cycle_id, record.cycle_no, note_text
+            ),
+        );
+        return Ok(json!({
+            "confirmation": field_confirmation_view(&decided),
+            "audit_seq": audit_seq,
+            "audit_action": "field.confirm.rejected",
+            "applied_count": 0,
+            "field_write": false,
+        }));
+    }
+
+    let state = store.field_state().map_err(|error| {
+        ConfirmationDecisionError::new(
+            500,
+            "FIELD_CONFIRMATION_STORE_ERROR",
+            "Internal error",
+            error.to_string(),
+        )
+    })?;
+    if state.emergency_stop {
+        audit(
+            store,
+            "field.confirm.blocked",
+            actor,
+            id,
+            None,
+            None,
+            &format!("confirmation={id} blocked_by=emergency_stop"),
+        );
+        return Err(ConfirmationDecisionError::new(
+            409,
+            "FIELD_EMERGENCY_STOP",
+            "Conflict",
+            "field emergency stop is active; clear it before confirming pending writes",
+        ));
+    }
+    let commands = serde_json::from_str::<Vec<Value>>(&record.commands_json).map_err(|error| {
+        ConfirmationDecisionError::new(
+            409,
+            "FIELD_CONFIRMATION_INVALID",
+            "Conflict",
+            format!("pending commands JSON invalid: {error}"),
+        )
+    })?;
+    if commands.is_empty() || commands.len() > FIELD_MAPPINGS.len() {
+        return Err(ConfirmationDecisionError::new(
+            409,
+            "FIELD_CONFIRMATION_INVALID",
+            "Conflict",
+            "pending confirmation must contain 1 to 5 whitelisted commands",
+        ));
+    }
+    let points = hub.points();
+    let mut skipped_noop = 0_usize;
+    let writes = match confirmation_safety_reasons(&commands, &points, &mut skipped_noop) {
+        Ok(writes) => writes,
+        Err(reasons) => {
+            let reason_text = reasons.join(" | ");
+            audit(
+                store,
+                "field.confirm.blocked",
+                actor,
+                id,
+                None,
+                None,
+                &format!(
+                    "confirmation={id} dc={} cycle={} blocked_by=revalidation_failed; {reason_text}",
+                    record.decision_cycle_id, record.cycle_no
+                ),
+            );
+            return Err(ConfirmationDecisionError::new(
+                409,
+                "FIELD_CONFIRM_REVALIDATION_FAILED",
+                "Conflict",
+                format!("现场复核未通过，未写入任何点位：{reason_text}"),
+            ));
+        }
+    };
+
+    let base_write_reason = format!(
+        "manual_confirm=true confirmation={id} dc={} cycle={} approved_by={actor} policy=manual_confirm",
+        record.decision_cycle_id, record.cycle_no
+    );
+    let mut applied: Vec<Value> = Vec::new();
+    let mut failure: Option<String> = None;
+    for (index, (point_id, target, detail)) in writes.iter().enumerate() {
+        let request = crate::industrial::WriteRequest {
+            point_id: point_id.clone(),
+            value: *target,
+            client_id: format!("fc:{id}:{index}"),
+            reason: bounded_reason(&format!("{base_write_reason}; {detail}")),
+        };
+        match hub.write(request, actor).await {
+            Ok(response) => {
+                applied.push(json!({
+                    "point_id": point_id,
+                    "target_point_value": target,
+                    "status": "applied",
+                    "applied_value": response.get("applied_value"),
+                    "audit_intent_seq": response.pointer("/audit_intent/seq"),
+                    "audit_seq": response.pointer("/audit/seq"),
+                    "field_write": response.get("field_write"),
+                }));
+            }
+            Err(error) => {
+                failure = Some(format!("{point_id}: {} {}", error.code, error.detail));
+                break;
+            }
+        }
+    }
+    if let Some(failure_text) = failure {
+        let mut rollbacks = Vec::new();
+        let mut rollback_failed = false;
+        for (index, item) in applied.iter().enumerate().rev() {
+            let point_id = item["point_id"].as_str().unwrap_or_default().to_owned();
+            let target = item["target_point_value"].as_f64().unwrap_or_default();
+            let previous = commands
+                .iter()
+                .find(|command| command["point_id"].as_str() == Some(point_id.as_str()))
+                .and_then(|command| command["previous_point_value"].as_f64())
+                .unwrap_or(target);
+            let request = crate::industrial::WriteRequest {
+                point_id: point_id.clone(),
+                value: previous,
+                client_id: format!("fc:{id}:{index}:rb"),
+                reason: bounded_reason(&format!(
+                    "{base_write_reason}; rollback=true caused_by={failure_text}"
+                )),
+            };
+            match hub.write(request, actor).await {
+                Ok(response) => rollbacks.push(json!({
+                    "point_id": point_id,
+                    "target_point_value": previous,
+                    "status": "rolled_back",
+                    "audit_intent_seq": response.pointer("/audit_intent/seq"),
+                    "audit_seq": response.pointer("/audit/seq"),
+                })),
+                Err(error) => {
+                    rollback_failed = true;
+                    rollbacks.push(json!({
+                        "point_id": point_id,
+                        "target_point_value": previous,
+                        "status": "rollback_failed",
+                        "error": format!("{} {}", error.code, error.detail),
+                    }));
+                }
+            }
+        }
+        let latch_reason = format!(
+            "manual_confirm_failed; confirmation={id} dc={} cycle={} failure={failure_text} rollback_failed={rollback_failed}",
+            record.decision_cycle_id, record.cycle_no
+        );
+        let current = store.field_state().unwrap_or_default();
+        let _ = store.update_field_state(true, &current.policy, actor, &latch_reason);
+        audit(
+            store,
+            "field.write.safe_hold",
+            actor,
+            id,
+            None,
+            None,
+            &latch_reason,
+        );
+        audit(
+            store,
+            "field.emergency_stop",
+            actor,
+            "field-safety",
+            Some(if current.emergency_stop { 1.0 } else { 0.0 }),
+            Some(1.0),
+            &latch_reason,
+        );
+        let result = json!({
+            "status": "failed",
+            "failure": failure_text,
+            "rollback_failed": rollback_failed,
+            "applied": applied,
+            "rollback": rollbacks,
+            "note": note_text,
+            "safe_hold_latched": true,
+        });
+        let result_text = serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_owned());
+        let _ = store.decide_field_confirmation(id, "failed", actor, now, &result_text);
+        audit(
+            store,
+            "field.confirm.failed",
+            actor,
+            id,
+            None,
+            None,
+            &format!("confirmation={id} failure={failure_text} rollback_failed={rollback_failed} safe_hold_latched=true"),
+        );
+        return Err(ConfirmationDecisionError::new(
+            502,
+            "FIELD_CONFIRM_WRITE_FAILED",
+            "Bad gateway",
+            format!("确认写入失败并已触发安全保持：{failure_text}；回滚失败={rollback_failed}；请排查并解除急停"),
+        ));
+    }
+
+    let applied_count = applied.len();
+    let result = json!({
+        "status": "confirmed",
+        "applied_count": applied_count,
+        "skipped_noop": skipped_noop,
+        "commands": applied,
+        "note": note_text,
+        "gateway": {"simulated": simulated, "note": gateway},
+    });
+    let result_text = serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_owned());
+    let decided = store
+        .decide_field_confirmation(id, "confirmed", actor, now, &result_text)
+        .map_err(|error| {
+            ConfirmationDecisionError::new(
+                500,
+                "FIELD_CONFIRMATION_STORE_ERROR",
+                "Internal error",
+                error.to_string(),
+            )
+        })?
+        .ok_or_else(|| {
+            ConfirmationDecisionError::new(
+                409,
+                "FIELD_CONFIRMATION_NOT_PENDING",
+                "Conflict",
+                "field confirmation is no longer pending",
+            )
+        })?;
+    let audit_seq = audit(
+        store,
+        "field.confirm.applied",
+        actor,
+        id,
+        None,
+        None,
+        &format!(
+            "confirmation={id} dc={} cycle={} applied={} skipped_noop={} gateway_simulated={simulated} note={note_text}",
+            record.decision_cycle_id, record.cycle_no, applied_count, skipped_noop
+        ),
+    );
+    Ok(json!({
+        "confirmation": field_confirmation_view(&decided),
+        "audit_seq": audit_seq,
+        "audit_action": "field.confirm.applied",
+        "applied_count": applied_count,
+        "skipped_noop": skipped_noop,
+        "commands": applied,
+        "field_write": applied_count > 0,
+        "gateway": {"simulated": simulated, "note": gateway},
+    }))
+}
+
 /// Wait helper used only to keep the timeout constant visible in evidence.
 pub fn default_deadman_timeout() -> Duration {
     Duration::from_secs(600)
@@ -1515,5 +2057,164 @@ mod tests {
         assert!(latched.blocked);
         assert!(!latched.field_write);
         let _: Value = latched.result;
+    }
+
+    #[tokio::test]
+    async fn manual_confirm_persists_confirms_with_revalidation_and_rejects() {
+        let store = Store::in_memory(12).expect("store");
+        let hub = IndustrialHub::simulated(store.clone());
+        let manual = run(
+            &store,
+            &hub,
+            FieldExecutionPolicy::ManualConfirm,
+            FieldFaultMode::None,
+            &baseline(),
+            &candidate(),
+        );
+        assert_eq!(manual.status, "awaiting_confirmation", "{}", manual.result);
+        let confirmation_id = manual.result["pending_confirmation_id"]
+            .as_str()
+            .expect("pending id")
+            .to_owned();
+        assert_eq!(confirmation_id, "fc-dc-field-test-c1");
+        let pending = store
+            .list_field_confirmations(Some("pending"), 10)
+            .expect("pending list");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].id, confirmation_id);
+        assert!((point_value(&hub, "aerobic.do") - 2.0).abs() < 1e-9);
+        assert!((point_value(&hub, "anoxic.recirc") - 2.0).abs() < 1e-9);
+
+        let confirmed =
+            decide_field_confirmation(&store, &hub, &confirmation_id, "ops", true, "ok")
+                .await
+                .expect("confirm pending");
+        assert_eq!(confirmed["applied_count"], 2, "{confirmed}");
+        assert_eq!(confirmed["confirmation"]["status"], "confirmed");
+        assert_eq!(confirmed["audit_action"], "field.confirm.applied");
+        assert!((point_value(&hub, "aerobic.do") - 1.5).abs() < 1e-9);
+        assert!((point_value(&hub, "anoxic.recirc") - 2.5).abs() < 1e-9);
+        assert!(store
+            .list_field_confirmations(Some("pending"), 10)
+            .expect("pending list")
+            .is_empty());
+        let audits = store.list_audit(40).expect("audit");
+        assert!(audits
+            .iter()
+            .any(|record| record.action == "field.confirm.applied"));
+        let manual_writes = audits
+            .iter()
+            .filter(|record| {
+                record.action == "industrial.write" && record.reason.contains("manual_confirm=true")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(manual_writes.len(), 2);
+        assert!(manual_writes
+            .iter()
+            .all(|record| record.reason.contains(&confirmation_id)));
+        // Second confirmation attempt must conflict.
+        let again = decide_field_confirmation(&store, &hub, &confirmation_id, "ops", true, "again")
+            .await
+            .expect_err("already confirmed");
+        assert_eq!(again.status, 409);
+        assert_eq!(again.code, "FIELD_CONFIRMATION_NOT_PENDING");
+
+        // New pending set with RAS 1.0 -> 0.8; reject leaves gateway untouched.
+        let ras_candidate = controls(1.5, 2.5, 0.8, 0.02, 20.0);
+        let manual2 = execute_field_step(FieldExecutionInput {
+            store: &store,
+            hub: Some(&hub),
+            actor: "test-actor",
+            decision_cycle_id: "dc-field-reject",
+            cycle_no: 1,
+            policy: FieldExecutionPolicy::ManualConfirm,
+            emergency_stop: false,
+            fault: FieldFaultMode::None,
+            model: "asm2d",
+            strategy_id: None,
+            baseline_controls: &controls(1.5, 2.5, 1.0, 0.02, 20.0),
+            candidate_controls: &ras_candidate,
+            pre_sim_feasible: true,
+            pre_sim_cost_delta_pct: -3.0,
+            guardrail_passed: true,
+            estimation_trusted: true,
+        })
+        .expect("manual2");
+        assert_eq!(
+            manual2.status, "awaiting_confirmation",
+            "{}",
+            manual2.result
+        );
+        let reject_id = manual2.result["pending_confirmation_id"]
+            .as_str()
+            .expect("reject id")
+            .to_owned();
+        let rejected = decide_field_confirmation(&store, &hub, &reject_id, "ops", false, "no")
+            .await
+            .expect("reject");
+        assert_eq!(rejected["confirmation"]["status"], "rejected");
+        assert_eq!(rejected["applied_count"], 0);
+        assert!((point_value(&hub, "clarifier.ras") - 500.0).abs() < 1e-9);
+        assert!(store
+            .list_audit(60)
+            .expect("audit")
+            .iter()
+            .any(|record| record.action == "field.confirm.rejected"));
+
+        // Third pending set: another point moved beyond the current rate limit
+        // must fail closed at confirm time and keep the pending row.
+        let manual3 = execute_field_step(FieldExecutionInput {
+            store: &store,
+            hub: Some(&hub),
+            actor: "test-actor",
+            decision_cycle_id: "dc-field-revalidate",
+            cycle_no: 1,
+            policy: FieldExecutionPolicy::ManualConfirm,
+            emergency_stop: false,
+            fault: FieldFaultMode::None,
+            model: "asm2d",
+            strategy_id: None,
+            baseline_controls: &controls(1.5, 2.5, 1.0, 0.02, 20.0),
+            candidate_controls: &ras_candidate,
+            pre_sim_feasible: true,
+            pre_sim_cost_delta_pct: -3.0,
+            guardrail_passed: true,
+            estimation_trusted: true,
+        })
+        .expect("manual3");
+        let blocked_id = manual3.result["pending_confirmation_id"]
+            .as_str()
+            .expect("blocked id")
+            .to_owned();
+        hub.write(
+            crate::industrial::WriteRequest {
+                point_id: "clarifier.ras".to_owned(),
+                value: 100.0,
+                client_id: "test-operator".to_owned(),
+                reason: "test move gateway point outside pending rate window".to_owned(),
+            },
+            "ops",
+        )
+        .await
+        .expect("move ras");
+        let blocked = decide_field_confirmation(&store, &hub, &blocked_id, "ops", true, "go")
+            .await
+            .expect_err("revalidation must fail");
+        assert_eq!(blocked.status, 409);
+        assert_eq!(blocked.code, "FIELD_CONFIRM_REVALIDATION_FAILED");
+        assert!(blocked.detail.contains("限速"));
+        assert!(store
+            .get_field_confirmation(&blocked_id)
+            .expect("confirmation")
+            .expect("row")
+            .status
+            .eq("pending"));
+        assert_eq!(
+            store
+                .list_field_confirmations(Some("pending"), 10)
+                .expect("pending")
+                .len(),
+            1
+        );
     }
 }

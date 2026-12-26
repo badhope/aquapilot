@@ -84,6 +84,7 @@
 2. **全厂 BSM2**：引入官方 609 天动态进水与 BSM2 初态/评估窗，按模块补齐初沉、浓缩、ADM1 消化、脱水、回流储存、默认 DO 控制器与 OCI 能量项；缺一项就仍报 `gap`。
 3. **进口成熟数值库（许可证干净：MIT/BSD/Apache）**：✅ 0.0.46 已进口并在 MPC 使用/回归：`nalgebra 0.35.0`（Apache-2.0，增益矩阵与 QP 装配）、`clarabel 0.11.1`（Apache-2.0，内点 QP）、`uom 0.38.0`（Apache-2.0 OR MIT，时域/浓度/回流比类型校验）；标准台账新增 3 项 aligned。旧模块的全面替换/EKF 复用仍按需推进，不导入 GPL/AGPL。
 4. **现场自动执行闭环（v0.2.0）**：新增 `field.rs` 安全执行器（5 档策略、点表白名单、硬上下限、设备联锁、单周期限速、前置仿真、两阶段写审计带 dc/model/strategy/evidence、失败回滚与持久化急停锁存）与 `field_state`；验收仅在模拟网关（明确标注未接现场），**未接真实 PLC/硬件，不等于 IEC 62443/IEC 61511 现场安全认证**；IEC 62443 差距评估仍为现场门后续项；标准台账不变（7 aligned / 5 partial / 6 gap）。
+4b. **v0.2.1 边界补齐**：`manual_confirm` 持久化确认/拒绝 API 与 UI（确认时复核白名单/质量/硬限/联锁/限速，失败回滚+急停锁存）；历史知识幂等只读归集；独立心跳 dead-man 看门狗（`field_heartbeat` + `field_watchdog`，超时锁存急停）。仍是模拟网关（未接现场），未做真实 PLC 挂起/掉线演练；标准台账仍 **7 aligned / 5 partial / 6 gap**，无认证；Cutover 自动 gate（`scripts/cutover_gate_v3.py`）结果 NO-GO 0/5（BSM2 缺 9 模块、BOD5 缺失、30 d COD/SS/TP 超标、24 h soak 未完成、回滚演练缺失）。
 5. **自动实验/知识/策略回归门**：v0.1.0 新增自动实验（4 确定性变体 → 排名/Pareto → 6 条带证据知识/次 → 5 情景回归门 accepted/rejected → accepted 策略进入仿真内 AI 闭环候选）；仍只做仿真、不写现场，不改变标准台账 7 aligned / 5 partial / 6 gap，也不是 IWA/ISO/IEC 认证；知识库尚未归集历史决策链/实验。
 6. **MPC + Pareto/CVaR**：0.0.46 已交付线性化增益 MPC（24–72 h、5 控制量、上下限/速率/软出水约束）、Pareto 四预设非支配对比、暴雨/低温/冲击负荷情景树 + CVaR50 复核与安全回退；0.0.47 已将 MPC 接入 AI Conductor 24 周期决策链（AI 选权重/情景，多变量首步过护栏并回放），新增 `fan_fault` 情景与固定保持/自适应单变量对照（相对固定保持基线全 5 情景改善，相对自适应单变量为混合结果）；**仍欠** 蒙特卡洛随机采样、自适应基线全面胜出与 BSM2 全厂；仅仿真不写现场。
 

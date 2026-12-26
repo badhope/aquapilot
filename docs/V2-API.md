@@ -1,5 +1,12 @@
 # AquaPilot V2 Rust 服务 API
 
+> **v0.2.1 边界补齐 + v0.3.0 soak 工具（2026-12-26，patch）**：`AUTH_READ_PATHS` 38→39；OpenAPI 3.1 已登记 4 个新 path：
+> - `GET /api/v1/automation/field-confirmations?status=&limit=`（Viewer；匿名 401 / 角色不足 403；`status ∈ pending|confirmed|rejected|failed`，非法 400 `INVALID_QUERY`；`limit` 1..100，默认 20；返回 `{items:[{id,decision_cycle_id,cycle_no,status,created_by,reason,commands,result,decided_by,decided_at,created_at,updated_at}]}`）。
+> - `POST /api/v1/automation/field-confirmations/{id}/confirm` 与 `POST .../{id}/reject`（Operator + 写限流 + application/json；body `{note?}` ≤200 字符无控制字符，非法 422；缺失 404 `FIELD_CONFIRMATION_NOT_FOUND`；非 pending 409 `FIELD_CONFIRMATION_NOT_PENDING`）。confirm 按最新网关镜像复核急停/白名单/点位质量/硬上下限+联锁/当前单周期限速/设备联锁（温度 5–40°C、KLa>0），失败 409 `FIELD_EMERGENCY_STOP` 或 `FIELD_CONFIRM_REVALIDATION_FAILED` 并写 `field.confirm.blocked`（pending 保留）；通过后逐点 `IndustrialHub::write`（`client_id=fc:<id>:<n>`，reason 带 `manual_confirm=true confirmation=<id> dc=... cycle=... approved_by=<actor>`），成功置 confirmed + 写 `field.confirm.applied` 返回 `{confirmation,audit_seq,audit_action,applied_count,skipped_noop,commands,field_write,gateway}`；任一写失败逆序回滚、锁存 `field_state.emergency_stop=true`（`field.write.safe_hold` + `field.emergency_stop`）、确认行置 failed 并写 `field.confirm.failed`，返回 502 `FIELD_CONFIRM_WRITE_FAILED`。reject 置 rejected + `field.confirm.rejected`，不写点。`manual_confirm` 执行结果新增 `pending_confirmation_id` / `pending_confirmation_status`（ID=`fc-<decision_cycle_id>-c<cycle>`），持久化失败时 `blocked_guardrail`（`field.write.blocked`）。
+> - `POST /api/v1/knowledge/backfill`（Operator + 写限流 + application/json；body `{limit?}` 默认 50，1..=200，越界 422）：幂等只读归集历史 `succeeded` 实验与已完成决策链（跳过 running），确定性 ID `kn-hist-exp-<id>` / `kn-hist-dc-<id>`，kind `experiment_history` / `decision_history`；重复调用不覆盖，计入 `skipped_existing`；写 `knowledge.backfill` 审计；返回扫描/新增/跳过计数、`entry_ids`、`audit_seq`。
+> - `GET /api/v1/automation/field-state` 响应新增 `deadman{armed,decision_cycle_id,last_beat_at,timeout_seconds,age_seconds,stale,note}`；独立线程 `field_watchdog` 按 `AQUAPILOT_FIELD_WATCHDOG_POLL_SECONDS`（默认 5 s）轮询，超 `AQUAPILOT_FIELD_DEADMAN_SECONDS`（默认 600 s）锁存急停并写 `field.emergency_stop`（actor `field-watchdog`）；AI `auto_with_guardrails` 循环 arm/每周期 touch/结束 disarm。
+> - 工具接口（非 HTTP）：`scripts/soak_v3.py`（schema `aquapilot.soak.v3`，50 s smoke 37/37 AI 周期、四类故障 verified，24 h 待跑）；`scripts/cutover_gate_v3.py`（schema `aquapilot.cutover.auto_gate.v1`，自动 gate 5 项，smoke 结果 NO-GO 0/5）。详见 `docs/V2-v0.2.1.md`。
+
 > **v0.2.0 现场自动执行闭环（2026-12-26，原 0.0.49）**：新增 2 path（OpenAPI 3.1 已登记；`AUTH_READ_PATHS` 37→38，新增 Viewer GET `/api/v1/automation/field-state`；读匿名 401 / 角色不足 403）：
 > - `GET /api/v1/automation/field-state`（Viewer）：返回 `{emergency_stop,policy,actor,reason,updated_at,allowed_policies[5]{value,label},gateway{simulated,real_configured,note},mappings[5]{control,point_id,scale,max_delta,interlock_min,interlock_max}}`；默认 `policy=simulation`、`emergency_stop=false`、`gateway.simulated=true`（模拟网关/未接现场）。
 > - `POST /api/v1/automation/field-control`（Operator + 写限流 + JSON Content-Type；`{action,policy?,reason?}`）：`action=emergency_stop|clear_emergency_stop|set_policy`；`set_policy` 需 `policy ∈ simulation|read_only|dry_run|auto_with_guardrails|manual_confirm`；非法 action/policy 422 `VALIDATION_FAILED`；成功后持久化 `field_state` 并写审计 `field.emergency_stop`/`field.emergency_clear`/`field.policy_changed`，响应返回最新 field-state + `audit_seq`/`audit_action`。
@@ -407,3 +414,10 @@ python3 scripts/journeys_v2.py --summary docs/journeys-v2.json
 - `GET /api/v1/automation/field-state`（Viewer）与 `POST /api/v1/automation/field-control`（Operator：`emergency_stop|clear_emergency_stop|set_policy`）。
 - AI 周期请求可选 `field_policy` 与 `field_fault`；默认跟随持久化策略（初始 `simulation`，不写网关）。
 - 审计动作：`field.write.blocked|dry_run|pending_confirmation|safe_hold`、`field.emergency_stop|emergency_clear|policy_changed`；真实写入复用 `industrial.write.intent|industrial.write|industrial.write.failed`，reason 带 `dc/model/strategy/evidence`。
+
+### v0.2.1 人工确认、知识归集、dead-man 心跳与 soak 工具
+
+- 人工确认：`GET /api/v1/automation/field-confirmations`（Viewer）、`POST .../{id}/confirm`、`POST .../{id}/reject`（Operator）。确认按最新点位/联锁/限速复核，失败关闭；写失败回滚并锁存急停。审计动作新增 `field.confirm.applied|rejected|blocked|failed`。
+- 历史归集：`POST /api/v1/knowledge/backfill`（Operator，limit 1..200，幂等）；审计 `knowledge.backfill`。
+- 独立心跳：`field_heartbeat` 表；`field-state.deadman`；环境变量 `AQUAPILOT_FIELD_WATCHDOG_POLL_SECONDS`、`AQUAPILOT_FIELD_DEADMAN_SECONDS`。
+- 工具：`scripts/soak_v3.py`（`aquapilot.soak.v3`，mock LLM + 4 类故障 + `completed_24h` 严格 wall-clock + `--gate-out`）；`scripts/cutover_gate_v3.py`（`aquapilot.cutover.auto_gate.v1`）。

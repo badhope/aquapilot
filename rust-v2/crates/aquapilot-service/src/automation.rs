@@ -1822,6 +1822,13 @@ pub fn run_decision_cycle(
     run_decision_cycle_with_hub(store, ai, None, record, resolved, actor);
 }
 
+fn unix_now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default()
+}
+
 pub fn run_decision_cycle_with_hub(
     store: &Store,
     ai: &AiProvider,
@@ -1833,7 +1840,23 @@ pub fn run_decision_cycle_with_hub(
     let (provider, model) = now_run_provider(ai);
     let mut completed = 0_i64;
     let mut degraded_any = false;
-    match run_loop(
+    let initial_field_state = store.field_state().unwrap_or_default();
+    let initial_field_policy = resolved.request.field_policy.unwrap_or_else(|| {
+        FieldExecutionPolicy::parse(&initial_field_state.policy)
+            .unwrap_or(FieldExecutionPolicy::Simulation)
+    });
+    if initial_field_policy == FieldExecutionPolicy::AutoWithGuardrails
+        && !initial_field_state.emergency_stop
+    {
+        if let Err(error) = store.arm_field_heartbeat(
+            &record.id,
+            crate::field_watchdog::deadman_timeout_seconds(),
+            unix_now_seconds(),
+        ) {
+            tracing::warn!(cycle = %record.id, %error, "failed to arm field dead-man heartbeat");
+        }
+    }
+    let loop_result = run_loop(
         store,
         ai,
         industrial,
@@ -1844,7 +1867,9 @@ pub fn run_decision_cycle_with_hub(
         &model,
         &mut completed,
         &mut degraded_any,
-    ) {
+    );
+    let _ = store.disarm_field_heartbeat(&record.id, unix_now_seconds());
+    match loop_result {
         Ok(summary) => {
             let summary_text = serde_json::to_string(&summary).unwrap_or_else(|error| {
                 json!({"error": format!("summary serialization failed: {error}")}).to_string()
@@ -1941,6 +1966,9 @@ fn run_loop(
     for index in 0..resolved.request.cycles {
         let cycle_no = index + 1;
         let cycle_index = cycle_no as i64;
+        // Heartbeat for the independent field dead-man watchdog. Returns false
+        // and is a no-op unless a guarded automatic cycle armed it.
+        let _ = store.touch_field_heartbeat(unix_now_seconds());
         let flow_factor = disturbance_for(index, resolved.request.disturbance_amplitude);
         let step = |stage: &str,
                     status: &str,
@@ -2337,6 +2365,7 @@ fn run_loop(
         )?;
 
         // 6. execute (digital twin + guarded field execution)
+        let _ = store.touch_field_heartbeat(unix_now_seconds());
         let mode = resolved.request.mode;
         let live_field_state = store
             .field_state()
@@ -2345,6 +2374,18 @@ fn run_loop(
             FieldExecutionPolicy::parse(&live_field_state.policy)
                 .unwrap_or(FieldExecutionPolicy::Simulation)
         });
+        if cycle_policy == FieldExecutionPolicy::AutoWithGuardrails
+            && !live_field_state.emergency_stop
+        {
+            let heartbeat = store.field_heartbeat().unwrap_or_default();
+            if !heartbeat.armed || heartbeat.decision_cycle_id != *cycle_id {
+                let _ = store.arm_field_heartbeat(
+                    cycle_id,
+                    crate::field_watchdog::deadman_timeout_seconds(),
+                    unix_now_seconds(),
+                );
+            }
+        }
         let mut executed = false;
         let mut executed_outcome: Option<OutcomeMetrics> = None;
         let mut executed_controls = current_controls.clone();
@@ -2410,6 +2451,7 @@ fn run_loop(
                         field_pending_confirmations.push(json!({
                             "cycle": cycle_no,
                             "decision_cycle_id": cycle_id,
+                            "confirmation_id": field_output.result.get("pending_confirmation_id").cloned().unwrap_or(Value::Null),
                             "pending": pending,
                         }));
                     }
@@ -2722,7 +2764,7 @@ fn run_loop(
         "final_controls": current_controls,
         "final_outcome": final_outcome.as_ref().map(outcome_json),
         "cycle_summaries": cycle_summaries,
-        "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC，24 h soak 在 v0.3.0）。",
+        "note": "在 ASM2d 数字孪生内无人值守运行：v0.1.0 自动实验策略与 MPC 候选同场过护栏；estimate 仍接 EKF-ASM1-CSTR 传感器故障门控；v0.2.0 现场策略见 field_execution（默认 simulation 不写现场；auto_with_guardrails 才走工业网关白名单/联锁/限速/两阶段审计/回滚；模拟网关不代表真实 PLC；v0.2.1 增加人工确认持久化与独立心跳 dead-man 看门狗；24 h soak 在 v0.3.0）。",
     });
     Ok(summary)
 }

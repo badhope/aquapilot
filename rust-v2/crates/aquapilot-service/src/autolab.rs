@@ -988,6 +988,213 @@ fn set_control(controls: &mut StudyControls, name: &str, value: f64) {
     }
 }
 
+fn backfill_now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default()
+}
+
+fn compact_json(value: &Value) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "{}".to_owned())
+}
+
+/// Backfill historical experiment and AI decision-cycle records into the
+/// evidence-backed knowledge base. Deterministic ids (`kn-hist-exp-<id>`,
+/// `kn-hist-dc-<id>`) make repeated calls idempotent; existing entries are
+/// counted as skipped and never overwritten.
+pub fn backfill_historical_knowledge(
+    store: &Store,
+    limit: usize,
+    actor: &str,
+) -> Result<Value, String> {
+    let limit = limit.clamp(1, 200);
+    let now = backfill_now_unix();
+    let mut scanned_experiments = 0_usize;
+    let mut inserted_experiments = 0_usize;
+    let mut skipped_experiments = 0_usize;
+    let mut scanned_decision_cycles = 0_usize;
+    let mut inserted_decision_cycles = 0_usize;
+    let mut skipped_decision_cycles = 0_usize;
+    let mut entry_ids: Vec<String> = Vec::new();
+
+    // Experiments: scan newest first across all statuses, index succeeded runs.
+    let mut offset = 0_usize;
+    while scanned_experiments < limit {
+        let page_size = (limit - scanned_experiments).min(100);
+        let (records, next) = store
+            .list(None, page_size, offset)
+            .map_err(|error| error.to_string())?;
+        if records.is_empty() {
+            break;
+        }
+        for record in &records {
+            if scanned_experiments >= limit {
+                break;
+            }
+            scanned_experiments += 1;
+            if record.status != "succeeded" {
+                continue;
+            }
+            let request =
+                serde_json::from_str::<Value>(&record.request_json).unwrap_or(Value::Null);
+            let result = record
+                .result_json
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+                .unwrap_or(Value::Null);
+            let effluent = result.get("effluent").cloned().unwrap_or(Value::Null);
+            let id = format!("kn-hist-exp-{}", record.id);
+            let evidence = json!({
+                "source": "historical_backfill",
+                "experiment_id": record.id,
+                "name": record.name,
+                "model": record.model,
+                "status": record.status,
+                "duration_min": request.get("duration_min"),
+                "dt_min": request.get("dt_min"),
+                "effluent": effluent,
+                "result_keys": result.as_object().map(|map| map.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
+                "note": "归档自历史实验记录；数值来自当时仿真，不是现场实测；详细结果见 GET /api/v1/experiments/<id>",
+            });
+            let entry = KnowledgeEntryRecord {
+                id: id.clone(),
+                kind: "experiment_history".to_owned(),
+                title: format!("历史实验复盘 · {} · {}", record.name, record.model),
+                summary: format!(
+                    "model={} status={} duration_min={} · 入口 /api/v1/experiments/{}",
+                    record.model,
+                    record.status,
+                    request
+                        .get("duration_min")
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "—".to_owned()),
+                    record.id
+                ),
+                evidence_json: compact_json(&evidence),
+                tags_json: compact_json(&json!([
+                    "history",
+                    "experiment",
+                    record.model,
+                    record.status
+                ])),
+                source_id: Some(record.id.clone()),
+                created_at: now,
+            };
+            match store.insert_knowledge_entry_if_absent(&entry) {
+                Ok(true) => {
+                    inserted_experiments += 1;
+                    entry_ids.push(id);
+                }
+                Ok(false) => skipped_experiments += 1,
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+        if records.len() < page_size || next.is_none() {
+            break;
+        }
+        offset += records.len();
+    }
+
+    // Decision cycles: index completed/failed runs, keep compact evidence.
+    let cycles = store
+        .list_decision_cycles(limit)
+        .map_err(|error| error.to_string())?;
+    for cycle in &cycles {
+        if cycle.status == "running" {
+            continue;
+        }
+        scanned_decision_cycles += 1;
+        let summary = cycle
+            .summary_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .unwrap_or(Value::Null);
+        let id = format!("kn-hist-dc-{}", cycle.id);
+        let evidence = json!({
+            "source": "historical_backfill",
+            "decision_cycle_id": cycle.id,
+            "name": cycle.name,
+            "mode": cycle.mode,
+            "status": cycle.status,
+            "provider": cycle.provider,
+            "model": cycle.model,
+            "degraded": cycle.degraded,
+            "cycles_completed": cycle.cycles_completed,
+            "cycles_requested": cycle.cycles_requested,
+            "goal": summary.get("goal"),
+            "executed_actions": summary.get("executed_actions"),
+            "guardrail_blocks": summary.get("guardrail_blocks"),
+            "estimation_blocks": summary.get("estimation_blocks"),
+            "mpc_candidates_generated": summary.get("mpc_candidates_generated"),
+            "mpc_executed": summary.get("mpc_executed"),
+            "strategy_adopted": summary.get("strategy_adopted"),
+            "field_execution": summary.get("field_execution"),
+            "initial_controls": summary.get("initial_controls"),
+            "final_controls": summary.get("final_controls"),
+            "final_outcome": summary.get("final_outcome"),
+            "error": cycle.error,
+            "note": "归档自历史 AI 决策链；详细步骤见 GET /api/v1/ai/cycles/<id>",
+        });
+        let entry = KnowledgeEntryRecord {
+            id: id.clone(),
+            kind: "decision_history".to_owned(),
+            title: format!("历史 AI 闭环复盘 · {}", cycle.name),
+            summary: format!(
+                "status={} cycles={}/{} executed={} guardrail_blocks={} degraded={} model={} · 入口 /api/v1/ai/cycles/{}",
+                cycle.status,
+                cycle.cycles_completed,
+                cycle.cycles_requested,
+                summary.get("executed_actions").map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned()),
+                summary.get("guardrail_blocks").map(|v| v.to_string()).unwrap_or_else(|| "—".to_owned()),
+                cycle.degraded,
+                cycle.model,
+                cycle.id
+            ),
+            evidence_json: compact_json(&evidence),
+            tags_json: compact_json(&json!(["history", "decision_cycle", cycle.status, cycle.model])),
+            source_id: Some(cycle.id.clone()),
+            created_at: now,
+        };
+        match store.insert_knowledge_entry_if_absent(&entry) {
+            Ok(true) => {
+                inserted_decision_cycles += 1;
+                entry_ids.push(id);
+            }
+            Ok(false) => skipped_decision_cycles += 1,
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+
+    let inserted_total = inserted_experiments + inserted_decision_cycles;
+    let skipped_total = skipped_experiments + skipped_decision_cycles;
+    let audit = store
+        .append_audit(
+            "knowledge.backfill",
+            actor,
+            "knowledge",
+            None,
+            None,
+            &format!(
+                "scanned_experiments={scanned_experiments} scanned_decision_cycles={scanned_decision_cycles} inserted={inserted_total} skipped_existing={skipped_total} limit={limit} source=historical_records"
+            ),
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(json!({
+        "scanned_experiments": scanned_experiments,
+        "scanned_decision_cycles": scanned_decision_cycles,
+        "inserted": inserted_total,
+        "inserted_experiments": inserted_experiments,
+        "inserted_decision_cycles": inserted_decision_cycles,
+        "skipped_existing": skipped_total,
+        "skipped_experiments": skipped_experiments,
+        "skipped_decision_cycles": skipped_decision_cycles,
+        "entry_ids": entry_ids,
+        "audit_seq": audit.seq,
+        "note": "历史归档只读复盘，不改写历史决策、不触发执行、不写现场",
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1052,5 +1259,53 @@ mod tests {
         let errors = bad.validate().expect_err("bad autolab request");
         assert!(errors.iter().any(|error| error.field == "model"));
         assert!(errors.iter().any(|error| error.field == "duration_min"));
+    }
+
+    #[test]
+    fn historical_knowledge_backfill_is_idempotent_and_audits() {
+        let store = Store::in_memory(4).expect("store");
+        let now = 1_790_000_000_i64;
+        let cycle = crate::store::DecisionCycleRecord {
+            id: "dc-hist-1".to_owned(),
+            name: "历史闭环".to_owned(),
+            mode: "auto".to_owned(),
+            status: "succeeded".to_owned(),
+            provider: "local-evidence".to_owned(),
+            model: "deterministic-v1".to_owned(),
+            degraded: false,
+            cycles_requested: 2,
+            cycles_completed: 2,
+            request_json: "{}".to_owned(),
+            summary_json: Some(
+                json!({
+                    "cycles_completed": 2,
+                    "executed_actions": 2,
+                    "guardrail_blocks": 0,
+                    "final_controls": {"do_setpoint": 1.5},
+                    "final_outcome": {"cod": 31.2}
+                })
+                .to_string(),
+            ),
+            error: None,
+            created_at: now,
+            updated_at: now,
+        };
+        store.create_decision_cycle(&cycle).expect("cycle");
+        let first = backfill_historical_knowledge(&store, 20, "ops").expect("first backfill");
+        assert_eq!(first["inserted_decision_cycles"], 1);
+        assert_eq!(first["entry_ids"][0], "kn-hist-dc-dc-hist-1");
+        assert!(first["audit_seq"].as_i64().unwrap_or(0) > 0);
+        let second = backfill_historical_knowledge(&store, 20, "ops").expect("second backfill");
+        assert_eq!(second["inserted"], 0);
+        assert_eq!(second["skipped_existing"], 1);
+        let entries = store
+            .list_knowledge_entries(20, Some("decision_history"), Some("历史"))
+            .expect("knowledge");
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].evidence_json.contains("dc-hist-1"));
+        let audits = store.list_audit(20).expect("audit");
+        assert!(audits
+            .iter()
+            .any(|record| record.action == "knowledge.backfill"));
     }
 }

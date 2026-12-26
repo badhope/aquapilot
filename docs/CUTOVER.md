@@ -190,3 +190,10 @@
 - release 实测：accepted 策略下 `auto_with_guardrails` 6 周期自动写 5 点/4 写周期、0 拦截、0 安全保持，网关点镜像与最终控制一致，5 条 `industrial.write` 审计均反查到 `dc/model/strategy/evidence`；单次通信超时注入回滚 1 点并锁存急停，急停后 AI 周期 0 执行/0 写入；217 tests；6 张 release 截图。
 - **未接真实 PLC**：验收使用模拟适配网关（明确标注 `未接现场`）；manual_confirm 无专用确认 API；dead-man 是失败/联锁/超时回滚+持久化急停锁存而非独立心跳定时器；知识库历史归集未做。仍不改变 Cutover：24 h soak 未完成（v0.3.0）、BSM2 全厂未齐、GMP/ISO 15839/IEC 62443/IEC 61508/61511/FMI 3 仍 gap、真实硬件未验收。**判定保持 NO-GO（双轨）。** 详见 `docs/V2-v0.2.0.md`。
 
+
+
+## 4.21 v0.2.1 增量（边界补齐 + 自动 Cutover Gate，不改变 NO-GO）
+
+- v0.2.1（patch）补齐 v0.2.0 三项边界：① `manual_confirm` 待确认清单持久化 `field_confirmations` + `GET /api/v1/automation/field-confirmations` + `POST .../{id}/confirm|reject`（确认按最新网关复核，写失败回滚+急停锁存，审计 `field.confirm.applied|rejected|blocked|failed`）+ UI 待确认卡；② `POST /api/v1/knowledge/backfill` 幂等只读归集历史实验/决策链 + UI 按钮；③ 独立心跳 dead-man `field_watchdog.rs` + `field_heartbeat` 表（自动写周期 arm/touch/disarm，超时锁存急停并审计，`field-state.deadman`）。`AUTH_READ_PATHS` 38→39；222 tests；5 张截图。
+- v0.3.0 工具就绪：`scripts/soak_v3.py`（连续 AI 闭环 + EKF/MPC/决策链 + mock LLM 超时/sensor offline/queue full/service restart 四类故障 + 严格 `completed_24h` + `--gate-out`）与 `scripts/cutover_gate_v3.py`（BSM2 / BOD5 / 30 d COD·SS·TP / 24 h soak / rollback drill 纯证据自动 PASS/FAIL）。50 s release smoke：37/37 AI 周期 succeeded、四类故障全部 verified、`field_write_runs=0`、`completed_24h=false`、`soak_gate.soak_24h_pass=false`（唯一原因 wall-clock 未满 24 h）；自动 gate `docs/cutover/auto-gate-v0.2.1-smoke.json`：**NO-GO，0/5 PASS**（BSM2 缺 9 模块/非官方对齐；BOD5 null 且无 lab validation；30 d COD 85.33/SS 46.30/TP 4.948 超标且六项不完整；24 h 未完成；无 v0.3.0 回滚演练）。
+- **仍不改变 Cutover**：24 h wall-clock soak 未完成（仅 smoke；`docs/soak-24h-summary.json` 不存在）；未接真实 PLC；回滚演练未做；BSM2 全厂/BOD5/30 d 六项仍 FAIL；dead-man 超时未用真实长挂起验证。**判定保持 NO-GO（双轨）**，自动 gate 与人工结论一致。详见 `docs/V2-v0.2.1.md`。

@@ -10,6 +10,7 @@ use tokio::net::TcpListener;
 
 use crate::api::build_router_with;
 use crate::calibration::spawn_calibration_worker;
+use crate::field_watchdog::FieldDeadmanWatchdog;
 use crate::security::Security;
 use crate::store::Store;
 use crate::watchdog::Watchdog;
@@ -155,6 +156,7 @@ pub fn serve(config: ServiceConfig) -> Result<(), Box<dyn Error + Send + Sync>> 
         spawn_calibration_worker(store.clone());
         let watchdog = Watchdog::new(store.clone());
         watchdog.spawn();
+        FieldDeadmanWatchdog::new(store.clone()).spawn();
         let security = Security::from_env();
         tracing::info!(bind = %config.bind, db = %config.db_path, "aquapilot service listening");
         axum::serve(listener, build_router_with(store, security, Some(watchdog)))

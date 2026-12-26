@@ -926,6 +926,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       <p class="hint" style="margin-top:0">AI 从当前控制量与安全边界生成可复现假设和变体，复用 ASM2d 全厂仿真做排名与 Pareto，并把证据写入知识库；最佳可行改进须通过 5 情景回归门，<b>accepted</b> 策略才会进入后续 AI 闭环候选。只做仿真，不写现场。</p>
       <div class="ai-launch-actions">
         <button class="btn primary" id="autolab-run" type="button">生成假设并自动实验</button>
+        <button class="btn ghost" id="knowledge-backfill" type="button">归集历史记录</button>
         <button class="btn ghost" id="knowledge-refresh" type="button">刷新知识库</button>
         <span class="hint" id="autolab-note" style="margin:0">默认 1440 分钟；实验成本为曝气代理 + 出水权重。</span>
       </div>
@@ -1061,7 +1062,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 
     <section class="card" id="field-safety-card">
       <div class="card-step"><h3>现场自动执行与急停</h3><span class="card-note" id="field-safety-tag">—</span></div>
-      <p class="hint" style="margin-top:0">AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入；通信异常/联锁打开会自动回滚并触发死手（dead-man）安全保持，之后需人工解除急停。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场），不连接真实 PLC。</p>
+      <p class="hint" style="margin-top:0">AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入；通信异常/联锁打开会自动回滚并触发死手（dead-man）安全保持，之后需人工解除急停。选「人工确认」时待确认清单会持久化在下方，由 operator 确认或拒绝；确认时按最新点位/联锁/限速复核再写入。独立心跳看门狗仅在自动写周期 armed，超时会锁存急停。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场），不连接真实 PLC。</p>
       <div class="form-row">
         <div class="field"><label for="field-policy">现场执行策略</label><select id="field-policy" class="control">
           <option value="simulation">仿真内（不写现场）</option>
@@ -1076,6 +1077,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
           <button class="btn ghost" id="field-clear-estop" type="button">解除急停</button>
         </div><span class="field-hint" id="field-state-note">—</span></div>
       </div>
+      <div class="hidden" id="field-pending" style="margin-top:12px"></div>
     </section>
 
     <div class="gw-grid">
@@ -1188,6 +1190,8 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     aiPollTimer: null,
     mpcBusy: false,
     autolabBusy: false,
+    knowledgeBusy: false,
+    fieldPending: [],
     fieldState: null,
     fieldBusy: false,
     estRuns: [],
@@ -1497,6 +1501,15 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       autolabRun.disabled = state.autolabBusy === true || !canOperate;
       autolabRun.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，运行自动实验需要 operator`;
     }
+    const knowledgeBackfill = $("#knowledge-backfill");
+    if (knowledgeBackfill) {
+      knowledgeBackfill.disabled = state.knowledgeBusy === true || !canOperate;
+      knowledgeBackfill.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，归集历史记录需要 operator`;
+    }
+    $$("[data-field-confirm], [data-field-reject]").forEach((button) => {
+      button.disabled = state.fieldBusy === true || !canOperate;
+      button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，确认现场写入需要 operator`;
+    });
     ["#ds-import", "#cal-create", "#cal-auto"].forEach((selector) => {
       const button = $(selector);
       if (button) {
@@ -4240,11 +4253,12 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
             return { __error: error.message };
           })
         : Promise.resolve({ __error: auditMessage });
-      const [points, adapters, audit, fieldState] = await Promise.all([
+      const [points, adapters, audit, fieldState, pendingConfirmations] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
         auditCall,
         api("/api/v1/automation/field-state"),
+        api("/api/v1/automation/field-confirmations?status=pending&limit=5"),
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
@@ -4257,8 +4271,10 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
       state.industrial.mqttRuntime = adapters.mqtt_runtime || null;
       state.industrial.opcuaRuntime = adapters.opcua_runtime || null;
       state.fieldState = fieldState;
+      state.fieldPending = pendingConfirmations.items || [];
       renderIndustrial();
       renderFieldState();
+      renderFieldPending();
     } catch (error) {
       const needToken = error.problem && error.problem.status === 401;
       const offline = !error.problem;
@@ -4288,7 +4304,9 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     const note = $("#field-state-note");
     if (note) {
       const time = s.updated_at ? new Date(s.updated_at * 1000).toLocaleString() : "—";
-      note.textContent = `当前：${labels[s.policy] || s.policy || "simulation"}${s.emergency_stop ? " · 急停中" : ""} · 更新 ${time}${s.reason ? ` · ${String(s.reason).slice(0, 120)}` : ""}`;
+      const dm = s.deadman || {};
+      const dmText = dm.armed ? `独立心跳监控中（${dm.age_seconds ?? 0}s / ${dm.timeout_seconds ?? "—"}s）` : "独立心跳看门狗待命";
+      note.textContent = `当前：${labels[s.policy] || s.policy || "simulation"}${s.emergency_stop ? " · 急停中" : ""} · ${dmText} · 更新 ${time}${s.reason ? ` · ${String(s.reason).slice(0, 120)}` : ""}`;
     }
     const follow = $("#ai-field-policy")?.querySelector('option[value=""]');
     if (follow) follow.textContent = `跟随现场策略（当前：${labels[s.policy] || s.policy || "simulation"}）`;
@@ -4296,6 +4314,48 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     if (estop) estop.disabled = state.fieldBusy === true || !hasRole("operator") || s.emergency_stop === true;
     const clear = $("#field-clear-estop");
     if (clear) clear.disabled = state.fieldBusy === true || !hasRole("operator") || s.emergency_stop !== true;
+  }
+
+  function renderFieldPending() {
+    const box = $("#field-pending");
+    if (!box) return;
+    const list = Array.isArray(state.fieldPending) ? state.fieldPending : [];
+    if (!list.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    const can = hasRole("operator") && state.fieldBusy !== true;
+    const rows = list.map((item) => {
+      const cmds = (item.commands || []).map((c) => `${esc(c.point_id || "?")} ${fmt(c.previous_point_value, 2)} → ${fmt(c.target_point_value, 2)}`).join("；");
+      return `<div class="ai-cycle-summary" style="margin-top:8px"><div class="row"><strong>待确认 · 周期 ${esc(item.cycle_no ?? "—")}</strong><span class="ai-badge">${esc(item.status || "pending")}</span></div><div class="hint" style="margin:4px 0 6px">${cmds || "—"}<br>${esc(item.id || "")}</div><div class="btn-row" style="margin-top:0;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-field-confirm="${esc(item.id || "")}" ${can ? "" : "disabled"}>确认写入</button><button class="btn ghost" type="button" data-field-reject="${esc(item.id || "")}" ${can ? "" : "disabled"}>拒绝</button></div></div>`;
+    }).join("");
+    box.innerHTML = `<div class="card-step"><h3>待确认写入清单</h3><span class="card-note">${list.length} 条 · operator 确认后按最新点位/联锁/限速复核写入</span></div>${rows}`;
+    box.classList.remove("hidden");
+  }
+
+  async function decideFieldPending(id, confirm) {
+    if (!id || state.fieldBusy) return;
+    state.fieldBusy = true;
+    applyRoleGates();
+    renderFieldPending();
+    try {
+      const action = confirm ? "confirm" : "reject";
+      const result = await api(`/api/v1/automation/field-confirmations/${encodeURIComponent(id)}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({note: confirm ? "UI 确认写入" : "UI 拒绝"}),
+      });
+      toast(confirm ? `已确认写入 ${result.applied_count ?? 0} 点（审计 #${result.audit_seq}）` : `已拒绝待确认清单（审计 #${result.audit_seq}）`);
+      await loadIndustrial({force: true});
+    } catch (error) {
+      toast(`${confirm ? "确认写入" : "拒绝"}失败：${error.message}`, "error");
+      await loadIndustrial({force: true}).catch(() => {});
+    } finally {
+      state.fieldBusy = false;
+      applyRoleGates();
+      renderFieldState();
+      renderFieldPending();
+    }
   }
 
   async function refreshFieldState() {
@@ -5690,6 +5750,29 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     }
   }
 
+  async function backfillKnowledge() {
+    if (state.knowledgeBusy) return;
+    state.knowledgeBusy = true;
+    applyRoleGates();
+    const note = $("#autolab-note");
+    if (note) note.textContent = "正在归集历史实验与 AI 闭环记录到知识库（只读复盘，不触发执行）…";
+    try {
+      const result = await api("/api/v1/knowledge/backfill", {
+        method: "POST",
+        body: JSON.stringify({limit: 50}),
+      });
+      await loadKnowledge();
+      if (note) note.textContent = `历史归集完成：扫描实验 ${result.scanned_experiments} / 决策链 ${result.scanned_decision_cycles}，新增 ${result.inserted} 条，已存在跳过 ${result.skipped_existing} 条（审计 #${result.audit_seq}）。`;
+      toast(`历史归集完成：新增 ${result.inserted} 条，跳过 ${result.skipped_existing} 条`);
+    } catch (error) {
+      if (note) note.textContent = `历史归集失败：${error.message}`;
+      toast(`历史归集失败：${error.message}`, "error");
+    } finally {
+      state.knowledgeBusy = false;
+      applyRoleGates();
+    }
+  }
+
   async function runAutolab() {
     if (state.autolabBusy) return;
     state.autolabBusy = true;
@@ -5760,7 +5843,14 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
     $("#mpc-solve").addEventListener("click", solveMpc);
     $("#mpc-pareto").addEventListener("click", solveMpcPareto);
     $("#autolab-run").addEventListener("click", runAutolab);
+    $("#knowledge-backfill").addEventListener("click", backfillKnowledge);
     $("#knowledge-refresh").addEventListener("click", loadKnowledge);
+    $("#field-pending").addEventListener("click", (event) => {
+      const confirm = event.target.closest("[data-field-confirm]");
+      if (confirm) { decideFieldPending(confirm.dataset.fieldConfirm, true); return; }
+      const reject = event.target.closest("[data-field-reject]");
+      if (reject) { decideFieldPending(reject.dataset.fieldReject, false); }
+    });
     $("#ai-cycles").addEventListener("input", updateAiStartLabel);
     $("#ai-cycle-list").addEventListener("click", (event) => {
       const item = event.target.closest("[data-ai-cycle]");

@@ -22,6 +22,7 @@ pub mod data;
 pub mod error;
 pub mod estimation;
 pub mod field;
+pub mod field_watchdog;
 pub mod gateway;
 pub mod industrial;
 pub mod legacy;

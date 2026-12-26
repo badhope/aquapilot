@@ -1,10 +1,10 @@
-# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.0，后续 v0.3.0）
+# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.1，v0.3.0 工具就绪待 24 h）
 
 > 决策日期：2026-12-25（用户明确）
 > 基线：0.0.40，commit `a04a3b990e549331dfc321cff03c9bfd0fbc2e72`
 > 核心定位：**AquaPilot 与传统工业软件的区别，不是“多了一个聊天框”，而是 AI 全程自动化。**
 > 人只负责定目标、划边界、接管异常；感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。
-> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；24 h soak 与 Cutover 复评顺延为 v0.3.0。**
+> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；v0.2.1 补齐 manual_confirm 持久化确认 API、历史知识归集、独立心跳 dead-man 与 v0.3.0 soak/自动 Cutover Gate 工具；24 h wall-clock soak 尚未跑满，v0.3.0 仍待完成。**
 
 ## 0. 一句话原则
 
@@ -176,7 +176,11 @@
   - 模拟故障注入通过；真实硬件如未接入必须明确标注“未接现场”，不伪造；
   - 所有写入都能从审计反查到对应决策链与模型版本。
 
-### v0.3.0 24 h 无人值守 soak 与 Cutover 复评（原 0.0.50）
+### v0.2.1 边界补齐与 v0.3.0 无人值守 soak 工具 ✅ 已完成（2026-12-26）
+
+> 交付：`docs/V2-v0.2.1.md`、`docs/cutover/quality-gate-v0.2.1.txt`，5 张截图 `docs/screenshots/v2-ui-audit-v0.2.1-*.png`，smoke 证据 `docs/soak-v3-smoke-summary.json`，自动 gate smoke `docs/cutover/auto-gate-v0.2.1-smoke.json`。补齐三项 v0.2.0 边界：① `manual_confirm` 待确认清单持久化 `field_confirmations` + `GET /api/v1/automation/field-confirmations` 与 `POST .../{id}/confirm|reject`（Viewer 读 / Operator 写；确认时按最新点位/质量/硬限+联锁/限速/设备联锁复核，失败回滚+急停锁存，审计 `field.confirm.applied|rejected|blocked|failed`），UI 工业网关新增待确认卡（确认写入/拒绝按钮、Viewer 禁用）；② `POST /api/v1/knowledge/backfill` 幂等只读归集历史 experiments/decision_cycles 到知识库（确定性 ID、`experiment_history`/`decision_history`、`knowledge.backfill` 审计），UI 新增「归集历史记录」；③ 新模块 `field_watchdog.rs` + `field_heartbeat` 表：自动写周期 armed/每周期心跳/循环结束 disarm，独立线程按 `AQUAPILOT_FIELD_WATCHDOG_POLL_SECONDS`（默认 5 s）轮询、`AQUAPILOT_FIELD_DEADMAN_SECONDS`（默认 600 s）超时锁存 `emergency_stop=true` + `field.emergency_stop` 审计，`field-state.deadman` 可见；④ v0.3.0 工具 `scripts/soak_v3.py`（连续 AI 周期+EKF+MPC+决策链、mock LLM 正常选择/超时回退、四类故障 llm_timeout/sensor_fault/queue_full/service_restart、严格 wall-clock completed_24h、自动 gate 输出）与 `scripts/cutover_gate_v3.py`（BSM2/BOD5/30 d COD·SS·TP/24 h soak/rollback_drill 纯证据自动 PASS/FAIL）。`AUTH_READ_PATHS` 38→39；222 tests。release 实测：UI 人工确认 5 点/拒绝/确认 3 点均过、归集 4 条后幂等跳过 4 条；50 s smoke 37/37 AI 周期、四类故障全 verified、`field_write_runs=0`；automatic gate NO-GO 0/5。**边界**：24 h wall-clock 未跑满（仅 smoke，`completed_24h=false`），`docs/soak-24h-summary.json` 未生成；dead-man 未用真实 600 s 挂起验收；未接真实 PLC；回滚演练未做；Cutover 仍 NO-GO。
+
+### v0.3.0 24 h 无人值守 soak 与 Cutover 复评（原 0.0.50）⏳ 工具已就绪，24 h 待跑
 
 **目标**：把“全程自动化”跑成硬证据。
 
@@ -211,9 +215,10 @@
 | 0.0.47 | AI Conductor 联动 MPC + 闭环情景回归（`mpc_enabled`/`scenario`；原 0.0.46 遗留收口） | 0.0.46 | 已完成（2026-12-26） |
 | v0.1.0 | 自动实验设计 + 研究复盘 + 知识库 + 策略候选回归门（原 0.0.48；语义化版本起点） | 0.0.47 | 已完成（2026-12-26） |
 | v0.2.0 | Action Executor + 现场自动写 + 联锁/限速/回滚/死手 + 决策链审计（含 IEC 62443 差距评估，原 0.0.49） | v0.1.0（可先仿真网关） | 已完成（2026-12-26；仿真网关验收，真实硬件未接） |
-| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.0 | 待开始 |
+| v0.2.1 | 边界补齐（manual_confirm 确认 API、历史知识归集、独立心跳 dead-man）+ v0.3.0 soak/自动 Cutover Gate 工具 | v0.2.0 | 已完成（2026-12-26；50 s smoke 全故障通过，24 h 属 v0.3.0） |
+| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑 24 h（smoke 通过；`soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → 0.0.42 → 0.0.43 → 0.0.44 → 0.0.45 → 0.0.46 → 0.0.47 → v0.1.0 → v0.2.0 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0 已完成；剩 v0.3.0 24 h soak/Cutover 复评。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1 已完成；剩 v0.3.0 真 24 h soak + Cutover 复评（工具与 50 s smoke 已就绪）。
 
 ## 7. 最终完成定义（Definition of Done）
 

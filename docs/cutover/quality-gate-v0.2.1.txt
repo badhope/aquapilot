@@ -1,0 +1,75 @@
+AquaPilot V2 v0.2.1 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.0)
+Baseline: v0.2.0 839d27766d342387cb941eea9660bd038f11ce6d
+Scope: manual-confirm persistence + confirm/reject API with live safety revalidation and UI pending card; historical experiment/decision-cycle knowledge backfill (idempotent, read-only replay) + UI button; independent field dead-man heartbeat watchdog module + persisted field_heartbeat + UI status; v0.3.0 soak tooling (scripts/soak_v3.py wall-clock AI loop + LLM timeout/sensor offline/queue full/service restart faults) and automatic Cutover gate evaluator (scripts/cutover_gate_v3.py); Cargo 0.2.1; docs + 5 screenshots + smoke evidence.
+
+Source checks (final code + final HTML)
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (222 passed)
+  - engine: 8 passed
+  - model: 47 passed
+  - service lib: 166 passed (new: field manual-confirm persistence/confirm/reject/revalidation 1 test; field_watchdog 2 tests; autolab backfill idempotency 1 test; API manual-confirm+backfill flow 1 test; existing API auto-cycle test extended with deadman + OpenAPI assertions; UI static test extended)
+  - worker: 1 passed
+- inline JS node --check: PASS
+- index.html: 5958 lines / 354996 bytes
+- inline JS: 4830 lines / 267485 bytes; new EventSource( count = 0
+- python3 -m py_compile scripts/soak_v3.py scripts/cutover_gate_v3.py: PASS
+
+Release build
+- cargo build --release -p aquapilot-cli: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 30,228,376 bytes
+- mtime: 2026-12-26 12:47:30 +0800
+- sha256: 669ba6c64bcd9038d302cf7be8de3b9493f182dd1f02057753503b7ceb4c960e
+- version reported by /api/health: 0.2.1
+
+Release UI acceptance server (5324, DB /tmp/ui021/accept.sqlite, local placeholder tokens viewer/operator/admin)
+- API manual_confirm end-to-end:
+  - UI-started 2-cycle run "v0.2.1 UI 人工确认" id=cb5466d4-67c9-4e98-92ab-a9e0e6e16d9b succeeded 2/2, field_write=false, simulation_only=true; cycle 1 pending fc-cb5466d4-67c9-4e98-92ab-a9e0e6e16d9b-c1 with 5 commands (aerobic.do 2->1.5, anoxic.recirc 2->2.5, clarifier.ras 500->600, clarifier.was 20->10, pac.dose 20->5); cycle 2 no_change; gateway points unchanged before confirm; audit field.write.pending_confirmation.
+  - Browser operator clicked 确认写入: toast "已确认写入 5 点（审计 #15）", pending card disappeared, gateway points updated to 1.5/2.5/600/10/5; audit field.confirm.applied + 5 pairs industrial.write.intent/industrial.write with manual_confirm=true confirmation=<id> dc=... approved_by=...
+  - Second pending fc-46c25892-477f-4f9f-9149-b3bebcf9de88-c1 (3 commands) rejected from browser: toast "已拒绝待确认清单（审计 #22）", pending card disappeared, gateway points unchanged, audit field.confirm.rejected.
+  - Third pending fc-2ee28523-b165-4b5a-94b2-0d8b45e9d037-c1 (3 commands clarifier.ras 600->500, clarifier.was 10->20, pac.dose 5->20) confirmed from browser: toast "已确认写入 3 点（审计 #32）", pending disappeared.
+  - Fourth pending fc-159febdf-684a-4365-bdec-64a652ceafb4-c1 (pac.dose 10->20) left pending for viewer/mobile gating screenshot.
+  - Unit/API tests cover anonymous 401, viewer 403, missing 404, non-pending 409, note >200 422, emergency-stop block 409, live rate revalidation failure 409 keeping pending, gateway write failure rollback+estop latch (field logic), idempotent backfill (API+unit).
+- Knowledge backfill:
+  - Operator UI click 1: "扫描实验 0 / 决策链 4，新增 4 条，已存在跳过 0 条（审计 #23）"; recent knowledge shows 4 decision_history entries with name/status/cycles/actions/model/route.
+  - Click 2: "扫描实验 0 / 决策链 5，新增 1 条，已存在跳过 4 条（审计 #33）" (idempotent).
+  - API/unit tests cover decision-cycle archive, audit knowledge.backfill, repeated call inserted=0 skipped_existing>=1, viewer 403.
+- Dead-man watchdog:
+  - Unit tests: armed 10 s heartbeat does not trip at 9 s; at 11 s latches persisted emergency_stop=true + field.emergency_stop audit (actor field-watchdog, target field-safety) and disarms; already-estop disarms without duplicate audit; fresh touch, clean disarm and non-auto persisted policy do not latch.
+  - Existing API auto-cycle test asserts field-state deadman.armed=false and last_beat_at>0 after guarded auto run.
+  - Not validated by real 600 s hang waiting; logic covered by injected-clock unit tests and heartbeat field assertions.
+- Viewer gating + responsive:
+  - Viewer: #field-policy, #field-policy-save, #field-estop, #field-clear-estop disabled; pending confirm/reject buttons disabled [true,true]; #knowledge-backfill disabled=true; console errors [].
+  - 390x844: innerWidth=390, documentElement.scrollWidth=375 (no page horizontal overflow); field and pending cards single-column; viewer console errors [].
+- Screenshots (5): docs/screenshots/v2-ui-audit-v0.2.1-pending.png, v2-ui-audit-v0.2.1-confirmed.png, v2-ui-audit-v0.2.1-backfill.png, v2-ui-audit-v0.2.1-viewer-gated.png, v2-ui-audit-v0.2.1-mobile-pending.png
+
+v0.3.0 soak tooling smoke (NOT a 24 h acceptance run)
+- Command: python3 scripts/soak_v3.py --duration 50 --interval 1 --fault-first-delay 2 --fault-every 8 --progress-interval 5 --queue-capacity 2 --bind 127.0.0.1:5322 --workdir /tmp/soakv3-smoke2 --summary /tmp/soak-v3-smoke.json
+- Archived summary: docs/soak-v3-smoke-summary.json (schema aquapilot.soak.v3; includes benchmark/standards snapshots and fault evidence)
+- requested=50.0 s, elapsed=50.389 s, completed_24h=false, soak_gate.soak_24h_pass=false; only reason: wall-clock duration not 24 h
+- AI cycles: submitted 37, succeeded 37, failed 0; latency p50 255.19 ms, p95 511.47 ms, max 2264.48 ms; cycles_executed_total=71; decision_steps_total=568; executed_actions=48; guardrail_blocks=22; guardrail_fallbacks=0; mpc_candidates_generated=71; mpc_executed=1; llm_cycles=48; fallback_cycles=1; degraded_runs=1; simulation_only_runs=37; field_write_runs=0
+- Estimation runs: submitted 34, succeeded 34, failed 0
+- Faults all verified=true:
+  - llm_timeout: run f8da504b-5158-4ae2-8577-80ba09f6f27e succeeded, degraded=true, llm_cycles=0, fallback_cycles=1, fallback_reason timed out reading response (mock 4 s delay vs 2 s timeout), latency 2264.5 ms
+  - sensor_fault (do offline 0-360 min): run 3fbfd87c-c285-48e4-8d7d-4e2086b2b8a0 succeeded, estimation_blocks=1, executed_actions=0, zero_violation_execution=true, latency 254.1 ms
+  - queue_full (capacity 2, burst 8): accepted_202=2, queue_full_429=6, cancelled_after_fault=2, queue_active_after_drain=0, final experiment statuses cancelled=2
+  - service_restart: restarts=1; previous cycle 4375d26a-732e-407e-9b55-7269fe567d12 persisted succeeded; post-restart run a7df89ae-4ca3-47ed-a01f-d8d479931c07 succeeded 254.7 ms
+- Resources: max_rss_kb=24348, max_open_fds=14, db_bytes=10215000
+- Auto Cutover gate (docs/cutover/auto-gate-v0.2.1-smoke.json): verdict NO-GO, cutover_approved=false, 0/5 PASS, fail_ids=[bsm2_full_plant,bod5,thirty_day_cod_ss_tp,soak_24h,rollback_drill]
+  - bsm2_full_plant FAIL: BSM2 benchmark status partial, official_parity=false, scope_complete=false, missing_modules=9
+  - bod5 FAIL: 30 d six_items.bod=null, six_items_complete=false, no docs/cutover/bod5-validation.json with lab_validated=true; benchmark BOD5 item is model-derived proxy
+  - thirty_day_cod_ss_tp FAIL: cod=85.33 > 50, ss=46.30 > 10, tp=4.948 > 0.5; six_items_complete=false
+  - soak_24h FAIL: completed_24h=false (50.389 s, requested 50 s)
+  - rollback_drill FAIL: docs/cutover/rollback-drill-v0.3.0.json missing
+- 24 h run not completed; docs/soak-24h-summary.json not generated by this work; v0.3.0 remains pending.
+
+Honest boundary
+- No real PLC/OPC UA/Modbus hardware validation; all field/manual-confirm writes use simulated gateway ("未接现场").
+- 24 h wall-clock soak not completed (only 50 s smoke); no rollback drill for current line; BOD5/30 d six items/BSM2 full plant remain FAIL; standards ledger remains 7 aligned / 5 partial / 6 gap (not a certification).
+- Dead-man watchdog timeout path not exercised by a real hung process; unit-tested with injected clock and API heartbeat fields only.
+- Historical backfill is read-only archive only; does not auto-retrain/regress strategies.
+- Cutover remains NO-GO (automatic gate and manual conclusion agree).
+- Untracked soak-24h-run-020/ and soak-24h-run-030/ runtime dirs must not be committed.
