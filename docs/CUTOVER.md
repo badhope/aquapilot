@@ -208,3 +208,8 @@
 
 - v0.2.3 把归集历史从只读归档推进为可复算回归样本：`autolab` 读取知识库 `decision_history` 的 `final_controls`，按现场互锁范围校验（越界拒绝并记录原因），取合法且历史可行的最低记录成本样本作为 `history_best_replay` 变体，在当前 ASM2d 全厂重新仿真后参与排名/Pareto/5 情景策略回归；历史记录值不直接采信、不训练模型权重、不写现场（`simulation_only=true`、`field_write=false`）。响应新增 `history_context`、检查 `historical_replay_evaluated`，UI 自动实验卡新增历史上下文行。226 tests；1 张截图；release 实测见 `docs/cutover/history-replay-autolab-v0.2.3.json`。
 - v0.2.3 用当前 release 刷新 dead-man/Modbus loopback/回滚/30 d 证据与 40 s smoke；自动 Gate `docs/cutover/auto-gate-v0.2.3.json` 仍 **NO-GO 2/5 PASS**（`thirty_day_cod_ss_tp`、`rollback_drill` PASS；`bsm2_full_plant`、`bod5`、`soak_24h` FAIL）。24 h wall-clock、BSM2 全厂 9 模块、BOD5 实验室校验、物理 PLC/DCS 现场验收、标准台账 7/5/6 与认证门均未变，**Cutover 判定保持 NO-GO（双轨一致）**。详见 `docs/V2-v0.2.3.md`。
+
+## 4.24 v0.2.4 增量（验收责任边界拆分，不改变生产 Cutover NO-GO）
+
+- Gate 每项标注 `owner=developer|site_owner`；BOD5 拆成开发者模型证据 `bod5_model_evidence`（PASS，BOD5 为 ASM2d 模型代理）与使用方实验室门 `bod5_lab_validation`（`PENDING_SITE_DATA`）；新增 `physical_field_commissioning`、`standards_certification` 均 `PENDING_SITE_DATA`。
+- `summary` 分开报告 `software_capability_ready=false`（developer 3/5 PASS；剩余 **bsm2_full_plant**、**soak_24h** 属开发者功能/可靠性待办）与 `site_acceptance_ready=false`（site_owner 0/3，等待使用方同厂 BOD5 实验室数据、物理 PLC/DCS 现场联调、正式认证）。生产 `verdict` 仍 NO-GO（全部门 PASS 才 GO），但不再把缺少客户数据/现场硬件/第三方证书说成开发者没做完；详见 `docs/ACCEPTANCE-RESPONSIBILITY.md`、`docs/cutover/auto-gate-v0.2.4.json`。

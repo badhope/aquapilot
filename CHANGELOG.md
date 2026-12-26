@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.4] — 2026-12-26
+
+### Added
+
+- 验收责任边界拆分：`scripts/cutover_gate_v3.py` 每个 gate item 标注 `owner=developer|site_owner`；BOD5 拆为开发者模型输出证据 `bod5_model_evidence`（PASS，BOD5 为模型代理）与现场实验室门 `bod5_lab_validation`（`PENDING_SITE_DATA`）；新增现场门 `physical_field_commissioning`、`standards_certification`（均 `PENDING_SITE_DATA`）；summary 新增 `developer_passed/total/pending_ids/ready`、`site_owner_passed/total/pending_ids/ready`、`software_capability_ready`、`site_acceptance_ready`；顶层新增 `software_capability_ready`、`site_acceptance_ready`、`responsibility_note`；`verdict`/生产 Cutover 仍需全部门 PASS（仍 NO-GO）。
+- `docs/ACCEPTANCE-RESPONSIBILITY.md`：开发者 vs 使用方/第三方责任矩阵、公开/合成夹具测试与同厂实测边界、Gate 字段说明；`docs/V2-v0.2.4.md` 与 `docs/cutover/auto-gate-v0.2.4.json`。
+- 当前开发者门 3/5 PASS（BOD5 模型证据、30 d 六项、回滚演练）；开发者剩余待做仅 `bsm2_full_plant` 与 `soak_24h`；使用方/第三方门 0/3 `PENDING_SITE_DATA`（同厂 BOD5 实验室校验、物理 PLC/DCS 现场联调、正式认证）不是开发者交付。
+
+### Verification
+
+- `cargo test --workspace` 226 项通过；fmt/clippy/Python compile 通过；release 30,227,032 bytes sha256 `7c88d32531aee1c5516d6829abcf6ce72ebb06c53bfe7d28c735ab4fb1b8d61a`；`/api/health` version 0.2.4；Gate `docs/cutover/auto-gate-v0.2.4.json`：NO-GO，developer 3/5（pending bsm2_full_plant、soak_24h），site_owner 0/3（PENDING_SITE_DATA）。
+- 无 HTTP/UI 变更，`AUTH_READ_PATHS` 仍 39。
+
 ## [0.2.3] — 2026-12-26
 
 ### Added

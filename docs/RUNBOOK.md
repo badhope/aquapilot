@@ -3,6 +3,11 @@
 > 面向运维与值班人员：日常巡检看什么、出问题查哪里、怎么恢复。
 > 与 `DEPLOYMENT.md` 的分工：那边讲「怎么装」，这边讲「装好之后怎么运营」。
 
+> **v0.2.4 值班补充（2026-12-26，patch）**
+>
+> - 验收责任边界：`python3 scripts/cutover_gate_v3.py --api <url> --out docs/cutover/auto-gate-v0.2.4.json` 输出每项 `owner` 与 `summary.developer_*` / `summary.site_owner_*`。开发者待看 `summary.developer_pending_ids`（当前仅 `bsm2_full_plant`、`soak_24h`）；使用方/第三方待补 `summary.site_owner_pending_ids`（同厂 BOD5 实验室校验 `bod5_lab_validation`、物理 PLC/DCS 现场联调 `physical_field_commissioning`、正式认证 `standards_certification`）。`PENDING_SITE_DATA` 是预期等待现场数据/硬件/证书，不是开发者漏做。
+> - 使用方给了真实数据后：BOD5 校验把 `docs/cutover/bod5-validation.json` 的 `lab_validated=true` 证据补齐即可重算 Gate；物理 PLC 联调与认证请由使用方/第三方签字记录，不写进公开仓敏感信息。开发者用合成夹具/公开数据集做测试，不冒充同厂实测。详见 `docs/ACCEPTANCE-RESPONSIBILITY.md`。
+
 > **v0.2.3 值班补充（2026-12-26，patch）**
 >
 > - 本版无新增 HTTP 路由；`AUTH_READ_PATHS` 仍 39；`POST /api/v1/autolab/runs` 请求不变，201 响应新增 `history_context`（历史样本计数/样本、`replay_variant`、来源条目、历史记录成本、跳过原因）。

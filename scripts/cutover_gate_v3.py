@@ -3,12 +3,19 @@
 
 No item is judged by prose or manual edits: every PASS/FAIL is derived from a
 JSON evidence file (or live API snapshot) and includes its evidence inline.
-Current gate scope:
-  - BSM2 benchmark completeness/official parity
-  - BOD5 validation (non-null 30 d item + lab validation evidence)
-  - 30 d ASM2d COD / SS / TP six-item effluent check
-  - wall-clock 24 h soak summary with required fault domains verified
-  - rollback drill evidence for this release line
+Current gate scope (items carry `owner`):
+  - developer-owned capability gates: BSM2 full-plant benchmark, BOD5 model output
+    evidence, 30 d ASM2d COD/SS/TP six-item check, wall-clock 24 h soak with
+    fault domains, rollback drill for this release line;
+  - site-owner / third-party gates: same-plant BOD5 lab validation, physical
+    PLC/DCS commissioning & site network assessment, formal standards certification.
+    These need operator/owner data, hardware or certificates — not developer-supplied
+    private data. The developer can import/analyze provided data and use synthetic
+    or public historical datasets for testing only.
+
+The summary reports developer_ready / software_capability_ready separately from
+site_owner_ready / site_acceptance_ready; production Cutover GO still requires
+all gates to pass.
 
 Usage:
   python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5290 \
@@ -26,6 +33,15 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DEVELOPER_OWNER = "developer"
+SITE_OWNER = "site_owner"
+SITE_OWNER_NOTE = (
+    "Operator/owner or third-party responsibility: real plant influent/topology/lab data, "
+    "physical PLC/DCS commissioning and network-zone assessment, formal standards certificates. "
+    "The software developer supplies the software capability, reproducible synthetic/public "
+    "fixtures and historical-data tests; the developer does not supply the plant's private data "
+    "or sign for the operator/third party."
+)
 
 
 def read_json(path: Path):
@@ -88,6 +104,7 @@ def evaluate(
     if bsm2 is None:
         items.append({
             "id": "bsm2_full_plant",
+            "owner": DEVELOPER_OWNER,
             "title": "BSM2 全厂基准（水线 + 泥线 + 能量）",
             "status": "FAIL",
             "criteria": "status==pass AND official_parity==true AND scope_complete==true",
@@ -105,6 +122,7 @@ def evaluate(
         )
         items.append({
             "id": "bsm2_full_plant",
+            "owner": DEVELOPER_OWNER,
             "title": "BSM2 全厂基准（水线 + 泥线 + 能量）",
             "status": "PASS" if passed else "FAIL",
             "criteria": "status==pass AND official_parity==true AND scope_complete==true",
@@ -120,7 +138,8 @@ def evaluate(
             },
         })
 
-    # 2. BOD5 validation
+    # 2a. BOD5 model evidence (developer-owned software output)
+    # 2b. BOD5 lab validation (operator/owner-owned real data gate)
     asm2d_six = {}
     if isinstance(asm2d, dict):
         asm2d_six = asm2d.get("six_items") or {}
@@ -147,24 +166,43 @@ def evaluate(
                         break
             if bod_bench_item:
                 break
-    bod_passed = isinstance(bod_value, (int, float)) and bod_lab_ok
-    bod_reasons = []
-    if not isinstance(bod_value, (int, float)):
-        bod_reasons.append("30 d ASM2d six_items.bod is null/missing (BOD5 not available as a numeric six-item result)")
-    if not bod_lab_ok:
-        bod_reasons.append("no BOD5 lab-validation evidence (docs/cutover/bod5-validation.json with lab_validated=true)")
+    bod_has_value = isinstance(bod_value, (int, float))
+    bod_complete = isinstance(asm2d, dict) and asm2d.get("six_items_complete") is True
+    bod_model_passed = bod_has_value and bod_complete
+    bod_model_reasons = []
+    if not bod_has_value:
+        bod_model_reasons.append("30 d ASM2d six_items.bod is null/missing (BOD5 not available as a numeric six-item result)")
+    if not bod_complete:
+        bod_model_reasons.append("30 d ASM2d six_items_complete is not true")
     items.append({
-        "id": "bod5",
-        "title": "BOD5 口径与实测校验",
-        "status": "PASS" if bod_passed else "FAIL",
-        "criteria": "30 d six_items.bod is numeric AND lab validation evidence has lab_validated=true",
+        "id": "bod5_model_evidence",
+        "owner": DEVELOPER_OWNER,
+        "title": "BOD5 模型输出口径（六项中的数值代理）",
+        "status": "PASS" if bod_model_passed else "FAIL",
+        "criteria": "30 d six_items.bod is numeric AND six_items_complete==true (model-derived CBOD5 proxy, not lab measurement)",
         "evidence": {
             "source": evidence_paths.get("asm2d"),
             "asm2d_six_items_bod": bod_value,
             "asm2d_six_items_complete": asm2d.get("six_items_complete") if isinstance(asm2d, dict) else None,
-            "bod5_lab_validation": bod5_validation,
             "benchmark_bod5_proxy": bod_bench_item,
-            "reasons": bod_reasons,
+            "reasons": bod_model_reasons,
+            "note": "Model-derived BOD5 proxy is a software capability output; it is not claimed as a laboratory measurement.",
+        },
+    })
+    bod_lab_reasons = []
+    if not bod_lab_ok:
+        bod_lab_reasons.append("no BOD5 lab-validation evidence (docs/cutover/bod5-validation.json with lab_validated=true); operator/owner must supply same-plant lab data")
+    items.append({
+        "id": "bod5_lab_validation",
+        "owner": SITE_OWNER,
+        "title": "BOD5 实验室/同厂实测校验（现场数据门）",
+        "status": "PASS" if bod_lab_ok else "PENDING_SITE_DATA",
+        "criteria": "docs/cutover/bod5-validation.json has lab_validated=true from real same-plant laboratory measurements",
+        "evidence": {
+            "source": evidence_paths.get("bod5_validation"),
+            "bod5_lab_validation": bod5_validation,
+            "reasons": bod_lab_reasons,
+            "note": "Operator/owner-owned data gate: developer can import the operator's lab data and run analysis, but cannot supply or invent the plant's real BOD5 lab measurements; publicly available datasets may be used as historical tests only.",
         },
     })
 
@@ -195,6 +233,7 @@ def evaluate(
             thirty_reasons.append(f"{key}={value:.4g} > {limits[key]}")
     items.append({
         "id": "thirty_day_cod_ss_tp",
+        "owner": DEVELOPER_OWNER,
         "title": "30 天 ASM2d COD / SS / TP 六项对照",
         "status": "PASS" if thirty_passed else "FAIL",
         "criteria": "status==succeeded AND duration_min>=43200 AND six_items_complete==true AND cod<=50 AND ss<=10 AND tp<=0.5",
@@ -234,6 +273,7 @@ def evaluate(
     soak_passed = not soak_reasons
     items.append({
         "id": "soak_24h",
+        "owner": DEVELOPER_OWNER,
         "title": "24 h 无人值守 soak + 故障注入",
         "status": "PASS" if soak_passed else "FAIL",
         "criteria": "completed_24h==true AND elapsed>=86400 AND request_failures==0 AND health_failures==0 AND cycles.failed==0 AND llm_timeout/sensor_fault/queue_full/service_restart all verified",
@@ -262,6 +302,7 @@ def evaluate(
                 rb_reasons.append(f"rollback drill {flag} is not true")
     items.append({
         "id": "rollback_drill",
+        "owner": DEVELOPER_OWNER,
         "title": "回滚演练（当前版本线）",
         "status": "PASS" if not rb_reasons else "FAIL",
         "criteria": "rollback drill evidence passed==true AND old_health_ok==true AND v2_stop_verified==true AND old_data_untouched==true",
@@ -273,23 +314,66 @@ def evaluate(
         },
     })
 
+    # 6. Site-owner / third-party acceptance gates (not software-developer deliverables)
+    items.append({
+        "id": "physical_field_commissioning",
+        "owner": SITE_OWNER,
+        "title": "物理 PLC/DCS 现场联调与投运确认",
+        "status": "PENDING_SITE_DATA",
+        "criteria": "signed on-site commissioning record covering physical PLC/DCS, point/address table, network segregation and IEC 62443 site assessment",
+        "evidence": {
+            "source": "operator/owner site acceptance (not included in the developer repo)",
+            "note": "Loopback Modbus TCP protocol E2E is developer evidence only; no physical hardware exists in the developer environment.",
+        },
+    })
+    items.append({
+        "id": "standards_certification",
+        "owner": SITE_OWNER,
+        "title": "第三方标准/合规认证（GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3）",
+        "status": "PENDING_SITE_DATA",
+        "criteria": "third-party assessment/certificate or operator-approved equivalence evidence",
+        "evidence": {
+            "standards_ledger": standards.get("summary") if isinstance(standards, dict) else None,
+            "note": "Standards ledger is self-assessed code evidence, not a third-party certificate; certification/assessment is operator/third-party owned.",
+        },
+    })
+
     failed = [item["id"] for item in items if item["status"] != "PASS"]
     passed = not failed
+    developer_items = [item for item in items if item.get("owner") == DEVELOPER_OWNER]
+    site_items = [item for item in items if item.get("owner") == SITE_OWNER]
+    developer_pending = [item["id"] for item in developer_items if item["status"] != "PASS"]
+    site_pending = [item["id"] for item in site_items if item["status"] != "PASS"]
+    developer_ready = not developer_pending
+    site_ready = not site_pending
     return {
         "schema": "aquapilot.cutover.auto_gate.v1",
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "generated_at_unix": int(time.time()),
         "verdict": "GO" if passed else "NO-GO",
         "cutover_approved": passed,
+        "software_capability_ready": developer_ready,
+        "site_acceptance_ready": site_ready,
         "items": items,
         "summary": {
             "passed_items": len(items) - len(failed),
             "failed_items": len(failed),
             "pass_ids": [item["id"] for item in items if item["status"] == "PASS"],
             "fail_ids": failed,
+            "developer_passed": len(developer_items) - len(developer_pending),
+            "developer_total": len(developer_items),
+            "developer_pending_ids": developer_pending,
+            "developer_ready": developer_ready,
+            "site_owner_passed": len(site_items) - len(site_pending),
+            "site_owner_total": len(site_items),
+            "site_owner_pending_ids": site_pending,
+            "site_owner_ready": site_ready,
+            "software_capability_ready": developer_ready,
+            "site_acceptance_ready": site_ready,
         },
         "standards_ledger": standards.get("summary") if isinstance(standards, dict) else None,
-        "note": "Automatically derived from machine-readable evidence only; no hand-edited verdict. Current blocker items are listed under summary.fail_ids.",
+        "responsibility_note": SITE_OWNER_NOTE,
+        "note": "Automatically derived from machine-readable evidence only; no hand-edited verdict. developer-owned capability gates and site-owner/third-party acceptance gates are both listed in items with owner; production Cutover GO still requires all gates including site-owned ones.",
     }
 
 

@@ -188,6 +188,10 @@
 
 > 交付：`docs/V2-v0.2.3.md`、`docs/cutover/quality-gate-v0.2.3.txt`、截图 `docs/screenshots/v2-ui-audit-v0.2.3-history-replay.png`。把 v0.2.2 的“历史知识只读归档”边界推进为：`autolab` 读取已归集 `decision_history`，历史 `final_controls` 经 `FIELD_MAPPINGS` 互锁安全范围校验后，选记录成本最低的合法可行样本生成 `history_best_replay` 变体，在**当前 ASM2d 全厂重新仿真**并参与排名/Pareto/5 情景策略回归；历史记录仅作对照，不直接采信、不训练模型参数/权重、不写现场。响应新增 `history_context` 与检查 `historical_replay_evaluated`；UI 自动实验卡新增历史上下文行；`scripts/history_replay_e2e.py` release 实测：2 周期闭环产生真实控制变化 → backfill 1 条 → 二次 autolab 5 变体，历史变体重算成本 0.994023（历史记录 0.945966）、排名 #2、Pareto 前沿；226 tests。v0.2.3 自动 Gate 仍 **NO-GO 2/5 PASS**（30 d 六项 + 回滚演练；BSM2/BOD5/24 h FAIL）。**边界**：不是模型训练；`experiment_history` 只计数不重放；24 h soak、BSM2 全厂 9 模块、BOD5 实验室校验、物理 PLC 现场验收、标准认证仍缺。
 
+### v0.2.4 验收责任边界拆分 ✅ 已完成（2026-12-26）
+
+> 交付：`docs/ACCEPTANCE-RESPONSIBILITY.md`、`docs/V2-v0.2.4.md`、`docs/cutover/quality-gate-v0.2.4.txt`、`docs/cutover/auto-gate-v0.2.4.json`。Gate 每项标注 `owner`，BOD5 拆成 **开发者模型证据 `bod5_model_evidence`（PASS）** 与 **使用方实验室门 `bod5_lab_validation`（PENDING_SITE_DATA）**；新增 `physical_field_commissioning`、`standards_certification` 均为 `PENDING_SITE_DATA`；summary 分开 `software_capability_ready` 与 `site_acceptance_ready`。当前开发者 3/5 PASS（BOD5 模型证据、30 d 六项、回滚演练），**开发者只剩 `bsm2_full_plant` 与 `soak_24h`**；使用方/第三方 0/3 等待现场数据/硬件/认证，非开发者交付。生产 Cutover 仍 NO-GO（全部门 PASS 才 GO）。226 tests。
+
 ### v0.3.0 24 h 无人值守 soak 与 Cutover 复评（原 0.0.50）⏳ 30 d 六项/回滚演练已过，24 h + BSM2/BOD5 待完成
 
 **目标**：把“全程自动化”跑成硬证据。
@@ -226,9 +230,10 @@
 | v0.2.1 | 边界补齐（manual_confirm 确认 API、历史知识归集、独立心跳 dead-man）+ v0.3.0 soak/自动 Cutover Gate 工具 | v0.2.0 | 已完成（2026-12-26；50 s smoke 全故障通过，24 h 属 v0.3.0） |
 | v0.2.2 | 边界收口 II（真实 dead-man 超时、Modbus TCP loopback 现场写、回滚演练、30 d 全厂六项） | v0.2.1 | 已完成（2026-12-26；自动 Gate 2/5 PASS，仍 NO-GO） |
 | v0.2.3 | 历史知识进入自动实验回归（历史控制安全校验+全厂重算变体+history_context/UI） | v0.2.2 | 已完成（2026-12-26；226 tests；Gate 仍 NO-GO 2/5） |
+| v0.2.4 | 验收责任边界拆分（owner=developer/site_owner；BOD5 模型证据/现场实验室拆分；software_capability_ready 单列） | v0.2.3 | 已完成（2026-12-26；developer 3/5，剩 BSM2 全厂+24 h soak） |
 | v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑 24 h（smoke 通过；`soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3 已完成；剩 v0.3.0 真 24 h soak + BSM2 全厂/BOD5 实验室证据 + Cutover 复评。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4 已完成；v0.3.0 开发者侧仅剩真 24 h soak + BSM2 全厂（公开基准）；同厂 BOD5/物理 PLC/正式认证属使用方/第三方现场门。
 
 ## 7. 最终完成定义（Definition of Done）
 
