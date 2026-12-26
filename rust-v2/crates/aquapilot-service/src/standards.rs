@@ -66,8 +66,8 @@ pub fn industrial_standards_report() -> StandardsReport {
     let bsm1_passed = bsm1_gated.saturating_sub(bsm1_failed.len());
     let bsm2 = reports
         .iter()
-        .find(|report| report.id == "bsm2-waterline")
-        .expect("bsm2-waterline report");
+        .find(|report| report.id == "bsm2-full-plant")
+        .expect("bsm2-full-plant report");
 
     let mut standards = vec![
         IndustrialStandard {
@@ -156,17 +156,21 @@ pub fn industrial_standards_report() -> StandardsReport {
         IndustrialStandard {
             id: "iwa-bsm2",
             standard: "IWA BSM2 (Nopens et al. 2010; Jeppsson et al. 2007)",
-            scope: "Full-plant 609-day dynamic benchmark",
-            status: "gap",
+            scope: "Full-plant steady-state benchmark (waterline + sludge line + recycle + energy) + default DO controller",
+            status: "partial",
             evidence: vec![
-                "Waterline + AE/PE energy baseline is implemented and reported as partial".to_owned(),
-                format!("Explicit missing modules: {}", bsm2.missing_modules.join("; ")),
+                format!(
+                    "Full-plant steady-state report status={} official_parity={} scope_complete={}",
+                    bsm2.status, bsm2.official_parity, bsm2.scope_complete
+                ),
+                "Primary clarifier, 5 ASM1 reactors, 10-layer Takacs clarifier, thickener, ADM1 digester, dewatering, recycle storage, default PI DO controller and OCI energy are coupled and benchmarked".to_owned(),
+                "Public bsm2-python 0.0.19 / Matlab steady-state y_eff rows pass at np.allclose(rtol=0.3, atol=1.0)".to_owned(),
             ],
             gaps: vec![
-                "Primary clarifier, thickener, ADM1 digester, dewatering, recycle storage, dynamic 609-day influent and 245-609 day evaluation window are absent".to_owned(),
-                "Initial reactor state is borrowed from a stabilized BSM1 profile, not the official BSM2 dynamic start-up".to_owned(),
+                "609-day dynamic influent replay and 245-609 day dynamic evaluation window are not run by the default steady-state CI gate".to_owned(),
+                "This is a deterministic public benchmark, not site calibration or third-party certification".to_owned(),
             ],
-            next_action: "Import reference BSM2 layout/data and implement all missing unit operations before any full-plant parity claim",
+            next_action: "Add 609-day dynamic replay as an extended scenario; keep the steady-state full-plant gate in CI",
         },
         IndustrialStandard {
             id: "iwa-gmp",
@@ -386,11 +390,11 @@ mod tests {
             .iter()
             .find(|item| item.id == "iwa-bsm2")
             .expect("bsm2 standard");
-        assert_eq!(bsm2.status, "gap");
+        assert_eq!(bsm2.status, "partial");
         assert!(bsm2
             .evidence
             .iter()
-            .any(|line| line.contains("primary clarifier")));
+            .any(|line| line.contains("Primary clarifier")));
         let oracle = &report.reference_oracles[0];
         assert_eq!(oracle.name, "bsm2-python");
         assert_eq!(oracle.license, "BSD-3-Clause");

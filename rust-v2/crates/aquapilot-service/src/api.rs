@@ -4488,7 +4488,7 @@ mod tests {
         assert_eq!(benchmarks.status(), StatusCode::OK);
         let benchmarks = body_json(benchmarks).await;
         let reports = benchmarks["benchmarks"].as_array().expect("reports");
-        assert_eq!(reports.len(), 4);
+        assert_eq!(reports.len(), 5);
         let bsm2_units = reports
             .iter()
             .find(|report| report["id"] == "bsm2-units")

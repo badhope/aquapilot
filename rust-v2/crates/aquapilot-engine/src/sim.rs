@@ -108,6 +108,9 @@ pub struct EffluentSnapshot {
     #[serde(rename = "do")]
     pub dissolved_oxygen: f64,
     pub alkalinity: f64,
+    /// Explicit ASM1 state in canonical order:
+    /// `[S_I, S_S, X_I, X_S, X_BH, X_BA, X_P, S_O, S_NO, S_NH, S_ND, X_ND, S_ALK]`.
+    pub composition: [f64; 13],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -115,6 +118,16 @@ pub struct WasteSnapshot {
     pub flow_m3_h: f64,
     pub cod: f64,
     pub ss: f64,
+    /// Explicit ASM1 state in canonical order:
+    /// `[S_I, S_S, X_I, X_S, X_BH, X_BA, X_P, S_O, S_NO, S_NH, S_ND, X_ND, S_ALK]`.
+    pub composition: [f64; 13],
+}
+
+fn asm1_composition(state: &aquapilot_model::Asm1State) -> [f64; 13] {
+    [
+        state.si, state.ss, state.xi, state.xs, state.xbh, state.xba, state.xp, state.so,
+        state.sno, state.snh, state.snd, state.xnd, state.salk,
+    ]
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -266,6 +279,25 @@ impl Simulator {
 
     pub fn time_min(&self) -> f64 {
         self.time_min
+    }
+
+    /// Dissolved oxygen in one compiled reactor, in the same order as the
+    /// topology's reactor units. Used by plant-level controllers that span
+    /// multiple reactors (for example the BSM2 KLa3 = KLa4, KLa5 = 0.5*KLa4
+    /// default aeration scheme).
+    pub fn reactor_so(&self, index: usize) -> Option<f64> {
+        self.state.get(index).map(|state| state.so)
+    }
+
+    /// Override one reactor's fixed KLa for subsequent steps (1/h). This is
+    /// ignored when that reactor has its own local DO controller.
+    pub fn set_reactor_kla_h(&mut self, index: usize, kla_h: f64) {
+        if let Some(reactor) = self.plant.reactors.get_mut(index) {
+            reactor.kla_h = kla_h.max(0.0);
+            reactor.do_setpoint = 0.0;
+            self.controllers[index] = None;
+            self.last_kla[index] = kla_h.max(0.0);
+        }
     }
 
     pub fn step(&mut self) -> Result<(), EngineError> {
@@ -505,6 +537,7 @@ impl Simulator {
                 flow_m3_h: self.plant.was_flow_m3_h,
                 cod: state.total_cod(),
                 ss: state.suspended_solids(),
+                composition: asm1_composition(&state),
             })
         } else {
             None
@@ -528,6 +561,7 @@ impl Simulator {
                 bod5_mg_l: effluent.bod5_mg_l(self.params.f_p),
                 dissolved_oxygen: effluent.so,
                 alkalinity: effluent.salk,
+                composition: asm1_composition(&effluent),
             },
             waste,
             mass_balance: MassBalance {

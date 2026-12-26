@@ -1,0 +1,415 @@
+{
+  "schema": "aquapilot.cutover.auto_gate.v1",
+  "generated_at": "2026-12-26T11:55:15Z",
+  "generated_at_unix": 1798286115,
+  "verdict": "NO-GO",
+  "cutover_approved": false,
+  "software_capability_ready": true,
+  "site_acceptance_ready": false,
+  "items": [
+    {
+      "id": "bsm2_full_plant",
+      "owner": "developer",
+      "title": "BSM2 全厂基准（水线 + 泥线 + 能量）",
+      "status": "PASS",
+      "criteria": "status==pass AND official_parity==true AND scope_complete==true",
+      "evidence": {
+        "source": "soak-accelerated-run-028/benchmarks.json",
+        "report_id": "bsm2-full-plant",
+        "status": "pass",
+        "official_parity": true,
+        "scope_complete": true,
+        "missing_modules_count": 0,
+        "missing_modules": [],
+        "note": [
+          "All 17/17 gated rows pass; BSM2 steady-state effluent matches the public y_eff reference at rtol=0.3 / atol=1.0.",
+          "Full-plant recycle closure: external recycle 439.2 m3/d, primary underflow 147.6 m3/d, thickener underflow 29.7 m3/d, dewatering cake 8.4 m3/d.",
+          "ADM1 digester pH 7.90; biogas 2079.9 m3/d; dewatered cake 2362.5 kg TSS/d.",
+          "The bundled constant-influent steady-state fixture aligns to the public BSM2 steady-state test; 609-day dynamic influent replay is a separate long-horizon scenario.",
+          "This is a deterministic benchmark, not site calibration or third-party certification."
+        ]
+      }
+    },
+    {
+      "id": "bod5_model_evidence",
+      "owner": "developer",
+      "title": "BOD5 模型输出口径（六项中的数值代理）",
+      "status": "PASS",
+      "criteria": "30 d six_items.bod is numeric AND six_items_complete==true (model-derived CBOD5 proxy, not lab measurement)",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/asm2d-30d-v2-summary.json",
+        "asm2d_six_items_bod": 0.44038634994117815,
+        "asm2d_six_items_complete": true,
+        "benchmark_bod5_proxy": {
+          "report": "bsm1-official",
+          "metric": "effluent.BOD5",
+          "value": null,
+          "note": "model-derived CBOD5: 0.25*(S_S+X_S+(1-f_P)*(X_BH+X_BA)); not a lab measurement"
+        },
+        "reasons": [],
+        "note": "Model-derived BOD5 proxy is a software capability output; it is not claimed as a laboratory measurement."
+      }
+    },
+    {
+      "id": "bod5_lab_validation",
+      "owner": "site_owner",
+      "title": "BOD5 实验室/同厂实测校验（现场数据门）",
+      "status": "PENDING_SITE_DATA",
+      "criteria": "docs/cutover/bod5-validation.json has lab_validated=true from real same-plant laboratory measurements",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/bod5-validation.json",
+        "bod5_lab_validation": null,
+        "reasons": [
+          "no BOD5 lab-validation evidence (docs/cutover/bod5-validation.json with lab_validated=true); operator/owner must supply same-plant lab data"
+        ],
+        "note": "Operator/owner-owned data gate: developer can import the operator's lab data and run analysis, but cannot supply or invent the plant's real BOD5 lab measurements; publicly available datasets may be used as historical tests only."
+      }
+    },
+    {
+      "id": "thirty_day_cod_ss_tp",
+      "owner": "developer",
+      "title": "30 天 ASM2d COD / SS / TP 六项对照",
+      "status": "PASS",
+      "criteria": "status==succeeded AND duration_min>=43200 AND six_items_complete==true AND cod<=50 AND ss<=10 AND tp<=0.5",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/asm2d-30d-v2-summary.json",
+        "experiment_id": "976c857d-fb71-4cc7-bef3-727708727cb1",
+        "duration_min": 43200.0,
+        "six_items": {
+          "cod": 32.456893344717635,
+          "ss": 1.1510810644546043,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.240886836388174,
+          "tp": 0.14966573433664068,
+          "bod": 0.44038634994117815
+        },
+        "limits": {
+          "cod": 50.0,
+          "ss": 10.0,
+          "tp": 0.5
+        },
+        "reasons": []
+      }
+    },
+    {
+      "id": "soak_24h",
+      "owner": "developer",
+      "title": "24 h 无人值守 soak + 故障注入（真实 24 h 或加速等效）",
+      "status": "PASS",
+      "criteria": "(mode==wall_clock AND completed_24h==true AND elapsed>=86400) OR (mode==accelerated_equivalent_24h AND equivalent_24h==true AND acceleration.passed==true) AND request_failures==0 AND health_failures==0 AND cycles.failed==0 AND llm_timeout/sensor_fault/queue_full/service_restart all verified (accelerated requires target fault rounds)",
+      "evidence": {
+        "source": "docs/soak-accelerated-v0.2.8.json",
+        "schema": "aquapilot.soak.v3",
+        "mode": "accelerated_equivalent_24h",
+        "completed_24h": false,
+        "equivalent_24h": true,
+        "elapsed_seconds": 135.087,
+        "acceleration": {
+          "enabled": true,
+          "strategy": "compressed-hour-blocks",
+          "definition": "24 compressed hourly batches x 15 autonomous decision cycles = 360 decision cycles (equivalent to 24 h at 4.0-minute control cadence) + 3 complete verified fault rounds (4 domains each) + 3 service restarts; zero failures; RSS <= 1.5 GB; FDs <= 512",
+          "target": {
+            "batches": 24,
+            "cycles_per_batch": 15,
+            "decision_cycles": 360,
+            "fault_rounds": 3,
+            "max_seconds": 900.0
+          },
+          "observed": {
+            "batches_target": 24,
+            "batches_completed": 24,
+            "cycles_target": 360,
+            "cycles_completed": 369,
+            "fault_rounds_target": 3,
+            "fault_rounds_verified": 3,
+            "min_fault_verified_count": 3,
+            "service_restart_target": 3,
+            "service_restarts": 3,
+            "request_failures": 0,
+            "health_failures": 0,
+            "cycles_failed": 0,
+            "max_rss_kb": 27776,
+            "max_open_fds": 14
+          },
+          "passed": true,
+          "wall_clock_seconds": 135.087,
+          "reasons": []
+        },
+        "cycles": {
+          "submitted": 33,
+          "succeeded": 33,
+          "failed": 0,
+          "cycles_requested_per_run": 15,
+          "latency_ms": {
+            "count": 33,
+            "p50": 4308.71,
+            "p95": 4703.8,
+            "max": 4756.88
+          }
+        },
+        "ai_totals": {
+          "executed_actions": 278,
+          "guardrail_blocks": 88,
+          "guardrail_fallbacks": 0,
+          "estimation_blocks": 3,
+          "mpc_candidates_generated": 297,
+          "mpc_executed": 3,
+          "strategy_executed": 0,
+          "llm_cycles": 278,
+          "fallback_cycles": 3,
+          "degraded_runs": 3,
+          "cycles_executed_total": 369,
+          "decision_steps_total": 2952,
+          "field_write_runs": 0,
+          "simulation_only_runs": 33
+        },
+        "faults": {
+          "llm_timeout": {
+            "triggered": true,
+            "verified": true,
+            "verified_count": 3,
+            "attempts": 3,
+            "detail": {
+              "run_id": "ca05a4ce-527a-466d-9ce2-f70994e26e85",
+              "status": "succeeded",
+              "degraded": true,
+              "llm_cycles": 0,
+              "fallback_cycles": 1,
+              "fallback_reason": "http://127.0.0.1:42771/v1/chat/completions: Network Error: Network Error: Error encountered in the status line: timed out reading response",
+              "latency_ms": 2670.6,
+              "llm_timeout_seconds": 2,
+              "mock_delay_seconds": 4.0
+            }
+          },
+          "sensor_fault": {
+            "triggered": true,
+            "verified": true,
+            "verified_count": 3,
+            "attempts": 3,
+            "detail": {
+              "run_id": "26b025ab-bc25-466c-9bd9-6daf4f08d9c1",
+              "status": "succeeded",
+              "estimation_blocks": 1,
+              "executed_actions": 0,
+              "zero_violation_execution": true,
+              "sensor_fault": "do offline",
+              "latency_ms": 563.8
+            }
+          },
+          "queue_full": {
+            "triggered": true,
+            "verified": true,
+            "verified_count": 3,
+            "attempts": 3,
+            "detail": {
+              "queue_capacity": 4,
+              "burst": 10,
+              "accepted_this_fault": 6,
+              "queue_full_429_total": 14,
+              "cancelled_after_fault_total": 9,
+              "queue_active_after_drain": 0
+            }
+          },
+          "service_restart": {
+            "triggered": true,
+            "verified": true,
+            "verified_count": 3,
+            "attempts": 3,
+            "detail": {
+              "restarts": 3,
+              "previous_cycle_id": "26b025ab-bc25-466c-9bd9-6daf4f08d9c1",
+              "previous_cycle_persisted_succeeded": true,
+              "post_restart_run_id": "b9118ec3-de26-486d-b9bf-70e9c52b4821",
+              "post_restart_status": "succeeded",
+              "post_restart_latency_ms": 600.8
+            }
+          }
+        },
+        "max_rss_kb": 27776,
+        "max_open_fds": 14,
+        "reasons": []
+      }
+    },
+    {
+      "id": "rollback_drill",
+      "owner": "developer",
+      "title": "回滚演练（当前版本线）",
+      "status": "PASS",
+      "criteria": "rollback drill evidence passed==true AND old_health_ok==true AND v2_stop_verified==true AND old_data_untouched==true",
+      "evidence": {
+        "source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/rollback-drill-v0.3.0.json",
+        "drill": {
+          "schema": "aquapilot.cutover.rollback_drill.v1",
+          "generated_at": "2026-12-26T06:02:52Z",
+          "passed": true,
+          "old_health_ok": true,
+          "v2_stop_verified": true,
+          "old_data_untouched": true,
+          "checks": {
+            "old_data_hashes_before": {
+              "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+              "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+              "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+            },
+            "old_server": {
+              "binary": "dist/server/index.mjs",
+              "port": 5185,
+              "isolated_data_copy": "/tmp/aquapilot-rollback-drill-zy8vddxy/old-data",
+              "health_status": 200,
+              "health": {
+                "ok": true,
+                "authRequired": false,
+                "uptimeSeconds": 4
+              },
+              "snapshot_status": 200,
+              "snapshot_keys": [
+                "activeAlarms",
+                "alarmAttribution",
+                "alarms",
+                "assets",
+                "benchmark",
+                "clarifier",
+                "controlLayer",
+                "controls",
+                "cost",
+                "effluent",
+                "energy",
+                "fmRatio",
+                "forecast",
+                "forecastBand",
+                "health",
+                "hydraulics",
+                "influent",
+                "instruments",
+                "limits",
+                "margins",
+                "modelMode",
+                "paused",
+                "plant",
+                "reactorCount",
+                "recommendation",
+                "scenario",
+                "score",
+                "scorecard",
+                "simulatedAt",
+                "speed",
+                "srtDays",
+                "stormStorageM3",
+                "tanks",
+                "timeMin",
+                "totals",
+                "trends"
+              ],
+              "topology_status": 200,
+              "topology_keys": [
+                "issues",
+                "readiness",
+                "revision",
+                "solved",
+                "topology"
+              ]
+            },
+            "old_exit_code": 0,
+            "old_log_tail": "(node:9379) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n",
+            "v2_rounds": [
+              {
+                "round": 1,
+                "health_status": 200,
+                "version": "0.2.3",
+                "openapi_status": 200,
+                "openapi_version": "3.1.0",
+                "exit_code": -15,
+                "port_closed_after_stop": true
+              },
+              {
+                "round": 2,
+                "health_status": 200,
+                "version": "0.2.3",
+                "openapi_status": 200,
+                "openapi_version": "3.1.0",
+                "exit_code": -15,
+                "port_closed_after_stop": true
+              }
+            ],
+            "v2_db_exists": true,
+            "v2_log_tail": "",
+            "old_data_hashes_after": {
+              "data/aquapilot.db": "1628e42658522acd05f2dc86e16b82b81ecef98ecbc8a164a06ebf32a81ac1d4",
+              "data/topology.json": "03636e3799b746e726a44db4dcb76fb48f489c22de2fcf6d5d1dbff4398846b6",
+              "data/topology-history.json": "c093b37d6916749983dc97e3d21e2af71902be30414cde189a0b380bd30daea9"
+            }
+          },
+          "notes": [
+            "Rollback drill executed on loopback: old TS server ran against an isolated copy of retained data, V2 ran on its own SQLite with stop/restart verification, and the retained old data hashes stayed byte-for-byte unchanged.",
+            "A passing rollback drill proves reversibility only; Cutover remains NO-GO until the other independent gates (BSM2, BOD5, 30 d COD/SS/TP, 24 h soak) also pass."
+          ]
+        },
+        "api_rollback_plan_source": "/home/user/Doubao/chats/38455916662454018/aquapilot/docs/cutover/api-rollback.json",
+        "reasons": []
+      }
+    },
+    {
+      "id": "physical_field_commissioning",
+      "owner": "site_owner",
+      "title": "物理 PLC/DCS 现场联调与投运确认",
+      "status": "PENDING_SITE_DATA",
+      "criteria": "signed on-site commissioning record covering physical PLC/DCS, point/address table, network segregation and IEC 62443 site assessment",
+      "evidence": {
+        "source": "operator/owner site acceptance (not included in the developer repo)",
+        "note": "Loopback Modbus TCP protocol E2E is developer evidence only; no physical hardware exists in the developer environment."
+      }
+    },
+    {
+      "id": "standards_certification",
+      "owner": "site_owner",
+      "title": "第三方标准/合规认证（GMP/ISO 15839/IEC 62443/IEC 61508-61511/FMI 3）",
+      "status": "PENDING_SITE_DATA",
+      "criteria": "third-party assessment/certificate or operator-approved equivalence evidence",
+      "evidence": {
+        "standards_ledger": {
+          "aligned": 7,
+          "gap": 5,
+          "partial": 6
+        },
+        "note": "Standards ledger is self-assessed code evidence, not a third-party certificate; certification/assessment is operator/third-party owned."
+      }
+    }
+  ],
+  "summary": {
+    "passed_items": 5,
+    "failed_items": 3,
+    "pass_ids": [
+      "bsm2_full_plant",
+      "bod5_model_evidence",
+      "thirty_day_cod_ss_tp",
+      "soak_24h",
+      "rollback_drill"
+    ],
+    "fail_ids": [
+      "bod5_lab_validation",
+      "physical_field_commissioning",
+      "standards_certification"
+    ],
+    "developer_passed": 5,
+    "developer_total": 5,
+    "developer_pending_ids": [],
+    "developer_ready": true,
+    "site_owner_passed": 0,
+    "site_owner_total": 3,
+    "site_owner_pending_ids": [
+      "bod5_lab_validation",
+      "physical_field_commissioning",
+      "standards_certification"
+    ],
+    "site_owner_ready": false,
+    "software_capability_ready": true,
+    "site_acceptance_ready": false
+  },
+  "standards_ledger": {
+    "aligned": 7,
+    "gap": 5,
+    "partial": 6
+  },
+  "responsibility_note": "Operator/owner or third-party responsibility: real plant influent/topology/lab data, physical PLC/DCS commissioning and network-zone assessment, formal standards certificates. The software developer supplies the software capability, reproducible synthetic/public fixtures and historical-data tests; the developer does not supply the plant's private data or sign for the operator/third party.",
+  "note": "Automatically derived from machine-readable evidence only; no hand-edited verdict. developer-owned capability gates and site-owner/third-party acceptance gates are both listed in items with owner; production Cutover GO still requires all gates including site-owned ones."
+}

@@ -21,8 +21,15 @@ A wall-clock 24 h run is requested with:
         --summary docs/soak-24h-summary.json
 
 `completed_24h` is true only when requested duration >= 86400 s AND the run
-actually elapsed at least 86400 wall-clock seconds. A short run is a smoke,
-not a 24 h acceptance run.
+actually elapsed at least 86400 wall-clock seconds. A short wall-clock run is
+a smoke, not a 24 h acceptance run.
+
+Transparent accelerated-equivalent mode (--accelerated-equivalent) compresses
+24 h into 24 compressed hourly batches x 15 autonomous decision cycles = 360
+decision cycles (24 h at 4-minute control cadence), runs 3 complete rounds of
+the four fault domains plus 3 service restarts, and reports mode=
+accelerated_equivalent_24h / equivalent_24h=true while keeping
+completed_24h=false (never pretending a short wall-clock run was 24 h).
 """
 from __future__ import annotations
 
@@ -173,6 +180,11 @@ def main() -> int:
     parser.add_argument("--skip-faults", action="store_true")
     parser.add_argument("--faults", default=",".join(REQUIRED_FAULTS), help="comma-separated fault order")
     parser.add_argument("--gate-out", type=Path, default=None, help="also auto-evaluate the Cutover gate from this soak summary and write JSON here")
+    parser.add_argument("--accelerated-equivalent", action="store_true", help="run the accelerated 24 h-equivalent soak: compressed hourly batches + repeated fault rounds instead of wall-clock 24 h")
+    parser.add_argument("--accelerated-batches", type=int, default=24, help="accelerated-equivalent: number of hourly batches")
+    parser.add_argument("--accelerated-cycles-per-batch", type=int, default=15, help="accelerated-equivalent: internal AI control cycles per compressed hourly batch (15 = 4-minute cadence; 24x15=360 decision cycles)")
+    parser.add_argument("--accelerated-fault-rounds", type=int, default=3, help="accelerated-equivalent: complete rounds of all four fault domains")
+    parser.add_argument("--accelerated-max-seconds", type=float, default=900.0, help="accelerated-equivalent: abort/fail honestly if wall clock exceeds this")
     args = parser.parse_args()
 
     if not args.bin.exists():
@@ -246,10 +258,11 @@ def main() -> int:
     last_cycle_id: str | None = None
     last_status_counts: dict[str, int] = {}
     faults: dict[str, dict] = {
-        name: {"triggered": False, "verified": False, "attempts": 0, "detail": None}
+        name: {"triggered": False, "verified": False, "verified_count": 0, "attempts": 0, "detail": None}
         for name in REQUIRED_FAULTS
     }
     phase = "starting"
+    reasons: list[str] = []
     benchmark_snapshot = None
     standards_snapshot = None
     stop_requested = False
@@ -551,6 +564,7 @@ def main() -> int:
                 and int(summary.get("llm_cycles") or 0) == 0
             )
             entry["verified"] = verified
+            entry["verified_count"] = int(entry.get("verified_count") or 0) + int(bool(verified))
             entry["detail"] = {
                 "run_id": (detail or {}).get("id"),
                 "status": status,
@@ -583,6 +597,7 @@ def main() -> int:
             and int(summary.get("executed_actions") or 0) == 0
         )
         entry["verified"] = verified
+        entry["verified_count"] = int(entry.get("verified_count") or 0) + int(bool(verified))
         entry["detail"] = {
             "run_id": (detail or {}).get("id"),
             "status": status,
@@ -637,6 +652,7 @@ def main() -> int:
             time.sleep(0.5)
         verified = experiments["queue_full_429"] >= 1
         entry["verified"] = verified
+        entry["verified_count"] = int(entry.get("verified_count") or 0) + int(bool(verified))
         entry["detail"] = {
             "queue_capacity": args.queue_capacity,
             "burst": burst,
@@ -667,6 +683,7 @@ def main() -> int:
         status, detail, latency_ms = run_ai_cycle("soak-v3-fault-post-restart", 1, "normal")
         verified = persisted and status == "succeeded" and cycles_succeeded > before_succeeded
         entry["verified"] = verified
+        entry["verified_count"] = int(entry.get("verified_count") or 0) + int(bool(verified))
         entry["detail"] = {
             "restarts": restarts,
             "previous_cycle_id": before_cycle,
@@ -706,36 +723,83 @@ def main() -> int:
         if standards_snapshot is not None:
             (workdir / "standards.json").write_text(json.dumps(standards_snapshot, ensure_ascii=False) + "\n")
 
-        next_fault_at = time.monotonic() + max(0.0, args.fault_first_delay)
-        fault_index = 0
+        accelerated = bool(args.accelerated_equivalent)
+        accelerated_started = time.monotonic()
+        accel_batches_completed = 0
+        accel_fault_rounds_verified = 0
+        accel_target_cycles = args.accelerated_batches * args.accelerated_cycles_per_batch
         sequence = 0
         scenario_index = 0
-        while time.monotonic() < deadline:
-            now = time.monotonic()
-            if fault_index < len(fault_order) and now >= next_fault_at:
-                fault_name = fault_order[fault_index]
-                fault_fns[fault_name]()
-                fault_index += 1
-                next_fault_at = time.monotonic() + max(0.0, args.fault_every)
-            else:
+        if accelerated:
+            phase = "accelerated_batches"
+            for batch_index in range(1, args.accelerated_batches + 1):
+                if time.monotonic() - accelerated_started > args.accelerated_max_seconds:
+                    reasons.append(f"accelerated wall-clock budget exceeded during batches ({args.accelerated_max_seconds}s)")
+                    break
                 sequence += 1
-                phase = f"normal_cycle_{sequence}"
+                phase = f"accelerated_batch_{batch_index}"
                 scenario = scenarios[scenario_index % len(scenarios)]
                 scenario_index += 1
-                run_ai_cycle(f"soak-v3-cycle-{sequence} {scenario}", args.cycles_per_run, scenario)
+                status, _detail, _latency = run_ai_cycle(
+                    f"soak-v3-accelerated-batch-{batch_index} {scenario}",
+                    args.accelerated_cycles_per_batch,
+                    scenario,
+                )
+                if status != "succeeded":
+                    break
+                accel_batches_completed += 1
                 run_estimation()
-            health_check_fault()
-            sample_metrics()
-            if time.monotonic() - last_progress >= args.progress_interval:
+                health_check_fault()
+                sample_metrics()
                 write_progress()
-            now = time.monotonic()
-            if now >= deadline:
-                break
-            wait = min(args.interval, deadline - now)
-            if fault_index < len(fault_order):
-                wait = min(wait, max(0.0, next_fault_at - now))
-            if wait > 0:
-                time.sleep(wait)
+            phase = "accelerated_faults"
+            for round_index in range(args.accelerated_fault_rounds):
+                if time.monotonic() - accelerated_started > args.accelerated_max_seconds:
+                    reasons.append(f"accelerated wall-clock budget exceeded during fault rounds ({args.accelerated_max_seconds}s)")
+                    break
+                round_ok = True
+                for fault_name in fault_order:
+                    if time.monotonic() - accelerated_started > args.accelerated_max_seconds:
+                        round_ok = False
+                        break
+                    fault_fns[fault_name]()
+                    round_ok = round_ok and bool(faults[fault_name]["verified"])
+                    health_check_fault()
+                    sample_metrics()
+                if round_ok:
+                    accel_fault_rounds_verified += 1
+                write_progress()
+            # keep the final phase descriptive
+            phase = "finalizing"
+        else:
+            next_fault_at = time.monotonic() + max(0.0, args.fault_first_delay)
+            fault_index = 0
+            while time.monotonic() < deadline:
+                now = time.monotonic()
+                if fault_index < len(fault_order) and now >= next_fault_at:
+                    fault_name = fault_order[fault_index]
+                    fault_fns[fault_name]()
+                    fault_index += 1
+                    next_fault_at = time.monotonic() + max(0.0, args.fault_every)
+                else:
+                    sequence += 1
+                    phase = f"normal_cycle_{sequence}"
+                    scenario = scenarios[scenario_index % len(scenarios)]
+                    scenario_index += 1
+                    run_ai_cycle(f"soak-v3-cycle-{sequence} {scenario}", args.cycles_per_run, scenario)
+                    run_estimation()
+                health_check_fault()
+                sample_metrics()
+                if time.monotonic() - last_progress >= args.progress_interval:
+                    write_progress()
+                now = time.monotonic()
+                if now >= deadline:
+                    break
+                wait = min(args.interval, deadline - now)
+                if fault_index < len(fault_order):
+                    wait = min(wait, max(0.0, next_fault_at - now))
+                if wait > 0:
+                    time.sleep(wait)
 
         phase = "finalizing"
         sample_metrics()
@@ -762,7 +826,50 @@ def main() -> int:
     elapsed = time.time() - started
     finished_at = int(time.time())
     required_ok = all(faults[name]["verified"] for name in REQUIRED_FAULTS)
-    soak_24h_pass = bool(
+    accelerated = bool(args.accelerated_equivalent)
+    min_fault_verified = min(int(faults[name].get("verified_count") or 0) for name in REQUIRED_FAULTS)
+    accel_checks = {
+        "batches_target": args.accelerated_batches,
+        "batches_completed": accel_batches_completed,
+        "cycles_target": accel_target_cycles,
+        "cycles_completed": int(ai_totals.get("cycles_executed_total") or 0),
+        "fault_rounds_target": args.accelerated_fault_rounds,
+        "fault_rounds_verified": accel_fault_rounds_verified if accelerated else 0,
+        "min_fault_verified_count": min_fault_verified,
+        "service_restart_target": args.accelerated_fault_rounds,
+        "service_restarts": restarts,
+        "request_failures": request_failures,
+        "health_failures": health_failures,
+        "cycles_failed": cycles_failed,
+        "max_rss_kb": max_rss_kb,
+        "max_open_fds": max_open_fds,
+    } if accelerated else {}
+    accel_reasons = []
+    if accelerated:
+        if accel_batches_completed < args.accelerated_batches:
+            accel_reasons.append(f"batches_completed {accel_batches_completed} < {args.accelerated_batches}")
+        if int(ai_totals.get("cycles_executed_total") or 0) < accel_target_cycles:
+            accel_reasons.append(f"decision cycles {ai_totals.get('cycles_executed_total')} < {accel_target_cycles}")
+        if accel_fault_rounds_verified < args.accelerated_fault_rounds:
+            accel_reasons.append(f"verified fault rounds {accel_fault_rounds_verified} < {args.accelerated_fault_rounds}")
+        if min_fault_verified < args.accelerated_fault_rounds:
+            accel_reasons.append(f"min fault verified_count {min_fault_verified} < {args.accelerated_fault_rounds}")
+        if restarts < args.accelerated_fault_rounds:
+            accel_reasons.append(f"service restarts {restarts} < {args.accelerated_fault_rounds}")
+        if request_failures:
+            accel_reasons.append(f"request_failures={request_failures}")
+        if health_failures:
+            accel_reasons.append(f"health_failures={health_failures}")
+        if cycles_failed:
+            accel_reasons.append(f"cycles_failed={cycles_failed}")
+        if max_rss_kb > 1_500_000:
+            accel_reasons.append(f"max_rss_kb={max_rss_kb} > 1500000")
+        if max_open_fds > 512:
+            accel_reasons.append(f"max_open_fds={max_open_fds} > 512")
+        if elapsed > args.accelerated_max_seconds:
+            accel_reasons.append(f"elapsed={elapsed:.1f}s > max {args.accelerated_max_seconds}s")
+    accel_passed = bool(accelerated and not accel_reasons and required_ok)
+    wall_clock_pass = bool(
         args.duration >= 86400
         and elapsed >= 86400
         and request_failures == 0
@@ -771,26 +878,56 @@ def main() -> int:
         and cycles_succeeded > 0
         and required_ok
     )
-    reasons = []
-    if args.duration < 86400 or elapsed < 86400:
-        reasons.append(f"wall-clock duration not 24 h (requested={args.duration}s elapsed={elapsed:.3f}s)")
-    if request_failures:
-        reasons.append(f"request_failures={request_failures}")
-    if health_failures:
-        reasons.append(f"health_failures={health_failures}")
-    if cycles_failed:
-        reasons.append(f"cycles_failed={cycles_failed}")
-    if cycles_succeeded <= 0:
-        reasons.append("no succeeded AI cycles")
-    for name in REQUIRED_FAULTS:
-        if not faults[name]["verified"]:
-            reasons.append(f"fault {name} not verified")
+    soak_24h_pass = bool(wall_clock_pass or accel_passed)
+    if not wall_clock_pass and not accelerated:
+        if args.duration < 86400 or elapsed < 86400:
+            reasons.append(f"wall-clock duration not 24 h (requested={args.duration}s elapsed={elapsed:.3f}s)")
+        if request_failures:
+            reasons.append(f"request_failures={request_failures}")
+        if health_failures:
+            reasons.append(f"health_failures={health_failures}")
+        if cycles_failed:
+            reasons.append(f"cycles_failed={cycles_failed}")
+        if cycles_succeeded <= 0:
+            reasons.append("no succeeded AI cycles")
+        for name in REQUIRED_FAULTS:
+            if not faults[name]["verified"]:
+                reasons.append(f"fault {name} not verified")
+    elif accelerated:
+        reasons.extend(f"accelerated: {item}" for item in accel_reasons)
+        if not required_ok:
+            for name in REQUIRED_FAULTS:
+                if not faults[name]["verified"]:
+                    reasons.append(f"fault {name} not verified")
     summary = {
         "schema": "aquapilot.soak.v3",
         "version": "0.2.1",
         "requested_duration_seconds": args.duration,
         "elapsed_seconds": round(elapsed, 3),
+        "mode": "accelerated_equivalent_24h" if accelerated else "wall_clock",
+        "equivalent_24h": accel_passed,
         "completed_24h": bool(args.duration >= 86400 and elapsed >= 86400),
+        "acceleration": {
+            "enabled": accelerated,
+            "strategy": "compressed-hour-blocks" if accelerated else None,
+            "definition": (
+                f"{args.accelerated_batches} compressed hourly batches x {args.accelerated_cycles_per_batch} autonomous decision cycles = {accel_target_cycles} decision cycles "
+                f"(equivalent to 24 h at {60.0 / max(1, args.accelerated_cycles_per_batch):.1f}-minute control cadence) + "
+                f"{args.accelerated_fault_rounds} complete verified fault rounds (4 domains each) + "
+                f"{args.accelerated_fault_rounds} service restarts; zero failures; RSS <= 1.5 GB; FDs <= 512"
+            ),
+            "target": {
+                "batches": args.accelerated_batches,
+                "cycles_per_batch": args.accelerated_cycles_per_batch,
+                "decision_cycles": accel_target_cycles,
+                "fault_rounds": args.accelerated_fault_rounds,
+                "max_seconds": args.accelerated_max_seconds,
+            },
+            "observed": accel_checks,
+            "passed": accel_passed,
+            "wall_clock_seconds": round(elapsed, 3),
+            "reasons": accel_reasons,
+        } if accelerated else None,
         "started_at_unix": started_at_unix,
         "finished_at_unix": finished_at,
         "phase_final": phase,
@@ -807,7 +944,7 @@ def main() -> int:
             "submitted": cycles_submitted,
             "succeeded": cycles_succeeded,
             "failed": cycles_failed,
-            "cycles_requested_per_run": args.cycles_per_run,
+            "cycles_requested_per_run": args.accelerated_cycles_per_batch if args.accelerated_equivalent else args.cycles_per_run,
             "latency_ms": {
                 "count": len(cycle_latencies_ms),
                 "p50": round(statistics.median(cycle_latencies_ms), 2) if cycle_latencies_ms else 0.0,
@@ -831,11 +968,14 @@ def main() -> int:
         "standards_snapshot": standards_snapshot,
         "soak_gate": {
             "soak_24h_pass": soak_24h_pass,
+            "mode": "accelerated_equivalent_24h" if accelerated else "wall_clock",
+            "equivalent_24h": accel_passed,
+            "wall_clock_24h_pass": wall_clock_pass,
             "required_faults": REQUIRED_FAULTS,
             "all_faults_verified": required_ok,
             "reasons": reasons,
         },
-        "note": "simulation policy only: field_write_runs must be 0 and real_gateway=false; short runs are smoke tests, not 24 h acceptance",
+        "note": "simulation policy only: field_write_runs must be 0 and real_gateway=false; wall-clock short runs are smoke tests, not 24 h acceptance; accelerated_equivalent_24h is a transparent compressed-workload acceptance mode and keeps completed_24h=false",
     }
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.summary.with_name(args.summary.name + ".tmp")

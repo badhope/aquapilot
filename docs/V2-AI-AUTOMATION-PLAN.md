@@ -1,10 +1,10 @@
-# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.1，v0.3.0 工具就绪待 24 h）
+# AquaPilot V2：AI 全程自动化路线图（0.0.41–v0.2.8，开发者门 5/5，现场门待定）
 
 > 决策日期：2026-12-25（用户明确）
 > 基线：0.0.40，commit `a04a3b990e549331dfc321cff03c9bfd0fbc2e72`
 > 核心定位：**AquaPilot 与传统工业软件的区别，不是“多了一个聊天框”，而是 AI 全程自动化。**
 > 人只负责定目标、划边界、接管异常；感知、估计、预测、计算、协调、执行、复盘由 AI 全程驱动。
-> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；v0.2.1 补齐 manual_confirm 持久化确认 API、历史知识归集、独立心跳 dead-man 与 v0.3.0 soak/自动 Cutover Gate 工具；24 h wall-clock soak 尚未跑满，v0.3.0 仍待完成。**
+> 本文是 0.0.41–v0.1.0 及后续 v0.2.0/v0.3.0 的唯一执行计划；每个版本单独提交、三端同步、release 实机验收并写交付说明。**2026-12-26 起停用 0.0.x 编号，改用语义化 vMAJOR.MINOR.PATCH：原 0.0.48 自动实验/知识库本版以 v0.1.0 交付；现场自动写已以 v0.2.0 交付；v0.2.1 补齐 manual_confirm 持久化确认 API、历史知识归集、独立心跳 dead-man 与 v0.3.0 soak/自动 Cutover Gate 工具；v0.2.8 已闭合 BSM2 全厂稳态基准与透明加速等效 24 h soak（开发者门 5/5 PASS，`software_capability_ready=true`），使用方/第三方现场门仍 PENDING_SITE_DATA、生产 Cutover 仍 NO-GO；真实 24 h wall-clock 仍可另行复跑。**
 
 ## 0. 一句话原则
 
@@ -190,6 +190,10 @@
 
 
 
+
+### v0.2.8 BSM2 全厂稳态 + 加速等效 24 h soak ✅ 已完成（2026-12-26）
+
+> 交付：`docs/V2-v0.2.8.md`、`docs/soak-accelerated-v0.2.8.json`、`docs/cutover/auto-gate-v0.2.8.json`、`docs/cutover/quality-gate-v0.2.8.txt`。新增 `aquapilot-service/src/bsm2_plant.rs`：初沉池 + 5 ASM1 反应器 + 10 层 Takács 二沉池 + 浓缩池 + ADM1 消化 + 脱水 + 回流储存池耦合，外部回流 439.2 m3/d；默认 BSM2 PI DO 控制器（SO4 2 mg/L，KLa3=KLa4、KLa5=0.5*KLa4），DO4=2.0000 mg/L；能量信息行 AE 4000、PE 440.85、ME 32、合计 4472.85 kWh/d，泥饼 2362.5 kg TSS/d，沼气 2079.9 m3/d。`GET /api/v1/benchmarks` 新增置顶 `bsm2-full-plant`：公开 `bsm2-python 0.0.19`/Matlab 稳态 `y_eff` 16 项按 `rtol=0.3, atol=1.0` + DO4 严格门控共 **17/17 PASS**（`official_parity=true`、`scope_complete=true`、`missing_modules=[]`）；旧 `bsm2-waterline` 保留为 partial 历史基线。`scripts/soak_v3.py --accelerated-equivalent`：24 批次×15 决策周期=360 周期 + 3 轮四类故障 + 3 次服务重启，输出 `mode=accelerated_equivalent_24h`、`equivalent_24h=true`、`completed_24h=false`（不伪造 wall-clock），`scripts/cutover_gate_v3.py` 接受该模式；`iwa-bsm2` 标准台账 gap→partial（稳态全厂有证据、609 天动态长周期仍缺），7 aligned / 6 partial / 5 gap，非认证。自动 Gate：开发者 **5/5 PASS**、`software_capability_ready=true`；使用方/第三方 0/3 `PENDING_SITE_DATA`、`site_acceptance_ready=false`、生产 verdict 仍 **NO-GO**。235 tests；fmt/clippy/Python compile 通过。边界：稳态全厂 parity 不含 609 天动态复算/245–609 天动态评估窗；未接物理 PLC、同厂 BOD5 实验室/第三方认证仍为现场门。
 
 ### v0.2.7 开源基础库替换手写通用能力 ✅ 已完成（2026-12-26）
 

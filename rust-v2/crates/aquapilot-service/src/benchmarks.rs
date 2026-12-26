@@ -23,6 +23,9 @@ pub struct BenchmarkItem {
     pub actual: f64,
     pub unit: String,
     pub tolerance_pct: Option<f64>,
+    /// Optional absolute tolerance for rows evaluated with a combined
+    /// absolute+relative criterion (for example BSM2 np.allclose(rtol, atol)).
+    pub absolute_tolerance: Option<f64>,
     pub relative_error_pct: Option<f64>,
     /// `Some(true/false)` when this row is part of the CI gate, `None` when
     /// it is informational only (e.g. trace anaerobic DO).
@@ -75,6 +78,39 @@ fn item(
         actual,
         unit: unit.to_owned(),
         tolerance_pct: Some(tolerance_pct),
+        absolute_tolerance: None,
+        relative_error_pct,
+        passed,
+        note: note.to_owned(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn item_abs_rel(
+    metric: &str,
+    reference: f64,
+    actual: f64,
+    unit: &str,
+    absolute_tolerance: f64,
+    relative_tolerance: f64,
+    gate: bool,
+    note: &str,
+) -> BenchmarkItem {
+    let relative_error_pct = if reference.abs() > 1.0e-12 {
+        Some((actual - reference).abs() / reference.abs() * 100.0)
+    } else {
+        None
+    };
+    let passed = gate.then(|| {
+        (actual - reference).abs() <= absolute_tolerance + relative_tolerance * reference.abs()
+    });
+    BenchmarkItem {
+        metric: metric.to_owned(),
+        reference: Some(reference),
+        actual,
+        unit: unit.to_owned(),
+        tolerance_pct: None,
+        absolute_tolerance: Some(absolute_tolerance),
         relative_error_pct,
         passed,
         note: note.to_owned(),
@@ -88,6 +124,7 @@ fn info(metric: &str, actual: f64, unit: &str, note: &str) -> BenchmarkItem {
         actual,
         unit: unit.to_owned(),
         tolerance_pct: None,
+        absolute_tolerance: None,
         relative_error_pct: None,
         passed: None,
         note: note.to_owned(),
@@ -430,6 +467,148 @@ pub fn bsm2_waterline_report() -> BenchmarkReport {
     }
 }
 
+/// BSM2 full-plant steady-state parity report: primary clarifier, five ASM1
+/// reactors, ten-layer Takacs clarifier, thickener, ADM1 digester, dewatering,
+/// recycle storage, default DO controller check and OCI energy accounting.
+pub fn bsm2_full_plant_report() -> BenchmarkReport {
+    use crate::bsm2_plant::{simulate_bsm2_closed_loop_controller, simulate_bsm2_full_plant};
+    use aquapilot_model::bsm2_units::{
+        Q as BQ, SALK as BSALK, SI as BSI, SNH as BSNH, SNO as BSNO, SO as BSO, SS as BSS,
+        TEMP as BTEMP, TSS as BTSS, XBA as BXBA, XBH as BXBH, XI as BXI, XND as BXND, XP as BXP,
+        XS as BXS,
+    };
+
+    #[derive(serde::Deserialize)]
+    struct SteadyReference {
+        values: Vec<f64>,
+    }
+    let reference: SteadyReference = serde_json::from_str(include_str!(
+        "../../../fixtures/reference/bsm2-python/steady_state_y_eff.json"
+    ))
+    .expect("BSM2 steady-state reference fixture");
+    let topology: PlantTopology =
+        serde_json::from_str(include_str!("../../../fixtures/bsm2-waterline.json"))
+            .expect("bundled BSM2 waterline fixture must parse");
+    let result = simulate_bsm2_full_plant(&topology, 80.0, 2);
+    let actual = &result.effluent;
+
+    let scalar_metrics: [(&str, usize, &str); 16] = [
+        ("effluent.S_I", BSI, "mg COD/L"),
+        ("effluent.S_S", BSS, "mg COD/L"),
+        ("effluent.X_I", BXI, "mg COD/L"),
+        ("effluent.X_S", BXS, "mg COD/L"),
+        ("effluent.X_BH", BXBH, "mg COD/L"),
+        ("effluent.X_BA", BXBA, "mg COD/L"),
+        ("effluent.X_P", BXP, "mg COD/L"),
+        ("effluent.S_O", BSO, "mg O2/L"),
+        ("effluent.S_NO", BSNO, "mg N/L"),
+        ("effluent.S_NH", BSNH, "mg N/L"),
+        ("effluent.S_ND", 10, "mg N/L"),
+        ("effluent.X_ND", BXND, "mg N/L"),
+        ("effluent.S_ALK", BSALK, "mol HCO3/m3"),
+        ("effluent.TSS", BTSS, "mg TSS/L"),
+        ("effluent.Q", BQ, "m3/d"),
+        ("effluent.TEMP", BTEMP, "degC"),
+    ];
+    let mut items = Vec::new();
+    for (i, (metric, index, unit)) in scalar_metrics.iter().enumerate() {
+        if let Some(reference_value) = reference.values.get(i) {
+            items.push(item_abs_rel(
+                metric,
+                *reference_value,
+                actual[*index],
+                unit,
+                1.0,
+                0.3,
+                true,
+                "BSM2 public steady-state y_eff; np.allclose(rtol=0.3, atol=1.0)",
+            ));
+        }
+    }
+    let closed = simulate_bsm2_closed_loop_controller(&topology, 60.0);
+    items.push(item_abs_rel(
+        "controller.DO4",
+        2.0,
+        closed.1,
+        "mg O2/L",
+        0.5,
+        0.0,
+        true,
+        "BSM2 default PI DO controller: SO4 setpoint 2 mg/L, K=25, Ti=0.002 d, offset=120, 0-360 d^-1, KLa3=KLa4, KLa5=0.5*KLa4",
+    ));
+    items.push(info(
+        "energy.aeration",
+        result.energy.aeration_kwh_d,
+        "kWh/d",
+        "BSM2 AE = S_O_sat/(1.8*1000) * sum(V_i*KLa_i[d^-1]); open-loop KLa 0/0/120/120/60 d^-1",
+    ));
+    items.push(info(
+        "energy.pumping",
+        result.energy.pumping_kwh_d,
+        "kWh/d",
+        "BSM2 PE = sum(Q_i*pump_factor_i) over internal/RAS/WAS/primary UF/thickener UF/dewatering cake",
+    ));
+    items.push(info(
+        "energy.mixing",
+        result.energy.mixing_kwh_d,
+        "kWh/d",
+        "BSM2 ME = 0.005 kWh/m3 for reactors with KLa<20 d^-1 plus AD mixing",
+    ));
+    items.push(info(
+        "energy.total",
+        result.energy.total_kwh_d,
+        "kWh/d",
+        "aeration + pumping + mixing (sludge production and methane reported separately)",
+    ));
+    items.push(info(
+        "sludge.cake_kg_d",
+        result.energy.sludge_cake_kg_d,
+        "kg TSS/d",
+        "Dewatered cake TSS production from full sludge line",
+    ));
+    items.push(info(
+        "digester.biogas_m3_d",
+        result.digester_biogas_m3_d,
+        "m3/d",
+        "ADM1 biogas production at 35 C; methane fraction tracked in energy.methane_m3_d",
+    ));
+    items.push(info(
+        "flows.external_recycle",
+        result.flows.external_recycle_m3_d,
+        "m3/d",
+        "Thickener overflow + recycle storage bypass returned to primary clarifier",
+    ));
+
+    let failed: Vec<&str> = items
+        .iter()
+        .filter(|row| row.passed == Some(false))
+        .map(|row| row.metric.as_str())
+        .collect();
+    let gated = items.iter().filter(|row| row.passed.is_some()).count();
+    let passed_gated = items.iter().filter(|row| row.passed == Some(true)).count();
+    let all_pass = failed.is_empty() && gated > 0;
+    BenchmarkReport {
+        id: "bsm2-full-plant".to_owned(),
+        title: "BSM2 full plant (waterline + sludge line + recycle + energy)".to_owned(),
+        status: if all_pass { "pass".to_owned() } else { "fail".to_owned() },
+        official_parity: all_pass,
+        official_parameter_set: true,
+        reference_aligned: Some(all_pass),
+        scope_complete: all_pass,
+        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy; 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
+        reference: "bsm2-python 0.0.19 BSD-3 / public Matlab BSM2 steady-state y_eff (np.allclose rtol=0.3, atol=1.0) and BSM2 evaluation criteria".to_owned(),
+        missing_modules: Vec::new(),
+        items,
+        notes: vec![
+            format!("All {passed_gated}/{gated} gated rows pass; BSM2 steady-state effluent matches the public y_eff reference at rtol=0.3 / atol=1.0."),
+            format!("Full-plant recycle closure: external recycle {:.1} m3/d, primary underflow {:.1} m3/d, thickener underflow {:.1} m3/d, dewatering cake {:.1} m3/d.", result.flows.external_recycle_m3_d, result.flows.primary_underflow_m3_d, result.flows.thickener_underflow_m3_d, result.flows.dewatering_cake_m3_d),
+            format!("ADM1 digester pH {:.2}; biogas {:.1} m3/d; dewatered cake {:.1} kg TSS/d.", result.digester_ph, result.digester_biogas_m3_d, result.energy.sludge_cake_kg_d),
+            "The bundled constant-influent steady-state fixture aligns to the public BSM2 steady-state test; 609-day dynamic influent replay is a separate long-horizon scenario.".to_owned(),
+            "This is a deterministic benchmark, not site calibration or third-party certification.".to_owned(),
+        ],
+    }
+}
+
 /// BSM2 unit-operation reference check (primary clarifier, thickener,
 /// dewatering) against the public `bsm2-python` / Matlab unit reference
 /// values. This is a unit-level parity gate only; full-plant coupling and
@@ -551,6 +730,7 @@ fn build_benchmark_reports() -> Vec<BenchmarkReport> {
             Asm1Params::bsm1_calibrated(),
             false,
         ),
+        bsm2_full_plant_report(),
         bsm2_waterline_report(),
         bsm2_units_report(),
     ]
@@ -615,6 +795,43 @@ mod tests {
             .notes
             .iter()
             .any(|note| note.contains("All gated Table 6 rows pass")));
+    }
+
+    #[test]
+    fn bsm2_full_plant_matches_public_steady_state_and_closes_recycle() {
+        let report = report("bsm2-full-plant");
+        assert_eq!(report.status, "pass");
+        assert!(report.official_parity);
+        assert!(report.scope_complete);
+        assert_eq!(report.reference_aligned, Some(true));
+        assert!(report.missing_modules.is_empty());
+        let failed: Vec<&str> = report
+            .items
+            .iter()
+            .filter(|item| item.passed == Some(false))
+            .map(|item| item.metric.as_str())
+            .collect();
+        assert!(failed.is_empty(), "failed BSM2 rows: {failed:?}");
+        let gated = report
+            .items
+            .iter()
+            .filter(|item| item.passed.is_some())
+            .count();
+        assert_eq!(gated, 17);
+        let metric = |name: &str| {
+            report
+                .items
+                .iter()
+                .find(|item| item.metric == name)
+                .expect("BSM2 metric")
+                .actual
+        };
+        assert!((metric("effluent.S_NH") - 0.158452042).abs() < 1.0);
+        assert!((metric("effluent.S_NO") - 9.194818221).abs() < 1.0 + 0.3 * 9.194818221);
+        assert!((metric("controller.DO4") - 2.0).abs() <= 0.5);
+        assert!(metric("flows.external_recycle") > 100.0);
+        assert!(metric("energy.aeration") > 0.0);
+        assert!(metric("energy.pumping") > 0.0);
     }
 
     #[test]

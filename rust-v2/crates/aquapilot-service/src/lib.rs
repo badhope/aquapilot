@@ -17,6 +17,7 @@ pub mod api;
 pub mod autolab;
 pub mod automation;
 pub mod benchmarks;
+pub mod bsm2_plant;
 pub mod calibration;
 pub mod data;
 pub mod error;

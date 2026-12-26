@@ -24,7 +24,7 @@
 | `iwa-asm2d` | IWA ASM2d（Henze et al. 1999/2000） | partial | 19 组分/21 过程、A2O/整厂/多系列、COD/N/P 三本账与 PAC/三级过滤测试 | 未跑完整 BSM2 全厂基准；参数非现场标定 |
 | `iwa-adm1` | IWA ADM1（Batstone et al. 2002，STR No.13） | partial | 独立 CSTR、泥线、ASM2d+ADM1 回流闭环；ADM1 不伪造 BOD5 | 未进入完整 BSM2 全厂基准；缺独立 ADM1 基准数据 |
 | `iwa-bsm1` | IWA BSM1（Alex et al. 2008）Table 6 | aligned | 0.0.45 官方参数集 30 d、1 min、20% 门限 **24/24 门控全过**（`status=pass`、`official_parity=true`）：S_NH 1.4066 vs 1.733（18.8%）、S_O 0.5168 vs 0.491（5.2%）、S_NO 11.0728 vs 10.415（6.3%）、TSS 12.6547 vs 12.5（1.2%）、底流 TSS 6574.9 vs 6394（2.8%）；旧 `eta_h=0.6` 候选仍 withdrawn | 无 IWA 认证/不确定度认证；确定性 Table 6 门禁不等于第三方认证 |
-| `iwa-bsm2` | IWA BSM2（Nopens et al. 2010；Jeppsson et al. 2007） | gap | 仅水线 + AE/PE 能耗；AE 7520、PE 432.213 kWh/d 公式锁定 | 9 项缺失：初沉、浓缩、ADM1 消化、脱水、回流储存、609 天动态进水、245–609 天评估窗、默认 DO 控制器、OCI 混合/加热/化学/产泥/甲烷项；初态非官方动态启动 |
+| `iwa-bsm2` | IWA BSM2（Nopens et al. 2010；Jeppsson et al. 2007） | partial | v0.2.8 全厂稳态报告 `bsm2-full-plant`：初沉池+5 ASM1 反应器+10 层 Takács 二沉池+浓缩池+ADM1+脱水+回流储存池+默认 PI DO 控制器+OCI 能耗；公开稳态 `y_eff` 16 项 + 控制器 DO4 共 17 条 gated 行通过（`rtol=0.3, atol=1.0`）；`official_parity=true`、`scope_complete=true`（稳态全厂范围）；旧 `bsm2-waterline` 保留为 partial 历史基线与单元参考 | 609 天动态进水复算与 245–609 天动态评估窗仍未纳入默认 CI（稳态全厂基准不冒充动态长周期）；非现场标定/非认证 |
 | `iwa-gmp` | IWA Good Modelling Practice（Rieger et al. 2012，STR No.22） | gap | 有界 LM + FIM/后验/可辨识性；标定永不自动应用 | 无 GMP 检查表、整厂不确定度传播、独立验证集 |
 | `iso-15839` | ISO 15839 在线水质分析仪性能测试 | gap | EKF 残差门控 + 卡死/漂移/偏置/掉线/越界 + fail-closed 保持 | 无 ISO 15839 性能测试（阶跃响应、漂移、恢复）与实验室比对 |
 | `iec-62541-opcua` | OPC UA（IEC 62541） | partial | `async-opcua 0.19` 客户端，安全策略/证书/用户名/读写订阅有测试 | 无一致性认证；真实 PLC/DCS 现场验收未做 |
@@ -38,7 +38,7 @@
 | `num-nalgebra` | nalgebra 0.35.0（Apache-2.0） | aligned | 0.0.46 MPC 的归一化增益矩阵、Hessian 与 QP 向量装配使用 nalgebra `DMatrix`/`DVector`，替代手写线性代数 | 无；后续 EKF 等模块可按需复用同一栈 |
 | `num-uom` | uom 0.38.0（Apache-2.0 OR MIT） | aligned | 0.0.46 MPC 请求边界用 `Time`/`MassConcentration`/`Ratio` 校验 24–72 h、mg/L 与回流比，单测覆盖越界拒绝 | 尚未覆盖全部旧 API 与报告边界 |
 
-> 注：`aligned` 只表示“在本项目声明的代码范围内按标准实现并有回归证据”，不表示 IWA 或 ISO 的官方认证。0.0.46 的数值栈 aligned 是“进口成熟库并有使用/回归证据”，不是求解器安全认证。BSM2、GMP、ISO 15839 等仍为 `gap`，必须继续补齐。
+> 注：`aligned` 只表示“在本项目声明的代码范围内按标准实现并有回归证据”，不表示 IWA 或 ISO 的官方认证。0.0.46 的数值栈 aligned 是“进口成熟库并有使用/回归证据”，不是求解器安全认证。v0.2.8 后 BSM2 全厂稳态已 aligned evidence 但动态 609 天仍缺，故 `iwa-bsm2` 为 `partial`；GMP、ISO 15839 等仍为 `gap`，必须继续补齐。当前台账 **7 aligned / 6 partial / 5 gap**。
 >
 > **v0.2.2 补充证据**：`modbus-tcp` 仍为 partial——loopback 真实 Modbus TCP 协议端已完成 FC03/FC06 现场写回放（AI 自动写 2 点 + 5/5 映射演练，7 帧 FC06、14 条写审计，`docs/cutover/field-modbus-e2e-v0.2.2.json`），但仍是自研客户端、无独立一致性认证、无物理 PLC/DCS 现场验收；`iwa-asm2d` 仍 partial——当前默认 A2O+PAC+三级过滤 30 天全厂六项达标（`docs/cutover/asm2d-30d-v2-summary.json`，BOD5 为模型代理，非实验室校验）。BSM2 仍 gap、BOD5 无实验室校验、标准台账不变、仍非任何第三方认证。
 

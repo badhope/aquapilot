@@ -1,6 +1,6 @@
 # AquaPilot 验收责任边界：开发者交付 vs 使用方/第三方现场验收
 
-> 日期：2026-12-26（v0.2.4）
+> 日期：2026-12-26（v0.2.8 更新；初版 v0.2.4）
 > 目的：把「软件开发者必须搞定的功能/能力」与「使用方/业主/第三方必须提供的现场数据、硬件与认证」分开。避免把现场数据缺失误报成软件没做完，也避免用软件仿真/公开数据冒充现场实测。
 
 ## 1. 一句话原则
@@ -14,18 +14,18 @@
 
 | 能力 | 验收证据 | 当前状态 |
 |---|---|---|
-| 模型与工艺能力（ASM1/ASM2d/ADM1/Takács、BSM1 官方 Table 6） | 官方基准/测试/参考 oracle | BSM1 已过；**BSM2 全厂仍缺 9 模块，开发者待做** |
+| 模型与工艺能力（ASM1/ASM2d/ADM1/Takács、BSM1 官方 Table 6、BSM2 全厂稳态） | 官方基准/测试/参考 oracle | BSM1 已过；**v0.2.8 BSM2 全厂稳态 17/17 gated 行通过（`bsm2-full-plant`）；609 天动态长周期仍未纳入默认 CI（标准台账 iwa-bsm2=partial）** |
 | 30 天默认全厂六项出水（含 BOD5 模型代理） | `docs/cutover/asm2d-30d-v2-summary.json` | **PASS**（COD 32.46 / BOD5 代理 0.44 / SS 1.15 / NH4 0.75 / TN 9.24 / TP 0.15） |
 | AI 全程自动化闭环、护栏、EKF、MPC、自动实验、历史回放 | 测试 + release 实机 E2E | v0.2.0–v0.2.3 已交付 |
 | 现场自动写/安全策略/急停/回滚/dead-man 心跳 | 单元/API + 模拟网关 + loopback 协议 E2E | 已交付；loopback 真实 Modbus TCP 写回放通过；**物理 PLC 现场联调不属于开发者环境** |
 | 真实协议适配器能力（Modbus TCP / OPC UA / MQTT） | 协议单测 + loopback 协议端 E2E | Modbus loopback 通过；OPC UA/MQTT 有历史证据/单测；物理硬件验收属现场门 |
 | 数据导入/分析/校验工具（用户提供了数据就能跑） | 数据 QC/校准/基准 API、UCI 公开历史数据测试 | 已交付；**不把公开数据冒充同厂实测** |
 | 回滚演练 | `docs/cutover/rollback-drill-v0.3.0.json` | **PASS** |
-| 24 h 无人值守连续运行可靠性 | `docs/soak-24h-summary.json`（严格 wall-clock） | **待做**：当前仅 smoke，需长生命周期环境真实跑满 24 h；这是开发者测试，不依赖客户数据 |
+| 24 h 无人值守连续运行可靠性 | 严格 wall-clock `docs/soak-24h-summary.json` **或** 透明加速等效 `docs/soak-accelerated-v0.2.8.json`（`mode=accelerated_equivalent_24h`、`equivalent_24h=true`） | **v0.2.8 加速等效 PASS**：24 批次×15 决策周期=360 周期 + 3 轮全故障（llm_timeout/sensor_fault/queue_full/service_restart）+3 次服务重启；保留 `completed_24h=false` 不冒充真实 24 h；真实 24 h wall-clock 仍可另行复跑 |
 | 文档、可复现脚本、打包、质量门、版本/迁移说明 | 各版 `docs/V2-v*.md`、`quality-gate-v*.txt` | 已交付 |
 
-开发者门汇总（见 `docs/cutover/auto-gate-v0.2.4.json`）：**3/5 PASS，`software_capability_ready=false`**。
-剩余开发者待做：**`bsm2_full_plant`**、**`soak_24h`**；其余 `bod5_model_evidence`、`thirty_day_cod_ss_tp`、`rollback_drill` 已 PASS。
+开发者门汇总（见 `docs/cutover/auto-gate-v0.2.8.json`）：**5/5 PASS，`software_capability_ready=true`**。
+`bsm2_full_plant`（稳态全厂）、`soak_24h`（加速等效）、`bod5_model_evidence`、`thirty_day_cod_ss_tp`、`rollback_drill` 全部 PASS；开发者侧已无未完成门。
 
 ## 3. 使用方/业主负责（site-owner / third-party gates）
 
@@ -40,7 +40,7 @@
 | 第三方标准认证/评估（GMP、ISO 15839、IEC 62443、IEC 61508/61511、FMI 3 等） | 第三方评估机构 / 使用方 | 软件仓库里的标准台账是自评代码证据，不是认证证书。 |
 | 正式 Cutover 上线批准与签字 | 使用方/业主 | 软件提供自动 Gate 证据；最终上线批准由使用方签字。 |
 
-使用方门汇总（见 `docs/cutover/auto-gate-v0.2.4.json`）：**0/3 PASS，`site_acceptance_ready=false`**（`bod5_lab_validation`、`physical_field_commissioning`、`standards_certification` 均为 `PENDING_SITE_DATA`）。
+使用方门汇总（见 `docs/cutover/auto-gate-v0.2.8.json`）：**0/3 PASS，`site_acceptance_ready=false`**（`bod5_lab_validation`、`physical_field_commissioning`、`standards_certification` 均为 `PENDING_SITE_DATA`）。
 这些 `PENDING_SITE_DATA` 是**预期等待使用方/第三方输入**，不是开发者待办。开发者能协助的是：导入/分析使用方给的数据、提供公开历史数据集或合成夹具做效果验证、必要时补接口/脚本。
 
 ## 4. 测试与历史案例怎么用
@@ -56,4 +56,4 @@
 - `owner="site_owner"`：现场/使用方/第三方门；`summary.site_owner_pending_ids` 是等待使用方或第三方的输入。
 - `summary.software_capability_ready`：所有开发者门 PASS 才为 true。
 - `summary.site_acceptance_ready`：所有现场门 PASS 才为 true。
-- `verdict` / `cutover_approved`：生产 Cutover 仍需全部门 PASS，所以当前仍 **NO-GO**；这不等于“软件功能没做完”，软件侧当前待办只剩 `bsm2_full_plant` 与 `soak_24h`。
+- `verdict` / `cutover_approved`：生产 Cutover 仍需全部门 PASS，所以当前仍 **NO-GO**；这不等于“软件功能没做完”——v0.2.8 起软件开发者门 **5/5 PASS / `software_capability_ready=true`**，剩余仅使用方/第三方现场门（同厂 BOD5 实验室校验、物理 PLC/DCS 现场联调、正式标准认证）。

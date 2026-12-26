@@ -1,5 +1,8 @@
 # AquaPilot v2 基准记录
 
+> **v0.2.8 更新（2026-12-26）**：`GET /api/v1/benchmarks` 置顶新增 `bsm2-full-plant` 全厂稳态报告（`status=pass`、`official_parity=true`、`scope_complete=true`、`missing_modules=[]`）。它把 BSM2 公开稳态参考 `y_eff` 16 个分量（`rtol=0.3, atol=1.0`）与默认 PI DO 控制器 `DO4=2.0 mg/L` 一起锁定：初沉池 + 5 ASM1 反应器 + 10 层 Takács 二沉池 + 浓缩池 + ADM1 消化 + 脱水 + 回流储存池，外部回流 439.2 m3/d，ADM1 pH≈7.9，出水 NH4 0.134 / NO3 12.211 / TSS 14.087 / Q 20637.3 m3/d；能量信息行 AE 4000、PE 440.85、ME 32、合计 4472.85 kWh/d，泥饼 2362.5 kg TSS/d。旧 `bsm2-waterline`（partial）与 `bsm2-units`（partial 单元校核）保留为历史基线/单元参考。609 天动态长周期仍未纳入默认 CI，标准台账 `iwa-bsm2=partial`。详见 `docs/V2-v0.2.8.md`。
+
+
 > 记录日期：2026-11-28
 > 代码：`rust-v2/`，版本 0.0.17
 > 口径：clean-room 实现；不读取旧 `src/sim` 或旧 `rust/` 源码。

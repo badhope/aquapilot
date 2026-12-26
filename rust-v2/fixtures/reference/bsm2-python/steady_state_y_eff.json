@@ -1,0 +1,12 @@
+{
+  "source": "bsm2-python 0.0.19 tests/bsm2_ss_test.py public Matlab BSM2 steady-state y_eff reference",
+  "license": "BSD-3-Clause",
+  "tolerance": {"rtol": 0.3, "atol": 1.0},
+  "components": ["S_I", "S_S", "X_I", "X_S", "X_BH", "X_BA", "X_P", "S_O", "S_NO", "S_NH", "S_ND", "X_ND", "S_ALK", "TSS", "Q", "TEMP"],
+  "values": [
+    28.064288712, 0.673364476, 5.919138360, 0.123285602, 8.661361443,
+    0.648399156, 3.748537964, 1.374752954, 9.194818221, 0.158452042,
+    0.559426468, 0.009242762, 4.564559557, 14.325541893, 20640.779086,
+    14.858080060
+  ]
+}

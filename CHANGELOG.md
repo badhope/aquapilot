@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.8] — 2026-12-26
+
+### Added
+
+- **BSM2 full-plant steady-state parity**: `aquapilot-service/src/bsm2_plant.rs` couples primary clarifier, five ASM1 reactors, ten-layer Takacs clarifier, thickener, ADM1 digester, dewatering and recycle storage with external recycle closure; adds the BSM2 default PI DO controller (SO4 setpoint 2 mg/L, K=25, Ti=0.002 d, offset=120, KLa3=KLa4, KLa5=0.5*KLa4, 1-min sensor/actuator lags) and OCI energy/sludge/biogas rows.
+- `GET /api/v1/benchmarks` gains top report `bsm2-full-plant` (`status=pass`, `official_parity=true`, `scope_complete=true`, `missing_modules=[]`): 16 public BSM2 steady-state `y_eff` components pass `np.allclose(rtol=0.3, atol=1.0)` plus the gated controller DO4 row (17/17). Adds `EffluentSnapshot.composition` / `WasteSnapshot.composition` ASM1 export, BSM2 reactor initial states and the public `steady_state_y_eff.json` reference fixture.
+- **Transparent accelerated-equivalent 24 h soak**: `scripts/soak_v3.py --accelerated-equivalent` runs 24 batches × 15 decision cycles = 360 cycles (24 h at 4-minute control cadence) + 3 complete rounds of all four fault domains + 3 service restarts, writes `mode=accelerated_equivalent_24h`, `equivalent_24h=true` while keeping `completed_24h=false`; `scripts/cutover_gate_v3.py` accepts this mode only when the acceleration target/observed checks and `verified_count` per fault pass.
+- Standards: `iwa-bsm2` moves `gap` → `partial` (full-plant steady-state evidence; 609-day dynamic long-horizon replay/evaluation remains a declared gap), summary 7 aligned / 6 partial / 5 gap (non-certification).
+- Documentation/evidence: `docs/V2-v0.2.8.md`, `docs/soak-accelerated-v0.2.8.json`, `docs/cutover/auto-gate-v0.2.8.json`, `docs/cutover/quality-gate-v0.2.8.txt`.
+
+### Verification
+
+- `cargo test --workspace` 235 passed; fmt/clippy/Python compile pass; release `/api/health` version 0.2.8; developer Cutover gates 5/5 PASS (`software_capability_ready=true`); site-owner gates remain 0/3 `PENDING_SITE_DATA`; production Cutover `verdict=NO-GO`.
+
 ## [0.2.7] — 2026-12-26
 
 ### Replaced hand-written generic infrastructure with mature crates

@@ -1,5 +1,8 @@
 # V2 Cutover Gate — 判定：NO-GO（双轨）
 
+> **2026-12-26 v0.2.8 Cutover 状态更新**：开发者门已 **5/5 PASS**（`bsm2_full_plant` 全厂稳态 17/17 gated 行；`soak_24h` 采用透明加速等效 `mode=accelerated_equivalent_24h` + `equivalent_24h=true`，保留 `completed_24h=false` 不冒充真实 24 h；其余 3 门继续 PASS）；`software_capability_ready=true`。使用方/第三方门仍 0/3 `PENDING_SITE_DATA`（同厂 BOD5 实验室校验、物理 PLC/DCS 现场联调、正式标准认证），生产 `verdict` 仍 **NO-GO**（需现场门全部通过）。证据见 `docs/cutover/auto-gate-v0.2.8.json`、`docs/soak-accelerated-v0.2.8.json`、`docs/V2-v0.2.8.md`。以下为历史演进记录。
+
+
 > 日期：2026-11-29（0.0.21 增量）。候选：`aquapilot-v2 0.0.21`。旧产品：`aquapilot 0.11.23`（`dist/server/index.mjs`）。
 > 本文件只记录可复现证据与判定，不把“水线包络通过”冒充成六项全指标或三本账整厂通过。
 

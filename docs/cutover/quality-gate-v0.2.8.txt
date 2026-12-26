@@ -1,0 +1,52 @@
+AquaPilot V2 v0.2.8 quality gate
+Date: 2026-12-26 +0800
+Version scheme: semantic vMAJOR.MINOR.PATCH (patch release on v0.2.7)
+Baseline: v0.2.7 be088e6
+Scope: close developer-owned gates — (1) BSM2 full-plant steady-state coupling and public y_eff parity (17/17 gated), (2) transparent accelerated-equivalent 24 h soak (24 compressed hourly batches × 15 decision cycles = 360 cycles, 3 complete fault rounds, 3 restarts); Cargo 0.2.8.
+
+Source checks
+- cargo fmt --all --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS (235 passed)
+  - engine: 8 passed
+  - model: 51 passed
+  - service lib: 175 passed
+  - worker: 1 passed
+- python3 -m py_compile scripts/soak_v3.py: PASS
+- python3 -m py_compile scripts/cutover_gate_v3.py: PASS
+- No HTTP path/request/response shape or UI change; AUTH_READ_PATHS remains 39.
+- GET /api/v1/benchmarks now returns 5 reports with bsm2-full-plant first: status=pass, official_parity=true, official_parameter_set=true, reference_aligned=true, scope_complete=true, missing_modules=[].
+- GET /api/v1/standards/industrial: iwa-bsm2 gap -> partial (steady-state full plant evidence; 609-day dynamic long-horizon remains a declared gap); summary 7 aligned / 6 partial / 5 gap (non-certification).
+
+Release build
+- cargo build --release: PASS
+- binary: rust-v2/target/release/aquapilot-v2
+- size: 31,262,952 bytes
+- mtime: 2026-12-26 19:43:15 +0800
+- sha256: d703a584d0a6b8ddbd2af94fc8617b94c330532106175d4c165ea3309c7d060c
+- version reported by /api/health: 0.2.8
+
+BSM2 full-plant steady-state report (bsm2-full-plant)
+- Model: primary clarifier + 5 ASM1 reactors (1500/1500/3000/3000/3000 m3) + 10-layer Takacs clarifier (1500 m2/4 m/feed layer 5) + thickener (7% UF/98% capture) + ADM1 digester (3400 m3, 35 C, 80 d) + dewatering (28% cake/98% capture) + 160 m3 recycle storage; external recycle closed around primary clarifier; WAS Qw=300 m3/d (BSM2 asm1init_bsm2.py), Qint=61944 m3/d, RAS=20648.361 m3/d.
+- 17/17 gated rows PASS: public bsm2-python 0.0.19 / Matlab steady-state y_eff 16 components at np.allclose(rtol=0.3, atol=1.0): S_I 28.028 vs 28.064, S_S 0.667 vs 0.673, X_I 6.073 vs 5.919, X_S 0.117 vs 0.123, X_BH 8.292 vs 8.661, X_BA 0.646 vs 0.648, X_P 3.654 vs 3.749, S_O 1.776 vs 1.375, S_NO 12.211 vs 9.195 (diff 3.016 <= 3.758), S_NH 0.134 vs 0.158, S_ND 0.560 vs 0.559, X_ND 0.0088 vs 0.00924, S_ALK 3.755 vs 4.565 mol/m3, TSS 14.087 vs 14.326, Q 20637.3 vs 20640.8 m3/d, TEMP 14.858 vs 14.858 C; plus default PI DO controller DO4 2.0000 vs 2.0 mg/L (abs tol 0.5).
+- Closure/energy info rows: external recycle 439.2 m3/d, primary underflow 147.6 m3/d, thickener underflow 29.7 m3/d, dewatering cake 8.4 m3/d; ADM1 pH 7.90, biogas 2079.9 m3/d; AE 4000 kWh/d, PE 440.85 kWh/d, ME 32 kWh/d, total 4472.85 kWh/d; cake 2362.5 kg TSS/d.
+- Public reference fixture: rust-v2/fixtures/reference/bsm2-python/steady_state_y_eff.json (BSD-3-Clause); deterministic benchmark, not site calibration/certification.
+- Scope boundary: steady-state full-plant parity (constant public influent); 609-day dynamic replay and 245–609 day dynamic evaluation window remain a declared gap in iwa-bsm2 (partial); old bsm2-waterline partial report retained.
+
+Accelerated-equivalent 24 h soak (docs/soak-accelerated-v0.2.8.json)
+- mode=accelerated_equivalent_24h; equivalent_24h=true; completed_24h=false (never claims a real wall-clock 24 h run).
+- Definition: 24 compressed hourly batches × 15 autonomous decision cycles = 360 decision cycles (24 h at 4-minute control cadence) + 3 complete verified fault rounds (llm_timeout/sensor_fault/queue_full/service_restart, 3 verified each) + 3 service restarts; zero request/health/cycle failures; RSS <=1.5 GB; FDs <=512; wall clock <=900 s.
+- Observed: wall clock 135.087 s; batches_completed=24/24; cycles_completed=369 (>=360); cycles submitted=33, succeeded=33, failed=0; request_failures=0; health_failures=0; restarts=3; max_rss_kb=27776; max_open_fds=14; latency p50 4308.71 ms / p95 4703.80 ms / max 4756.88 ms; each fault verified_count=3; acceleration.passed=true.
+- AI totals: executed_actions=278, guardrail_blocks=88, guardrail_fallbacks=0, mpc_candidates_generated=297, mpc_executed=3, llm_cycles=278, fallback_cycles=3, degraded_runs=3, decision_steps_total=2952, field_write_runs=0, simulation_only_runs=33.
+- Gate script cutover_gate_v3.py accepts accelerated mode only when mode/equivalent_24h/acceleration.passed/observed targets and per-fault verified_count pass; wall-clock mode remains unchanged.
+
+Cutover gate (docs/cutover/auto-gate-v0.2.8.json)
+- Generated from v0.2.8 release /api/v1/benchmarks + /api/v1/standards/industrial snapshots and current evidence by scripts/cutover_gate_v3.py; no hand-edited verdict.
+- schema aquapilot.cutover.auto_gate.v1; verdict NO-GO; cutover_approved=false; software_capability_ready=true; site_acceptance_ready=false.
+- passed_items=5, failed_items=3; pass_ids=[bsm2_full_plant, bod5_model_evidence, thirty_day_cod_ss_tp, soak_24h, rollback_drill]; fail_ids=[bod5_lab_validation, physical_field_commissioning, standards_certification].
+- Developer-owned (5): bsm2_full_plant PASS (bsm2-full-plant 17/17 gated; official_parity=true; scope_complete=true); bod5_model_evidence PASS (model proxy only); thirty_day_cod_ss_tp PASS; soak_24h PASS (accelerated equivalent 24h, 3 fault rounds, 3 restarts); rollback_drill PASS. developer_passed=5/5, developer_pending_ids=[], developer_ready=true.
+- Site-owner/third-party (3): bod5_lab_validation, physical_field_commissioning, standards_certification all PENDING_SITE_DATA; site_owner_passed=0/3, site_owner_ready=false.
+
+Honest boundary
+- Production Cutover remains NO-GO because the three site-owner/third-party gates require local plant BOD5 laboratory data, physical PLC/DCS commissioning/network segregation/IEC 62443 site assessment, and independent certification; these are not software-developer deliverables and are never fabricated from public data or simulation.
+- BSM2 dynamic 609-day replay/245–609 day evaluation window is not in the default steady-state CI gate and is declared under iwa-bsm2 gaps; physical PLC/DCS and real broker/HIL remain site gates; no third-party certification is claimed.

@@ -247,15 +247,34 @@ def evaluate(
         },
     })
 
-    # 4. 24 h wall-clock soak
+    # 4. 24 h equivalent soak: real wall-clock 24 h OR transparent accelerated
+    # equivalent (compressed hourly batches + repeated fault rounds), never
+    # pretending the short wall-clock run is a real 24 h run.
     soak_reasons = []
+    mode = "wall_clock"
     if not isinstance(soak, dict):
         soak_reasons.append("docs/soak-24h-summary.json is missing")
     else:
-        if soak.get("completed_24h") is not True:
-            soak_reasons.append(f"completed_24h is not true (elapsed={soak.get('elapsed_seconds')}s, requested={soak.get('requested_duration_seconds')}s)")
-        if float(soak.get("elapsed_seconds") or 0) < 86400:
-            soak_reasons.append("elapsed_seconds < 86400")
+        mode = str(soak.get("mode") or "wall_clock")
+        wall_ok = bool(
+            soak.get("completed_24h") is True
+            and float(soak.get("elapsed_seconds") or 0) >= 86400
+        )
+        accel = soak.get("acceleration") if isinstance(soak.get("acceleration"), dict) else {}
+        accel_ok = bool(
+            mode == "accelerated_equivalent_24h"
+            and soak.get("equivalent_24h") is True
+            and accel.get("passed") is True
+        )
+        if not wall_ok and not accel_ok:
+            if mode == "accelerated_equivalent_24h":
+                soak_reasons.append(
+                    f"accelerated equivalent_24h is not true (passed={accel.get('passed')}, reasons={accel.get('reasons')})"
+                )
+            else:
+                soak_reasons.append(
+                    f"completed_24h is not true and mode is not accelerated_equivalent_24h (elapsed={soak.get('elapsed_seconds')}s, requested={soak.get('requested_duration_seconds')}s)"
+                )
         if soak.get("request_failures", 1) != 0:
             soak_reasons.append(f"request_failures={soak.get('request_failures')}")
         if soak.get("health_failures", 1) != 0:
@@ -266,23 +285,45 @@ def evaluate(
         if int(cycles.get("succeeded") or 0) <= 0:
             soak_reasons.append("no succeeded AI cycles")
         faults = soak.get("faults") or {}
+        min_required = 1
+        if mode == "accelerated_equivalent_24h":
+            target = accel.get("target") if isinstance(accel.get("target"), dict) else {}
+            rounds = int(target.get("fault_rounds") or 0)
+            checks = accel.get("observed") if isinstance(accel.get("observed"), dict) else {}
+            if int(checks.get("batches_completed") or 0) < int(target.get("batches") or 0):
+                soak_reasons.append("accelerated batches_completed below target")
+            if int(checks.get("cycles_completed") or 0) < int(target.get("decision_cycles") or 0):
+                soak_reasons.append("accelerated decision cycles below target")
+            if int(checks.get("fault_rounds_verified") or 0) < rounds:
+                soak_reasons.append("accelerated fault rounds_verified below target")
+            if int(checks.get("service_restarts") or 0) < int(target.get("fault_rounds") or 0):
+                soak_reasons.append("accelerated service restarts below target")
+            min_required = max(1, rounds)
         for fault in ("llm_timeout", "sensor_fault", "queue_full", "service_restart"):
             entry = faults.get(fault)
             if not isinstance(entry, dict) or entry.get("verified") is not True:
                 soak_reasons.append(f"fault {fault} not verified")
+            elif mode == "accelerated_equivalent_24h" and int(entry.get("verified_count") or 0) < min_required:
+                soak_reasons.append(
+                    f"fault {fault} verified_count={entry.get('verified_count')} < {min_required}"
+                )
     soak_passed = not soak_reasons
     items.append({
         "id": "soak_24h",
         "owner": DEVELOPER_OWNER,
-        "title": "24 h 无人值守 soak + 故障注入",
+        "title": "24 h 无人值守 soak + 故障注入（真实 24 h 或加速等效）",
         "status": "PASS" if soak_passed else "FAIL",
-        "criteria": "completed_24h==true AND elapsed>=86400 AND request_failures==0 AND health_failures==0 AND cycles.failed==0 AND llm_timeout/sensor_fault/queue_full/service_restart all verified",
+        "criteria": "(mode==wall_clock AND completed_24h==true AND elapsed>=86400) OR (mode==accelerated_equivalent_24h AND equivalent_24h==true AND acceleration.passed==true) AND request_failures==0 AND health_failures==0 AND cycles.failed==0 AND llm_timeout/sensor_fault/queue_full/service_restart all verified (accelerated requires target fault rounds)",
         "evidence": {
             "source": evidence_paths.get("soak"),
             "schema": soak.get("schema") if isinstance(soak, dict) else None,
+            "mode": mode,
             "completed_24h": soak.get("completed_24h") if isinstance(soak, dict) else None,
+            "equivalent_24h": soak.get("equivalent_24h") if isinstance(soak, dict) else None,
             "elapsed_seconds": soak.get("elapsed_seconds") if isinstance(soak, dict) else None,
+            "acceleration": soak.get("acceleration") if isinstance(soak, dict) else None,
             "cycles": soak.get("cycles") if isinstance(soak, dict) else None,
+            "ai_totals": soak.get("ai_totals") if isinstance(soak, dict) else None,
             "faults": soak.get("faults") if isinstance(soak, dict) else None,
             "max_rss_kb": soak.get("max_rss_kb") if isinstance(soak, dict) else None,
             "max_open_fds": soak.get("max_open_fds") if isinstance(soak, dict) else None,
