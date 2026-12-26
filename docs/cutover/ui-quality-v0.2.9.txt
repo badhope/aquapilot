@@ -1,0 +1,33 @@
+AquaPilot V2 v0.2.9 — UI redesign (ABYSS COMMAND) quality gate
+Date: 2026-12-26 (UTC+8)
+
+Scope
+- UI-only release: new 3D digital-twin visual system, 8 interactive 3D scenes, responsive mobile fixes.
+- No backend API / simulation kernel / AI automation / field safety boundary changes.
+- Cutover status unchanged from v0.2.8: site_owner 0/3 PENDING_SITE_DATA, production Cutover NO-GO.
+
+Build
+- Cargo workspace version: 0.2.9
+- Release binary: rust-v2/target/release/aquapilot-v2 (31,394,440 bytes, 2026-12-26 21:34:09 +0800)
+- sha256: 6feaf4084ffed762ef88e3e977295bb1b430318843faf9169d1a444a991a7cc9
+- Fresh-DB release /api/health: ok=true, version=0.2.9
+
+Gates
+- cargo fmt --all -- --check: PASS
+- cargo clippy --workspace --all-targets -- -D warnings: PASS
+- cargo test --workspace: PASS — 235 passed (engine 8, model 51, service lib 175, worker 1; 0 failed)
+- Inline JS syntax (node --check, 2 script blocks): PASS
+- Playwright acceptance (Chromium headless, real release server):
+  - Desktop 1600x950: 8/8 tabs visible, no horizontal overflow, topbar height 71px single row, console/page errors 0
+  - Mobile 390x844 (DPR 2, touch): 8/8 tabs scrollWidth == innerWidth == 390, console/page errors 0
+  - Hero 3D: tank click hit → "好氧池1 · 硝化 · 吸磷 · DO 控制"; preset tag sync "A2O 基础" → "PAC + 三级过滤"
+  - Topology 3D: click hit updates readout; AI orbit: hover/click stage 02 persists after pointer leave
+  - Real experiment: 2 h run succeeded; metrics COD 16.54 / NH4-N 4.44 / TN 17.20 / TP 0.164 / SS 2.78 / PO4-P 0.01 mg/L
+  - Result 3D sync: readout COD 16.5 / NH4-N 4.44 / TN 17.2 / TP 0.16
+
+Artifacts
+- docs/V2-v0.2.9.md
+- docs/cutover/ui-acceptance-v0.2.9.json
+- docs/design/aquapilot-3d-concepts/ (5 concept boards)
+- docs/screenshots/v2-ui-v0.2.9-desktop-*.png (8)
+- docs/screenshots/v2-ui-v0.2.9-mobile-*.png (4)

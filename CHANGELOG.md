@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.9] — 2026-12-26
+
+### Changed / Added
+
+- **3D digital-twin UI redesign (ABYSS COMMAND)**: rebased the entire Web console onto the 5 generated 3D concept boards (`docs/design/aquapilot-3d-concepts/`): deep-sea glass panels with cut corners, cyan/blue/amber accents, glass command bar, responsive single-row topbar ≤1500px, and mobile-first 390×844 layouts.
+- **8 interactive 3D scenes** on a dependency-free Canvas 2D perspective engine (orbit / zoom / click / hover, visibility-gated RAF, reduced-motion aware): hero A²O plant digital twin in Run; effluent holo-vessel synced to `#metric-grid`; topology 3D mirror synced to `.reactor-node`; Pareto terrain in Studies; 8-stage AI orbit linked to `#ai-orbit-caption`; EKF sensor guard prism; BSM benchmark pillars; industrial gateway protocol mesh. Plus `#abyss-bg` ambient grid/particle background.
+- **UX cleanup**: long AI/industrial explanations folded into `<details>`; Run layout becomes presets row + settings/launch two-column; mobile grid collapse fixed for studies/AI/gateway/topology so all 8 tabs scrollWidth == 390.
+- **Compatibility**: all existing DOM IDs, `data-tab` attributes, API/SSE calls, role gates and automation flows preserved; 3D layer is a separate `<script>` and degrades safely without affecting business logic.
+- Evidence/docs: `docs/V2-v0.2.9.md`, `docs/cutover/ui-acceptance-v0.2.9.json`, `docs/cutover/ui-quality-v0.2.9.txt`, 8 desktop + 4 mobile screenshots under `docs/screenshots/v2-ui-v0.2.9-*.png`.
+
+### Verification
+
+- `cargo test --workspace` 235 passed; fmt/clippy/JS syntax pass; release `/api/health` version 0.2.9; Playwright acceptance 1600×950 desktop 8/8 tabs & 390×844 mobile 8/8 tabs zero overflow, zero console errors; real 2 h experiment succeeded and 3D readout synced; Cutover boundary unchanged (site_owner 0/3 `PENDING_SITE_DATA`, production NO-GO).
+
 ## [0.2.8] — 2026-12-26
 
 ### Added

@@ -1,0 +1,109 @@
+{
+  "version": "0.2.9",
+  "desktop": {
+    "run": {
+      "topbarH": 71,
+      "sw": 1600,
+      "iw": 1600,
+      "heroH": 440,
+      "cards": 9
+    },
+    "results": {
+      "sw": 1600,
+      "iw": 1600
+    },
+    "topology": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    },
+    "studies": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    },
+    "ai": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    },
+    "est": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    },
+    "bench": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    },
+    "industrial": {
+      "sw": 1600,
+      "iw": 1600,
+      "visible": true
+    }
+  },
+  "mobile": {
+    "run": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "results": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "topology": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "studies": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "ai": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "est": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "bench": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    },
+    "industrial": {
+      "sw": 390,
+      "iw": 390,
+      "visible": true
+    }
+  },
+  "interactions": {
+    "heroClick": "好氧池1 · 硝化 · 吸磷 · DO 控制",
+    "twinTagAfterA2O": "A2O 基础",
+    "twinTagAfterPAC": "PAC + 三级过滤",
+    "experiment": "succeeded",
+    "metrics": [
+      "16.54mg/L",
+      "4.44mg/L",
+      "17.20mg/L",
+      "0.164mg/L",
+      "2.78mg/L",
+      "0.01mg/L"
+    ],
+    "readout": "COD 16.5 NH₄-N 4.44 TN 17.2 TP 0.16",
+    "topology3DClick": "好氧池1 硝化 · 吸磷 · DO 控",
+    "aiOrbit": {
+      "hover": "02 · 估计 / ESTIMATEEKF 估计隐藏状态与难测组分，给出置信区间。",
+      "afterLeave": "02 · 估计 / ESTIMATEEKF 估计隐藏状态与难测组分，给出置信区间。"
+    }
+  },
+  "errors": []
+}
