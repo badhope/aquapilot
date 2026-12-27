@@ -988,7 +988,7 @@ def main() -> int:
 
         asm2d_path = ROOT / "docs" / "cutover" / "asm2d-30d-v2-summary.json"
         bod5_path = ROOT / "docs" / "cutover" / "bod5-validation.json"
-        rollback_path = ROOT / "docs" / "cutover" / "rollback-drill-v0.3.0.json"
+        rollback_path = cutover_gate_v3.DEFAULT_ROLLBACK_DRILL
         asm2d, _ = cutover_gate_v3.read_json(asm2d_path)
         bod5, _ = cutover_gate_v3.read_json(bod5_path)
         rollback, _ = cutover_gate_v3.read_json(rollback_path)

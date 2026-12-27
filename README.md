@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.13 audit notes](docs/V2-v0.2.13.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.14 release evidence](docs/V2-v0.2.14.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.13 audit notes](docs/V2-v0.2.13.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.14 release evidence](docs/V2-v0.2.14.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -40,7 +40,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the full v0.2.13 audit/acceptance evidence and release binary hash, see [`docs/V2-v0.2.13.md`](docs/V2-v0.2.13.md).
+For the full v0.2.14 audit/hardening evidence and release binary hash, see [`docs/V2-v0.2.14.md`](docs/V2-v0.2.14.md).
 
 ## Repository layout
 

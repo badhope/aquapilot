@@ -31,6 +31,6 @@ USER aquapilot
 EXPOSE 5173
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:5173/api/health >/dev/null || exit 1
+  CMD curl -fsS http://127.0.0.1:5173/api/health | grep -q '"ok":true' || exit 1
 
 CMD ["aquapilot-v2", "serve", "--bind", "0.0.0.0:5173", "--db", "/data/aquapilot.sqlite", "--queue-capacity", "32"]

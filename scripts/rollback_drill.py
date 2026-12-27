@@ -15,7 +15,8 @@ legacy V1 server. The drill runs on loopback with a temporary database:
 
 The resulting JSON is consumed by `scripts/cutover_gate_v3.py` item
 `rollback_drill`. A passing drill proves recoverability only; production
-Cutover still requires every capability and site gate.
+Cutover still requires every capability and site gate. SIGTERM must produce a
+graceful exit code 0; a signal-killed (-15) process fails the stop check.
 """
 from __future__ import annotations
 
@@ -138,7 +139,7 @@ def main() -> int:
     parser.add_argument(
         "--out",
         type=Path,
-        default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.13.json",
+        default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.14.json",
     )
     args = parser.parse_args()
 
@@ -283,10 +284,15 @@ def main() -> int:
             and phase2.get("restored_experiment_status") == "succeeded"
             and phase2.get("restored_experiment_id") == experiment_id
         )
-        result["v2_stop_verified"] = bool(
+        phase1_stopped = bool(
             phase1.get("port_closed_after_stop") is True
-            and phase2.get("port_closed_after_stop") is True
+            and phase1.get("exit_code") == 0
         )
+        phase2_stopped = bool(
+            phase2.get("port_closed_after_stop") is True
+            and phase2.get("exit_code") == 0
+        )
+        result["v2_stop_verified"] = phase1_stopped and phase2_stopped
         result["backup_restore_verified"] = bool(backup_ok and phase1_ok and phase2_ok)
         result["data_preserved"] = bool(
             phase1_ok
@@ -300,7 +306,7 @@ def main() -> int:
             and result["data_preserved"]
         )
         result["notes"] = [
-            "V2-only rollback drill: real ASM1 experiment -> SIGTERM stop -> consistent SQLite backup -> working DB removed -> backup restored -> restart -> experiment readable as succeeded.",
+            "V2-only rollback drill: real ASM1 experiment -> graceful SIGTERM exit 0 -> consistent SQLite backup -> working DB removed -> backup restored -> restart -> experiment readable as succeeded -> graceful SIGTERM exit 0.",
             "A passing drill proves recoverability only; production Cutover remains NO-GO until every developer and site-owned gate passes.",
         ]
 

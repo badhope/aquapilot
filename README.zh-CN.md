@@ -2,9 +2,9 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.13 审计说明](docs/V2-v0.2.13.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.14 发布证据](docs/V2-v0.2.14.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.13 审计说明](docs/V2-v0.2.13.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.14 发布证据](docs/V2-v0.2.14.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
@@ -40,7 +40,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.13.md`](docs/V2-v0.2.13.md)。
+完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.14.md`](docs/V2-v0.2.14.md)。
 
 ## 仓库结构
 
@@ -57,7 +57,7 @@ cargo test --workspace
 
 | 命令 | 证明什么 |
 | --- | --- |
-| `cargo test --workspace` | 242 个单元/集成测试（模型、引擎、服务、worker） |
+| `cargo test --workspace` | 244 个单元/集成测试（模型、引擎、服务、worker） |
 | `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
 | `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
 | `python3 scripts/soak_v2.py --duration 60` | 服务 soak 冒烟（不是 24 h 验收） |

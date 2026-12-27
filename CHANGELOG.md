@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.14] — 2026-12-27
+
+### Security / Reliability / Audit fixes
+
+- **Graceful SIGTERM/SIGINT shutdown**: `server.rs` now listens for both Ctrl-C and SIGTERM, stops accepting connections, drains in-flight HTTP work for up to 10 seconds, and then exits cleanly with code `0` (long-lived SSE streams cannot pin container shutdown forever; any still-running work is recovered on next start). Previously only Ctrl-C was handled, so container/systemd SIGTERM killed the process with `-15`.
+- **Rollback drill now proves graceful stop**: `scripts/rollback_drill.py` requires both stop phases to have `exit_code == 0` and `port_closed_after_stop == true`; default evidence is `docs/cutover/rollback-drill-v0.2.14.json`. Release drill verified exit code `0` twice, consistent backup/restore and experiment readback (`b78043a2-c6ad-4bc0-882a-3c5ff2b6a960`).
+- **HTTP security headers + single-file CSP**: all responses now carry `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Permissions-Policy: camera=(), microphone=(), geolocation=()` (including synthesized 404/405/413 problem responses). The HTML console adds a restrictive CSP that still allows its inline app/vendor scripts and live WebGL/data URLs (`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`).
+- **OpenAPI bearer security contract**: added document-level `security: [{"bearerAuth": []}]` and explicit `security: []` on the five public paths (`/`, `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`). Previously `bearerAuth` was declared but never applied to operations.
+- **Truthful degraded health**: when SQLite queue counters cannot be read, `/api/health` now returns `queue.active: null` plus `queue.error` (previously `0`, which looked like an empty queue). The console queue chip shows `—` for unknown counts.
+- **Fixed stale rollback path after v0.2.13 cleanup**: `scripts/cutover_gate_v3.py` now exports `DEFAULT_ROLLBACK_DRILL` / `DEFAULT_GATE_OUT` (v0.2.14) and `scripts/soak_v3.py --gate-out` reuses `DEFAULT_ROLLBACK_DRILL`; previously `soak_v3` still read the deleted `rollback-drill-v0.3.0.json`, silently failing the rollback gate.
+- **Docker healthcheck truthfulness**: checks `"ok":true` in `/api/health` JSON instead of only HTTP 200, so a degraded service no longer reports healthy at the container level.
+- **Env documentation corrected against code**: `.env.example` now documents the real `token:role` comma-separated format for `AQUAPILOT_TOKENS` (no JSON) and the actual code defaults: rate limit 30/min, watchdog stale 300 s, AI timeout 20 s, gateway poll 15 s, OPC UA poll 10 s, dead-man 600 s, dead-man poll 5 s.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` **244 passed, 0 failed** (engine 8 / model 51 / service 184 / worker 1; two new service tests: security headers/CSP/OpenAPI security contract and unreadable-queue health null semantics).
+- Release binary rebuilt: `32,111,888` bytes, `2026-12-27 10:04:07 +0800`, sha256 `e314efc7359468be3b80a486ee2058746b9cc16894f15387d5c021df220c8529`; `/api/health` reports `0.2.14`.
+- Rollback drill PASS: schema v2, `v2_stop_verified=true`, `backup_restore_verified=true`, `data_preserved=true`, both graceful exit codes `0`, backup 184,320 bytes.
+- Accelerated-equivalent soak with `--gate-out` PASS: 57.279 s, 24/24 batches, 369 cycles, 33/33 runs succeeded, 0 failures, four fault domains 3/3 each, 3/3 restarts, `completed_24h=false`; re-evaluated gate `docs/cutover/auto-gate-v0.2.14.json`: developer **5/5 PASS**, site_owner 0/3 `PENDING_SITE_DATA`, production **NO-GO**, standards 7 aligned / 6 partial / 5 gap.
+- Coverage 11/11, journeys 5/5, service soak smoke 10/10; inline JS 3 blocks syntax PASS; 248 static IDs unique; Python compile PASS.
+- Playwright desktop 1600×950 and mobile 390×844 DPR2: 8/8 tabs no horizontal overflow, 0 console errors under the new CSP; 8 3D scenes/WebGL active; security headers, OpenAPI security and queue chip verified; auth probe: 36/36 declared read paths enforced (35 viewer-readable + audit admin-only), all 15 POST routes returned 401 anon / 403 viewer (operator allowed for writes; topology validate remains viewer-allowed read-only compile).
+- Evidence: `docs/V2-v0.2.14.md`, `docs/cutover/rollback-drill-v0.2.14.json`, `docs/cutover/auto-gate-v0.2.14.json`, `docs/cutover/ui-acceptance-v0.2.14.json`, `docs/soak-accelerated-v0.2.14.json`.
+
 ## [0.2.13] — 2026-12-27
 
 ### Removed / Changed

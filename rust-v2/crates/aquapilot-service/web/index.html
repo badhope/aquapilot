@@ -5058,7 +5058,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       $("#svc-label").title = degraded && healthReason ? String(healthReason) : "";
       $("#svc-version").textContent = health.version ? `v${health.version}` : "v—";
       const q = health.queue || {};
-      $("#queue-chip").textContent = `队列 ${q.active ?? 0} / ${q.capacity ?? 32}`;
+      $("#queue-chip").textContent = `队列 ${q.active ?? "—"} / ${q.capacity ?? 32}`;
     } catch (_) {
       $("#svc-dot").className = "dot bad";
       $("#svc-label").textContent = "服务离线";

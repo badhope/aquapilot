@@ -5,6 +5,7 @@ use std::error::Error;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use tokio::net::TcpListener;
 
@@ -140,6 +141,33 @@ impl Drop for InstanceLock {
     }
 }
 
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = terminate.recv() => {}
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not install SIGTERM handler; listening for Ctrl-C only");
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Maximum time to drain in-flight HTTP connections after SIGINT/SIGTERM.
+/// Long-lived SSE streams cannot pin container shutdown forever; after this
+/// bound the process exits and the next start recovers queued/running work.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+
 pub fn serve(config: ServiceConfig) -> Result<(), Box<dyn Error + Send + Sync>> {
     let _instance_lock = InstanceLock::acquire(&config.db_path)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -159,11 +187,33 @@ pub fn serve(config: ServiceConfig) -> Result<(), Box<dyn Error + Send + Sync>> 
         FieldDeadmanWatchdog::new(store.clone()).spawn();
         let security = Security::from_env();
         tracing::info!(bind = %config.bind, db = %config.db_path, "aquapilot service listening");
-        axum::serve(listener, build_router_with(store, security, Some(watchdog)))
-            .with_graceful_shutdown(async {
-                let _ = tokio::signal::ctrl_c().await;
-            })
-            .await?;
+
+        let (signal_tx, mut signal_rx) = tokio::sync::watch::channel(false);
+        let shutdown = async move {
+            shutdown_signal().await;
+            tracing::info!(
+                grace_seconds = SHUTDOWN_GRACE.as_secs(),
+                "shutdown signal received; draining HTTP connections"
+            );
+            let _ = signal_tx.send(true);
+        };
+        let drain_timeout = async move {
+            let _ = signal_rx.wait_for(|signalled| *signalled).await;
+            tokio::time::sleep(SHUTDOWN_GRACE).await;
+        };
+        let app = build_router_with(store, security, Some(watchdog));
+        let server = axum::serve(listener, app).with_graceful_shutdown(shutdown);
+        tokio::select! {
+            result = server => {
+                result?;
+            }
+            _ = drain_timeout => {
+                tracing::warn!(
+                    grace_seconds = SHUTDOWN_GRACE.as_secs(),
+                    "graceful shutdown timed out; exiting with in-flight work recoverable on restart"
+                );
+            }
+        }
         Ok(())
     })
 }

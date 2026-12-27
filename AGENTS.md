@@ -62,7 +62,7 @@ routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
 cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                 # 242 tests in v0.2.13
+cargo test --workspace                 # 244 tests in v0.2.14
 cargo build --release -p aquapilot-cli
 ```
 
@@ -111,4 +111,4 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.13.md`
+- Latest release evidence: `docs/V2-v0.2.14.md`

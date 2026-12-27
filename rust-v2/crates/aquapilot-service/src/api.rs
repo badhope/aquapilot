@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
@@ -162,7 +162,29 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::map_response(map_http_errors))
+        // Outermost response mapper: security headers also cover 404/405/413
+        // problem responses synthesized above.
+        .layer(middleware::map_response(security_headers))
         .with_state(state)
+}
+
+async fn security_headers(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers
+        .entry(HeaderName::from_static("x-content-type-options"))
+        .or_insert(HeaderValue::from_static("nosniff"));
+    headers
+        .entry(HeaderName::from_static("x-frame-options"))
+        .or_insert(HeaderValue::from_static("DENY"));
+    headers
+        .entry(HeaderName::from_static("referrer-policy"))
+        .or_insert(HeaderValue::from_static("no-referrer"));
+    headers
+        .entry(HeaderName::from_static("permissions-policy"))
+        .or_insert(HeaderValue::from_static(
+            "camera=(), microphone=(), geolocation=()",
+        ));
+    response
 }
 
 async fn map_http_errors(response: Response) -> Response {
@@ -250,8 +272,8 @@ fn parse_request_json<T: DeserializeOwned>(body: &[u8], label: &str) -> Result<T
 
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
     let (active, storage_error) = match state.store.active_count() {
-        Ok(active) => (active, Value::Null),
-        Err(error) => (0, json!(error.to_string())),
+        Ok(active) => (json!(active), Value::Null),
+        Err(error) => (Value::Null, json!(error.to_string())),
     };
     let mut watchdog = state.watchdog.snapshot();
     let watchdog_healthy = watchdog.get("healthy").and_then(Value::as_bool);
@@ -1965,9 +1987,16 @@ async fn get_estimation_run(
 
 async fn index() -> Response {
     let mut response = Html(include_str!("../web/index.html")).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    // Single-file console: scripts/styles are inline by design, so CSP allows
+    // inline code but forbids external script/style/frame/object origins.
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static(
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+    );
     response
 }
 
@@ -2972,6 +3001,7 @@ fn openapi_document() -> Value {
             "version": env!("CARGO_PKG_VERSION"),
             "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN), every data read endpoint requires at least the viewer role; only /, /api/health, /api/auth-required, /api/openapi.json and /api/v1/presets stay public."
         },
+        "security": [{"bearerAuth": []}],
         "paths": {
             "/": {"get": {"summary": "Visual process studio", "responses": {"200": {"description": "HTML console"}}}},
             "/api/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "OK"}}}},
@@ -3812,6 +3842,17 @@ fn openapi_document() -> Value {
             }
         }
     });
+    // The document-level bearerAuth requirement covers every operation except
+    // these explicitly public probes/shell/metadata paths.
+    for path in [
+        "/",
+        "/api/health",
+        "/api/auth-required",
+        "/api/openapi.json",
+        "/api/v1/presets",
+    ] {
+        document["paths"][path]["get"]["security"] = json!([]);
+    }
     for path in AUTH_READ_PATHS {
         if let Some(responses) = document["paths"][path]["get"]["responses"].as_object_mut() {
             responses.entry("401".to_owned()).or_insert(
@@ -7394,5 +7435,153 @@ mod tests {
         assert!(
             document["paths"]["/api/v1/ai/plan/preview"]["post"]["responses"]["200"].is_object()
         );
+    }
+
+    #[tokio::test]
+    async fn security_headers_csp_and_openapi_security_contract() {
+        let store = Store::in_memory(4).expect("store");
+        let router = build_router(store);
+
+        let index = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .body(Body::empty())
+                    .expect("index request"),
+            )
+            .await
+            .expect("index response");
+        assert_eq!(index.status(), StatusCode::OK);
+        let headers = index.headers();
+        for (name, expected) in [
+            ("x-content-type-options", "nosniff"),
+            ("x-frame-options", "DENY"),
+            ("referrer-policy", "no-referrer"),
+            (
+                "permissions-policy",
+                "camera=(), microphone=(), geolocation=()",
+            ),
+        ] {
+            assert_eq!(
+                headers.get(name).and_then(|value| value.to_str().ok()),
+                Some(expected),
+                "missing or wrong {name} header"
+            );
+        }
+        let csp = headers
+            .get("content-security-policy")
+            .and_then(|value| value.to_str().ok())
+            .expect("CSP header");
+        assert!(csp.contains("default-src 'self'"), "{csp}");
+        assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
+        assert!(csp.contains("object-src 'none'"), "{csp}");
+        let html = index
+            .into_body()
+            .collect()
+            .await
+            .expect("index body")
+            .to_bytes();
+        let html = String::from_utf8(html.to_vec()).expect("utf8 index");
+        assert!(html.contains("q.active ?? \"—\""));
+
+        let health = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/health")
+                    .body(Body::empty())
+                    .expect("health request"),
+            )
+            .await
+            .expect("health response");
+        assert_eq!(
+            health
+                .headers()
+                .get("x-content-type-options")
+                .and_then(|value| value.to_str().ok()),
+            Some("nosniff")
+        );
+
+        let openapi = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/openapi.json")
+                    .body(Body::empty())
+                    .expect("openapi request"),
+            )
+            .await
+            .expect("openapi response");
+        let document = body_json(openapi).await;
+        assert_eq!(document["security"], json!([{"bearerAuth": []}]));
+        assert_eq!(
+            document["components"]["securitySchemes"]["bearerAuth"]["scheme"],
+            "bearer"
+        );
+        for path in [
+            "/",
+            "/api/health",
+            "/api/auth-required",
+            "/api/openapi.json",
+            "/api/v1/presets",
+        ] {
+            assert_eq!(
+                document["paths"][path]["get"]["security"],
+                json!([]),
+                "public path {path} must override security to []"
+            );
+        }
+        assert!(
+            document["paths"]["/api/v1/experiments"]["get"]
+                .get("security")
+                .is_none(),
+            "protected paths inherit document-level bearerAuth"
+        );
+    }
+
+    #[tokio::test]
+    async fn health_reports_unreadable_queue_as_null_not_zero() {
+        let db = std::env::temp_dir().join(format!(
+            "aquapilot-health-broken-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or_default()
+        ));
+        {
+            let store = Store::open(&db, 2).expect("create database");
+            drop(store);
+        }
+        {
+            let conn = rusqlite::Connection::open(&db).expect("open raw database");
+            conn.execute_batch("DROP TABLE experiments;")
+                .expect("break experiments table");
+        }
+        let store = Store::open_read_only(&db).expect("read-only open");
+        let router = build_router(store);
+        let health = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/health")
+                    .body(Body::empty())
+                    .expect("health request"),
+            )
+            .await
+            .expect("health response");
+        assert_eq!(health.status(), StatusCode::OK);
+        let health = body_json(health).await;
+        assert_eq!(health["ok"], false);
+        assert_eq!(health["status"], "degraded");
+        assert_eq!(health["queue"]["active"], Value::Null);
+        assert!(
+            health["queue"]["error"]
+                .as_str()
+                .is_some_and(|error| !error.is_empty()),
+            "storage error must be reported: {health}"
+        );
+        let _ = std::fs::remove_file(&db);
+        let _ = std::fs::remove_file(format!("{}-wal", db.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", db.display()));
     }
 }

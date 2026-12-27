@@ -19,7 +19,7 @@ all gates to pass.
 
 Usage:
   python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5290 \
-      --soak docs/soak-24h-summary.json --out docs/cutover/auto-gate-v0.3.0.json
+      --soak docs/soak-24h-summary.json --out docs/cutover/auto-gate-v0.2.14.json
   python3 scripts/cutover_gate_v3.py --benchmarks-file /tmp/benchmarks.json \
       --out /tmp/gate.json
 """
@@ -33,6 +33,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_ROLLBACK_DRILL = ROOT / "docs" / "cutover" / "rollback-drill-v0.2.14.json"
+DEFAULT_GATE_OUT = ROOT / "docs" / "cutover" / "auto-gate-v0.2.14.json"
 DEVELOPER_OWNER = "developer"
 SITE_OWNER = "site_owner"
 SITE_OWNER_NOTE = (
@@ -334,7 +336,10 @@ def evaluate(
     # 5. Rollback/recovery drill for the current release line (V2 backup/restore)
     rb_reasons = []
     if not isinstance(rollback_drill, dict):
-        rb_reasons.append("no rollback drill evidence for v0.2.13 (docs/cutover/rollback-drill-v0.2.13.json missing)")
+        rb_reasons.append(
+            "no rollback drill evidence for current release "
+            "(docs/cutover/rollback-drill-v0.2.14.json missing)"
+        )
     else:
         if rollback_drill.get("schema") != "aquapilot.cutover.rollback_drill.v2":
             rb_reasons.append("rollback drill schema is not aquapilot.cutover.rollback_drill.v2")
@@ -428,9 +433,9 @@ def main() -> int:
     parser.add_argument("--soak", type=Path, default=ROOT / "docs" / "soak-24h-summary.json")
     parser.add_argument("--asm2d", type=Path, default=ROOT / "docs" / "cutover" / "asm2d-30d-v2-summary.json")
     parser.add_argument("--bod5-validation", type=Path, default=ROOT / "docs" / "cutover" / "bod5-validation.json")
-    parser.add_argument("--rollback-drill", type=Path, default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.13.json")
+    parser.add_argument("--rollback-drill", type=Path, default=DEFAULT_ROLLBACK_DRILL)
     parser.add_argument("--api-rollback", type=Path, default=ROOT / "docs" / "cutover" / "api-rollback.json")
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "cutover" / "auto-gate-v0.2.13.json")
+    parser.add_argument("--out", type=Path, default=DEFAULT_GATE_OUT)
     args = parser.parse_args()
 
     benchmarks = None

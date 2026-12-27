@@ -1,0 +1,443 @@
+{
+  "version": "0.2.14",
+  "base": "http://127.0.0.1:5321",
+  "desktop": {
+    "viewport": {
+      "width": 1600,
+      "height": 950
+    },
+    "mobile": false,
+    "httpStatus": 200,
+    "tabs": [
+      {
+        "tab": "run",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "run",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            478
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "topology",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "topology",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            358
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "studies",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "studies",
+        "visibleCanvases": 0,
+        "canvasSizes": [],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "ai",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "ai",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            418
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "industrial",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "industrial",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            328
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "bench",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "bench",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            318
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "est",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "est",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            328
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "results",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "results",
+        "visibleCanvases": 0,
+        "canvasSizes": [],
+        "hud": "",
+        "overflow": false
+      }
+    ],
+    "allTabsNoOverflow": true,
+    "consoleErrors": [],
+    "three": {
+      "present": true,
+      "apiKeys": [
+        "scenes",
+        "GL",
+        "list"
+      ],
+      "sceneKeys": [
+        "hero",
+        "topo",
+        "result",
+        "studies",
+        "ai",
+        "est",
+        "bench",
+        "gw"
+      ],
+      "sceneCount": 8,
+      "gl": true
+    },
+    "api": {
+      "healthStatus": 200,
+      "healthKeys": [
+        "auth",
+        "ok",
+        "persistence",
+        "queue",
+        "status",
+        "uptime_seconds",
+        "version",
+        "watchdog"
+      ],
+      "healthVersion": "0.2.14",
+      "healthLegacyKeys": [],
+      "metricsStatus": 200,
+      "metricsCt": "text/plain; version=0.0.4; charset=utf-8",
+      "metricsHasInfo": true,
+      "metricsHasLegacyLabel": false,
+      "removedRoutes": {
+        "snapshot": 404,
+        "topology": 404,
+        "standards": 404,
+        "limits": 404,
+        "history": 404
+      },
+      "authRequired": 200,
+      "openapiStatus": 200,
+      "openapiPathCount": 55,
+      "openapiLegacyPaths": [],
+      "openapiTopSecurity": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "openapiPublicSecurity": {
+        "health": [],
+        "presets": []
+      },
+      "pageSecurityHeaders": {
+        "cache-control": "no-store",
+        "content-length": "1287659",
+        "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "date": "Sun, 27 Dec 2026 01:57:42 GMT",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "healthSecurityHeaders": {
+        "nosniff": "nosniff",
+        "frame": "DENY",
+        "referrer": "no-referrer"
+      },
+      "healthQueueActive": 0
+    }
+  },
+  "mobile": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "mobile": true,
+    "httpStatus": 200,
+    "tabs": [
+      {
+        "tab": "run",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "run",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            684
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "topology",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "topology",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            508
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "studies",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "studies",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "ai",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "ai",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            588
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "industrial",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "industrial",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            476
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "bench",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "bench",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "est",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "est",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            476
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      },
+      {
+        "tab": "results",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "results",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "hud": "",
+        "overflow": false
+      }
+    ],
+    "allTabsNoOverflow": true,
+    "consoleErrors": [],
+    "three": {
+      "present": true,
+      "apiKeys": [
+        "scenes",
+        "GL",
+        "list"
+      ],
+      "sceneKeys": [
+        "hero",
+        "topo",
+        "result",
+        "studies",
+        "ai",
+        "est",
+        "bench",
+        "gw"
+      ],
+      "sceneCount": 8,
+      "gl": true
+    },
+    "api": {
+      "healthStatus": 200,
+      "healthKeys": [
+        "auth",
+        "ok",
+        "persistence",
+        "queue",
+        "status",
+        "uptime_seconds",
+        "version",
+        "watchdog"
+      ],
+      "healthVersion": "0.2.14",
+      "healthLegacyKeys": [],
+      "metricsStatus": 200,
+      "metricsCt": "text/plain; version=0.0.4; charset=utf-8",
+      "metricsHasInfo": true,
+      "metricsHasLegacyLabel": false,
+      "removedRoutes": {
+        "snapshot": 404,
+        "topology": 404,
+        "standards": 404,
+        "limits": 404,
+        "history": 404
+      },
+      "authRequired": 200,
+      "openapiStatus": 200,
+      "openapiPathCount": 55,
+      "openapiLegacyPaths": [],
+      "openapiTopSecurity": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "openapiPublicSecurity": {
+        "health": [],
+        "presets": []
+      },
+      "pageSecurityHeaders": {
+        "cache-control": "no-store",
+        "content-length": "1287659",
+        "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "date": "Sun, 27 Dec 2026 01:58:11 GMT",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "healthSecurityHeaders": {
+        "nosniff": "nosniff",
+        "frame": "DENY",
+        "referrer": "no-referrer"
+      },
+      "healthQueueActive": 0
+    }
+  },
+  "api": null
+}

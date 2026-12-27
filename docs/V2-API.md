@@ -1,10 +1,13 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.13（Rust V2 only，2026-12-27）**：删除冻结的 TypeScript V1 原型及 V2 `legacy.rs` 只读兼容层。
-> `AUTH_READ_PATHS` 由 39 减为 36：移除只读迁移投影 `/api/snapshot`、`/api/topology`、`/api/history/snapshots` 与 `/api/standards`、`/api/limits` 别名（均返回 404）；`/api/health` 仅保留 `ok/version/status/queue/watchdog` 等 V2 字段，移除旧字段 `authRequired`、`uptimeSeconds`、`paused`、`tickErrors`、`lastTickMs`、`simulationMinutes`。
-> `GET /api/metrics` 现为一等 V2 Prometheus 文本（`text/plain; version=0.0.4`，Viewer 权限）：`aquapilot_info{version="0.2.13"}`、`aquapilot_queue_active` / `aquapilot_queue_capacity`、`aquapilot_studies`、`aquapilot_uptime_seconds`、`aquapilot_store_healthy`；存储计数不可读时输出 `NaN` 且 `aquapilot_store_healthy 0`，不再带 `compatibility="legacy-read-projection"`。
-> `scripts/rollback_drill.py` 重写为 V2-only 恢复演练：V2 release 启动 → 30 min ASM1 实验成功 → SIGTERM 停机并验证端口关闭 → CLI 一致性 SQLite 备份 → 删除工作库 → 恢复备份 → 重启回读同一实验仍为 `succeeded`；schema `aquapilot.cutover.rollback_drill.v2`，默认输出 `docs/cutover/rollback-drill-v0.2.13.json`。`scripts/cutover_gate_v3.py` 改为校验新 schema 与 `v2_stop_verified` / `backup_restore_verified` / `data_preserved`，默认输出 `docs/cutover/auto-gate-v0.2.13.json`。
-> 当前公开路径：`/`、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets`；`/api/metrics` 与所有 `/api/v1/*` 数据读在鉴权开启时需 Viewer。
-> 历史版本记录见 `docs/V2-v0.2.12.md` 及更早的 `docs/V2-v0.2.*.md` / `docs/V2-0.0.*.md`（仅历史存档，不代表当前公开路由）。
+> **当前版本 v0.2.14（2026-12-27，安全与运维加固）**：
+> - SIGINT/SIGTERM 均可优雅停机：停止接收新连接、排空在途 HTTP 连接（最多 10 秒；超时退出并由下次启动恢复 running/queued 工作）；`scripts/rollback_drill.py` 现在要求两次停机退出码均为 `0`（不再接受被信号直接杀死的 `-15`），证据 `docs/cutover/rollback-drill-v0.2.14.json`。
+> - 全局安全响应头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Permissions-Policy: camera=(), microphone=(), geolocation=()`（404/405/413 等 problem 响应也覆盖）；HTML 控制台单文件 CSP：`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`。
+> - OpenAPI 3.1 顶层声明 `security: [{"bearerAuth": []}]`，公开路径 `/`、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets` 显式 `security: []`；其余业务操作继承 bearerAuth（与运行时鉴权一致）。
+> - `/api/health` 在存储计数不可读时返回 `queue.active: null`（不再是 0）及 `queue.error`，控制台队列芯片显示 `—`；`ok=false` / `status=degraded`。
+> - `scripts/cutover_gate_v3.py` 导出统一证据路径常量（默认 `rollback-drill-v0.2.14.json` / `auto-gate-v0.2.14.json`），`scripts/soak_v3.py --gate-out` 复用同一常量，修复 v0.2.13 清理后仍读取旧 `rollback-drill-v0.3.0.json` 的残留；Dockerfile 健康检查改为校验 `"ok":true`（不再只看 HTTP 200）；`.env.example` 的 token 格式与全部默认值已按代码校正。
+> - **v0.2.13（Rust V2 only，2026-12-27）**：删除冻结的 TypeScript V1 原型及 V2 `legacy.rs` 只读兼容层。`AUTH_READ_PATHS` 由 39 减为 36：移除 `/api/snapshot`、`/api/topology`、`/api/history/snapshots`、`/api/standards`、`/api/limits`（均 404）；`/api/health` 移除旧字段 `authRequired`、`uptimeSeconds`、`paused`、`tickErrors`、`lastTickMs`、`simulationMinutes`。`GET /api/metrics` 为一等 V2 Prometheus 文本（`aquapilot_info{version="0.2.14"}`、`aquapilot_queue_active` / `aquapilot_queue_capacity`、`aquapilot_studies`、`aquapilot_uptime_seconds`、`aquapilot_store_healthy`；不可读时 `NaN` + `store_healthy 0`）。`scripts/rollback_drill.py` 为 V2-only 备份恢复演练（schema `aquapilot.cutover.rollback_drill.v2`），`scripts/cutover_gate_v3.py` 校验该 schema 与 `v2_stop_verified` / `backup_restore_verified` / `data_preserved`。
+> - 当前公开路径：`/`、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets`；`/api/metrics` 与所有 `/api/v1/*` 数据读在鉴权开启时需 Viewer。
+> - 历史版本记录见 `docs/V2-v0.2.13.md`、`docs/V2-v0.2.12.md` 及更早的 `docs/V2-v0.2.*.md` / `docs/V2-v0.0.*.md`（仅历史存档，不代表当前公开路由）。
 
 ## 启动
 
@@ -267,7 +270,7 @@ python3 scripts/journeys_v2.py --summary docs/journeys-v2.json
 
 ### 0.0.19 取消与旧版只读别名（历史；旧别名已在 v0.2.13 删除）
 
-长模型 `adm1`、`sludge-line`、`asm2d-adm1-loop` 现在都接收同一取消信号：ADM1 每个外层积分步、闭环每次迭代/每步检查 `cancel_requested`，命中即返回 `RunError::Cancelled`，worker 落 `cancelled`，不会把半截状态写成成功。0.0.19 曾为旧监控脚本补充 `/api/standards`、`/api/limits` 与 `/api/health` 旧字段，`/api/snapshot`、`/api/topology`、`/api/history/snapshots` 为 0.0.20 的只读迁移投影；**这些路由与旧字段已在 v0.2.13 全部删除并返回 404**，仅 `/api/auth-required` 保留为公开的角色探针（响应 `{required, role}`）。当前公开路径与鉴权读路径以本文件开头的 v0.2.13 说明和 OpenAPI 为准。
+长模型 `adm1`、`sludge-line`、`asm2d-adm1-loop` 现在都接收同一取消信号：ADM1 每个外层积分步、闭环每次迭代/每步检查 `cancel_requested`，命中即返回 `RunError::Cancelled`，worker 落 `cancelled`，不会把半截状态写成成功。0.0.19 曾为旧监控脚本补充 `/api/standards`、`/api/limits` 与 `/api/health` 旧字段，`/api/snapshot`、`/api/topology`、`/api/history/snapshots` 为 0.0.20 的只读迁移投影；**这些路由与旧字段已在 v0.2.13 全部删除并返回 404**，仅 `/api/auth-required` 保留为公开的角色探针（响应 `{required, role}`）。当前公开路径与鉴权读路径以本文件开头的 v0.2.14 说明和 OpenAPI 为准。
 
 ### 0.0.20 批量研究（历史；只读迁移层已删除）
 
