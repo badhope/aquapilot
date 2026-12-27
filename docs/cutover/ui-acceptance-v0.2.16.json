@@ -1,0 +1,708 @@
+{
+  "version": "0.2.16",
+  "base": "http://127.0.0.1:8092",
+  "desktop": {
+    "viewport": {
+      "width": 1600,
+      "height": 950
+    },
+    "mobile": false,
+    "httpStatus": 200,
+    "tabs": [
+      {
+        "tab": "run",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "run",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            478
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "topology",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "topology",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            358
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "studies",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "studies",
+        "visibleCanvases": 0,
+        "canvasSizes": [],
+        "overflow": false
+      },
+      {
+        "tab": "ai",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "ai",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            418
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "industrial",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "industrial",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            328
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "bench",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "bench",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            318
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "est",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "est",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            1262,
+            328
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "results",
+        "docScroll": 1600,
+        "docClient": 1600,
+        "bodyScroll": 1600,
+        "bodyClient": 1600,
+        "active": "results",
+        "visibleCanvases": 0,
+        "canvasSizes": [],
+        "overflow": false
+      }
+    ],
+    "allTabsNoOverflow": true,
+    "consoleErrors": [],
+    "three": {
+      "present": true,
+      "sceneKeys": [
+        "hero",
+        "topo",
+        "result",
+        "studies",
+        "ai",
+        "est",
+        "bench",
+        "gw"
+      ],
+      "sceneCount": 8,
+      "gl": true,
+      "textures": {
+        "backdrop": {
+          "width": 1600,
+          "height": 900,
+          "loaded": true,
+          "variants": 1
+        },
+        "steel": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 2
+        },
+        "concrete": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 3
+        },
+        "water": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 1
+        }
+      },
+      "physics": {
+        "time": 0.11659999999999855,
+        "flocCount": 330,
+        "bubbleCount": 1264,
+        "waterSurfaces": 19,
+        "texturesLoaded": 4,
+        "pointer": {
+          "x": -0.028098760049679088,
+          "y": -0.9070040136905126,
+          "tx": -0.47252498626708983,
+          "ty": -0.9263157894736842
+        }
+      },
+      "materialMaps": {
+        "steel": true,
+        "steelDark": true,
+        "concrete": true,
+        "floor": true,
+        "chrome": true
+      },
+      "heroBackdrop": true,
+      "backdropIntensity": 0.55,
+      "waterFlow": 0.805,
+      "waterHasDetail": true
+    },
+    "api": {
+      "healthStatus": 200,
+      "healthVersion": "0.2.16",
+      "healthLegacyKeys": [],
+      "metricsStatus": 200,
+      "metricsCt": "text/plain; version=0.0.4; charset=utf-8",
+      "metricsHasInfo": true,
+      "metricsHasLegacyLabel": false,
+      "removedRoutes": {
+        "snapshot": 404,
+        "topology": 404,
+        "standards": 404,
+        "limits": 404,
+        "history": 404
+      },
+      "authRequired": 200,
+      "openapiStatus": 200,
+      "openapiPathCount": 65,
+      "openapiAssetPaths": [
+        "/api/v1/assets",
+        "/api/v1/assets/{id}",
+        "/api/v1/assets/{id}/orders",
+        "/api/v1/assets/{id}/runtime",
+        "/api/v1/assets/{id}/transition",
+        "/api/v1/maintenance/orders",
+        "/api/v1/maintenance/orders/{id}/complete",
+        "/api/v1/spare-parts",
+        "/api/v1/spare-parts/{id}",
+        "/api/v1/spare-parts/{id}/adjust"
+      ],
+      "openapiTopSecurity": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "openapiPublicSecurity": {
+        "health": [],
+        "presets": []
+      },
+      "pageSecurityHeaders": {
+        "cache-control": "no-store",
+        "content-length": "2082976",
+        "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "date": "Sun, 27 Dec 2026 03:13:29 GMT",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "healthSecurityHeaders": {
+        "nosniff": "nosniff",
+        "frame": "DENY",
+        "referrer": "no-referrer"
+      }
+    }
+  },
+  "mobile": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "mobile": true,
+    "httpStatus": 200,
+    "tabs": [
+      {
+        "tab": "run",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "run",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            684
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "topology",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "topology",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            508
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "studies",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "studies",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "ai",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "ai",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            588
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "industrial",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "industrial",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            476
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "bench",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "bench",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "est",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "est",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            476
+          ]
+        ],
+        "overflow": false
+      },
+      {
+        "tab": "results",
+        "docScroll": 390,
+        "docClient": 390,
+        "bodyScroll": 390,
+        "bodyClient": 390,
+        "active": "results",
+        "visibleCanvases": 1,
+        "canvasSizes": [
+          [
+            576,
+            460
+          ]
+        ],
+        "overflow": false
+      }
+    ],
+    "allTabsNoOverflow": true,
+    "consoleErrors": [],
+    "three": {
+      "present": true,
+      "sceneKeys": [
+        "hero",
+        "topo",
+        "result",
+        "studies",
+        "ai",
+        "est",
+        "bench",
+        "gw"
+      ],
+      "sceneCount": 8,
+      "gl": true,
+      "textures": {
+        "backdrop": {
+          "width": 1600,
+          "height": 900,
+          "loaded": true,
+          "variants": 1
+        },
+        "steel": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 2
+        },
+        "concrete": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 3
+        },
+        "water": {
+          "width": 1024,
+          "height": 1024,
+          "loaded": true,
+          "variants": 1
+        }
+      },
+      "physics": {
+        "time": 0.4666000000000021,
+        "flocCount": 330,
+        "bubbleCount": 1264,
+        "waterSurfaces": 19,
+        "texturesLoaded": 4,
+        "pointer": {
+          "x": 0.42213999032634014,
+          "y": -0.8211477220824172,
+          "tx": 0.7324614696013623,
+          "ty": -0.8222748815165877
+        }
+      },
+      "materialMaps": {
+        "steel": true,
+        "steelDark": true,
+        "concrete": true,
+        "floor": true,
+        "chrome": true
+      },
+      "heroBackdrop": true,
+      "backdropIntensity": 0.55,
+      "waterFlow": 0.805,
+      "waterHasDetail": true
+    },
+    "api": {
+      "healthStatus": 200,
+      "healthVersion": "0.2.16",
+      "healthLegacyKeys": [],
+      "metricsStatus": 200,
+      "metricsCt": "text/plain; version=0.0.4; charset=utf-8",
+      "metricsHasInfo": true,
+      "metricsHasLegacyLabel": false,
+      "removedRoutes": {
+        "snapshot": 404,
+        "topology": 404,
+        "standards": 404,
+        "limits": 404,
+        "history": 404
+      },
+      "authRequired": 200,
+      "openapiStatus": 200,
+      "openapiPathCount": 65,
+      "openapiAssetPaths": [
+        "/api/v1/assets",
+        "/api/v1/assets/{id}",
+        "/api/v1/assets/{id}/orders",
+        "/api/v1/assets/{id}/runtime",
+        "/api/v1/assets/{id}/transition",
+        "/api/v1/maintenance/orders",
+        "/api/v1/maintenance/orders/{id}/complete",
+        "/api/v1/spare-parts",
+        "/api/v1/spare-parts/{id}",
+        "/api/v1/spare-parts/{id}/adjust"
+      ],
+      "openapiTopSecurity": [
+        {
+          "bearerAuth": []
+        }
+      ],
+      "openapiPublicSecurity": {
+        "health": [],
+        "presets": []
+      },
+      "pageSecurityHeaders": {
+        "cache-control": "no-store",
+        "content-length": "2082976",
+        "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        "content-type": "text/html; charset=utf-8",
+        "date": "Sun, 27 Dec 2026 03:14:10 GMT",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "healthSecurityHeaders": {
+        "nosniff": "nosniff",
+        "frame": "DENY",
+        "referrer": "no-referrer"
+      }
+    }
+  },
+  "assetUi": {
+    "before": {
+      "items": 5,
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 待处理工单 0",
+      "stats": "平均可用率 100.0%备机 0 台备件低库存 1保养到期 0",
+      "spareOpen": false,
+      "spareWrap": "备件库存 4 种 · 低库存 1"
+    },
+    "spares": {
+      "count": 4,
+      "low": 1,
+      "firstText": "深沟球轴承 62056.0 / 最低 2.0 件SKF-6205 · 库位 A-01入库 +1领用 -1",
+      "firstQtyBefore": "6.0 / 最低 2.0 件",
+      "armed": "再点确认",
+      "after": {
+        "firstQty": "7.0 / 最低 2.0 件",
+        "toasts": [
+          "备件已更新：深沟球轴承 6205 +1 → 7.0 件（审计 #1）"
+        ]
+      }
+    },
+    "backupRegistration": {
+      "status": 201,
+      "asset": {
+        "id": "blower-aerobic-backup",
+        "status": "standby",
+        "backup_for": "blower-aerobic"
+      }
+    },
+    "withBackup": {
+      "items": 6,
+      "summary": "6 台 · 运行 5 · 备机 1 · 锁定 0 · 保养到期 0 · 待处理工单 0",
+      "backupCard": "备用好氧曝气风机备机待命备机 → 好氧曝气风机（DO 回路）鼓风机 · 点位 aerobic.do · 健康 100% · 运行 0.0h / 周期 500h · 工单 0可用率 100.0% · 故障 0 次 · MTTR — · MTBF —上报故障开始检修ESD 跳闸启动运行"
+    },
+    "faultArmed": "再点确认",
+    "afterFault": {
+      "summary": "6 台 · 运行 5 · 备机 1 · 锁定 1 · 保养到期 0 · 待处理工单 0",
+      "stats": "平均可用率 100.0%备机 1 台 · 自动切换 1备件低库存 1保养到期 0",
+      "backupCard": "备用好氧曝气风机运行中自动切换中备机 → 好氧曝气风机（DO 回路）鼓风机 · 点位 aerobic.do · 健康 100% · 运行 0.0h / 周期 500h · 工单 0可用率 100.0% · 故障 0 次 · MTTR — · MTBF —上报故障开始检修ESD 跳闸转备机",
+      "primaryCard": "好氧曝气风机（DO 回路）故障锁存人工上报故障鼓风机 · 点位 aerobic.do · 健康 90% · 运行 0.0h / 周期 500h · 工单 0可用率 100.0% · 故障 1 次 · MTTR — · MTBF 0.04h故障复位开始检修ESD 跳闸",
+      "toasts": [
+        "设备已更新：好氧曝气风机（DO 回路） → 故障锁存（审计 #3）；备机 备用好氧曝气风机 已自动接管"
+      ]
+    },
+    "afterReset": {
+      "summary": "6 台 · 运行 5 · 备机 1 · 锁定 0 · 保养到期 0 · 待处理工单 0",
+      "stats": "平均可用率 99.6%备机 1 台备件低库存 1保养到期 0",
+      "backupCard": "备用好氧曝气风机备机待命备机 → 好氧曝气风机（DO 回路）鼓风机 · 点位 aerobic.do · 健康 100% · 运行 0.0h / 周期 500h · 工单 0可用率 100.0% · 故障 0 次 · MTTR — · MTBF —上报故障开始检修ESD 跳闸启动运行",
+      "toasts": [
+        "设备已更新：好氧曝气风机（DO 回路） → 运行中（审计 #5）；备机 备用好氧曝气风机 已释放回待命"
+      ]
+    },
+    "order": {
+      "orderId": "mo-1803538cf7ae4902a879a1b9732cdc7e",
+      "before": "完成工单",
+      "armed": "再点确认",
+      "after": {
+        "orderCard": "UI 验收工单 · 污泥回流泵（RAS） · 已完成人工创建 · UI 完成工单 mo-1803538cf7ae4902a879a1b9732cdc7e",
+        "hasButton": false,
+        "toasts": [
+          "工单已完成：UI 验收工单（审计 #8）"
+        ],
+        "summary": "6 台 · 运行 5 · 备机 1 · 锁定 0 · 保养到期 0 · 待处理工单 0"
+      }
+    },
+    "consoleErrors": []
+  },
+  "threeD": {
+    "frameDiff": true,
+    "timeBefore": 0.4993999999999978,
+    "timeAfter": 0.9660999999999988,
+    "timeAdvanced": true,
+    "pointer": {
+      "x": -0.5821106932761587,
+      "y": -0.36342300995825516,
+      "tx": -0.725,
+      "ty": -0.4526315789473684
+    },
+    "pointerSpringActive": true,
+    "textures": {
+      "backdrop": {
+        "width": 1600,
+        "height": 900,
+        "loaded": true,
+        "variants": 1
+      },
+      "steel": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 2
+      },
+      "concrete": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 3
+      },
+      "water": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 1
+      }
+    },
+    "physics": {
+      "flocCount": 220,
+      "bubbleCount": 824,
+      "waterSurfaces": 13,
+      "texturesLoaded": 4
+    },
+    "materialMaps": {
+      "steel": true,
+      "steelDark": true,
+      "concrete": true,
+      "floor": true
+    },
+    "heroBackdrop": true,
+    "backdropIntensity": 0.55,
+    "waterFlow": 0.805,
+    "waterTime": 1.3326999999999978,
+    "waterHasDetail": true,
+    "bgCssSet": true,
+    "consoleErrors": []
+  },
+  "api": {
+    "healthStatus": 200,
+    "healthVersion": "0.2.16",
+    "healthLegacyKeys": [],
+    "metricsStatus": 200,
+    "metricsCt": "text/plain; version=0.0.4; charset=utf-8",
+    "metricsHasInfo": true,
+    "metricsHasLegacyLabel": false,
+    "removedRoutes": {
+      "snapshot": 404,
+      "topology": 404,
+      "standards": 404,
+      "limits": 404,
+      "history": 404
+    },
+    "authRequired": 200,
+    "openapiStatus": 200,
+    "openapiPathCount": 65,
+    "openapiAssetPaths": [
+      "/api/v1/assets",
+      "/api/v1/assets/{id}",
+      "/api/v1/assets/{id}/orders",
+      "/api/v1/assets/{id}/runtime",
+      "/api/v1/assets/{id}/transition",
+      "/api/v1/maintenance/orders",
+      "/api/v1/maintenance/orders/{id}/complete",
+      "/api/v1/spare-parts",
+      "/api/v1/spare-parts/{id}",
+      "/api/v1/spare-parts/{id}/adjust"
+    ],
+    "openapiTopSecurity": [
+      {
+        "bearerAuth": []
+      }
+    ],
+    "openapiPublicSecurity": {
+      "health": [],
+      "presets": []
+    },
+    "pageSecurityHeaders": {
+      "cache-control": "no-store",
+      "content-length": "2082976",
+      "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "content-type": "text/html; charset=utf-8",
+      "date": "Sun, 27 Dec 2026 03:13:29 GMT",
+      "permissions-policy": "camera=(), microphone=(), geolocation=()",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY"
+    },
+    "healthSecurityHeaders": {
+      "nosniff": "nosniff",
+      "frame": "DENY",
+      "referrer": "no-referrer"
+    }
+  },
+  "viewerGates": {
+    "role": "",
+    "assets": 5,
+    "assetButtons": 20,
+    "disabledAssetButtons": 20,
+    "spareButtons": 8,
+    "disabledSpareButtons": 8,
+    "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 待处理工单 0",
+    "stats": "平均可用率 100.0%备机 0 台备件低库存 1保养到期 0",
+    "errs": []
+  }
+}

@@ -2432,4 +2432,84 @@ mod tests {
         assert_eq!(recirc.runtime_hours, 0.5);
         assert_eq!(ras.runtime_hours, 0.0);
     }
+
+    #[tokio::test]
+    async fn standby_backup_coverage_allows_auto_write_and_accrues_backup_runtime() {
+        let store = Store::in_memory(8).expect("store");
+        let hub = IndustrialHub::simulated(store.clone());
+        let points: Vec<String> = hub.points().into_iter().map(|point| point.id).collect();
+        crate::assets::register_asset(
+            &store,
+            crate::assets::RegisterAssetRequest {
+                id: Some("blower-aerobic-backup".to_owned()),
+                name: "备用好氧曝气风机".to_owned(),
+                kind: "blower".to_owned(),
+                point_id: None,
+                control: None,
+                maintenance_due_hours: Some(800.0),
+                critical: None,
+                backup_for: Some("blower-aerobic".to_owned()),
+            },
+            "ops",
+            &points,
+        )
+        .expect("register backup");
+        let fault = crate::assets::transition_asset(
+            &store,
+            "blower-aerobic",
+            crate::assets::AssetTransitionRequest {
+                action: "report_fault".to_owned(),
+                reason: "bearing".to_owned(),
+                fault_code: Some("BEARING_OVERHEAT".to_owned()),
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("fault primary");
+        assert_eq!(
+            fault["failover"]["activated"]
+                .as_array()
+                .expect("activated")
+                .len(),
+            1
+        );
+        assert!(store
+            .blocking_assets_for_points(&["aerobic.do".to_owned()])
+            .expect("blocks")
+            .is_empty());
+
+        let output = execute_field_step(FieldExecutionInput {
+            store: &store,
+            hub: Some(&hub),
+            actor: "test-actor",
+            decision_cycle_id: "dc-backup-coverage",
+            cycle_no: 1,
+            policy: FieldExecutionPolicy::AutoWithGuardrails,
+            emergency_stop: false,
+            fault: FieldFaultMode::None,
+            model: "asm2d",
+            strategy_id: None,
+            baseline_controls: &baseline(),
+            candidate_controls: &candidate(),
+            pre_sim_feasible: true,
+            pre_sim_cost_delta_pct: -5.0,
+            guardrail_passed: true,
+            estimation_trusted: true,
+            runtime_hours: 0.5,
+        })
+        .expect("field execution");
+        assert_eq!(output.status, "applied");
+        assert!(output.field_write);
+        let backup = store
+            .get_asset("blower-aerobic-backup")
+            .expect("asset")
+            .expect("row");
+        let primary = store
+            .get_asset("blower-aerobic")
+            .expect("asset")
+            .expect("row");
+        assert_eq!(backup.runtime_hours, 0.5);
+        assert_eq!(primary.runtime_hours, 0.0);
+    }
 }

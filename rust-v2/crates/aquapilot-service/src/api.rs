@@ -91,6 +91,12 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
             "/api/v1/maintenance/orders/{id}/complete",
             post(complete_maintenance_order),
         )
+        .route(
+            "/api/v1/spare-parts",
+            get(list_spare_parts).post(create_spare_part),
+        )
+        .route("/api/v1/spare-parts/{id}", get(get_spare_part))
+        .route("/api/v1/spare-parts/{id}/adjust", post(adjust_spare_part))
         .route("/api/v1/industrial/points", get(industrial_points))
         .route("/api/v1/industrial/adapters", get(industrial_adapters))
         .route("/api/v1/industrial/write", post(industrial_write))
@@ -487,6 +493,62 @@ async fn complete_maintenance_order(
     let request: assets::CompleteOrderRequest =
         parse_request_json(&body, "maintenance complete request")?;
     Ok(Json(assets::complete_order(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
+    )?))
+}
+
+async fn list_spare_parts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(assets::list_spare_parts_payload(&state.store)?))
+}
+
+async fn get_spare_part(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(assets::spare_part_detail_payload(&state.store, &id)?))
+}
+
+async fn create_spare_part(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::RegisterSparePartRequest =
+        parse_request_json(&body, "spare part register request")?;
+    let created = assets::register_spare_part(&state.store, request, &auth.subject)?;
+    let id = created["part"]["id"].as_str().unwrap_or_default();
+    let location = HeaderValue::from_str(&format!("/api/v1/spare-parts/{id}")).map_err(|_| {
+        ApiError::internal("INVALID_LOCATION", "could not build spare part location")
+    })?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::LOCATION, location);
+    Ok((StatusCode::CREATED, headers, Json(created)).into_response())
+}
+
+async fn adjust_spare_part(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::AdjustSparePartRequest =
+        parse_request_json(&body, "spare part adjust request")?;
+    Ok(Json(assets::adjust_spare_part(
         &state.store,
         &id,
         request,
@@ -3109,11 +3171,13 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 39] = [
+const AUTH_READ_PATHS: [&str; 41] = [
     "/api/metrics",
     "/api/v1/assets",
     "/api/v1/assets/{id}",
     "/api/v1/maintenance/orders",
+    "/api/v1/spare-parts",
+    "/api/v1/spare-parts/{id}",
     "/api/v1/industrial/points",
     "/api/v1/industrial/adapters",
     "/api/v1/industrial/audit",
@@ -4007,7 +4071,8 @@ fn openapi_document() -> Value {
             "responses": {"200": {"description": "Asset registry with workflow summary"}}
         },
         "post": {
-            "summary": "Register a site asset (optionally mapped to a whitelisted field control point)",
+            "summary": "Register a site asset or N+1 standby backup (optionally mapped to a whitelisted field control point)",
+            "description": "Providing backup_for registers a same-kind standby backup on the primary asset's point/control loop; when the primary enters fault or maintenance a healthy standby backup is auto-activated and released back to standby when the primary returns running. ESD never auto-fails over.",
             "requestBody": {"required": true, "content": {"application/json": {"schema": {
                 "type": "object", "required": ["name", "kind"],
                 "properties": {
@@ -4017,13 +4082,14 @@ fn openapi_document() -> Value {
                     "point_id": {"type": "string", "description": "Existing industrial point id; auto-derived from control when omitted"},
                     "control": {"type": "string", "enum": ["do_setpoint", "internal_recirc", "ras_ratio", "was_ratio", "pac_dose"]},
                     "maintenance_due_hours": {"type": "number", "minimum": 1, "maximum": 100000, "default": 500},
-                    "critical": {"type": "boolean", "default": true}
+                    "critical": {"type": "boolean", "default": true},
+                    "backup_for": {"type": "string", "description": "Primary asset id when registering an N+1 standby backup; kind/point/control must match"}
                 }
             }}}},
             "responses": {
                 "201": {"description": "Asset registered; Location points to /api/v1/assets/{id}"},
                 "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"},
-                "403": {"description": "Operator required"}, "409": {"description": "Asset id already exists"},
+                "403": {"description": "Operator required"}, "409": {"description": "ASSET_EXISTS / ASSET_BACKUP_EXISTS / ASSET_MAINTENANCE_OPEN"},
                 "413": {"description": "Request body exceeds 64 KiB"}, "415": {"description": "Content-Type must be application/json"},
                 "422": {"description": "Validation failed"}, "429": {"description": "Rate limit exceeded"}
             }
@@ -4095,12 +4161,59 @@ fn openapi_document() -> Value {
     });
     document["paths"]["/api/v1/maintenance/orders/{id}/complete"] = json!({
         "post": {
-            "summary": "Complete an open maintenance order; completing the last open order releases an asset from maintenance",
+            "summary": "Complete an open maintenance order with optional atomic spare-part consumption; releasing the last open order restores the asset to running",
             "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
             "requestBody": {"required": true, "content": {"application/json": {"schema": {
-                "type": "object", "properties": {"note": {"type": "string", "maxLength": 500}}
+                "type": "object",
+                "properties": {
+                    "note": {"type": "string", "maxLength": 500},
+                    "parts": {"type": "array", "maxItems": 20, "items": {"type": "object", "required": ["part_id", "quantity"], "properties": {
+                        "part_id": {"type": "string", "maxLength": 64}, "quantity": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000}
+                    }}}
+                }
             }}}},
-            "responses": {"200": {"description": "Completed order, updated asset, released_asset flag and audit sequence"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "MAINTENANCE_ORDER_NOT_FOUND"}, "409": {"description": "MAINTENANCE_ORDER_TERMINAL"}}
+            "responses": {"200": {"description": "Completed order, updated asset, released_asset flag, parts_consumed, spare_audit_seqs and audit sequence"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "MAINTENANCE_ORDER_NOT_FOUND / SPARE_PART_NOT_FOUND"}, "409": {"description": "MAINTENANCE_ORDER_TERMINAL / SPARE_PART_INSUFFICIENT (whole batch rolls back, order stays open)"}, "422": {"description": "Validation failed / SPARE_PART_ASSET_MISMATCH"}}
+        }
+    });
+    document["paths"]["/api/v1/spare-parts"] = json!({
+        "get": {
+            "summary": "List spare parts inventory with low-stock summary",
+            "responses": {"200": {"description": "Spare parts and summary (total / low_stock / on_hand_total)"}}
+        },
+        "post": {
+            "summary": "Register a spare part with initial stock and optional dedicated asset",
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["name"],
+                "properties": {
+                    "id": {"type": "string", "maxLength": 64},
+                    "name": {"type": "string", "minLength": 1, "maxLength": 80},
+                    "sku": {"type": "string", "maxLength": 64},
+                    "unit": {"type": "string", "maxLength": 16, "default": "件"},
+                    "on_hand": {"type": "number", "minimum": 0, "maximum": 1000000, "default": 0},
+                    "min_quantity": {"type": "number", "minimum": 0, "maximum": 1000000, "default": 0},
+                    "location": {"type": "string", "maxLength": 80},
+                    "asset_id": {"type": "string", "description": "Optional dedicated asset id; empty means generic"}
+                }
+            }}}},
+            "responses": {"201": {"description": "Spare part registered; Location points to /api/v1/spare-parts/{id}"}, "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "ASSET_NOT_FOUND"}, "409": {"description": "SPARE_PART_EXISTS"}, "422": {"description": "Validation failed"}}
+        }
+    });
+    document["paths"]["/api/v1/spare-parts/{id}"] = json!({
+        "get": {
+            "summary": "Spare part detail with recent stock movements",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "responses": {"200": {"description": "Spare part and recent movements"}, "404": {"description": "SPARE_PART_NOT_FOUND"}}
+        }
+    });
+    document["paths"]["/api/v1/spare-parts/{id}/adjust"] = json!({
+        "post": {
+            "summary": "Receive, issue or adjust spare-part stock with a movement row and audit",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["delta"],
+                "properties": {"delta": {"type": "number", "description": "Positive receive, negative issue; non-zero"}, "reason": {"type": "string", "maxLength": 200}, "order_id": {"type": "string", "description": "Optional open maintenance order reference"}}
+            }}}},
+            "responses": {"200": {"description": "Updated part, movement, low_stock and audit sequence"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "SPARE_PART_NOT_FOUND / MAINTENANCE_ORDER_NOT_FOUND"}, "409": {"description": "SPARE_PART_INSUFFICIENT / MAINTENANCE_ORDER_TERMINAL"}, "422": {"description": "Validation failed"}}
         }
     });
 
@@ -8122,5 +8235,305 @@ mod tests {
             .expect("invalid limit response");
         assert_eq!(invalid_limit.status(), StatusCode::BAD_REQUEST);
         assert_eq!(body_json(invalid_limit).await["code"], "INVALID_LIMIT");
+    }
+
+    #[tokio::test]
+    async fn spare_parts_and_standby_failover_api_workflow() {
+        let store = Store::in_memory(8).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+
+        // N+1 standby backup registration and automatic failover/release.
+        let backup_body = json!({
+            "id": "blower-aerobic-backup",
+            "name": "备用好氧曝气风机",
+            "kind": "blower",
+            "backup_for": "blower-aerobic"
+        });
+        let backup = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&backup_body).expect("json")))
+                    .expect("backup request"),
+            )
+            .await
+            .expect("backup response");
+        assert_eq!(backup.status(), StatusCode::CREATED);
+        let backup = body_json(backup).await;
+        assert_eq!(backup["asset"]["status"], "standby");
+        assert_eq!(backup["asset"]["backup_for"], "blower-aerobic");
+        assert_eq!(backup["asset"]["point_id"], "aerobic.do");
+
+        let fault = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/transition")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "action": "report_fault",
+                            "reason": "bearing",
+                            "fault_code": "BEARING_OVERHEAT"
+                        }))
+                        .expect("json"),
+                    ))
+                    .expect("fault request"),
+            )
+            .await
+            .expect("fault response");
+        assert_eq!(fault.status(), StatusCode::OK);
+        let fault = body_json(fault).await;
+        assert_eq!(
+            fault["failover"]["activated"]
+                .as_array()
+                .expect("activated")
+                .len(),
+            1
+        );
+        assert_eq!(
+            fault["failover"]["activated"][0]["id"],
+            "blower-aerobic-backup"
+        );
+        let detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/assets/blower-aerobic")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("detail request"),
+            )
+            .await
+            .expect("detail response");
+        let detail = body_json(detail).await;
+        assert_eq!(
+            detail["backup_assets"].as_array().expect("backups").len(),
+            1
+        );
+        assert_eq!(detail["backup_assets"][0]["status"], "running");
+        assert_eq!(detail["backup_assets"][0]["failover_active"], true);
+
+        // Spare parts: auth, seeded inventory, register, adjust, complete order.
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/spare-parts")
+                    .body(Body::empty())
+                    .expect("anon parts"),
+            )
+            .await
+            .expect("anon parts response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        let listed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/spare-parts")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("parts list"),
+            )
+            .await
+            .expect("parts response");
+        assert_eq!(listed.status(), StatusCode::OK);
+        let listed = body_json(listed).await;
+        assert_eq!(listed["count"], 4);
+        assert_eq!(listed["summary"]["low_stock"], 1);
+
+        let viewer_register = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/spare-parts")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"name": "禁止", "on_hand": 1})).expect("json"),
+                    ))
+                    .expect("viewer register"),
+            )
+            .await
+            .expect("viewer register response");
+        assert_eq!(viewer_register.status(), StatusCode::FORBIDDEN);
+
+        let part_body = json!({
+            "id": "sp-api-seal",
+            "name": "API 测试密封",
+            "sku": "API-SEAL",
+            "unit": "件",
+            "on_hand": 2,
+            "min_quantity": 1,
+            "location": "T-02"
+        });
+        let part = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/spare-parts")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&part_body).expect("json")))
+                    .expect("part register"),
+            )
+            .await
+            .expect("part register response");
+        assert_eq!(part.status(), StatusCode::CREATED);
+        assert_eq!(
+            part.headers()
+                .get(header::LOCATION)
+                .and_then(|value| value.to_str().ok()),
+            Some("/api/v1/spare-parts/sp-api-seal")
+        );
+        let insufficient = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/spare-parts/sp-api-seal/adjust")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"delta": -5, "reason": "too much"}))
+                            .expect("json"),
+                    ))
+                    .expect("insufficient adjust"),
+            )
+            .await
+            .expect("insufficient response");
+        assert_eq!(insufficient.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            body_json(insufficient).await["code"],
+            "SPARE_PART_INSUFFICIENT"
+        );
+        let received = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/spare-parts/sp-api-seal/adjust")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"delta": 4, "reason": "restock"}))
+                            .expect("json"),
+                    ))
+                    .expect("receive adjust"),
+            )
+            .await
+            .expect("receive response");
+        assert_eq!(received.status(), StatusCode::OK);
+        assert_eq!(body_json(received).await["part"]["on_hand"], 6.0);
+
+        let order = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/pump-ras/orders")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"title": "API 工单", "notes": "test"}))
+                            .expect("json"),
+                    ))
+                    .expect("order create"),
+            )
+            .await
+            .expect("order response");
+        assert_eq!(order.status(), StatusCode::CREATED);
+        let order_id = body_json(order).await["order"]["id"]
+            .as_str()
+            .expect("order id")
+            .to_owned();
+        let completed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/maintenance/orders/{order_id}/complete"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "note": "done",
+                            "parts": [
+                                {"part_id": "sp-api-seal", "quantity": 2},
+                                {"part_id": "sp-fuse-10a", "quantity": 1}
+                            ]
+                        }))
+                        .expect("json"),
+                    ))
+                    .expect("complete parts"),
+            )
+            .await
+            .expect("complete parts response");
+        assert_eq!(completed.status(), StatusCode::OK);
+        let completed = body_json(completed).await;
+        assert_eq!(completed["order"]["status"], "completed");
+        assert_eq!(
+            completed["parts_consumed"].as_array().expect("parts").len(),
+            2
+        );
+        let part_detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/spare-parts/sp-api-seal")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("part detail"),
+            )
+            .await
+            .expect("part detail response");
+        let part_detail = body_json(part_detail).await;
+        assert_eq!(part_detail["part"]["on_hand"], 4.0);
+        assert_eq!(
+            part_detail["movements"]
+                .as_array()
+                .expect("movements")
+                .len(),
+            3
+        );
+        assert_eq!(part_detail["movements"][0]["order_id"], order_id);
+
+        // Releasing the primary fault returns the auto-started backup to standby.
+        let reset = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/transition")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"action": "reset_fault", "reason": "checked"}))
+                            .expect("json"),
+                    ))
+                    .expect("reset request"),
+            )
+            .await
+            .expect("reset response");
+        assert_eq!(reset.status(), StatusCode::OK);
+        let reset = body_json(reset).await;
+        assert_eq!(
+            reset["failover"]["released"]
+                .as_array()
+                .expect("released")
+                .len(),
+            1
+        );
+        assert_eq!(reset["failover"]["released"][0]["status"], "standby");
     }
 }

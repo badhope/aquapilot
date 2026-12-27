@@ -76,6 +76,16 @@ pub enum StoreError {
     Corrupt(String),
     #[error("another decision cycle is already running")]
     DecisionCycleBusy,
+    #[error("spare part {0} does not exist")]
+    SparePartNotFound(String),
+    #[error(
+        "spare part {part_id} has insufficient stock: requested {requested}, available {available}"
+    )]
+    SparePartInsufficient {
+        part_id: String,
+        requested: f64,
+        available: f64,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -313,6 +323,10 @@ pub struct AssetRecord {
     pub maintenance_due_hours: f64,
     pub last_service_runtime_hours: f64,
     pub critical: bool,
+    #[serde(default)]
+    pub backup_for: String,
+    #[serde(default)]
+    pub failover_active: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -351,6 +365,34 @@ pub struct BlockingAssetRecord {
     pub status: String,
     pub point_id: String,
     pub fault_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SparePartRecord {
+    pub id: String,
+    pub name: String,
+    pub sku: String,
+    pub unit: String,
+    pub on_hand: f64,
+    pub min_quantity: f64,
+    pub location: String,
+    pub asset_id: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+pub type SpareConsumption = Vec<(SparePartRecord, SpareMovementRecord)>;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpareMovementRecord {
+    pub id: i64,
+    pub part_id: String,
+    pub at: i64,
+    pub delta: f64,
+    pub balance_after: f64,
+    pub reason: String,
+    pub order_id: Option<String>,
+    pub actor: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -633,6 +675,8 @@ impl Store {
                  maintenance_due_hours REAL NOT NULL DEFAULT 500.0,
                  last_service_runtime_hours REAL NOT NULL DEFAULT 0.0,
                  critical INTEGER NOT NULL DEFAULT 1,
+                 backup_for TEXT NOT NULL DEFAULT '',
+                 failover_active INTEGER NOT NULL DEFAULT 0,
                  created_at INTEGER NOT NULL,
                  updated_at INTEGER NOT NULL
              );
@@ -669,13 +713,55 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS idx_asset_events_asset
                  ON asset_events(asset_id, id DESC);
-             INSERT OR IGNORE INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours, critical, created_at, updated_at)
+             CREATE TABLE IF NOT EXISTS spare_parts (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 sku TEXT NOT NULL DEFAULT '',
+                 unit TEXT NOT NULL DEFAULT '件',
+                 on_hand REAL NOT NULL DEFAULT 0.0,
+                 min_quantity REAL NOT NULL DEFAULT 0.0,
+                 location TEXT NOT NULL DEFAULT '',
+                 asset_id TEXT NOT NULL DEFAULT '',
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_spare_parts_asset
+                 ON spare_parts(asset_id) WHERE asset_id != '';
+             CREATE TABLE IF NOT EXISTS spare_movements (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 part_id TEXT NOT NULL,
+                 at INTEGER NOT NULL,
+                 delta REAL NOT NULL,
+                 balance_after REAL NOT NULL,
+                 reason TEXT NOT NULL DEFAULT '',
+                 order_id TEXT,
+                 actor TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_spare_movements_part
+                 ON spare_movements(part_id, id DESC);
+             CREATE TABLE IF NOT EXISTS order_part_usage (
+                 order_id TEXT NOT NULL,
+                 part_id TEXT NOT NULL,
+                 quantity REAL NOT NULL,
+                 PRIMARY KEY (order_id, part_id)
+             );
+",
+        )?;
+        migrate_asset_columns(&conn)?;
+        conn.execute_batch(
+            "INSERT OR IGNORE INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours, critical, backup_for, failover_active, created_at, updated_at)
                  VALUES
-                 ('blower-aerobic', '好氧曝气风机（DO 回路）', 'blower', 'aerobic.do', 'do_setpoint', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
-                 ('pump-internal-recirc', '内回流泵', 'pump', 'anoxic.recirc', 'internal_recirc', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
-                 ('pump-ras', '污泥回流泵（RAS）', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
-                 ('pump-was', '剩余污泥泵（WAS）', 'pump', 'clarifier.was', 'was_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
-                 ('dosing-pac', 'PAC 加药泵', 'dosing_pump', 'pac.dose', 'pac_dose', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER));",
+                 ('blower-aerobic', '好氧曝气风机（DO 回路）', 'blower', 'aerobic.do', 'do_setpoint', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, '', 0, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-internal-recirc', '内回流泵', 'pump', 'anoxic.recirc', 'internal_recirc', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, '', 0, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-ras', '污泥回流泵（RAS）', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, '', 0, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-was', '剩余污泥泵（WAS）', 'pump', 'clarifier.was', 'was_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, '', 0, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('dosing-pac', 'PAC 加药泵', 'dosing_pump', 'pac.dose', 'pac_dose', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, '', 0, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER));
+             INSERT OR IGNORE INTO spare_parts (id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at)
+                 VALUES
+                 ('sp-bearing-6205', '深沟球轴承 6205', 'SKF-6205', '件', 6.0, 2.0, 'A-01', '', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('sp-mech-seal-45', '机械密封 45 mm', 'MS-45', '件', 3.0, 2.0, 'A-02', '', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('sp-dosing-tube', '加药泵软管', 'DT-8', '根', 2.0, 1.0, 'B-03', 'dosing-pac', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('sp-fuse-10a', '控制回路熔断器 10A', 'FUSE-10A', '只', 1.0, 2.0, 'C-01', '', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER));",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -2399,7 +2485,7 @@ impl Store {
         let mut statement = conn.prepare(
             "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
                     fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                    critical, created_at, updated_at
+                    critical, backup_for, failover_active, created_at, updated_at
              FROM assets ORDER BY id",
         )?;
         let rows = statement.query_map([], row_to_asset)?;
@@ -2412,7 +2498,7 @@ impl Store {
         conn.query_row(
             "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
                     fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                    critical, created_at, updated_at
+                    critical, backup_for, failover_active, created_at, updated_at
              FROM assets WHERE id = ?1",
             params![id],
             row_to_asset,
@@ -2428,8 +2514,8 @@ impl Store {
             "INSERT OR IGNORE INTO assets
                 (id, name, kind, point_id, control, status, health_pct, runtime_hours,
                  fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                 critical, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                 critical, backup_for, failover_active, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 record.id,
                 record.name,
@@ -2444,6 +2530,8 @@ impl Store {
                 record.maintenance_due_hours,
                 record.last_service_runtime_hours,
                 if record.critical { 1_i64 } else { 0_i64 },
+                record.backup_for,
+                if record.failover_active { 1_i64 } else { 0_i64 },
                 record.created_at,
                 record.updated_at,
             ],
@@ -2458,7 +2546,8 @@ impl Store {
                 name = ?2, kind = ?3, point_id = ?4, control = ?5, status = ?6,
                 health_pct = ?7, runtime_hours = ?8, fault_code = ?9,
                 fault_latched = ?10, maintenance_due_hours = ?11,
-                last_service_runtime_hours = ?12, critical = ?13, updated_at = ?14
+                last_service_runtime_hours = ?12, critical = ?13,
+                backup_for = ?14, failover_active = ?15, updated_at = ?16
              WHERE id = ?1",
             params![
                 record.id,
@@ -2474,6 +2563,8 @@ impl Store {
                 record.maintenance_due_hours,
                 record.last_service_runtime_hours,
                 if record.critical { 1_i64 } else { 0_i64 },
+                record.backup_for,
+                if record.failover_active { 1_i64 } else { 0_i64 },
                 record.updated_at,
             ],
         )?;
@@ -2617,6 +2708,108 @@ impl Store {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn complete_maintenance_order_with_parts(
+        &self,
+        id: &str,
+        actor: &str,
+        now: i64,
+        note: &str,
+        uses: &[(String, f64)],
+        reason: &str,
+    ) -> Result<Option<(MaintenanceOrderRecord, SpareConsumption)>, StoreError> {
+        if uses.is_empty() {
+            let updated = self.complete_maintenance_order(id, actor, now, note)?;
+            return Ok(updated.map(|order| (order, Vec::new())));
+        }
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing = tx
+            .query_row(
+                "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                        created_by, completed_by, created_at, updated_at
+                 FROM maintenance_orders WHERE id = ?1",
+                params![id],
+                row_to_order,
+            )
+            .optional()?;
+        let Some(existing) = existing else {
+            return Ok(None);
+        };
+        if existing.status != "open" && existing.status != "in_progress" {
+            return Ok(None);
+        }
+        let mut consumed = Vec::with_capacity(uses.len());
+        for (part_id, quantity) in uses {
+            let mut part = tx
+                .query_row(
+                    "SELECT id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at
+                     FROM spare_parts WHERE id = ?1",
+                    params![part_id],
+                    row_to_spare_part,
+                )
+                .optional()?
+                .ok_or_else(|| StoreError::SparePartNotFound(part_id.clone()))?;
+            let next = part.on_hand - quantity;
+            if !next.is_finite() || next < 0.0 {
+                return Err(StoreError::SparePartInsufficient {
+                    part_id: part_id.clone(),
+                    requested: *quantity,
+                    available: part.on_hand,
+                });
+            }
+            part.on_hand = next;
+            part.updated_at = now;
+            tx.execute(
+                "UPDATE spare_parts SET on_hand = ?2, updated_at = ?3 WHERE id = ?1",
+                params![part.id, part.on_hand, part.updated_at],
+            )?;
+            tx.execute(
+                "INSERT INTO spare_movements (part_id, at, delta, balance_after, reason, order_id, actor)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![part.id, now, -quantity, part.on_hand, reason, id, actor],
+            )?;
+            let movement = SpareMovementRecord {
+                id: tx.last_insert_rowid(),
+                part_id: part.id.clone(),
+                at: now,
+                delta: -quantity,
+                balance_after: part.on_hand,
+                reason: reason.to_owned(),
+                order_id: Some(id.to_owned()),
+                actor: actor.to_owned(),
+            };
+            tx.execute(
+                "INSERT INTO order_part_usage (order_id, part_id, quantity)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(order_id, part_id) DO UPDATE SET quantity = quantity + excluded.quantity",
+                params![id, part.id, quantity],
+            )?;
+            consumed.push((part, movement));
+        }
+        let changed = tx.execute(
+            "UPDATE maintenance_orders
+             SET status = 'completed', completed_by = ?1, updated_at = ?2,
+                 notes = CASE WHEN ?3 != '' THEN ?3 ELSE notes END
+             WHERE id = ?4 AND status IN ('open', 'in_progress')",
+            params![actor, now, note, id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        let updated = tx
+            .query_row(
+                "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                        created_by, completed_by, created_at, updated_at
+                 FROM maintenance_orders WHERE id = ?1",
+                params![id],
+                row_to_order,
+            )
+            .optional()?;
+        tx.commit()?;
+        Ok(updated.map(|order| (order, consumed)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn append_asset_event(
         &self,
         asset_id: &str,
@@ -2685,10 +2878,18 @@ impl Store {
             .collect::<Vec<_>>()
             .join(",");
         let sql = format!(
-            "SELECT id, name, status, point_id, fault_code FROM assets
-             WHERE status IN ('fault', 'maintenance', 'esd_tripped')
-               AND point_id != '' AND point_id IN ({placeholders})
-             ORDER BY id"
+            "SELECT a.id, a.name, a.status, a.point_id, a.fault_code FROM assets a
+             WHERE a.status IN ('fault', 'maintenance', 'esd_tripped')
+               AND a.point_id != '' AND a.point_id IN ({placeholders})
+               AND (
+                   a.status = 'esd_tripped'
+                   OR NOT EXISTS (
+                       SELECT 1 FROM assets r
+                       WHERE r.point_id = a.point_id AND r.id != a.id
+                         AND r.status = 'running' AND r.health_pct >= 50.0
+                   )
+               )
+             ORDER BY a.id"
         );
         let mut statement = conn.prepare(&sql)?;
         let rows = statement.query_map(rusqlite::params_from_iter(points.iter()), |row| {
@@ -2702,6 +2903,251 @@ impl Store {
         })?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(StoreError::from)
+    }
+
+    pub fn list_asset_events_ascending(
+        &self,
+        asset_id: &str,
+    ) -> Result<Vec<AssetEventRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, asset_id, at, kind, from_status, to_status, detail, actor
+             FROM asset_events WHERE asset_id = ?1 ORDER BY id ASC",
+        )?;
+        let rows = statement.query_map(params![asset_id], |row| {
+            Ok(AssetEventRecord {
+                id: row.get(0)?,
+                asset_id: row.get(1)?,
+                at: row.get(2)?,
+                kind: row.get(3)?,
+                from_status: row.get(4)?,
+                to_status: row.get(5)?,
+                detail: row.get(6)?,
+                actor: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    // ------------------------------------------------------------------
+    // Spare parts inventory / stock movements
+    // ------------------------------------------------------------------
+
+    pub fn list_spare_parts(&self) -> Result<Vec<SparePartRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at
+             FROM spare_parts ORDER BY id",
+        )?;
+        let rows = statement.query_map([], row_to_spare_part)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_spare_part(&self, id: &str) -> Result<Option<SparePartRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at
+             FROM spare_parts WHERE id = ?1",
+            params![id],
+            row_to_spare_part,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn insert_spare_part(&self, record: &SparePartRecord) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "INSERT OR IGNORE INTO spare_parts
+                (id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                record.id,
+                record.name,
+                record.sku,
+                record.unit,
+                record.on_hand,
+                record.min_quantity,
+                record.location,
+                record.asset_id,
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn update_spare_part(&self, record: &SparePartRecord) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE spare_parts SET
+                name = ?2, sku = ?3, unit = ?4, on_hand = ?5, min_quantity = ?6,
+                location = ?7, asset_id = ?8, updated_at = ?9
+             WHERE id = ?1",
+            params![
+                record.id,
+                record.name,
+                record.sku,
+                record.unit,
+                record.on_hand,
+                record.min_quantity,
+                record.location,
+                record.asset_id,
+                record.updated_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn list_spare_movements(
+        &self,
+        part_id: &str,
+        limit: usize,
+    ) -> Result<Vec<SpareMovementRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, part_id, at, delta, balance_after, reason, order_id, actor
+             FROM spare_movements WHERE part_id = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![part_id, limit.clamp(1, 100) as i64], |row| {
+            Ok(SpareMovementRecord {
+                id: row.get(0)?,
+                part_id: row.get(1)?,
+                at: row.get(2)?,
+                delta: row.get(3)?,
+                balance_after: row.get(4)?,
+                reason: row.get(5)?,
+                order_id: row.get(6)?,
+                actor: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    /// Atomically adjust stock by `delta` (positive receive, negative issue) and
+    /// append a movement row. Rejects negative balances.
+    #[allow(clippy::too_many_arguments)]
+    pub fn adjust_spare_part(
+        &self,
+        id: &str,
+        delta: f64,
+        reason: &str,
+        order_id: Option<&str>,
+        actor: &str,
+        now: i64,
+    ) -> Result<(SparePartRecord, SpareMovementRecord), StoreError> {
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut part = tx
+            .query_row(
+                "SELECT id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at
+                 FROM spare_parts WHERE id = ?1",
+                params![id],
+                row_to_spare_part,
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::SparePartNotFound(id.to_owned()))?;
+        let next = part.on_hand + delta;
+        if !next.is_finite() || next < 0.0 {
+            return Err(StoreError::SparePartInsufficient {
+                part_id: id.to_owned(),
+                requested: (-delta).max(0.0),
+                available: part.on_hand,
+            });
+        }
+        part.on_hand = next;
+        part.updated_at = now;
+        tx.execute(
+            "UPDATE spare_parts SET on_hand = ?2, updated_at = ?3 WHERE id = ?1",
+            params![part.id, part.on_hand, part.updated_at],
+        )?;
+        tx.execute(
+            "INSERT INTO spare_movements (part_id, at, delta, balance_after, reason, order_id, actor)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![part.id, now, delta, part.on_hand, reason, order_id, actor],
+        )?;
+        let movement = SpareMovementRecord {
+            id: tx.last_insert_rowid(),
+            part_id: part.id.clone(),
+            at: now,
+            delta,
+            balance_after: part.on_hand,
+            reason: reason.to_owned(),
+            order_id: order_id.map(str::to_owned),
+            actor: actor.to_owned(),
+        };
+        tx.commit()?;
+        Ok((part, movement))
+    }
+
+    /// Atomically consume multiple spare parts for a completed maintenance order.
+    /// Any missing part or insufficient stock rolls back the whole batch.
+    pub fn consume_spare_parts(
+        &self,
+        order_id: &str,
+        uses: &[(String, f64)],
+        reason: &str,
+        actor: &str,
+        now: i64,
+    ) -> Result<Vec<(SparePartRecord, SpareMovementRecord)>, StoreError> {
+        if uses.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut consumed = Vec::with_capacity(uses.len());
+        for (part_id, quantity) in uses {
+            let mut part = tx
+                .query_row(
+                    "SELECT id, name, sku, unit, on_hand, min_quantity, location, asset_id, created_at, updated_at
+                     FROM spare_parts WHERE id = ?1",
+                    params![part_id],
+                    row_to_spare_part,
+                )
+                .optional()?
+                .ok_or_else(|| StoreError::SparePartNotFound(part_id.clone()))?;
+            let next = part.on_hand - quantity;
+            if !next.is_finite() || next < 0.0 {
+                return Err(StoreError::SparePartInsufficient {
+                    part_id: part_id.clone(),
+                    requested: *quantity,
+                    available: part.on_hand,
+                });
+            }
+            part.on_hand = next;
+            part.updated_at = now;
+            tx.execute(
+                "UPDATE spare_parts SET on_hand = ?2, updated_at = ?3 WHERE id = ?1",
+                params![part.id, part.on_hand, part.updated_at],
+            )?;
+            tx.execute(
+                "INSERT INTO spare_movements (part_id, at, delta, balance_after, reason, order_id, actor)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![part.id, now, -quantity, part.on_hand, reason, order_id, actor],
+            )?;
+            let movement = SpareMovementRecord {
+                id: tx.last_insert_rowid(),
+                part_id: part.id.clone(),
+                at: now,
+                delta: -quantity,
+                balance_after: part.on_hand,
+                reason: reason.to_owned(),
+                order_id: Some(order_id.to_owned()),
+                actor: actor.to_owned(),
+            };
+            tx.execute(
+                "INSERT INTO order_part_usage (order_id, part_id, quantity)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(order_id, part_id) DO UPDATE SET quantity = quantity + excluded.quantity",
+                params![order_id, part.id, quantity],
+            )?;
+            consumed.push((part, movement));
+        }
+        tx.commit()?;
+        Ok(consumed)
     }
 }
 
@@ -2720,9 +3166,55 @@ fn row_to_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<AssetRecord> {
         maintenance_due_hours: row.get(10)?,
         last_service_runtime_hours: row.get(11)?,
         critical: row.get::<_, i64>(12)? != 0,
-        created_at: row.get(13)?,
-        updated_at: row.get(14)?,
+        backup_for: row.get(13)?,
+        failover_active: row.get::<_, i64>(14)? != 0,
+        created_at: row.get(15)?,
+        updated_at: row.get(16)?,
     })
+}
+
+fn row_to_spare_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<SparePartRecord> {
+    Ok(SparePartRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        sku: row.get(2)?,
+        unit: row.get(3)?,
+        on_hand: row.get(4)?,
+        min_quantity: row.get(5)?,
+        location: row.get(6)?,
+        asset_id: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
+    })
+}
+
+/// Forward-only SQLite migration for asset tables created by earlier releases.
+/// v0.2.15 databases lack `backup_for` / `failover_active`; add them in place
+/// without touching existing rows or audit history.
+fn migrate_asset_columns(conn: &Connection) -> Result<(), StoreError> {
+    let mut statement = conn.prepare("PRAGMA table_info(assets)")?;
+    let existing = statement
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(statement);
+    if !existing.iter().any(|name| name == "backup_for") {
+        conn.execute(
+            "ALTER TABLE assets ADD COLUMN backup_for TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+    if !existing.iter().any(|name| name == "failover_active") {
+        conn.execute(
+            "ALTER TABLE assets ADD COLUMN failover_active INTEGER NOT NULL DEFAULT 0",
+            [],
+        )?;
+    }
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_assets_backup_for
+         ON assets(backup_for) WHERE backup_for != ''",
+        [],
+    )?;
+    Ok(())
 }
 
 fn row_to_order(row: &rusqlite::Row<'_>) -> rusqlite::Result<MaintenanceOrderRecord> {
@@ -2973,6 +3465,20 @@ pub fn to_api_error(error: StoreError) -> ApiError {
         StoreError::DecisionCycleBusy => ApiError::conflict(
             "DECISION_CYCLE_BUSY",
             "another AI decision cycle is already running",
+        ),
+        StoreError::SparePartNotFound(part_id) => ApiError::not_found_with_code(
+            "SPARE_PART_NOT_FOUND",
+            format!("spare part {part_id} does not exist"),
+        ),
+        StoreError::SparePartInsufficient {
+            part_id,
+            requested,
+            available,
+        } => ApiError::conflict(
+            "SPARE_PART_INSUFFICIENT",
+            format!(
+                "spare part {part_id} has insufficient stock: requested {requested}, available {available}"
+            ),
         ),
     }
 }
@@ -3467,5 +3973,40 @@ mod tests {
         assert_eq!(listed.len(), 2);
         assert_eq!(listed[0].seq, 2);
         assert_eq!(listed[0].new_value, Some(3.0));
+    }
+
+    #[test]
+    fn migrates_v0215_asset_table_preserving_existing_rows() {
+        let dir = std::env::temp_dir().join(format!("aquapilot-migrate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let db = dir.join("old.sqlite");
+        {
+            let conn = Connection::open(&db).expect("legacy open");
+            conn.execute_batch(
+                "CREATE TABLE assets (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,
+                    point_id TEXT NOT NULL DEFAULT '', control TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'running', health_pct REAL NOT NULL DEFAULT 100.0,
+                    runtime_hours REAL NOT NULL DEFAULT 0.0, fault_code TEXT,
+                    fault_latched INTEGER NOT NULL DEFAULT 0, maintenance_due_hours REAL NOT NULL DEFAULT 500.0,
+                    last_service_runtime_hours REAL NOT NULL DEFAULT 0.0, critical INTEGER NOT NULL DEFAULT 1,
+                    created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                INSERT INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, critical, created_at, updated_at)
+                VALUES ('legacy-pump', '历史泵', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 97.0, 123.5, 1, 1, 1);",
+            )
+            .expect("legacy schema");
+        }
+        let store = Store::open(&db, 2).expect("open and migrate");
+        let legacy = store.get_asset("legacy-pump").expect("get").expect("row");
+        assert_eq!(legacy.name, "历史泵");
+        assert_eq!(legacy.runtime_hours, 123.5);
+        assert_eq!(legacy.health_pct, 97.0);
+        assert_eq!(legacy.backup_for, "");
+        assert!(!legacy.failover_active);
+        assert_eq!(store.list_assets().expect("assets").len(), 6);
+        assert_eq!(store.list_spare_parts().expect("parts").len(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
