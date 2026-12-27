@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **v0.2.15 资产与运维卡（2026-12-27，patch）**：工业网关页签在「现场自动执行与急停」卡后新增 `#asset-card`「资产与运维」：`#asset-summary` 汇总（总数/运行/拦截/保养到期/待处理工单），`#asset-list` 展示 5 个预置控制回路资产（名称、ID、状态徽标、点位·控制量、健康度、运行小时/维护阈值、故障码、动作按钮），`#asset-orders-wrap` 折叠展示最近 8 条维修工单（`#asset-orders` / `#asset-order-count`）。`renderAssets()` 与 `assetAction()` 接线：按钮 `data-asset-id` / `data-asset-action` 事件委托，4 秒两击确认（首次点击变「再点确认」并 toast 提示，超时复位），成功后 toast 带审计号并刷新资产/工单；`loadIndustrial()` 并行拉取 `/api/v1/assets` 与 `/api/v1/maintenance/orders?limit=8` 并 10 s 轮询；Viewer 下按钮禁用带 title，角色切换重绘。release 实测桌面 1600×950 / 移动 390×844 DPR2 8/8 页签无横向溢出、0 console error；资产卡 5 条、首击武装、再击上报故障成功：汇总 `运行 5 · 拦截 0` → `运行 4 · 拦截 1`、首条徽标「故障锁存」、toast `设备已更新：好氧曝气风机（DO 回路） → 故障锁存（审计 #1）`；255 个静态 DOM ID 全唯一。截图：`docs/screenshots/v2-ui-audit-v0.2.15-assets.png`、`...-desktop.png`、`...-mobile.png`。
+>
 > **v0.2.3 历史上下文行（2026-12-26，patch）**：无新增页签/控件/布局；AI 页签自动实验结果卡在基线成本行下新增 `#autolab-history-context`：显示历史归集样本数；有重算变体时显示“已将 `kn-hist-dc-…` 的控制作为 `history_best_replay` 重新仿真”，无样本/被跳过时显示原因。release 验收（1920×993）：页头 `v0.2.3`，从 UI 运行自动实验显示 5 假设/5 变体、`history_best_replay` #2 Pareto 前沿与历史行；重新加载后控制台 0 error；桌面 1920/1905 无溢出；390×844 `innerWidth=390`、`scrollWidth=390`、`bodyScrollWidth=390` 无横向溢出；截图 `docs/screenshots/v2-ui-audit-v0.2.3-history-replay.png`。
 
 > **v0.2.2 release 记录（2026-12-26，patch）**：无新增页签/控件/布局变化；AI 闭环页头介绍补一句 v0.2.2 边界证据说明，页头版本胶囊由 `/api/health` 显示 `v0.2.2`。release 验收（1920×993）：控制台 0 error，`innerWidth=1920`、`scrollWidth=1905` 无横向溢出；截图 `docs/screenshots/v2-ui-audit-v0.2.2-release.png`。独立心跳/Modbus loopback/回滚/30 天证据见 `docs/V2-v0.2.2.md`。

@@ -4,12 +4,12 @@
   "case_count": 5,
   "passed_count": 5,
   "failed_count": 0,
-  "elapsed_seconds": 3.513,
+  "elapsed_seconds": 1.86,
   "journeys_complete": true,
   "cases": [
     {
       "id": "storm",
-      "label": "暴雨高流量 24 h",
+      "label": "\u66b4\u96e8\u9ad8\u6d41\u91cf 24 h",
       "status": "passed",
       "checks": {
         "submit_http": 202,
@@ -20,13 +20,14 @@
     },
     {
       "id": "blower-failure",
-      "label": "风机故障/低 DO",
+      "label": "\u98ce\u673a\u6545\u969c/\u4f4e DO",
       "status": "passed",
       "checks": {
         "submit_http": 202,
         "terminal": "succeeded",
         "alarm_codes": [
           "EFFLUENT_COD_HIGH",
+          "EFFLUENT_BOD_HIGH",
           "EFFLUENT_SS_HIGH",
           "EFFLUENT_NH4_N_HIGH",
           "EFFLUENT_TN_HIGH",
@@ -40,19 +41,19 @@
     },
     {
       "id": "what-if",
-      "label": "三级过滤开/关 what-if",
+      "label": "\u4e09\u7ea7\u8fc7\u6ee4\u5f00/\u5173 what-if",
       "status": "passed",
       "checks": {
         "tp_mg_l": {
-          "tertiary-off": 1.0429827130198486,
-          "tertiary-on": 0.1496429847374591
+          "tertiary-off": 1.0430670528334418,
+          "tertiary-on": 0.14966573433664068
         }
       },
       "failures": []
     },
     {
       "id": "weekly-report",
-      "label": "7 d 周报",
+      "label": "7 d \u5468\u62a5",
       "status": "passed",
       "checks": {
         "submit_http": 202,
@@ -66,7 +67,7 @@
     },
     {
       "id": "dirty-data",
-      "label": "脏数据/错误路径",
+      "label": "\u810f\u6570\u636e/\u9519\u8bef\u8def\u5f84",
       "status": "passed",
       "checks": {
         "malformed_http": 400,
@@ -81,7 +82,6 @@
       "failures": []
     }
   ],
-  "service_log": "/tmp/aquapilot-journeys-mk49r1hg/service.log",
-  "note": "Five representative role journeys for V2-4; not a wall-clock 24 h soak.",
-  "service_version": "0.0.15"
+  "service_log": "/tmp/aquapilot-journeys-0_2y583v/service.log",
+  "note": "Five representative role journeys for V2-4; not a wall-clock 24 h soak."
 }

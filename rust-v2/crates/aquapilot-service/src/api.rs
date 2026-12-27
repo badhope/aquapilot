@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 
 use crate::ai::AiProvider;
 use crate::analysis::{analyze, daily_csv, weekly_csv};
+use crate::assets;
 use crate::automation::{spawn_decision_cycle, AutomationRequest};
 use crate::benchmarks::benchmark_reports;
 use crate::calibration::{
@@ -80,6 +81,16 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/metrics", get(metrics))
         .route("/api/openapi.json", get(openapi))
         .route("/api/v1/presets", get(presets))
+        .route("/api/v1/assets", get(list_assets).post(create_asset))
+        .route("/api/v1/assets/{id}", get(get_asset))
+        .route("/api/v1/assets/{id}/transition", post(transition_asset))
+        .route("/api/v1/assets/{id}/runtime", post(add_asset_runtime))
+        .route("/api/v1/assets/{id}/orders", post(create_asset_order))
+        .route("/api/v1/maintenance/orders", get(list_maintenance_orders))
+        .route(
+            "/api/v1/maintenance/orders/{id}/complete",
+            post(complete_maintenance_order),
+        )
         .route("/api/v1/industrial/points", get(industrial_points))
         .route("/api/v1/industrial/adapters", get(industrial_adapters))
         .route("/api/v1/industrial/write", post(industrial_write))
@@ -337,6 +348,150 @@ async fn auth_required(State(state): State<AppState>, headers: HeaderMap) -> Jso
 
 async fn openapi() -> Json<Value> {
     Json(openapi_document())
+}
+
+async fn list_assets(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(assets::list_assets_payload(&state.store)?))
+}
+
+async fn get_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    Ok(Json(assets::asset_detail_payload(&state.store, &id)?))
+}
+
+async fn create_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::RegisterAssetRequest =
+        parse_request_json(&body, "asset register request")?;
+    let known_points: Vec<String> = state
+        .industrial
+        .points()
+        .into_iter()
+        .map(|point| point.id)
+        .collect();
+    let created = assets::register_asset(&state.store, request, &auth.subject, &known_points)?;
+    let id = created["asset"]["id"].as_str().unwrap_or_default();
+    let location = HeaderValue::from_str(&format!("/api/v1/assets/{id}"))
+        .map_err(|_| ApiError::internal("INVALID_LOCATION", "could not build asset location"))?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::LOCATION, location);
+    Ok((StatusCode::CREATED, headers, Json(created)).into_response())
+}
+
+async fn transition_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::AssetTransitionRequest =
+        parse_request_json(&body, "asset transition request")?;
+    Ok(Json(assets::transition_asset(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
+    )?))
+}
+
+async fn add_asset_runtime(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::AssetRuntimeRequest = parse_request_json(&body, "asset runtime request")?;
+    Ok(Json(assets::add_runtime(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
+    )?))
+}
+
+async fn create_asset_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::MaintenanceOrderRequest =
+        parse_request_json(&body, "maintenance order request")?;
+    let created = assets::create_order(&state.store, &id, request, &auth.subject)?;
+    let order_id = created["order"]["id"].as_str().unwrap_or_default();
+    let location = HeaderValue::from_str(&format!("/api/v1/maintenance/orders/{order_id}"))
+        .map_err(|_| ApiError::internal("INVALID_LOCATION", "could not build order location"))?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::LOCATION, location);
+    Ok((StatusCode::CREATED, headers, Json(created)).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+struct MaintenanceOrdersQuery {
+    #[serde(default)]
+    asset_id: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn list_maintenance_orders(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<MaintenanceOrdersQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let query = parse_query(query)?;
+    let limit = bounded_limit(query.limit, 100)?;
+    Ok(Json(assets::list_orders_payload(
+        &state.store,
+        query.asset_id.as_deref(),
+        query.status.as_deref(),
+        limit,
+    )?))
+}
+
+async fn complete_maintenance_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::CompleteOrderRequest =
+        parse_request_json(&body, "maintenance complete request")?;
+    Ok(Json(assets::complete_order(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
+    )?))
 }
 
 async fn industrial_points(
@@ -2954,8 +3109,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 36] = [
+const AUTH_READ_PATHS: [&str; 39] = [
     "/api/metrics",
+    "/api/v1/assets",
+    "/api/v1/assets/{id}",
+    "/api/v1/maintenance/orders",
     "/api/v1/industrial/points",
     "/api/v1/industrial/adapters",
     "/api/v1/industrial/audit",
@@ -3842,6 +4000,110 @@ fn openapi_document() -> Value {
             }
         }
     });
+    // v0.2.15: asset registry / maintenance work orders / operational interlock.
+    document["paths"]["/api/v1/assets"] = json!({
+        "get": {
+            "summary": "List operational assets, statuses, runtime/maintenance-due flags and summaries",
+            "responses": {"200": {"description": "Asset registry with workflow summary"}}
+        },
+        "post": {
+            "summary": "Register a site asset (optionally mapped to a whitelisted field control point)",
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["name", "kind"],
+                "properties": {
+                    "id": {"type": "string", "maxLength": 64, "description": "Optional id (letters/digits/-/_); generated when omitted"},
+                    "name": {"type": "string", "minLength": 1, "maxLength": 80},
+                    "kind": {"type": "string", "enum": ["blower", "pump", "mixer", "dosing_pump", "scraper", "sensor", "other"]},
+                    "point_id": {"type": "string", "description": "Existing industrial point id; auto-derived from control when omitted"},
+                    "control": {"type": "string", "enum": ["do_setpoint", "internal_recirc", "ras_ratio", "was_ratio", "pac_dose"]},
+                    "maintenance_due_hours": {"type": "number", "minimum": 1, "maximum": 100000, "default": 500},
+                    "critical": {"type": "boolean", "default": true}
+                }
+            }}}},
+            "responses": {
+                "201": {"description": "Asset registered; Location points to /api/v1/assets/{id}"},
+                "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"},
+                "403": {"description": "Operator required"}, "409": {"description": "Asset id already exists"},
+                "413": {"description": "Request body exceeds 64 KiB"}, "415": {"description": "Content-Type must be application/json"},
+                "422": {"description": "Validation failed"}, "429": {"description": "Rate limit exceeded"}
+            }
+        }
+    });
+    document["paths"]["/api/v1/assets/{id}"] = json!({
+        "get": {
+            "summary": "Asset detail with open/history work orders and event timeline",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "responses": {"200": {"description": "Asset detail"}, "404": {"description": "ASSET_NOT_FOUND"}}
+        }
+    });
+    document["paths"]["/api/v1/assets/{id}/transition"] = json!({
+        "post": {
+            "summary": "Operate the asset state machine (fault / maintenance / ESD / standby / reset) with audit",
+            "description": "Fault and ESD are explicit latches. Fault/maintenance/esd_tripped block guardrail and manual-confirm writes to the asset's mapped field point. Every transition writes an asset event and a hash-chained audit entry.",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["action"],
+                "properties": {
+                    "action": {"type": "string", "enum": ["report_fault", "reset_fault", "start_maintenance", "complete_maintenance", "trip_esd", "reset_esd", "set_standby", "start_running"]},
+                    "reason": {"type": "string", "maxLength": 200},
+                    "fault_code": {"type": "string", "enum": ["BEARING_OVERHEAT", "SEAL_LEAK", "MOTOR_OVERLOAD", "VIBRATION_HIGH", "CONTROL_FAULT", "OPERATOR_REPORTED"]},
+                    "title": {"type": "string", "maxLength": 120, "description": "Optional work-order title when start_maintenance creates an order"},
+                    "notes": {"type": "string", "maxLength": 500}
+                }
+            }}}},
+            "responses": {
+                "200": {"description": "Updated asset, event, optional created order and audit sequence"},
+                "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"},
+                "403": {"description": "Operator required"}, "404": {"description": "ASSET_NOT_FOUND"},
+                "409": {"description": "ASSET_INVALID_TRANSITION / ASSET_MAINTENANCE_OPEN"},
+                "422": {"description": "Validation failed"}, "429": {"description": "Rate limit exceeded"}
+            }
+        }
+    });
+    document["paths"]["/api/v1/assets/{id}/runtime"] = json!({
+        "post": {
+            "summary": "Add simulated/operational runtime hours and auto-create a preventive-maintenance order when due",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["hours"],
+                "properties": {"hours": {"type": "number", "exclusiveMinimum": 0, "maximum": 100000}, "reason": {"type": "string", "maxLength": 200}}
+            }}}},
+            "responses": {"200": {"description": "Updated asset and optional created order"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "ASSET_NOT_FOUND"}, "422": {"description": "Validation failed"}}
+        }
+    });
+    document["paths"]["/api/v1/assets/{id}/orders"] = json!({
+        "post": {
+            "summary": "Create a manual maintenance work order for an asset (does not change running status)",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["title"],
+                "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 120}, "notes": {"type": "string", "maxLength": 500}}
+            }}}},
+            "responses": {"201": {"description": "Order created; Location points to /api/v1/maintenance/orders/{id}"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "ASSET_NOT_FOUND"}, "422": {"description": "Validation failed"}}
+        }
+    });
+    document["paths"]["/api/v1/maintenance/orders"] = json!({
+        "get": {
+            "summary": "List maintenance work orders (newest first)",
+            "parameters": [
+                {"name": "asset_id", "in": "query", "schema": {"type": "string"}},
+                {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["all", "open", "in_progress", "completed", "cancelled"]}},
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}
+            ],
+            "responses": {"200": {"description": "Work orders with asset names"}, "400": {"description": "INVALID_LIMIT / INVALID_QUERY"}}
+        }
+    });
+    document["paths"]["/api/v1/maintenance/orders/{id}/complete"] = json!({
+        "post": {
+            "summary": "Complete an open maintenance order; completing the last open order releases an asset from maintenance",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "properties": {"note": {"type": "string", "maxLength": 500}}
+            }}}},
+            "responses": {"200": {"description": "Completed order, updated asset, released_asset flag and audit sequence"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "MAINTENANCE_ORDER_NOT_FOUND"}, "409": {"description": "MAINTENANCE_ORDER_TERMINAL"}}
+        }
+    });
+
     // The document-level bearerAuth requirement covers every operation except
     // these explicitly public probes/shell/metadata paths.
     for path in [
@@ -7583,5 +7845,282 @@ mod tests {
         let _ = std::fs::remove_file(&db);
         let _ = std::fs::remove_file(format!("{}-wal", db.display()));
         let _ = std::fs::remove_file(format!("{}-shm", db.display()));
+    }
+
+    #[tokio::test]
+    async fn asset_registry_api_enforces_roles_and_full_workflow() {
+        let store = Store::in_memory(8).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/assets")
+                    .body(Body::empty())
+                    .expect("anon assets"),
+            )
+            .await
+            .expect("anon response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+
+        let listed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/assets")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("list assets"),
+            )
+            .await
+            .expect("list response");
+        assert_eq!(listed.status(), StatusCode::OK);
+        let listed = body_json(listed).await;
+        assert_eq!(listed["items"].as_array().expect("items").len(), 5);
+        assert_eq!(listed["summary"]["total"], 5);
+        assert_eq!(listed["summary"]["running"], 5);
+
+        let register_body = json!({
+            "id": "pump-custom-9",
+            "name": "备用提升泵",
+            "kind": "pump",
+            "point_id": "clarifier.ras",
+            "maintenance_due_hours": 1000
+        });
+        let viewer_register = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::from(
+                        serde_json::to_vec(&register_body).expect("json"),
+                    ))
+                    .expect("viewer register"),
+            )
+            .await
+            .expect("viewer register response");
+        assert_eq!(viewer_register.status(), StatusCode::FORBIDDEN);
+
+        let registered = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&register_body).expect("json"),
+                    ))
+                    .expect("register"),
+            )
+            .await
+            .expect("register response");
+        assert_eq!(registered.status(), StatusCode::CREATED);
+        assert_eq!(
+            registered
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|value| value.to_str().ok()),
+            Some("/api/v1/assets/pump-custom-9")
+        );
+
+        let duplicate = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&register_body).expect("json"),
+                    ))
+                    .expect("duplicate register"),
+            )
+            .await
+            .expect("duplicate response");
+        assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+        assert_eq!(body_json(duplicate).await["code"], "ASSET_EXISTS");
+
+        let fault_body = json!({
+            "action": "report_fault",
+            "reason": "bearing noise",
+            "fault_code": "BEARING_OVERHEAT"
+        });
+        let faulted = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/transition")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&fault_body).expect("json")))
+                    .expect("fault"),
+            )
+            .await
+            .expect("fault response");
+        assert_eq!(faulted.status(), StatusCode::OK);
+        let faulted = body_json(faulted).await;
+        assert_eq!(faulted["asset"]["status"], "fault");
+        assert_eq!(faulted["asset"]["blocked"], true);
+        assert_eq!(faulted["audit_action"], "asset.fault");
+
+        let detail = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/assets/blower-aerobic")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("detail"),
+            )
+            .await
+            .expect("detail response");
+        assert_eq!(detail.status(), StatusCode::OK);
+        let detail = body_json(detail).await;
+        assert_eq!(detail["events"].as_array().expect("events").len(), 1);
+        assert!(detail["asset"]["actions_allowed"]
+            .as_array()
+            .expect("actions")
+            .contains(&json!("reset_fault")));
+
+        let start_body =
+            json!({"action": "start_maintenance", "reason": "repair", "title": "鼓风机检修"});
+        let started = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/transition")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(serde_json::to_vec(&start_body).expect("json")))
+                    .expect("start maintenance"),
+            )
+            .await
+            .expect("start maintenance response");
+        assert_eq!(started.status(), StatusCode::OK);
+        let started = body_json(started).await;
+        assert_eq!(started["asset"]["status"], "maintenance");
+        assert_eq!(started["order"]["status"], "open");
+
+        let complete_body = json!({"action": "complete_maintenance", "reason": "done"});
+        let completed = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/transition")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&complete_body).expect("json"),
+                    ))
+                    .expect("complete maintenance"),
+            )
+            .await
+            .expect("complete maintenance response");
+        assert_eq!(completed.status(), StatusCode::OK);
+        let completed = body_json(completed).await;
+        assert_eq!(completed["asset"]["status"], "running");
+        assert_eq!(completed["asset"]["open_order_count"], 0);
+
+        let runtime = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/blower-aerobic/runtime")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"hours": 500.0, "reason": "accumulated"}))
+                            .expect("json"),
+                    ))
+                    .expect("runtime"),
+            )
+            .await
+            .expect("runtime response");
+        assert_eq!(runtime.status(), StatusCode::OK);
+        let runtime = body_json(runtime).await;
+        assert_eq!(runtime["asset"]["runtime_hours"], 500.0);
+        assert_eq!(runtime["asset"]["maintenance_due"], true);
+        assert_eq!(runtime["created_order"]["trigger"], "runtime");
+
+        let orders = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/maintenance/orders?asset_id=blower-aerobic&status=open&limit=10")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("orders"),
+            )
+            .await
+            .expect("orders response");
+        assert_eq!(orders.status(), StatusCode::OK);
+        let orders = body_json(orders).await;
+        assert_eq!(orders["count"], 1);
+        assert_eq!(orders["items"][0]["title"], "运行小时到期预防性维护");
+
+        let manual_order = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/assets/pump-ras/orders")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"title": "密封检查", "notes": "preventive"}))
+                            .expect("json"),
+                    ))
+                    .expect("manual order"),
+            )
+            .await
+            .expect("manual order response");
+        assert_eq!(manual_order.status(), StatusCode::CREATED);
+        let manual_order = body_json(manual_order).await;
+        let order_id = manual_order["order"]["id"].as_str().expect("order id");
+        let completed_order = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/api/v1/maintenance/orders/{order_id}/complete"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer ops")
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({"note": "checked"})).expect("json"),
+                    ))
+                    .expect("complete order"),
+            )
+            .await
+            .expect("complete order response");
+        assert_eq!(completed_order.status(), StatusCode::OK);
+        let completed_order = body_json(completed_order).await;
+        assert_eq!(completed_order["order"]["status"], "completed");
+        assert_eq!(completed_order["released_asset"], false);
+
+        let invalid_limit = router
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/maintenance/orders?limit=0")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("invalid limit"),
+            )
+            .await
+            .expect("invalid limit response");
+        assert_eq!(invalid_limit.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(body_json(invalid_limit).await["code"], "INVALID_LIMIT");
     }
 }

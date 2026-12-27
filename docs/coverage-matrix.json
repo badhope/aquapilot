@@ -1,10 +1,10 @@
 {
   "schema": "aquapilot.coverage.v1",
-  "generated_at_unix": 1795877071,
-  "elapsed_seconds": 95.938,
+  "generated_at_unix": 1798338790,
+  "elapsed_seconds": 12.878,
   "coverage_complete": true,
   "completed_24h": false,
-  "bin": "rust-v2/target/debug/aquapilot-v2",
+  "bin": "rust-v2/target/release/aquapilot-v2",
   "models_covered": [
     "adm1",
     "asm1",
@@ -31,23 +31,23 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 48.52224305074969,
-          "nh4_n": 0.0,
-          "tn": 64.09390922123586,
-          "ss": 12.81343860855424
+          "cod": 49.9359822145904,
+          "nh4_n": 0.035846744189581926,
+          "tn": 24.309326212768248,
+          "ss": 14.706060443919572
         },
         "balance_residuals": [],
         "csv_http": 200,
         "csv_rows": 25,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 9232
+        "report_bytes": 9567
       },
       "submit_http": 202,
-      "experiment_id": "84fe745a-c91a-492f-8b9c-80c3bf1b87b9",
-      "wait_seconds": 0.256,
+      "experiment_id": "05f8a2c4-88b9-4a31-9aeb-dee408bf6b8f",
+      "wait_seconds": 0.253,
       "progress": 1.0,
-      "elapsed_seconds": 0.261
+      "elapsed_seconds": 0.256
     },
     {
       "id": "asm2d-basic",
@@ -59,11 +59,11 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 44.407843241897275,
-          "nh4_n": 0.7710666791077084,
-          "tn": 9.767047538629653,
-          "tp": 1.0038616639733364,
-          "ss": 11.43787411579361
+          "cod": 44.40818587772307,
+          "nh4_n": 0.7703981859868121,
+          "tn": 9.766527636094594,
+          "tp": 1.0039041154423154,
+          "ss": 11.438078344345506
         },
         "balance_residuals": [
           0.021295,
@@ -74,13 +74,13 @@
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 10744
+        "report_bytes": 11285
       },
       "submit_http": 202,
-      "experiment_id": "771c23dd-59bc-43c6-a728-bc0ecf3ff887",
-      "wait_seconds": 1.265,
+      "experiment_id": "635b01f3-f8e0-473c-a994-a6c8cdd2b3fe",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 1.272
+      "elapsed_seconds": 0.507
     },
     {
       "id": "asm2d-pac-tertiary",
@@ -92,11 +92,11 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 32.456797956977255,
-          "nh4_n": 0.7545934399714129,
-          "tn": 9.241320247966796,
-          "tp": 0.1496429847374591,
-          "ss": 1.1510620135519336
+          "cod": 32.456893344717635,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.240886836388174,
+          "tp": 0.14966573433664068,
+          "ss": 1.1510810644546043
         },
         "balance_residuals": [
           0.021294,
@@ -107,13 +107,13 @@
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 9765
+        "report_bytes": 10299
       },
       "submit_http": 202,
-      "experiment_id": "0b09cc8e-6942-4eab-99f4-71cad13b804f",
-      "wait_seconds": 1.265,
+      "experiment_id": "89c69997-fb5a-4b88-b919-7f7f5f843f23",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.272
+      "elapsed_seconds": 0.506
     },
     {
       "id": "asm2d-loop",
@@ -125,28 +125,28 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 40.965904795045645,
-          "nh4_n": 0.6303898281507875,
-          "tn": 10.011399386463244,
-          "tp": 0.2956571166799119,
-          "ss": 1.1756188878164051
+          "cod": 40.96782959243539,
+          "nh4_n": 0.6299595340854466,
+          "tn": 10.011087761813979,
+          "tp": 0.29588291629978475,
+          "ss": 1.1756385292012288
         },
         "balance_residuals": [
-          0.007838,
-          0.025159,
-          0.028482
+          0.007857,
+          0.025146,
+          0.028483
         ],
         "csv_http": 200,
         "csv_rows": 1,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 7984
+        "report_bytes": 8257
       },
       "submit_http": 202,
-      "experiment_id": "dad97840-8591-456c-83a4-5befe276eb68",
-      "wait_seconds": 74.641,
+      "experiment_id": "1cb31844-c985-44d2-a6f3-901ff4f9714a",
+      "wait_seconds": 7.537,
       "progress": 1.0,
-      "elapsed_seconds": 74.647
+      "elapsed_seconds": 7.539
     },
     {
       "id": "adm1-tutorial",
@@ -162,13 +162,13 @@
         "csv_rows": 1,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 4755
+        "report_bytes": 4944
       },
       "submit_http": 202,
-      "experiment_id": "ccb4ecdf-ece5-4c2a-9dec-07625b585fb4",
-      "wait_seconds": 3.526,
+      "experiment_id": "3d0bc2fb-2147-464b-a091-50c0f7adf4c2",
+      "wait_seconds": 0.502,
       "progress": 1.0,
-      "elapsed_seconds": 3.529
+      "elapsed_seconds": 0.504
     },
     {
       "id": "sludge-line",
@@ -184,13 +184,13 @@
         "csv_rows": 1,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 5136
+        "report_bytes": 5325
       },
       "submit_http": 202,
-      "experiment_id": "1641efe4-52b0-4464-834c-15da4bc0f713",
-      "wait_seconds": 8.816,
+      "experiment_id": "0a02a4d6-abfb-41b6-bcf0-4bda97d734a2",
+      "wait_seconds": 1.004,
       "progress": 1.0,
-      "elapsed_seconds": 8.82
+      "elapsed_seconds": 1.006
     },
     {
       "id": "scenario-high-flow",
@@ -202,28 +202,28 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 33.34240237733957,
-          "nh4_n": 2.233453143493111,
-          "tn": 12.184355820478396,
-          "tp": 0.1562479402086535,
-          "ss": 1.715561910480992
+          "cod": 33.352076169293596,
+          "nh4_n": 2.336712858003028,
+          "tn": 12.245464554865245,
+          "tp": 0.1555179258295354,
+          "ss": 1.7140478580026899
         },
         "balance_residuals": [
-          0.019998,
-          0.005713,
-          0.010211
+          0.019974,
+          0.00568,
+          0.010214
         ],
         "csv_http": 200,
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 9825
+        "report_bytes": 10358
       },
       "submit_http": 202,
-      "experiment_id": "024ea8cc-0894-42c2-97b5-ab68164c0861",
-      "wait_seconds": 1.264,
+      "experiment_id": "649fed88-3b7b-4235-9726-70e973f96a53",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 1.271
+      "elapsed_seconds": 0.506
     },
     {
       "id": "scenario-low-do",
@@ -235,28 +235,28 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 32.61713890850746,
-          "nh4_n": 2.3641872747435064,
-          "tn": 9.6696829728043,
-          "tp": 0.13097661391318033,
-          "ss": 1.151362425849538
+          "cod": 32.617109160672044,
+          "nh4_n": 2.3611723130475393,
+          "tn": 9.667563454086514,
+          "tp": 0.1309933018418066,
+          "ss": 1.1513824356396654
         },
         "balance_residuals": [
-          0.020812,
-          0.010522,
+          0.020814,
+          0.010523,
           0.015066
         ],
         "csv_http": 200,
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 10459
+        "report_bytes": 11001
       },
       "submit_http": 202,
-      "experiment_id": "5a93327d-c1ad-49bb-bb52-58cabf76fbf5",
-      "wait_seconds": 1.012,
+      "experiment_id": "9d03fdc5-3357-43e5-a209-63084f651ba1",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.019
+      "elapsed_seconds": 0.506
     },
     {
       "id": "scenario-winter",
@@ -268,11 +268,11 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 32.45490537537467,
-          "nh4_n": 0.7512831238546817,
-          "tn": 9.238831581193088,
-          "tp": 0.14952892888449557,
-          "ss": 1.1510387382709486
+          "cod": 32.454975116214285,
+          "nh4_n": 0.7506075834299716,
+          "tn": 9.238408982371679,
+          "tp": 0.1495532588107919,
+          "ss": 1.151057594625601
         },
         "balance_residuals": [
           0.021317,
@@ -283,13 +283,13 @@
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 9746
+        "report_bytes": 10281
       },
       "submit_http": 202,
-      "experiment_id": "adc24c9a-d771-4f09-b656-cf6c38ddfd74",
-      "wait_seconds": 1.264,
+      "experiment_id": "df7ebaf4-c0af-4e80-abcf-003f018c2c1f",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 1.271
+      "elapsed_seconds": 0.505
     },
     {
       "id": "scenario-pac-off",
@@ -301,11 +301,11 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 32.653177066942526,
-          "nh4_n": 0.7710666791077084,
-          "tn": 9.261182969779252,
-          "tp": 0.12599371370762075,
-          "ss": 1.1437874115793611
+          "cod": 32.6531823818385,
+          "nh4_n": 0.7703981859868121,
+          "tn": 9.260684524078721,
+          "tp": 0.12600598390176324,
+          "ss": 1.1438078344345501
         },
         "balance_residuals": [
           0.021295,
@@ -316,13 +316,13 @@
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 9755
+        "report_bytes": 10292
       },
       "submit_http": 202,
-      "experiment_id": "b40b3a70-83c4-4ff6-8d22-f8d1c2182d74",
-      "wait_seconds": 1.265,
+      "experiment_id": "462612a6-9183-4786-b22c-5789df0023dd",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 1.272
+      "elapsed_seconds": 0.506
     },
     {
       "id": "scenario-tertiary-bypass",
@@ -334,11 +334,11 @@
       "failures": [],
       "checks": {
         "effluent_fields": {
-          "cod": 43.46405137064709,
-          "nh4_n": 0.7545934399714129,
-          "tn": 9.71494727744884,
-          "tp": 1.0429827130198486,
-          "ss": 11.51062013551934
+          "cod": 43.464597423874714,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.714499415503315,
+          "tp": 1.0430670528334418,
+          "ss": 11.510810644546046
         },
         "balance_residuals": [
           0.021294,
@@ -349,17 +349,16 @@
         "csv_rows": 121,
         "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
         "report_http": 200,
-        "report_bytes": 11086
+        "report_bytes": 11623
       },
       "submit_http": 202,
-      "experiment_id": "7ff7282a-a80c-4f8a-a6cf-9789b86aed28",
-      "wait_seconds": 1.265,
+      "experiment_id": "9f80959e-8e8b-4aaf-b272-2842976cd224",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 1.272
+      "elapsed_seconds": 0.505
     }
   ],
-  "service_log": "/tmp/aquapilot-coverage-o01kd1vm/service.log",
-  "db_path": "/tmp/aquapilot-coverage-o01kd1vm/aquapilot.sqlite",
-  "note": "Representative end-to-end coverage: every service model plus A2O operating disturbances through submit → queue → worker → detail → samples.csv → report.md → mass balance. This is not a wall-clock 24 h soak; completed_24h remains false.",
-  "service_version": "0.0.15"
+  "service_log": "/tmp/aquapilot-coverage-p61pizw5/service.log",
+  "db_path": "/tmp/aquapilot-coverage-p61pizw5/aquapilot.sqlite",
+  "note": "Representative end-to-end coverage: every service model plus A2O operating disturbances through submit → queue → worker → detail → samples.csv → report.md → mass balance. This is not a wall-clock 24 h soak; completed_24h remains false."
 }

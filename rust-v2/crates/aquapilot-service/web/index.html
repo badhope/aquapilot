@@ -1698,6 +1698,22 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   .plan-detail-grid{grid-template-columns:1fr}
   .plan-check span{font-size:9px;padding:3px 6px}
 }
+.asset-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:10px}
+.asset-item{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:12px 13px;display:flex;flex-direction:column;gap:7px;min-width:0;overflow-wrap:anywhere}
+.asset-item .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.asset-item .row strong{color:var(--ink);font-size:15px}
+.asset-meta{font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.asset-badge{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line-strong);color:var(--muted);white-space:nowrap}
+.asset-badge.running{background:var(--teal-soft);color:var(--teal);border-color:transparent}
+.asset-badge.standby{background:var(--blue-soft);color:var(--blue);border-color:transparent}
+.asset-badge.fault,.asset-badge.esd_tripped{background:var(--red-soft);color:var(--red);border-color:transparent}
+.asset-badge.maintenance,.asset-badge.due{background:var(--amber-soft);color:var(--amber);border-color:transparent}
+.asset-actions{display:flex;gap:6px;flex-wrap:wrap}
+.asset-actions .btn{height:28px;padding:0 9px;font-size:11.5px}
+.asset-orders{display:flex;flex-direction:column;gap:7px;margin-top:9px}
+.asset-order{border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12px;line-height:1.5;color:var(--muted);background:var(--paper);overflow-wrap:anywhere}
+.asset-order b{color:var(--ink);font-size:12.5px}
+@media (max-width:600px){.asset-list{grid-template-columns:1fr}.asset-actions .btn{flex:1 1 calc(50% - 6px)}}
 </style>
 </head>
 <body>
@@ -2286,6 +2302,16 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       <div class="hidden" id="field-pending" style="margin-top:12px"></div>
     </section>
 
+    <section class="card" id="asset-card">
+      <div class="card-step"><h3>资产与运维</h3><span class="card-note" id="asset-summary">—</span></div>
+      <p class="hint" style="margin-top:0">设备台账与现场控制点联动：故障、检修或 ESD 锁存会阻断关联点位的自动写与人工确认写入；运行中资产随自动写累计运行小时，达到保养周期自动生成预防性维护工单。操作需 operator 权限并写入事件时间线与审计链。</p>
+      <div class="asset-list" id="asset-list"><span class="hint">加载中…</span></div>
+      <details class="more" id="asset-orders-wrap" style="margin-top:10px">
+        <summary>维护工单 <span id="asset-order-count">0</span> 条（最近 8 条）</summary>
+        <div id="asset-orders" class="asset-orders"></div>
+      </details>
+    </section>
+
     <div class="gw-grid">
       <section class="card gw-card">
         <div class="monitor-top">
@@ -2402,6 +2428,10 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     fieldPending: [],
     fieldState: null,
     fieldBusy: false,
+    assets: null,
+    assetOrders: [],
+    assetBusy: false,
+    assetArm: null,
     estRuns: [],
     estRunId: null,
     estDetail: null,
@@ -2718,6 +2748,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       button.disabled = state.fieldBusy === true || !canOperate;
       button.title = canOperate ? "" : `当前角色 ${roleLabel} 只读，确认现场写入需要 operator`;
     });
+    if (state.assets) renderAssets();
     ["#ds-import", "#cal-create", "#cal-auto"].forEach((selector) => {
       const button = $(selector);
       if (button) {
@@ -5463,12 +5494,14 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
             return { __error: error.message };
           })
         : Promise.resolve({ __error: auditMessage });
-      const [points, adapters, audit, fieldState, pendingConfirmations] = await Promise.all([
+      const [points, adapters, audit, fieldState, pendingConfirmations, assetPayload, orderPayload] = await Promise.all([
         api("/api/v1/industrial/points"),
         api("/api/v1/industrial/adapters"),
         auditCall,
         api("/api/v1/automation/field-state"),
         api("/api/v1/automation/field-confirmations?status=pending&limit=5"),
+        api("/api/v1/assets"),
+        api("/api/v1/maintenance/orders?limit=8"),
       ]);
       state.industrial.points = points.points || [];
       state.industrial.adapters = adapters.adapters || [];
@@ -5482,9 +5515,12 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       state.industrial.opcuaRuntime = adapters.opcua_runtime || null;
       state.fieldState = fieldState;
       state.fieldPending = pendingConfirmations.items || [];
+      state.assets = assetPayload;
+      state.assetOrders = orderPayload.items || [];
       renderIndustrial();
       renderFieldState();
       renderFieldPending();
+      renderAssets();
     } catch (error) {
       const needToken = error.problem && error.problem.status === 401;
       const offline = !error.problem;
@@ -5565,6 +5601,89 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       applyRoleGates();
       renderFieldState();
       renderFieldPending();
+    }
+  }
+
+  const ASSET_ACTION_LABELS = {
+    report_fault: "上报故障",
+    reset_fault: "故障复位",
+    start_maintenance: "开始检修",
+    complete_maintenance: "完成检修",
+    trip_esd: "ESD 跳闸",
+    reset_esd: "复位 ESD",
+    set_standby: "转备机",
+    start_running: "启动运行",
+  };
+
+  function renderAssets() {
+    const list = $("#asset-list");
+    if (!list) return;
+    const data = state.assets;
+    const summary = $("#asset-summary");
+    if (!data) {
+      list.innerHTML = `<span class="hint">资产台账暂不可用</span>`;
+      if (summary) summary.textContent = "—";
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    const s = data.summary || {};
+    if (summary) summary.textContent = `${s.total ?? items.length} 台 · 运行 ${s.running ?? 0} · 拦截 ${s.blocked ?? 0} · 保养到期 ${s.maintenance_due ?? 0} · 待处理工单 ${s.open_orders ?? 0}`;
+    const can = hasRole("operator") && state.assetBusy !== true;
+    if (state.assetArm && state.assetArm.until < Date.now()) state.assetArm = null;
+    list.innerHTML = items.length ? items.map((asset) => {
+      const actions = (asset.actions_allowed || []).map((action) => {
+        const key = `${asset.id}:${action}`;
+        const armed = state.assetArm && state.assetArm.key === key;
+        const label = armed ? "再点确认" : (ASSET_ACTION_LABELS[action] || action);
+        return `<button class="btn ${armed ? "amber" : "ghost"}" type="button" data-asset-action="${esc(action)}" data-asset-id="${esc(asset.id)}" ${can ? "" : "disabled"} title="${can ? "" : "设备操作需要 operator；只读或处理中不可用"}">${esc(label)}</button>`;
+      }).join("");
+      const badges = `<span class="asset-badge ${esc(asset.status || "")}">${esc(asset.status_label || asset.status || "—")}</span>${asset.maintenance_due ? '<span class="asset-badge due">保养到期</span>' : ""}${asset.fault_code ? `<span class="asset-badge fault">${esc(asset.fault_label || asset.fault_code)}</span>` : ""}`;
+      const meta = `${esc(asset.kind_label || asset.kind || "设备")} · 点位 ${esc(asset.point_id || "—")} · 健康 ${fmt(asset.health_pct, 0)}% · 运行 ${fmt(asset.runtime_hours, 1)}h / 周期 ${fmt(asset.maintenance_due_hours, 0)}h · 工单 ${asset.open_order_count ?? 0}`;
+      return `<div class="asset-item"><div class="row"><strong>${esc(asset.name || asset.id)}</strong>${badges}</div><div class="asset-meta">${meta}</div><div class="asset-actions">${actions || '<span class="hint">当前状态无可用操作</span>'}</div></div>`;
+    }).join("") : `<span class="hint">暂无资产</span>`;
+    const orders = Array.isArray(state.assetOrders) ? state.assetOrders : [];
+    const count = $("#asset-order-count");
+    if (count) count.textContent = String(orders.length);
+    const ordersBox = $("#asset-orders");
+    if (ordersBox) {
+      ordersBox.innerHTML = orders.length ? orders.map((order) => `<div class="asset-order"><b>${esc(order.title || "维护工单")}</b> · ${esc(order.asset_name || order.asset_id || "—")} · ${esc(order.status_label || order.status || "—")} · ${esc(order.trigger_label || order.trigger || "—")}<br>${esc(order.notes || "—")} <span class="exp-id">${esc(order.id || "")}</span></div>`).join("") : `<span class="hint">暂无维护工单</span>`;
+    }
+  }
+
+  async function assetAction(id, action) {
+    if (!id || !action || state.assetBusy) return;
+    const key = `${id}:${action}`;
+    const now = Date.now();
+    if (!state.assetArm || state.assetArm.key !== key || state.assetArm.until < now) {
+      state.assetArm = {key, until: now + 4000};
+      renderAssets();
+      setTimeout(() => {
+        if (state.assetArm && state.assetArm.key === key) {
+          state.assetArm = null;
+          renderAssets();
+        }
+      }, 4100);
+      return;
+    }
+    state.assetArm = null;
+    state.assetBusy = true;
+    applyRoleGates();
+    try {
+      const body = {action, reason: `UI 设备操作：${ASSET_ACTION_LABELS[action] || action}`};
+      if (action === "report_fault") body.fault_code = "OPERATOR_REPORTED";
+      if (action === "start_maintenance") body.title = "UI 现场检修";
+      const result = await api(`/api/v1/assets/${encodeURIComponent(id)}/transition`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      toast(`设备已更新：${result.asset?.name || id} → ${result.asset?.status_label || result.asset?.status || "—"}（审计 #${result.audit_seq ?? "—"}）`);
+      await loadIndustrial({force: true});
+    } catch (error) {
+      toast(`设备操作失败：${error.message}`, "error");
+    } finally {
+      state.assetBusy = false;
+      applyRoleGates();
+      renderAssets();
     }
   }
 
@@ -7182,6 +7301,11 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       if (confirm) { decideFieldPending(confirm.dataset.fieldConfirm, true); return; }
       const reject = event.target.closest("[data-field-reject]");
       if (reject) { decideFieldPending(reject.dataset.fieldReject, false); }
+    });
+    $("#asset-list").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-asset-action]");
+      if (!button || button.disabled) return;
+      assetAction(button.dataset.assetId, button.dataset.assetAction);
     });
     $("#ai-cycles").addEventListener("input", updateAiStartLabel);
     $("#ai-cycle-list").addEventListener("click", (event) => {

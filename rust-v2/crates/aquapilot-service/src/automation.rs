@@ -2492,6 +2492,7 @@ fn run_loop(
                         pre_sim_cost_delta_pct,
                         guardrail_passed,
                         estimation_trusted: !auto_blocked,
+                        runtime_hours: (resolved.request.cycle_min / 60.0).max(0.0),
                     };
                     let field_output = if cycle_policy == FieldExecutionPolicy::AutoWithGuardrails
                         && field_safe_hold_latched

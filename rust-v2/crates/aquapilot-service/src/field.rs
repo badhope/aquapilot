@@ -194,6 +194,9 @@ pub struct FieldExecutionInput<'a> {
     pub pre_sim_cost_delta_pct: f64,
     pub guardrail_passed: bool,
     pub estimation_trusted: bool,
+    /// Simulated runtime hours represented by this control cycle for linked
+    /// assets (for example cycle_min / 60); zero disables runtime accounting.
+    pub runtime_hours: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -578,6 +581,30 @@ async fn execute_async(
         commands.push(command);
     }
 
+    let command_points: Vec<String> = commands
+        .iter()
+        .filter_map(|command| command["point_id"].as_str().map(str::to_owned))
+        .collect();
+    let (asset_ok, asset_detail) = match input.store.blocking_assets_for_points(&command_points) {
+        Ok(blocks) if blocks.is_empty() => (
+            true,
+            "无故障/检修/ESD 锁存的关联设备（资产与运维台账）".to_owned(),
+        ),
+        Ok(blocks) => (
+            false,
+            format!(
+                "关联设备处于禁止写入状态：{}",
+                crate::assets::blocking_assets_detail(&blocks)
+            ),
+        ),
+        Err(error) => (false, format!("设备台账读取失败，按失败关闭处理：{error}")),
+    };
+    checks.push(json!({
+        "name": "asset_operational_interlock",
+        "passed": asset_ok,
+        "detail": asset_detail,
+    }));
+
     checks.push(
         json!({"name": "point_whitelist", "passed": whitelist_ok, "detail": whitelist_detail}),
     );
@@ -593,6 +620,9 @@ async fn execute_async(
 
     if !whitelist_ok {
         blocked_reasons.push(whitelist_detail);
+    }
+    if !asset_ok {
+        blocked_reasons.push(asset_detail);
     }
     if !range_ok {
         blocked_reasons.push(range_detail);
@@ -1075,6 +1105,16 @@ async fn execute_async(
 
     // All writes applied successfully.
     let duration_ms = runtime_started.elapsed().as_millis() as u64;
+    let applied_points: Vec<String> = applied
+        .iter()
+        .filter_map(|command| command["point_id"].as_str().map(str::to_owned))
+        .collect();
+    crate::assets::record_runtime_for_points(
+        input.store,
+        &applied_points,
+        input.runtime_hours,
+        input.actor,
+    );
     FieldExecutionOutput {
         result: json!({
             "policy": "auto_with_guardrails",
@@ -1087,6 +1127,7 @@ async fn execute_async(
             "gateway": gateway_json,
             "checks": checks,
             "commands": applied,
+            "runtime_hours_accounted": input.runtime_hours,
             "elapsed_ms": duration_ms,
             "note": format!("现场写入 {} 个设定点（{}）；两阶段写审计带 decision_cycle_id/model/strategy/evidence", applied_count, if simulated { "模拟网关，未接现场" } else { "真实网关配置" }),
         }),
@@ -1489,6 +1530,44 @@ pub async fn decide_field_confirmation(
             "pending confirmation must contain 1 to 5 whitelisted commands",
         ));
     }
+    let command_points: Vec<String> = commands
+        .iter()
+        .filter_map(|command| {
+            command
+                .get("point_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect();
+    match store.blocking_assets_for_points(&command_points) {
+        Ok(blocking) if !blocking.is_empty() => {
+            let detail = crate::assets::blocking_assets_detail(&blocking);
+            audit(
+                store,
+                "field.confirm.blocked",
+                actor,
+                id,
+                None,
+                None,
+                &format!("confirmation={id} blocked_by=asset_interlock {detail}"),
+            );
+            return Err(ConfirmationDecisionError::new(
+                409,
+                "FIELD_ASSET_INTERLOCK",
+                "Conflict",
+                format!("mapped asset is in a blocking state: {detail}"),
+            ));
+        }
+        Ok(_) => {}
+        Err(error) => {
+            return Err(ConfirmationDecisionError::new(
+                500,
+                "FIELD_CONFIRMATION_STORE_ERROR",
+                "Internal error",
+                format!("asset interlock check failed closed: {error}"),
+            ));
+        }
+    }
     let points = hub.points();
     let mut skipped_noop = 0_usize;
     let writes = match confirmation_safety_reasons(&commands, &points, &mut skipped_noop) {
@@ -1750,6 +1829,7 @@ mod tests {
             pre_sim_cost_delta_pct: -5.0,
             guardrail_passed: true,
             estimation_trusted: true,
+            runtime_hours: 0.0,
         })
         .expect("field execution")
     }
@@ -2028,6 +2108,7 @@ mod tests {
             pre_sim_cost_delta_pct: -5.0,
             guardrail_passed: true,
             estimation_trusted: true,
+            runtime_hours: 0.0,
         })
         .expect("field execution");
         assert_eq!(output.status, "blocked_emergency_stop");
@@ -2052,6 +2133,7 @@ mod tests {
             pre_sim_cost_delta_pct: -5.0,
             guardrail_passed: true,
             estimation_trusted: true,
+            runtime_hours: 0.0,
         });
         assert_eq!(latched.status, "safe_hold_latched");
         assert!(latched.blocked);
@@ -2138,6 +2220,7 @@ mod tests {
             pre_sim_cost_delta_pct: -3.0,
             guardrail_passed: true,
             estimation_trusted: true,
+            runtime_hours: 0.0,
         })
         .expect("manual2");
         assert_eq!(
@@ -2180,6 +2263,7 @@ mod tests {
             pre_sim_cost_delta_pct: -3.0,
             guardrail_passed: true,
             estimation_trusted: true,
+            runtime_hours: 0.0,
         })
         .expect("manual3");
         let blocked_id = manual3.result["pending_confirmation_id"]
@@ -2216,5 +2300,136 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn asset_fault_interlock_blocks_auto_and_manual_confirm_writes() {
+        let store = Store::in_memory(4).expect("store");
+        let hub = IndustrialHub::simulated(store.clone());
+        let manual = run(
+            &store,
+            &hub,
+            FieldExecutionPolicy::ManualConfirm,
+            FieldFaultMode::None,
+            &baseline(),
+            &candidate(),
+        );
+        assert_eq!(manual.status, "awaiting_confirmation");
+        let pending_id = manual.result["pending_confirmation_id"]
+            .as_str()
+            .expect("pending id")
+            .to_owned();
+        assert_eq!(manual.writes_applied, 0);
+
+        crate::assets::transition_asset(
+            &store,
+            "blower-aerobic",
+            crate::assets::AssetTransitionRequest {
+                action: "report_fault".to_owned(),
+                reason: "test fault".to_owned(),
+                fault_code: Some("BEARING_OVERHEAT".to_owned()),
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("report fault");
+        let before = point_value(&hub, "aerobic.do");
+
+        let blocked = execute_field_step(FieldExecutionInput {
+            store: &store,
+            hub: Some(&hub),
+            actor: "test-actor",
+            decision_cycle_id: "dc-asset-interlock",
+            cycle_no: 1,
+            policy: FieldExecutionPolicy::AutoWithGuardrails,
+            emergency_stop: false,
+            fault: FieldFaultMode::None,
+            model: "asm2d",
+            strategy_id: None,
+            baseline_controls: &baseline(),
+            candidate_controls: &candidate(),
+            pre_sim_feasible: true,
+            pre_sim_cost_delta_pct: -5.0,
+            guardrail_passed: true,
+            estimation_trusted: true,
+            runtime_hours: 0.5,
+        })
+        .expect("blocked field execution");
+        assert_eq!(blocked.status, "blocked_guardrail");
+        assert!(blocked.blocked);
+        assert!(!blocked.field_write);
+        assert_eq!(blocked.writes_applied, 0);
+        assert!(blocked
+            .blocked_reason
+            .as_deref()
+            .unwrap_or("")
+            .contains("blower-aerobic"));
+        assert!((point_value(&hub, "aerobic.do") - before).abs() < 1e-9);
+        assert_eq!(
+            store
+                .get_asset("blower-aerobic")
+                .expect("asset")
+                .expect("row")
+                .runtime_hours,
+            0.0
+        );
+
+        let manual_blocked =
+            decide_field_confirmation(&store, &hub, &pending_id, "ops", true, "go")
+                .await
+                .expect_err("manual confirmation must be blocked");
+        assert_eq!(manual_blocked.status, 409);
+        assert_eq!(manual_blocked.code, "FIELD_ASSET_INTERLOCK");
+        assert_eq!(
+            store
+                .get_field_confirmation(&pending_id)
+                .expect("confirmation")
+                .expect("row")
+                .status,
+            "pending"
+        );
+        assert!((point_value(&hub, "aerobic.do") - before).abs() < 1e-9);
+    }
+
+    #[test]
+    fn successful_auto_write_accrues_runtime_for_the_linked_asset_only() {
+        let store = Store::in_memory(4).expect("store");
+        let hub = IndustrialHub::simulated(store.clone());
+        let output = execute_field_step(FieldExecutionInput {
+            store: &store,
+            hub: Some(&hub),
+            actor: "test-actor",
+            decision_cycle_id: "dc-runtime",
+            cycle_no: 1,
+            policy: FieldExecutionPolicy::AutoWithGuardrails,
+            emergency_stop: false,
+            fault: FieldFaultMode::None,
+            model: "asm2d",
+            strategy_id: None,
+            baseline_controls: &baseline(),
+            candidate_controls: &candidate(),
+            pre_sim_feasible: true,
+            pre_sim_cost_delta_pct: -5.0,
+            guardrail_passed: true,
+            estimation_trusted: true,
+            runtime_hours: 0.5,
+        })
+        .expect("field execution");
+        assert_eq!(output.status, "applied");
+        assert!(output.field_write);
+        assert_eq!(output.result["runtime_hours_accounted"], 0.5);
+        let blower = store
+            .get_asset("blower-aerobic")
+            .expect("asset")
+            .expect("row");
+        let recirc = store
+            .get_asset("pump-internal-recirc")
+            .expect("asset")
+            .expect("row");
+        let ras = store.get_asset("pump-ras").expect("asset").expect("row");
+        assert_eq!(blower.runtime_hours, 0.5);
+        assert_eq!(recirc.runtime_hours, 0.5);
+        assert_eq!(ras.runtime_hours, 0.0);
     }
 }

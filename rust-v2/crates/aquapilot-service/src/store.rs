@@ -299,6 +299,61 @@ impl Default for FieldHeartbeatRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetRecord {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub point_id: String,
+    pub control: String,
+    pub status: String,
+    pub health_pct: f64,
+    pub runtime_hours: f64,
+    pub fault_code: Option<String>,
+    pub fault_latched: bool,
+    pub maintenance_due_hours: f64,
+    pub last_service_runtime_hours: f64,
+    pub critical: bool,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MaintenanceOrderRecord {
+    pub id: String,
+    pub asset_id: String,
+    pub title: String,
+    pub status: String,
+    pub trigger_kind: String,
+    pub due_runtime_hours: Option<f64>,
+    pub notes: String,
+    pub created_by: String,
+    pub completed_by: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetEventRecord {
+    pub id: i64,
+    pub asset_id: String,
+    pub at: i64,
+    pub kind: String,
+    pub from_status: Option<String>,
+    pub to_status: Option<String>,
+    pub detail: String,
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockingAssetRecord {
+    pub id: String,
+    pub name: String,
+    pub status: String,
+    pub point_id: String,
+    pub fault_code: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditRecord {
     pub seq: i64,
     pub created_at: i64,
@@ -563,7 +618,64 @@ impl Store {
                  updated_at INTEGER NOT NULL DEFAULT 0
              );
              INSERT OR IGNORE INTO field_heartbeat (id, armed, decision_cycle_id, last_beat_at, timeout_seconds, updated_at)
-                 VALUES (1, 0, '', 0, 600, 0);",
+                 VALUES (1, 0, '', 0, 600, 0);
+             CREATE TABLE IF NOT EXISTS assets (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 point_id TEXT NOT NULL DEFAULT '',
+                 control TEXT NOT NULL DEFAULT '',
+                 status TEXT NOT NULL DEFAULT 'running',
+                 health_pct REAL NOT NULL DEFAULT 100.0,
+                 runtime_hours REAL NOT NULL DEFAULT 0.0,
+                 fault_code TEXT,
+                 fault_latched INTEGER NOT NULL DEFAULT 0,
+                 maintenance_due_hours REAL NOT NULL DEFAULT 500.0,
+                 last_service_runtime_hours REAL NOT NULL DEFAULT 0.0,
+                 critical INTEGER NOT NULL DEFAULT 1,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_assets_point
+                 ON assets(point_id) WHERE point_id != '';
+             CREATE INDEX IF NOT EXISTS idx_assets_status
+                 ON assets(status, id);
+             CREATE TABLE IF NOT EXISTS maintenance_orders (
+                 id TEXT PRIMARY KEY,
+                 asset_id TEXT NOT NULL,
+                 title TEXT NOT NULL,
+                 status TEXT NOT NULL DEFAULT 'open',
+                 trigger_kind TEXT NOT NULL DEFAULT 'manual',
+                 due_runtime_hours REAL,
+                 notes TEXT NOT NULL DEFAULT '',
+                 created_by TEXT NOT NULL,
+                 completed_by TEXT,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_maintenance_orders_asset
+                 ON maintenance_orders(asset_id, created_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS idx_maintenance_orders_status
+                 ON maintenance_orders(status, created_at DESC, id DESC);
+             CREATE TABLE IF NOT EXISTS asset_events (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 asset_id TEXT NOT NULL,
+                 at INTEGER NOT NULL,
+                 kind TEXT NOT NULL,
+                 from_status TEXT,
+                 to_status TEXT,
+                 detail TEXT NOT NULL DEFAULT '',
+                 actor TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_asset_events_asset
+                 ON asset_events(asset_id, id DESC);
+             INSERT OR IGNORE INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours, critical, created_at, updated_at)
+                 VALUES
+                 ('blower-aerobic', '好氧曝气风机（DO 回路）', 'blower', 'aerobic.do', 'do_setpoint', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-internal-recirc', '内回流泵', 'pump', 'anoxic.recirc', 'internal_recirc', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-ras', '污泥回流泵（RAS）', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('pump-was', '剩余污泥泵（WAS）', 'pump', 'clarifier.was', 'was_ratio', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
+                 ('dosing-pac', 'PAC 加药泵', 'dosing_pump', 'pac.dose', 'pac_dose', 'running', 100.0, 0.0, NULL, 0, 500.0, 0.0, 1, CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER));",
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -2277,6 +2389,356 @@ impl Store {
         )?;
         Ok(count as usize)
     }
+
+    // ------------------------------------------------------------------
+    // Asset registry / maintenance / operational interlock persistence
+    // ------------------------------------------------------------------
+
+    pub fn list_assets(&self) -> Result<Vec<AssetRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
+                    fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
+                    critical, created_at, updated_at
+             FROM assets ORDER BY id",
+        )?;
+        let rows = statement.query_map([], row_to_asset)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_asset(&self, id: &str) -> Result<Option<AssetRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
+                    fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
+                    critical, created_at, updated_at
+             FROM assets WHERE id = ?1",
+            params![id],
+            row_to_asset,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    /// Returns true when a new asset row was inserted; a duplicate id is false.
+    pub fn insert_asset(&self, record: &AssetRecord) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "INSERT OR IGNORE INTO assets
+                (id, name, kind, point_id, control, status, health_pct, runtime_hours,
+                 fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
+                 critical, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            params![
+                record.id,
+                record.name,
+                record.kind,
+                record.point_id,
+                record.control,
+                record.status,
+                record.health_pct,
+                record.runtime_hours,
+                record.fault_code,
+                if record.fault_latched { 1_i64 } else { 0_i64 },
+                record.maintenance_due_hours,
+                record.last_service_runtime_hours,
+                if record.critical { 1_i64 } else { 0_i64 },
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn update_asset(&self, record: &AssetRecord) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE assets SET
+                name = ?2, kind = ?3, point_id = ?4, control = ?5, status = ?6,
+                health_pct = ?7, runtime_hours = ?8, fault_code = ?9,
+                fault_latched = ?10, maintenance_due_hours = ?11,
+                last_service_runtime_hours = ?12, critical = ?13, updated_at = ?14
+             WHERE id = ?1",
+            params![
+                record.id,
+                record.name,
+                record.kind,
+                record.point_id,
+                record.control,
+                record.status,
+                record.health_pct,
+                record.runtime_hours,
+                record.fault_code,
+                if record.fault_latched { 1_i64 } else { 0_i64 },
+                record.maintenance_due_hours,
+                record.last_service_runtime_hours,
+                if record.critical { 1_i64 } else { 0_i64 },
+                record.updated_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn list_asset_orders(
+        &self,
+        asset_id: Option<&str>,
+        status: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        let mut sql = String::from(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at
+             FROM maintenance_orders WHERE 1 = 1",
+        );
+        let mut values: Vec<rusqlite::types::Value> = Vec::new();
+        if let Some(asset_id) = asset_id.filter(|value| !value.trim().is_empty()) {
+            sql.push_str(" AND asset_id = ?");
+            values.push(asset_id.to_owned().into());
+        }
+        if let Some(status) = status.filter(|value| !value.trim().is_empty() && *value != "all") {
+            sql.push_str(" AND status = ?");
+            values.push(status.to_owned().into());
+        }
+        sql.push_str(" ORDER BY created_at DESC, id DESC LIMIT ?");
+        values.push((limit.clamp(1, 100) as i64).into());
+        let mut statement = conn.prepare(&sql)?;
+        let rows = statement.query_map(rusqlite::params_from_iter(values.iter()), row_to_order)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn open_asset_orders(
+        &self,
+        asset_id: &str,
+    ) -> Result<Vec<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at
+             FROM maintenance_orders
+             WHERE asset_id = ?1 AND status IN ('open', 'in_progress')
+             ORDER BY created_at ASC, id ASC",
+        )?;
+        let rows = statement.query_map(params![asset_id], row_to_order)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_maintenance_order(
+        &self,
+        id: &str,
+    ) -> Result<Option<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at
+             FROM maintenance_orders WHERE id = ?1",
+            params![id],
+            row_to_order,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn insert_maintenance_order(
+        &self,
+        record: &MaintenanceOrderRecord,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO maintenance_orders
+                (id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                 created_by, completed_by, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                record.id,
+                record.asset_id,
+                record.title,
+                record.status,
+                record.trigger_kind,
+                record.due_runtime_hours,
+                record.notes,
+                record.created_by,
+                record.completed_by,
+                record.created_at,
+                record.updated_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn complete_asset_orders(
+        &self,
+        asset_id: &str,
+        actor: &str,
+        now: i64,
+    ) -> Result<usize, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE maintenance_orders
+             SET status = 'completed', completed_by = ?1, updated_at = ?2
+             WHERE asset_id = ?3 AND status IN ('open', 'in_progress')",
+            params![actor, now, asset_id],
+        )?;
+        Ok(changed)
+    }
+
+    /// Complete one non-terminal order; returns the updated row or None when it
+    /// did not exist / was already terminal.
+    pub fn complete_maintenance_order(
+        &self,
+        id: &str,
+        actor: &str,
+        now: i64,
+        note: &str,
+    ) -> Result<Option<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE maintenance_orders
+             SET status = 'completed', completed_by = ?1, updated_at = ?2,
+                 notes = CASE WHEN ?3 != '' THEN ?3 ELSE notes END
+             WHERE id = ?4 AND status IN ('open', 'in_progress')",
+            params![actor, now, note, id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at
+             FROM maintenance_orders WHERE id = ?1",
+            params![id],
+            row_to_order,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn append_asset_event(
+        &self,
+        asset_id: &str,
+        at: i64,
+        kind: &str,
+        from_status: Option<&str>,
+        to_status: Option<&str>,
+        detail: &str,
+        actor: &str,
+    ) -> Result<AssetEventRecord, StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO asset_events (asset_id, at, kind, from_status, to_status, detail, actor)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![asset_id, at, kind, from_status, to_status, detail, actor],
+        )?;
+        Ok(AssetEventRecord {
+            id: conn.last_insert_rowid(),
+            asset_id: asset_id.to_owned(),
+            at,
+            kind: kind.to_owned(),
+            from_status: from_status.map(str::to_owned),
+            to_status: to_status.map(str::to_owned),
+            detail: detail.to_owned(),
+            actor: actor.to_owned(),
+        })
+    }
+
+    pub fn list_asset_events(
+        &self,
+        asset_id: &str,
+        limit: usize,
+    ) -> Result<Vec<AssetEventRecord>, StoreError> {
+        let conn = self.locked();
+        let mut statement = conn.prepare(
+            "SELECT id, asset_id, at, kind, from_status, to_status, detail, actor
+             FROM asset_events WHERE asset_id = ?1 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![asset_id, limit.clamp(1, 100) as i64], |row| {
+            Ok(AssetEventRecord {
+                id: row.get(0)?,
+                asset_id: row.get(1)?,
+                at: row.get(2)?,
+                kind: row.get(3)?,
+                from_status: row.get(4)?,
+                to_status: row.get(5)?,
+                detail: row.get(6)?,
+                actor: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    /// Assets whose operational state must block a field write to any of the
+    /// supplied gateway points (fault / maintenance / esd_tripped).
+    pub fn blocking_assets_for_points(
+        &self,
+        points: &[String],
+    ) -> Result<Vec<BlockingAssetRecord>, StoreError> {
+        if points.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.locked();
+        let placeholders = std::iter::repeat_n("?", points.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let sql = format!(
+            "SELECT id, name, status, point_id, fault_code FROM assets
+             WHERE status IN ('fault', 'maintenance', 'esd_tripped')
+               AND point_id != '' AND point_id IN ({placeholders})
+             ORDER BY id"
+        );
+        let mut statement = conn.prepare(&sql)?;
+        let rows = statement.query_map(rusqlite::params_from_iter(points.iter()), |row| {
+            Ok(BlockingAssetRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                status: row.get(2)?,
+                point_id: row.get(3)?,
+                fault_code: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+}
+
+fn row_to_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<AssetRecord> {
+    Ok(AssetRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        kind: row.get(2)?,
+        point_id: row.get(3)?,
+        control: row.get(4)?,
+        status: row.get(5)?,
+        health_pct: row.get(6)?,
+        runtime_hours: row.get(7)?,
+        fault_code: row.get(8)?,
+        fault_latched: row.get::<_, i64>(9)? != 0,
+        maintenance_due_hours: row.get(10)?,
+        last_service_runtime_hours: row.get(11)?,
+        critical: row.get::<_, i64>(12)? != 0,
+        created_at: row.get(13)?,
+        updated_at: row.get(14)?,
+    })
+}
+
+fn row_to_order(row: &rusqlite::Row<'_>) -> rusqlite::Result<MaintenanceOrderRecord> {
+    Ok(MaintenanceOrderRecord {
+        id: row.get(0)?,
+        asset_id: row.get(1)?,
+        title: row.get(2)?,
+        status: row.get(3)?,
+        trigger_kind: row.get(4)?,
+        due_runtime_hours: row.get(5)?,
+        notes: row.get(6)?,
+        created_by: row.get(7)?,
+        completed_by: row.get(8)?,
+        created_at: row.get(9)?,
+        updated_at: row.get(10)?,
+    })
 }
 
 fn find_by_idempotency(
