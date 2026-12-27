@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.22] — 2026-12-28
+
+### Offline gateway / OPC UA config validation in doctor
+
+- **`gateway::validate_config`**: offline schema check for `AQUAPILOT_GATEWAY_CONFIG` requiring at least one of `modbus` / `mqtt` / `opcua`; validates Modbus endpoint/unit/timeout/read specs (reusing runtime `parse_modbus_reads`), MQTT settings via runtime `mqtt_settings` plus configured CA/mTLS file existence, and OPC UA via new `opcua::validate_config` (endpoint, security policy/mode, auth rules, read/subscribe/write mappings, subscription limits). No DNS/network calls; returned adapters summary contains no secrets.
+- **`aquapilot-v2 doctor` gateway check** now runs full schema validation, reports `schema_valid` + `adapters` (e.g. `[{"kind":"modbus","valid":true}]`), and fails/exits 1 on malformed adapter config, missing certificate files, or bad OPC UA mappings.
+- Tests: +3 tests (gateway validate_config 2, opcua validate_config 1; doctor schema branch assertion updated), total 284.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **284 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 221 / worker 1).
+- `cargo audit` exit 0 (5 documented MQTT `rustls-webpki` exceptions; 2 informational unmaintained warnings).
+- Coverage (llvm-cov): lines **84.17%** (37,449/44,491), functions **77.17%** (2,370/3,071), regions **84.10%** (43,532/51,765).
+- Release binary: `27,614,000` bytes, mtime `2026-12-28 00:49:19 +0800`, sha256 `416ba44ff6323203a81e9cfb7790d4fc0981a96cd46d928b10b3fefce9f85bf0`, health `0.2.22`.
+- Doctor reports: `docs/cutover/doctor-v0.2.22.json` (`ok=true, status=warn` only auth-disabled local warning; DB integrity ok, 21 tables); `docs/cutover/doctor-v0.2.22-gateway.json` (valid Modbus config -> gateway pass, `schema_valid=true`, adapters `[{"kind":"modbus","valid":true}]`, exit 0).
+- Rollback drill PASS (`docs/cutover/rollback-drill-v0.2.22.json`): experiment `36034d53-9d42-4728-a992-2acebf0cf9d9`, backup 262,144 bytes, two SIGTERM exit 0, restored same ID succeeded.
+- Accelerated-equivalent soak PASS (`docs/soak-accelerated-v0.2.22.json`): 63.627 s, 24/24 batches, 369/360 cycles, 33/33 runs, 0 failures, four fault domains 3/3, 3 restarts, max RSS 28,240 KiB, max FD 14, `completed_24h=false`; gate `docs/cutover/auto-gate-v0.2.22.json`: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards 7/6/5.
+- Coverage matrix 11/11 (14.950 s), journeys 5/5 (2.098 s), smoke 10/10 (10.032 s); auth probe passed (`docs/cutover/auth-probe-v0.2.22.json`); local model E2E passed (`docs/cutover/local-model-e2e-v0.2.22.json`); UI acceptance passed desktop+mobile 8/8 tabs no overflow/0 errors, screenshots `docs/screenshots/v2-ui-v0.2.22-{desktop,mobile}-default-rules.png`.
+- Durability benchmark (`docs/sqlite-durability-bench-v0.2.22.json`): normal write p50 0.805ms / read 1045.1 RPS; full 2.548ms (3.17x) / 1436.4 RPS; extra 2.534ms (3.15x) / 1242.1 RPS; 0 errors (host-dependent).
+- Boundaries unchanged: production Cutover NO-GO pending site gates; real 24h wall-clock soak pending v0.3.0; no Docker daemon / no real local model weights in VM.
+
 ## [0.2.21] — 2026-12-27
 
 ### Operational diagnostics & SQLite robustness

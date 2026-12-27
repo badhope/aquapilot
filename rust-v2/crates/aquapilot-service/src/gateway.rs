@@ -62,6 +62,133 @@ pub fn check_config(config: &Value, source: &str) -> Value {
     check_config_excluding(config, source, &[])
 }
 
+/// Offline schema validation for a gateway config (no network, no secrets in
+/// the returned summary). Used by `aquapilot-v2 doctor` to catch malformed
+/// adapter settings before startup.
+pub fn validate_config(config: &Value) -> Result<Value, String> {
+    let object = config
+        .as_object()
+        .ok_or_else(|| "gateway config must be a JSON object".to_owned())?;
+    let mut adapters = Vec::new();
+    if let Some(modbus) = object.get("modbus") {
+        validate_modbus_config(modbus)?;
+        adapters.push(json!({ "kind": "modbus", "valid": true }));
+    }
+    if let Some(mqtt) = object.get("mqtt") {
+        if !mqtt.is_object() {
+            return Err("mqtt section must be a JSON object".to_owned());
+        }
+        let enabled = match mqtt.get("enabled") {
+            None | Some(Value::Null) => true,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| "mqtt.enabled must be a boolean".to_owned())?,
+        };
+        if enabled {
+            let settings = mqtt_settings(mqtt)?;
+            if let Some(path) = &settings.ca_cert_path {
+                if !path.is_file() {
+                    return Err(format!(
+                        "mqtt.ca_cert_path {} does not exist",
+                        path.display()
+                    ));
+                }
+            }
+            if let Some(path) = &settings.client_cert_path {
+                if !path.is_file() {
+                    return Err(format!(
+                        "mqtt.client_cert_path {} does not exist",
+                        path.display()
+                    ));
+                }
+            }
+            if let Some(path) = &settings.client_key_path {
+                if !path.is_file() {
+                    return Err(format!(
+                        "mqtt.client_key_path {} does not exist",
+                        path.display()
+                    ));
+                }
+            }
+            adapters.push(json!({
+                "kind": "mqtt",
+                "valid": true,
+                "enabled": true,
+                "tls": settings.tls,
+                "qos": settings.qos,
+                "auth": if settings.username.is_some() { "username" } else { "anonymous" },
+                "mtls": settings.client_cert_path.is_some(),
+                "cert_pinned": !settings.server_cert_pins.is_empty(),
+            }));
+        } else {
+            adapters.push(json!({ "kind": "mqtt", "valid": true, "enabled": false }));
+        }
+    }
+    if let Some(opcua) = object.get("opcua") {
+        crate::opcua::validate_config(opcua)?;
+        adapters.push(json!({
+            "kind": "opcua",
+            "valid": true,
+            "active": crate::opcua::enabled(opcua),
+        }));
+    }
+    if adapters.is_empty() {
+        return Err("gateway config has no modbus/mqtt/opcua section".to_owned());
+    }
+    Ok(json!({ "valid": true, "adapters": adapters }))
+}
+
+fn validate_modbus_config(config: &Value) -> Result<(), String> {
+    if !config.is_object() {
+        return Err("modbus section must be a JSON object".to_owned());
+    }
+    let endpoint = config
+        .get("endpoint")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "modbus.endpoint is required (host:port)".to_owned())?;
+    let (host, port_text) = endpoint
+        .rsplit_once(':')
+        .ok_or_else(|| "modbus.endpoint must be host:port".to_owned())?;
+    if host.is_empty() || host.chars().any(char::is_whitespace) || host.ends_with(':') {
+        return Err("modbus.endpoint host is invalid".to_owned());
+    }
+    let port: u16 = port_text
+        .parse()
+        .map_err(|_| "modbus.endpoint port must be 1..65535".to_owned())?;
+    if port == 0 {
+        return Err("modbus.endpoint port must be 1..65535".to_owned());
+    }
+    if let Some(unit) = config.get("unit").filter(|value| !value.is_null()) {
+        let unit = unit
+            .as_u64()
+            .ok_or_else(|| "modbus.unit must be an integer 0..255".to_owned())?;
+        if unit > 255 {
+            return Err(format!("modbus.unit {unit} is outside 0..255"));
+        }
+    }
+    if let Some(timeout) = config
+        .get("timeout_seconds")
+        .filter(|value| !value.is_null())
+    {
+        let timeout = timeout
+            .as_f64()
+            .filter(|value| value.is_finite() && *value > 0.0)
+            .ok_or_else(|| "modbus.timeout_seconds must be a positive finite number".to_owned())?;
+        if timeout > 300.0 {
+            return Err("modbus.timeout_seconds must be <= 300".to_owned());
+        }
+    }
+    let reads = config
+        .get("read")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    parse_modbus_reads(&reads)?;
+    Ok(())
+}
+
 pub fn check_config_excluding(config: &Value, source: &str, skip: &[&str]) -> Value {
     let mut adapters = Vec::new();
     if let Some(modbus) = config.get("modbus") {
@@ -1564,5 +1691,93 @@ mod tests {
             timeout(&json!({"timeout_seconds":99})),
             Duration::from_secs(30)
         );
+    }
+}
+
+#[cfg(test)]
+mod validate_config_tests {
+    use super::*;
+
+    #[test]
+    fn validate_config_accepts_modbus_mqtt_and_opcua_schemas() {
+        let modbus = json!({
+            "modbus": {
+                "endpoint": "127.0.0.1:502",
+                "unit": 1,
+                "read": [{"register": 1, "point_id": "aerobic.do"}]
+            }
+        });
+        let validated = validate_config(&modbus).expect("valid modbus");
+        assert_eq!(validated["adapters"][0]["kind"], "modbus");
+        assert_eq!(validated["adapters"][0]["valid"], true);
+
+        let mqtt = json!({
+            "mqtt": {
+                "broker": "mqtts://broker.example.com:8883",
+                "username": "operator",
+                "password": "secret",
+                "qos": 1
+            }
+        });
+        let validated = validate_config(&mqtt).expect("valid mqtt");
+        assert_eq!(validated["adapters"][0]["kind"], "mqtt");
+        assert_eq!(validated["adapters"][0]["tls"], true);
+        assert_eq!(validated["adapters"][0]["qos"], 1);
+        assert_eq!(validated["adapters"][0]["auth"], "username");
+        assert!(!validated.to_string().contains("secret"));
+
+        let disabled = json!({"mqtt": {"broker": "127.0.0.1:1883", "enabled": false}});
+        let validated = validate_config(&disabled).expect("disabled mqtt");
+        assert_eq!(validated["adapters"][0]["enabled"], false);
+
+        let opcua = json!({
+            "opcua": {
+                "endpoint": "opc.tcp://127.0.0.1:4840",
+                "read": [{"point_id": "aerobic.do", "node_id": "ns=2;s=DO"}]
+            }
+        });
+        let validated = validate_config(&opcua).expect("valid opcua");
+        assert_eq!(validated["adapters"][0]["kind"], "opcua");
+        assert_eq!(validated["adapters"][0]["active"], true);
+    }
+
+    #[test]
+    fn validate_config_rejects_bad_gateway_schemas() {
+        assert!(validate_config(&json!({})).is_err());
+        assert!(validate_config(&json!({"gateways": []})).is_err());
+        assert!(validate_config(&json!({"modbus": {"endpoint": "127.0.0.1:502"}})).is_err());
+        assert!(validate_config(&json!({"modbus": {
+            "endpoint": "127.0.0.1:0",
+            "read": [{"register": 1, "point_id": "aerobic.do"}]
+        }}))
+        .is_err());
+        assert!(validate_config(&json!({"modbus": {
+            "endpoint": "127.0.0.1:502",
+            "unit": 256,
+            "read": [{"register": 1, "point_id": "aerobic.do"}]
+        }}))
+        .is_err());
+        assert!(validate_config(&json!({"modbus": {
+            "endpoint": "127.0.0.1:502",
+            "timeout_seconds": -1,
+            "read": [{"register": 1, "point_id": "aerobic.do"}]
+        }}))
+        .is_err());
+        assert!(
+            validate_config(&json!({"mqtt": {"broker": "127.0.0.1:1883", "username": "x"}}))
+                .is_err()
+        );
+        assert!(
+            validate_config(&json!({"mqtt": {"broker": "127.0.0.1:1883", "enabled": "yes"}}))
+                .is_err()
+        );
+        assert!(validate_config(&json!({"mqtt": {"broker": "mqtts://broker.example:8883", "ca_cert_path": "/nonexistent/ca.der"}})).is_err());
+        assert!(validate_config(&json!({"opcua": {"endpoint": "tcp://bad"}})).is_err());
+        assert!(validate_config(&json!({"opcua": {
+            "endpoint": "opc.tcp://127.0.0.1:4840",
+            "security_policy": "None",
+            "security_mode": "SignAndEncrypt"
+        }}))
+        .is_err());
     }
 }

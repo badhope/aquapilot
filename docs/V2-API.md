@@ -1,5 +1,9 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.21（2026-12-27，运维可诊断性与存储加固）**：
+> **当前版本 v0.2.22（2026-12-28，doctor 网关/OPC UA 配置结构校验）**：
+> - `aquapilot-v2 doctor` 的 gateway 检查升级为完整离线结构校验（Modbus/MQTT/OPC UA 适配器字段、映射、证书路径、安全模式等），返回 `schema_valid` 与 `adapters` 摘要，不连接网络、不输出密钥；HTTP/OpenAPI 契约不变，`/api/metrics` 版本为 `0.2.22`。
+> - 说明见 `docs/V2-v0.2.22.md`。
+>
+> **v0.2.21（2026-12-27，运维可诊断性与存储加固）**：
 > - `/api/health` 新增 `"sqlite_synchronous": "normal"|"full"|"extra"`（其余字段与 healthy 判定不变）；`/api/metrics` 版本为 `0.2.21`。
 > - 新增 CLI `aquapilot-v2 doctor [--db PATH] [--out FILE]`：离线只读 JSON 体检（数据库完整性/持久性/auth/AI 配置/网关配置），阻断项 exit 1；不输出任何密钥。
 > - 备份 `backup_to` 发布前执行 SQLite `integrity_check`；读写/只读 SQLite 连接统一 `busy_timeout=5s`。

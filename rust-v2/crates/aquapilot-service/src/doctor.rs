@@ -353,23 +353,37 @@ fn gateway_check(env: &DoctorEnv) -> Value {
     let path_buf = PathBuf::from(&path);
     match fs::read_to_string(&path_buf) {
         Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(value) if value.is_object() => check(
-                "gateway",
-                "pass",
-                "AQUAPILOT_GATEWAY_CONFIG present and valid JSON object",
-                json!({ "configured": true, "path": path, "valid_json": true }),
-            ),
+            Ok(value) if value.is_object() => match crate::gateway::validate_config(&value) {
+                Ok(validation) => check(
+                    "gateway",
+                    "pass",
+                    "AQUAPILOT_GATEWAY_CONFIG present, valid JSON and gateway schema",
+                    json!({
+                        "configured": true,
+                        "path": path,
+                        "valid_json": true,
+                        "schema_valid": true,
+                        "adapters": validation["adapters"],
+                    }),
+                ),
+                Err(error) => check(
+                    "gateway",
+                    "fail",
+                    format!("AQUAPILOT_GATEWAY_CONFIG schema is invalid: {error}"),
+                    json!({ "configured": true, "path": path, "valid_json": true, "schema_valid": false }),
+                ),
+            },
             Ok(_) => check(
                 "gateway",
                 "fail",
                 "AQUAPILOT_GATEWAY_CONFIG JSON must be an object",
-                json!({ "configured": true, "path": path, "valid_json": false }),
+                json!({ "configured": true, "path": path, "valid_json": false, "schema_valid": false }),
             ),
             Err(error) => check(
                 "gateway",
                 "fail",
                 format!("AQUAPILOT_GATEWAY_CONFIG is not valid JSON: {error}"),
-                json!({ "configured": true, "path": path, "valid_json": false }),
+                json!({ "configured": true, "path": path, "valid_json": false, "schema_valid": false }),
             ),
         },
         Err(error) => check(
@@ -587,7 +601,16 @@ mod tests {
 
         fs::write(&gateway, r#"{"gateways":[]}"#).expect("write object");
         report = doctor_report_with_env(&db, &env);
+        assert_eq!(check_status(&report, "gateway"), "fail");
+
+        fs::write(
+            &gateway,
+            r#"{"modbus":{"endpoint":"127.0.0.1:502","read":[{"register":1,"point_id":"aerobic.do"}]}}"#,
+        )
+        .expect("write valid modbus config");
+        report = doctor_report_with_env(&db, &env);
         assert_eq!(check_status(&report, "gateway"), "pass");
+        assert_eq!(check_data(&report, "gateway")["schema_valid"], true);
         let _ = fs::remove_dir_all(&dir);
     }
 }

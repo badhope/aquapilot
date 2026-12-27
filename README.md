@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.21 release evidence](docs/V2-v0.2.21.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.22 release evidence](docs/V2-v0.2.22.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.21 release evidence](docs/V2-v0.2.21.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.22 release evidence](docs/V2-v0.2.22.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the full v0.2.21 operational hardening (offline `doctor` diagnostics, backup integrity gate, SQLite busy timeout, health durability field, durability benchmark) and regression evidence plus release binary hash, see [`docs/V2-v0.2.21.md`](docs/V2-v0.2.21.md).
+For the full v0.2.22 offline gateway/OPC UA config validation in `doctor` (plus v0.2.21 operational hardening) and regression evidence plus release binary hash, see [`docs/V2-v0.2.22.md`](docs/V2-v0.2.22.md).
 
 ## Repository layout
 
@@ -59,7 +59,7 @@ For the full v0.2.21 operational hardening (offline `doctor` diagnostics, backup
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 281 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 284 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |

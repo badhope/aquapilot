@@ -298,6 +298,22 @@ fn security_summary(profile: &SecurityProfile) -> Value {
     })
 }
 
+/// Validate the non-network OPC UA configuration schema (endpoint, security
+/// profile, read/subscribe mappings, subscription limits and write mappings)
+/// without opening a socket or touching PKI files.
+pub fn validate_config(config: &Value) -> Result<(), String> {
+    if !config.is_object() {
+        return Err("opcua section must be a JSON object".to_owned());
+    }
+    endpoint(config)?;
+    security_profile(config)?;
+    mappings(config)?;
+    subscription_items(config)?;
+    subscription_settings(config)?;
+    write_mappings(config)?;
+    Ok(())
+}
+
 /// Public, non-secret security summary for CLI/API/UI surfaces.
 pub fn summary(config: &Value) -> Value {
     match security_profile(config) {
@@ -1749,5 +1765,34 @@ mod tests {
             .await
             .expect_err("invalid max_references");
         assert!(error.contains("max_references"), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod validate_config_tests {
+    use super::*;
+
+    #[test]
+    fn validate_config_accepts_reads_and_writes_and_rejects_bad_mappings() {
+        let valid = serde_json::json!({
+            "endpoint": "opc.tcp://127.0.0.1:4840",
+            "read": [{"point_id": "aerobic.do", "node_id": "ns=2;s=DO"}],
+            "write": [{"point_id": "aerobic.do", "node_id": "ns=2;s=DO", "value_type": "double"}]
+        });
+        validate_config(&valid).expect("valid opcua schema");
+        let duplicate = serde_json::json!({
+            "endpoint": "opc.tcp://127.0.0.1:4840",
+            "write": [
+                {"point_id": "aerobic.do", "node_id": "ns=2;s=DO"},
+                {"point_id": "aerobic.do", "node_id": "ns=2;s=DO2"}
+            ]
+        });
+        assert!(validate_config(&duplicate).is_err());
+        let bad_write_type = serde_json::json!({
+            "endpoint": "opc.tcp://127.0.0.1:4840",
+            "write": [{"point_id": "aerobic.do", "node_id": "ns=2;s=DO", "value_type": "string"}]
+        });
+        assert!(validate_config(&bad_write_type).is_err());
+        assert!(validate_config(&serde_json::json!([])).is_err());
     }
 }
