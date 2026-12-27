@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.18] — 2026-12-27
+
+### Local model first-class support (CPU backend, no cloud key)
+
+- **Local endpoint resolution**: `AQUAPILOT_LOCAL_MODEL_URL` is preferred over `AQUAPILOT_AI_BASE_URL`; a bare URL (e.g. `http://127.0.0.1:11434`) is normalized to `/v1`. `AQUAPILOT_AI_BASE_URL` pointing at loopback/private-LAN/host.docker.internal/`.local` hosts is auto-classified as a local model (`provider_kind=local_model`, `mode=local-model`, `local=true`); otherwise remote (`remote-openai-compatible`, `remote_model`) or rules (`local-evidence`, `rules`).
+- **No key required, auto model discovery**: local endpoints do not require an API key and do not send `Authorization`; `AQUAPILOT_LOCAL_MODEL_API_KEY` is optional (falls back to `AQUAPILOT_AI_API_KEY`). `AQUAPILOT_LOCAL_MODEL_NAME` empty → `auto`, first call `GET {base}/models` picks the first model and caches it in `discovered_model`. Timeouts: `AQUAPILOT_LOCAL_MODEL_TIMEOUT_SECONDS` default 60 (clamp 2..300), remote `AQUAPILOT_AI_TIMEOUT_SECONDS` default 20 (2..120); `AQUAPILOT_AI_MAX_TOKENS` default 512 (32..4096); chat body sends `stream:false` and `max_tokens`.
+- **Status/probe API**: `GET /api/v1/ai/status` adds `provider_kind/display_name/configured_model/model_auto/local_model_configured/endpoint_source/endpoint (sanitized)/api_key_configured/api_key_required/max_tokens/local_runtimes/local_setup/note`. New `GET /api/v1/ai/models` (Viewer; 5 s capped probe of `GET {base}/models`) returns `configured/local/provider/provider_kind/model/configured_model/model_auto/endpoint/reachable/models/recommended_model/error/note`. `AUTH_READ_PATHS` 41→42, OpenAPI paths 68→69 (POST operations remain 31).
+- **Fallback**: unreachable/timeout/invalid-JSON/missing-content local or remote models fall back to deterministic local evidence with `degraded=true` and `provider_error`; automation loop accepts numeric-string `candidate_index` and uses `display_model()` in resolved configurations.
+- **Console**: AI status labels append `· 本地模型 / · 本地规则 / · 远端模型`; results tab AI panel gains `#ai-probe-model`「探测模型」 and `#ai-models-status` (reachable model list/recommended, unconfigured “未配置模型端点（当前本地规则）”, or unreachable error with fallback toast); AI loop page header shows the same model/endpoint hint. HTML `2,616,162` bytes, 274 unique static IDs, 3 inline JS blocks `node --check` PASS.
+- **Docs/config**: `.env.example` documents local model variables and four presets (Ollama `127.0.0.1:11434/v1`, LM Studio `127.0.0.1:1234/v1`, llama.cpp `127.0.0.1:8080/v1`, vLLM/SGLang/Xinference `127.0.0.1:8000/v1`).
+
+### GPU boundary (answer, not code)
+
+- Rust backend (deterministic models, EKF, Clarabel MPC, SQLite, SSE, soak, gate) is **CPU-only** — no CUDA/dGPU requirement; all v0.2.18 tests/coverage/accelerated soak ran on a GPU-less Linux VM.
+- Browser 3D console needs **WebGL2** (integrated GPU sufficient; falls back to DOM if unavailable). Headless acceptance uses Chromium + SwiftShader software rendering (~2–3 fps; not a real-GPU frame-rate claim).
+- A local LLM runtime is optional and may use CPU or GPU; with no endpoint configured AquaPilot runs deterministic local rules.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` **268 passed, 0 failed** (engine 8 / model 51 / service 208 / worker 1; +5: 4 AI local-model tests incl. unreachable→local-evidence fallback + 1 `/api/v1/ai/models` API test).
+- Release binary: `34,490,840` bytes, mtime `2026-12-27 14:28:55 +0800`, sha256 `8c167e7ecfff67ca9e31974f7aad7b2311e93b2fe16ded429d0b8ef8ee763aed`, health `0.2.18`.
+- Local-model E2E (`docs/cutover/local-model-e2e-v0.2.18.json`): localhost mock OpenAI-compatible server (no `/v1` suffix in env), auto-discovered `qwen2.5:7b` from 2 models, ASM2d 60 min experiment succeeded, `/api/v1/ai/explain` answered by local mock with `degraded=false`, 5 mock requests (4 `GET /v1/models` + 1 `POST /v1/chat/completions`), 0 `Authorization` headers, chat `model=qwen2.5:7b`, `stream=false`, `max_tokens=512`. **Real Ollama/LM Studio/llama.cpp runtimes and weights are not installed in the VM; no real-model inference was claimed.**
+- Rollback drill PASS (`docs/cutover/rollback-drill-v0.2.18.json`): experiment `261aa5a1-df99-4819-a823-b34e323983bd`, backup `262,144` bytes, two SIGTERM exit 0, restored experiment succeeded.
+- Accelerated-equivalent soak PASS (`docs/soak-accelerated-v0.2.18.json`): `59.035 s`, 24/24 batches, 369/360 cycles, 33/33 runs, 0 failures, four fault domains 3/3 (llm_timeout/sensor_fault/queue_full/service_restart), max RSS `30,880` KiB, max FD 14, `completed_24h=false`; gate `docs/cutover/auto-gate-v0.2.18.json`: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, verdict NO-GO, standards aligned 7 / partial 6 / gap 5.
+- Coverage 11/11 (100.155 s), journeys 5/5 (3.912 s), soak smoke 10/10 (10.015 s).
+- Auth/contract probe (`docs/cutover/auth-probe-v0.2.18.json`): OpenAPI 69 paths, POST operations 31 (28 write + 3 read-only POST), `AUTH_READ_PATHS` 42; all 42 reads 401 anonymous; Viewer reads 41 and gets 403 on admin-only `/api/v1/industrial/audit` (Admin 200); Viewer write POST 403, anonymous POST 401, `/api/v1/ai/models` Viewer 200; metrics version 0.2.18; old routes 404.
+- UI acceptance (`docs/cutover/ui-acceptance-v0.2.18.json`): desktop/mobile 8/8 tabs no horizontal overflow, 0 console/pageerror/5xx; local-model probe label verified both viewports; 4 screenshots `docs/screenshots/v2-ui-v0.2.18-*.png`.
+- Boundary unchanged: AI-full-automation differentiation (humans set goals/boundaries/exceptions; deterministic kernel computes numbers; LLM selects/explains); production Cutover NO-GO; real 24 h wall-clock soak pending v0.3.0; same-plant BOD5 lab validation, physical PLC/DCS commissioning and formal certification remain site/third-party gates.
+- Evidence: `docs/V2-v0.2.18.md`, `docs/cutover/local-model-e2e-v0.2.18.json`, `docs/cutover/rollback-drill-v0.2.18.json`, `docs/soak-accelerated-v0.2.18.json`, `docs/cutover/auto-gate-v0.2.18.json`, `docs/cutover/auth-probe-v0.2.18.json`, `docs/cutover/ui-acceptance-v0.2.18.json`, 4 v0.2.18 screenshots.
+
 ## [0.2.17] — 2026-12-27
 
 ### Asset operations deep dive II (ESD restore semantics, health wear/calendar PM, work-order lifecycle)

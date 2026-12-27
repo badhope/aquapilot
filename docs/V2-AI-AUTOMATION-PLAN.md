@@ -23,7 +23,7 @@
 - 求解与验证：三本账 COD/N/P 闭合、30 天整厂跑通、9 个预设、批量研究（变体/重复/目标/Pareto/取消）；
 - 服务：单二进制 HTTP/SSE、SQLite 持久队列、幂等、OpenAPI、RBAC、批量研究、CSV/Markdown 报告；
 - 工业侧：模拟与运行时 OPC UA/Modbus/MQTT 适配、点位白名单、两阶段写审计、看门狗；
-- AI 侧：`/api/v1/ai/explain` 实验解读（local-evidence 规则，或 OpenAI-compatible 远端，失败回退）；
+- AI 侧：`/api/v1/ai/explain` 实验解读（local-evidence 规则，或 OpenAI-compatible 本地/远端模型，失败回退；v0.2.18 本地模型一等支持，无需 API Key、自动发现模型、可探测）；
 - 界面：0.0.40 的五个页签、研究基准/时长/取消、中文状态、手机单列。
 
 缺口（本轮计划要补的）：
@@ -267,9 +267,10 @@
 | v0.2.15 | V2 原生资产与运维：设备状态机/故障码/健康度/维修工单/运行小时到期维护/现场写互锁/审计/工业网关资产卡 | v0.2.14 | 已完成（2026-12-27；253 tests，accelerated 等效 soak + Gate 复评 developer 5/5 PASS、生产 NO-GO） |
 | v0.2.16 | 资产运维补完（N+1 备机自动切换/释放、备件库存与工单原子扣减、可用率/MTBF/MTTR、v0.2.15 旧库迁移）+ 3D 4 张高清 WebP 贴图/夜景全景/水面波动/气泡/污泥絮体/相机弹簧物理动效 + 控制台优化 | v0.2.15 | 已完成（2026-12-27；259 tests，4 textures loaded + frameDiff/pointerSpring，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.17 | 资产运维深挖（ESD 精确复归 + 全厂 ESD、设计寿命健康磨损 + 运行小时/日历双触发保养、工单 start/cancel/优先级/负责人/计划工时/逾期）+ 3D 1024² 法线贴图×2/夜景雾气/流量驱动水波 + 移动端 4×2 页签与全界面 22 图巡检 | v0.2.16 | 已完成（2026-12-27；263 tests，6 textures loaded + 9/9 normalMap + frameDiff，desktop/mobile 8/8 无溢出 0 error，Gate developer 5/5 PASS、生产 NO-GO） |
+| v0.2.18 | 本地模型一等支持（`AQUAPILOT_LOCAL_MODEL_URL` 优先、本地端点自动识别、无 Key、`/models` 自动发现、状态/探测 API 与 UI、失败回退）+ GPU 边界澄清（后端纯 CPU、3D 需 WebGL2 集显可） | v0.2.17 | 已完成（2026-12-27；268 tests，本地 mock E2E 通过、desktop/mobile 8/8 无溢出 0 error，Gate developer 5/5 PASS、生产 NO-GO；真实本地运行时未装于 VM，仅 mock 验证） |
 | v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.17 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.18 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
 
 ## 7. 最终完成定义（Definition of Done）
 

@@ -1,0 +1,33 @@
+{
+  "schema": "aquapilot.auth_probe.v1",
+  "version": "0.2.18",
+  "auth_required": true,
+  "openapi_paths": 69,
+  "post_operations": 31,
+  "read_paths_checked": 42,
+  "unauth_read_401_all": true,
+  "unauth_read_exceptions": [],
+  "viewer_read_authorized_all_but_admin_audit": true,
+  "viewer_read_exceptions": [],
+  "admin_only_endpoint": {
+    "path": "/api/v1/industrial/audit",
+    "viewer_status": 403,
+    "admin_status": 200
+  },
+  "public_get_status": {
+    "/api/health": 200,
+    "/api/auth-required": 200,
+    "/api/openapi.json": 200,
+    "/api/v1/presets": 200
+  },
+  "viewer_post_status": 403,
+  "unauth_post_status": 401,
+  "viewer_ai_models_status": 200,
+  "metrics_version_0_2_18": true,
+  "legacy_status": {
+    "/api/v1/live": 404,
+    "/api/v1/legacy/live": 404,
+    "/api/v1/experiments/legacy": 404
+  },
+  "passed": true
+}

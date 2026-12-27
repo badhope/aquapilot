@@ -198,6 +198,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
 .score-ok{font-size:14.5px;color:var(--teal);margin-top:10px}
 .ai-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}
 .ai-panel .faint{font-family:var(--mono);font-size:12.5px}
+.ai-panel #ai-models-status{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .ai-answer{flex-basis:100%;white-space:pre-wrap;font-size:15px;line-height:1.7;color:var(--ink);background:#f5faf6;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .ai-answer.hidden{display:none}
 .chart-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
@@ -1919,7 +1920,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
           <div class="metric-grid" id="metric-grid"></div>
 
           <div class="scorecard" id="scorecard"><div class="score-label">出水评分</div><div class="score-meta">等待实验</div></div>
-          <div class="ai-panel"><button class="btn" id="ai-explain" disabled>AI 解读</button><span class="faint" id="ai-provider">local-evidence · rules-v1</span><div class="ai-answer hidden" id="ai-answer"></div></div>
+          <div class="ai-panel"><button class="btn" id="ai-explain" disabled>AI 解读</button><span class="faint" id="ai-provider">local-evidence · rules-v1</span><button class="btn ghost" id="ai-probe-model" type="button">探测模型</button><span class="faint" id="ai-models-status">未探测模型端点</span><div class="ai-answer hidden" id="ai-answer"></div></div>
 
           <div class="chart-head" style="margin-top:24px"><strong>出水趋势</strong><select id="chart-metric"><option value="cod">COD</option><option value="nh4">NH4-N</option><option value="tn">TN</option><option value="tp">TP</option><option value="ss">SS</option><option value="po4">PO4-P</option></select></div>
           <div class="chart-wrap" id="chart-wrap"><div class="chart-empty">实验成功后显示采样序列</div></div>
@@ -6153,14 +6154,69 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   async function loadAiStatus() {
     try {
       const info = await api("/api/v1/ai/status");
-      const label = `${info.provider} · ${info.model}`;
+      const kindTag = info.provider_kind === "local_model"
+        ? " · 本地模型"
+        : info.provider_kind === "rules"
+          ? " · 本地规则"
+          : " · 远端模型";
+      const label = `${info.provider} · ${info.model}${kindTag}`;
+      const hint = [
+        info.note || "",
+        info.endpoint ? `端点：${info.endpoint}` : "",
+        info.api_key_required ? "需要 API Key" : (info.local_model_configured ? "本地端点无需 API Key" : ""),
+        info.fallback ? `回退：${info.fallback}` : "",
+      ].filter(Boolean).join("\n");
       for (const id of ["#ai-provider", "#ai-loop-provider"]) {
         const node = $(id);
         if (!node) continue;
         node.textContent = label;
-        node.title = info.note || "";
+        node.title = hint;
+      }
+      const statusBox = $("#ai-models-status");
+      if (statusBox && info.provider_kind === "rules") {
+        statusBox.textContent = "当前：本地规则（未配置模型端点）";
+        statusBox.title = hint;
       }
     } catch (_) {}
+  }
+
+  async function probeAiModels() {
+    const button = $("#ai-probe-model");
+    const box = $("#ai-models-status");
+    if (button && button.disabled) return;
+    if (button) button.disabled = true;
+    if (box) box.textContent = "正在探测模型端点…";
+    try {
+      const info = await api("/api/v1/ai/models");
+      if (!info.configured) {
+        if (box) {
+          box.textContent = "未配置模型端点（当前本地规则）";
+          box.title = info.note || "";
+        }
+        toast("未配置模型端点；设置 AQUAPILOT_LOCAL_MODEL_URL 后可接入本地模型", "warn");
+        return;
+      }
+      const models = Array.isArray(info.models) ? info.models : [];
+      if (info.reachable) {
+        const kind = info.local ? "本地模型" : "远端模型";
+        if (box) {
+          box.textContent = `${kind}可达 · ${models.length} 个模型${models.length ? `：${models.slice(0, 4).join("、")}${models.length > 4 ? "…" : ""}` : "（列表为空）"}`;
+          box.title = `端点 ${info.endpoint || "—"} · 当前模型 ${info.model}${info.recommended_model ? ` · 推荐 ${info.recommended_model}` : ""}`;
+        }
+        toast(`${kind}端点可达：${models.length} 个模型`);
+      } else {
+        if (box) {
+          box.textContent = `模型端点不可达${info.error ? ` · ${String(info.error).slice(0, 90)}` : ""}`;
+          box.title = String(info.error || "");
+        }
+        toast("模型端点不可达；运行时将自动回退本地确定性规则", "error");
+      }
+    } catch (error) {
+      if (box) box.textContent = `探测失败：${error.message}`;
+      toast(`探测模型失败：${error.message}`, "error");
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
 
@@ -7657,6 +7713,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       createAssetOrder();
     });
     $("#ai-explain").addEventListener("click", explainExperiment);
+    const aiProbeButton = $("#ai-probe-model");
+    if (aiProbeButton) aiProbeButton.addEventListener("click", probeAiModels);
     $("#gw-point").addEventListener("change", renderIndustrial);
     $("#ai-start").addEventListener("click", startAiCycle);
     $("#ai-plan-refresh").addEventListener("click", () => loadAiPlanPreview({force: true}));

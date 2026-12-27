@@ -15,7 +15,9 @@ AquaPilot 当前唯一实现：用 Rust 重写的污水处理数字孪生与 **A
 | `crates/aquapilot-service` | Axum API/SSE、SQLite、worker、AI 闭环、planning、EKF、MPC、autolab、工业网关、field safety、内嵌控制台 |
 | `crates/aquapilot-cli` | `aquapilot-v2`：`serve`、CLI 仿真、MCP、网关检查、一致性 `backup` |
 
-当前版本 **v0.2.17**，263 tests，见 `../docs/V2-v0.2.17.md` 与 `../CHANGELOG.md`。
+当前版本 **v0.2.18**，268 tests，见 `../docs/V2-v0.2.18.md` 与 `../CHANGELOG.md`。
+
+本地模型（v0.2.18）：`AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434 ./target/release/aquapilot-v2 serve ...`（Ollama/LM Studio/llama.cpp/vLLM 等，OpenAI 兼容，无需 Key；模型名留空自动发现；详见 `.env.example`）。不配置任何模型端点时使用本地确定性规则，后端纯 CPU，3D 控制台需浏览器 WebGL2。
 
 ## Quick start
 
@@ -40,7 +42,7 @@ cargo build --release -p aquapilot-cli
 
 ## 验收与边界
 
-- `../scripts/coverage_v2.py`（11/11）、`journeys_v2.py`（5/5）、`rollback_drill.py`（V2 备份恢复）、`soak_v2.py`（冒烟）。
+- `../scripts/coverage_v2.py`（11/11）、`journeys_v2.py`（5/5）、`rollback_drill.py`（V2 备份恢复）、`soak_v2.py`（冒烟）、`soak_v3.py --accelerated-equivalent`（加速等效，非真实 24 h）。
 - 软件能力门已满足，但 **真实 24 h wall-clock soak 仍待 v0.3.0**；加速等效 soak 不冒充真实 24 h。
 - **生产 Cutover 仍 NO-GO**：同厂 BOD5 实验室校验、物理 PLC/DCS 现场联调、正式标准认证属于使用方/第三方现场门（`PENDING_SITE_DATA`），开发者不伪造。
 - 中文总览见 `../README.zh-CN.md`；API 见 `../docs/V2-API.md`；UI 见 `../docs/V2-UI.md`；AI 路线图见 `../docs/V2-AI-AUTOMATION-PLAN.md`；标准台账见 `../docs/INDUSTRIAL-STANDARDS.md`。

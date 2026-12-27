@@ -1,10 +1,21 @@
-//! Experiment explanation provider.
+//! Experiment explanation and AI planning provider.
 //!
-//! Default is a deterministic local rule provider. When `AQUAPILOT_AI_BASE_URL`
-//! is set, the same evidence is sent to an OpenAI-compatible chat-completions
-//! endpoint (DeepSeek, Qwen, vLLM, Ollama, etc.). Remote failures fall back to
-//! the local answer with an explicit `degraded` flag; they are never silent.
+//! Three modes, chosen from environment variables:
+//! - no model endpoint -> deterministic local evidence rules (`local-evidence`);
+//! - `AQUAPILOT_LOCAL_MODEL_URL` (preferred) or a loopback/private
+//!   `AQUAPILOT_AI_BASE_URL` -> first-class local OpenAI-compatible model
+//!   (`local-openai-compatible`, API key optional, model auto-discoverable from
+//!   `/v1/models`; works with Ollama, LM Studio, llama.cpp server, vLLM, SGLang,
+//!   Xinference);
+//! - public `AQUAPILOT_AI_BASE_URL` -> remote OpenAI-compatible model
+//!   (`remote-openai-compatible`).
+//!
+//! Model errors/timeouts always fall back to the local deterministic answer
+//! with an explicit `degraded` flag; they are never silent. The LLM only
+//! selects among pre-verified candidates / explains evidence and never changes
+//! targets, boundaries or controller outputs.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -25,58 +36,229 @@ pub struct AiProvider {
     pub id: String,
     pub model: String,
     remote: Option<RemoteConfig>,
+    local: bool,
+    endpoint_source: String,
+    discovered_model: Arc<Mutex<Option<String>>>,
     store: Store,
+}
+
+fn env_nonempty(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+fn endpoint_host(base_url: &str) -> Option<&str> {
+    let after_scheme = base_url.split("://").nth(1).unwrap_or(base_url);
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(after_scheme);
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    if let Some(rest) = authority.strip_prefix('[') {
+        rest.split(']').next()
+    } else {
+        authority.split(':').next()
+    }
+}
+
+/// True for loopback / link-local / RFC1918 / container-host names. A local
+/// model server on the same machine or LAN is reached without a cloud key.
+fn is_local_endpoint(base_url: &str) -> bool {
+    let Some(host) = endpoint_host(base_url) else {
+        return false;
+    };
+    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    if matches!(
+        host.as_str(),
+        "localhost" | "127.0.0.1" | "0.0.0.0" | "::1" | "host.docker.internal"
+    ) || host.ends_with(".local")
+    {
+        return true;
+    }
+    if host.starts_with("127.") || host.starts_with("10.") || host.starts_with("192.168.") {
+        return true;
+    }
+    if let Some(rest) = host.strip_prefix("172.") {
+        if let Some(second) = rest.split('.').next().and_then(|v| v.parse::<u8>().ok()) {
+            return (16..=31).contains(&second);
+        }
+    }
+    false
+}
+
+/// Strip credentials/query/fragment before exposing an endpoint in status or API responses.
+fn public_endpoint(base_url: &str) -> String {
+    let clean = base_url
+        .split('?')
+        .next()
+        .unwrap_or(base_url)
+        .split('#')
+        .next()
+        .unwrap_or(base_url);
+    if let Some((scheme, rest)) = clean.split_once("://") {
+        let (authority, path) = match rest.split_once('/') {
+            Some((authority, path)) => (authority, format!("/{path}")),
+            None => (rest, String::new()),
+        };
+        let host = authority.rsplit('@').next().unwrap_or(authority);
+        format!("{scheme}://{host}{path}")
+    } else {
+        clean.to_owned()
+    }
+}
+
+/// Local runtimes usually expose OpenAI under `/v1`; accept a bare
+/// `http://127.0.0.1:11434` (Ollama) or `http://127.0.0.1:1234` (LM Studio)
+/// and normalize it to `.../v1` so users do not have to remember the suffix.
+fn normalize_base_url(url: &str, local: bool) -> String {
+    let trimmed = url.trim().trim_end_matches('/');
+    if !local {
+        return trimmed.to_owned();
+    }
+    let after_scheme = trimmed.split("://").nth(1).unwrap_or(trimmed);
+    if after_scheme.contains('/') {
+        trimmed.to_owned()
+    } else {
+        format!("{trimmed}/v1")
+    }
+}
+
+fn max_tokens() -> u32 {
+    env_nonempty("AQUAPILOT_AI_MAX_TOKENS")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(512)
+        .clamp(32, 4096)
 }
 
 impl AiProvider {
     pub fn new(store: Store) -> Self {
-        let base_url = std::env::var("AQUAPILOT_AI_BASE_URL")
-            .ok()
-            .map(|value| value.trim().trim_end_matches('/').to_owned())
-            .filter(|value| !value.is_empty());
+        let local_url = env_nonempty("AQUAPILOT_LOCAL_MODEL_URL");
+        let ai_url = env_nonempty("AQUAPILOT_AI_BASE_URL");
+        let (raw_url, endpoint_source, explicit_local) = if let Some(url) = local_url {
+            (Some(url), "AQUAPILOT_LOCAL_MODEL_URL", true)
+        } else if let Some(url) = ai_url {
+            let local = is_local_endpoint(&url);
+            (Some(url), "AQUAPILOT_AI_BASE_URL", local)
+        } else {
+            (None, "", false)
+        };
+        let local = raw_url.is_some()
+            && (explicit_local || raw_url.as_deref().map(is_local_endpoint).unwrap_or(false));
+        let base_url = raw_url.map(|url| normalize_base_url(&url, local));
+        let timeout_raw = if local {
+            env_nonempty("AQUAPILOT_LOCAL_MODEL_TIMEOUT_SECONDS")
+                .or_else(|| env_nonempty("AQUAPILOT_AI_TIMEOUT_SECONDS"))
+        } else {
+            env_nonempty("AQUAPILOT_AI_TIMEOUT_SECONDS")
+        };
+        let timeout_secs = timeout_raw
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(if local { 60 } else { 20 })
+            .clamp(2, if local { 300 } else { 120 });
+        let api_key = if local {
+            env_nonempty("AQUAPILOT_LOCAL_MODEL_API_KEY")
+                .or_else(|| env_nonempty("AQUAPILOT_AI_API_KEY"))
+        } else {
+            env_nonempty("AQUAPILOT_AI_API_KEY")
+        };
         let remote = base_url.map(|base_url| RemoteConfig {
             base_url,
-            api_key: std::env::var("AQUAPILOT_AI_API_KEY")
-                .ok()
-                .filter(|value| !value.trim().is_empty()),
-            timeout: Duration::from_secs(
-                std::env::var("AQUAPILOT_AI_TIMEOUT_SECONDS")
-                    .ok()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(20)
-                    .clamp(2, 120),
-            ),
+            api_key,
+            timeout: Duration::from_secs(timeout_secs),
         });
-        Self {
-            id: if remote.is_some() {
-                "remote-openai-compatible".to_owned()
+        let model = if remote.is_some() {
+            if local {
+                env_nonempty("AQUAPILOT_LOCAL_MODEL_NAME")
+                    .or_else(|| env_nonempty("AQUAPILOT_AI_MODEL"))
+                    .unwrap_or_else(|| "auto".to_owned())
             } else {
-                "local-evidence".to_owned()
-            },
-            model: std::env::var("AQUAPILOT_AI_MODEL").unwrap_or_else(|_| {
-                if remote.is_some() {
-                    "gpt-4o-mini".to_owned()
-                } else {
-                    "rules-v1".to_owned()
-                }
-            }),
+                env_nonempty("AQUAPILOT_AI_MODEL").unwrap_or_else(|| "gpt-4o-mini".to_owned())
+            }
+        } else {
+            "rules-v1".to_owned()
+        };
+        let id = if remote.is_some() {
+            if local {
+                "local-openai-compatible".to_owned()
+            } else {
+                "remote-openai-compatible".to_owned()
+            }
+        } else {
+            "local-evidence".to_owned()
+        };
+        Self {
+            id,
+            model,
             remote,
+            local,
+            endpoint_source: endpoint_source.to_owned(),
+            discovered_model: Arc::new(Mutex::new(None)),
             store,
         }
     }
 
     pub fn status(&self) -> Value {
+        let kind = if self.remote.is_none() {
+            "rules"
+        } else if self.local {
+            "local_model"
+        } else {
+            "remote_model"
+        };
+        let mode = if self.remote.is_none() {
+            "local"
+        } else if self.local {
+            "local-model"
+        } else {
+            "remote"
+        };
+        let endpoint = self
+            .remote
+            .as_ref()
+            .map(|remote| public_endpoint(&remote.base_url));
+        let api_key_configured = self
+            .remote
+            .as_ref()
+            .and_then(|remote| remote.api_key.as_ref())
+            .is_some();
+        let note = if self.remote.is_none() {
+            "未配置模型端点：使用确定性本地规则解释；可选设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型（Ollama / LM Studio / llama.cpp / vLLM），失败时自动回退本地规则并标记 degraded。"
+        } else if self.local {
+            "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。"
+        } else {
+            "远端 OpenAI 兼容 /chat/completions；API Key 从 AQUAPILOT_AI_API_KEY 读取且永不返回；失败/超时回退本地确定性规则并标记 degraded。"
+        };
         json!({
             "provider": self.id,
-            "model": self.model,
-            "mode": if self.remote.is_some() { "remote" } else { "local" },
-            "remote_configured": self.remote.is_some(),
-            "fallback": "local-evidence on remote error",
-            "note": if self.remote.is_some() {
-                "OpenAI-compatible /chat/completions; API key is read from AQUAPILOT_AI_API_KEY and never returned."
-            } else {
-                "No AQUAPILOT_AI_BASE_URL; explanations are deterministic local rules."
+            "provider_kind": kind,
+            "display_name": match kind {
+                "rules" => "本地确定性规则",
+                "local_model" => "本地模型（OpenAI 兼容）",
+                _ => "远端模型（OpenAI 兼容）",
             },
+            "model": self.display_model(),
+            "configured_model": self.model,
+            "model_auto": self.model == "auto",
+            "mode": mode,
+            "local": self.remote.is_none() || self.local,
+            "remote_configured": self.remote.is_some(),
+            "local_model_configured": self.remote.is_some() && self.local,
+            "endpoint_source": self.endpoint_source,
+            "endpoint": endpoint,
+            "api_key_configured": api_key_configured,
+            "api_key_required": self.remote.is_some() && !self.local,
+            "max_tokens": max_tokens(),
+            "fallback": "local-evidence on error/timeout (degraded=true)",
+            "local_runtimes": ["Ollama", "LM Studio", "llama.cpp server", "vLLM", "SGLang", "Xinference"],
+            "local_setup": [
+                {"runtime": "Ollama", "base_url": "http://127.0.0.1:11434/v1", "model_hint": "qwen2.5:7b / qwen2.5:3b / llama3.2:3b", "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1"},
+                {"runtime": "LM Studio", "base_url": "http://127.0.0.1:1234/v1", "model_hint": "服务内已加载模型名", "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:1234/v1"},
+                {"runtime": "llama.cpp server", "base_url": "http://127.0.0.1:8080/v1", "model_hint": "llama-server -m <gguf>", "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:8080/v1"},
+                {"runtime": "vLLM / SGLang / Xinference", "base_url": "http://127.0.0.1:8000/v1", "model_hint": "服务加载的模型 id", "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:8000/v1"}
+            ],
+            "note": note,
         })
     }
 
@@ -84,13 +266,107 @@ impl AiProvider {
         self.remote.is_some()
     }
 
+    pub fn is_local_model(&self) -> bool {
+        self.remote.is_some() && self.local
+    }
+
+    pub fn display_model(&self) -> String {
+        if self.model == "auto" {
+            self.discovered_model
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone())
+                .unwrap_or_else(|| "auto".to_owned())
+        } else {
+            self.model.clone()
+        }
+    }
+
+    fn effective_model(&self, remote: &RemoteConfig) -> Result<String, String> {
+        if self.model != "auto" {
+            return Ok(self.model.clone());
+        }
+        if let Some(cached) = self
+            .discovered_model
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone())
+        {
+            return Ok(cached);
+        }
+        let models = fetch_models(remote)?;
+        let first = models.first().cloned().ok_or_else(|| {
+            "模型端点 /models 返回空列表；请先加载模型，或设置 AQUAPILOT_LOCAL_MODEL_NAME"
+                .to_owned()
+        })?;
+        if let Ok(mut guard) = self.discovered_model.lock() {
+            *guard = Some(first.clone());
+        }
+        Ok(first)
+    }
+
+    /// Probe the configured OpenAI-compatible endpoint for its model list.
+    /// Never leaks API keys; probe timeout is capped at 5 seconds.
+    pub fn models_payload(&self) -> Value {
+        let Some(remote) = self.remote.as_ref() else {
+            return json!({
+                "configured": false,
+                "local": true,
+                "provider": self.id,
+                "provider_kind": "rules",
+                "model": self.model,
+                "model_auto": false,
+                "endpoint": null,
+                "reachable": false,
+                "models": [],
+                "recommended_model": null,
+                "error": null,
+                "note": "未配置模型端点；当前使用本地确定性规则。设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型。",
+            });
+        };
+        let display_model = self.display_model();
+        match fetch_models(remote) {
+            Ok(models) => json!({
+                "configured": true,
+                "local": self.local,
+                "provider": self.id,
+                "provider_kind": if self.local { "local_model" } else { "remote_model" },
+                "model": display_model,
+                "configured_model": self.model,
+                "model_auto": self.model == "auto",
+                "endpoint": public_endpoint(&remote.base_url),
+                "reachable": true,
+                "models": models,
+                "recommended_model": models.first(),
+                "error": null,
+                "note": if models.is_empty() { "端点可达但 /models 返回空列表；请先加载模型或设置模型名。" } else { "端点可达。" },
+            }),
+            Err(error) => json!({
+                "configured": true,
+                "local": self.local,
+                "provider": self.id,
+                "provider_kind": if self.local { "local_model" } else { "remote_model" },
+                "model": display_model,
+                "configured_model": self.model,
+                "model_auto": self.model == "auto",
+                "endpoint": public_endpoint(&remote.base_url),
+                "reachable": false,
+                "models": [],
+                "recommended_model": null,
+                "error": error,
+                "note": "模型端点不可达；运行时将自动回退本地确定性规则并标记 degraded。",
+            }),
+        }
+    }
+
     /// Ask the configured OpenAI-compatible endpoint for a plan choice or review.
     /// Blocking; callers offload it from async workers and fall back on error.
     pub fn consult(&self, system: &str, user: &str) -> Result<String, String> {
         let remote = self.remote.as_ref().ok_or_else(|| {
-            "remote LLM is not configured (AQUAPILOT_AI_BASE_URL is unset)".to_owned()
+            "remote LLM is not configured (AQUAPILOT_LOCAL_MODEL_URL / AQUAPILOT_AI_BASE_URL is unset)".to_owned()
         })?;
-        call_remote_chat(remote, &self.model, system, user)
+        let model = self.effective_model(remote)?;
+        call_remote_chat(remote, &model, system, user)
     }
 
     pub fn explain(
@@ -136,15 +412,21 @@ impl AiProvider {
         );
         let mut remote_error = None;
         let answer = if let Some(remote) = &self.remote {
-            match call_remote(
-                remote,
-                &self.model,
-                &analysis.scorecard,
-                &analysis.alarms,
-                &analysis.data_quality,
-                question,
-            ) {
-                Ok(answer) => answer,
+            match self.effective_model(remote) {
+                Ok(model) => match call_remote(
+                    remote,
+                    &model,
+                    &analysis.scorecard,
+                    &analysis.alarms,
+                    &analysis.data_quality,
+                    question,
+                ) {
+                    Ok(answer) => answer,
+                    Err(error) => {
+                        remote_error = Some(error);
+                        local_answer
+                    }
+                },
                 Err(error) => {
                     remote_error = Some(error);
                     local_answer
@@ -166,7 +448,9 @@ impl AiProvider {
             })?;
         Ok(json!({
             "provider": self.id,
-            "model": self.model,
+            "provider_kind": if self.remote.is_none() { "rules" } else if self.local { "local_model" } else { "remote_model" },
+            "local": self.remote.is_none() || self.local,
+            "model": self.display_model(),
             "experiment_id": experiment_id,
             "answer": answer,
             "degraded": remote_error.is_some(),
@@ -176,6 +460,40 @@ impl AiProvider {
             "audit": audit,
         }))
     }
+}
+
+fn fetch_models(remote: &RemoteConfig) -> Result<Vec<String>, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(5).min(remote.timeout))
+        .build();
+    let mut request = agent.get(&format!("{}/models", remote.base_url));
+    if let Some(key) = &remote.api_key {
+        request = request.set("Authorization", &format!("Bearer {key}"));
+    }
+    let response = request.call().map_err(|error| match error {
+        ureq::Error::Status(status, response) => {
+            let body = response.into_string().unwrap_or_default();
+            format!(
+                "GET /models HTTP {status}: {}",
+                body.chars().take(300).collect::<String>()
+            )
+        }
+        other => format!("GET /models failed: {other}"),
+    })?;
+    let value: Value = response
+        .into_json()
+        .map_err(|error| format!("GET /models invalid JSON: {error}"))?;
+    let mut models = Vec::new();
+    if let Some(data) = value.get("data").and_then(Value::as_array) {
+        for item in data {
+            if let Some(id) = item.get("id").and_then(Value::as_str) {
+                if !id.trim().is_empty() {
+                    models.push(id.trim().to_owned());
+                }
+            }
+        }
+    }
+    Ok(models)
 }
 
 fn call_remote(
@@ -206,6 +524,8 @@ fn call_remote_chat(
     let body = json!({
         "model": model,
         "temperature": 0.2,
+        "stream": false,
+        "max_tokens": max_tokens(),
         "messages": [
             {"role":"system","content":system},
             {"role":"user","content":user},
@@ -304,6 +624,9 @@ mod tests {
             id: "local-evidence".to_owned(),
             model: "rules-v1".to_owned(),
             remote: None,
+            local: false,
+            endpoint_source: String::new(),
+            discovered_model: Arc::new(Mutex::new(None)),
             store,
         };
         let error = provider
@@ -383,6 +706,9 @@ mod tests {
                 api_key: Some("test-key".to_owned()),
                 timeout: Duration::from_secs(5),
             }),
+            local: false,
+            endpoint_source: "AQUAPILOT_AI_BASE_URL".to_owned(),
+            discovered_model: Arc::new(Mutex::new(None)),
             store,
         };
         let result = provider
@@ -391,5 +717,288 @@ mod tests {
         assert_eq!(result["answer"], "远端回答：先处理 TP。");
         assert_eq!(result["degraded"], false);
         server.join().expect("server");
+    }
+
+    #[test]
+    fn endpoint_classification_and_public_endpoint_redaction() {
+        for local in [
+            "http://127.0.0.1:11434/v1",
+            "http://localhost:1234/v1",
+            "http://[::1]:8080/v1",
+            "http://192.168.1.20:8000/v1",
+            "http://10.0.0.5:8000/v1",
+            "http://172.20.1.8:8000/v1",
+            "http://host.docker.internal:11434/v1",
+            "http://ws-01.local:11434/v1",
+        ] {
+            assert!(is_local_endpoint(local), "{local} should be local");
+        }
+        assert!(!is_local_endpoint("https://api.deepseek.com/v1"));
+        assert!(!is_local_endpoint("https://172.32.0.1/v1"));
+        assert_eq!(
+            normalize_base_url("http://127.0.0.1:11434", true),
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            normalize_base_url("http://127.0.0.1:11434/v1", true),
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            normalize_base_url("http://127.0.0.1:11434/api/v1", true),
+            "http://127.0.0.1:11434/api/v1"
+        );
+        assert_eq!(
+            normalize_base_url("https://api.deepseek.com/v1", false),
+            "https://api.deepseek.com/v1"
+        );
+        assert_eq!(
+            public_endpoint("http://user:secret@127.0.0.1:11434/v1?token=abc#x"),
+            "http://127.0.0.1:11434/v1"
+        );
+        assert_eq!(
+            public_endpoint("http://127.0.0.1:11434"),
+            "http://127.0.0.1:11434"
+        );
+    }
+
+    fn one_shot_models_server(body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let base = format!("http://{}", listener.local_addr().expect("addr"));
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .expect("timeout");
+            let mut buffer = Vec::new();
+            let mut chunk = [0_u8; 4096];
+            loop {
+                let read = stream.read(&mut chunk).expect("read");
+                if read == 0 {
+                    break;
+                }
+                buffer.extend_from_slice(&chunk[..read]);
+                if let Some(header_end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+                    let length = head
+                        .lines()
+                        .find_map(|line| {
+                            line.strip_prefix("content-length:")
+                                .and_then(|value| value.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                    if buffer.len() >= header_end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            let request = String::from_utf8_lossy(&buffer).to_string();
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(response.as_bytes()).expect("write");
+            request
+        });
+        (base, handle)
+    }
+
+    #[test]
+    fn local_model_probe_lists_models_without_api_key() {
+        let (base, server) = one_shot_models_server(
+            r#"{"object":"list","data":[{"id":"qwen2.5:7b"},{"id":"llama3.2:3b"}]}"#,
+        );
+        let store = Store::in_memory(2).expect("store");
+        let provider = AiProvider {
+            id: "local-openai-compatible".to_owned(),
+            model: "auto".to_owned(),
+            remote: Some(RemoteConfig {
+                base_url: base.clone(),
+                api_key: None,
+                timeout: Duration::from_secs(5),
+            }),
+            local: true,
+            endpoint_source: "AQUAPILOT_LOCAL_MODEL_URL".to_owned(),
+            discovered_model: Arc::new(Mutex::new(None)),
+            store,
+        };
+        let payload = provider.models_payload();
+        assert_eq!(payload["configured"], true);
+        assert_eq!(payload["local"], true);
+        assert_eq!(payload["provider_kind"], "local_model");
+        assert_eq!(payload["reachable"], true);
+        assert_eq!(payload["models"].as_array().expect("models").len(), 2);
+        assert_eq!(payload["recommended_model"], "qwen2.5:7b");
+        assert_eq!(payload["model_auto"], true);
+        assert_eq!(payload["endpoint"], base);
+        let request = server.join().expect("server");
+        let lower = request.to_ascii_lowercase();
+        assert!(lower.starts_with("get /models "));
+        assert!(!lower.contains("authorization:"));
+        let status = provider.status();
+        assert_eq!(status["provider_kind"], "local_model");
+        assert_eq!(status["local_model_configured"], true);
+        assert_eq!(status["api_key_configured"], false);
+        assert_eq!(status["api_key_required"], false);
+        assert_eq!(status["endpoint_source"], "AQUAPILOT_LOCAL_MODEL_URL");
+    }
+
+    #[test]
+    fn local_model_explain_auto_discovers_model_and_omits_auth_header() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let base = format!("http://{}", listener.local_addr().expect("addr"));
+        let server = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for index in 0..2 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .expect("timeout");
+                let mut buffer = Vec::new();
+                let mut chunk = [0_u8; 4096];
+                loop {
+                    let read = stream.read(&mut chunk).expect("read");
+                    if read == 0 {
+                        break;
+                    }
+                    buffer.extend_from_slice(&chunk[..read]);
+                    if let Some(header_end) = buffer.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+                        let length = head
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                if name.trim().eq_ignore_ascii_case("content-length") {
+                                    value.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        if buffer.len() >= header_end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                let request = String::from_utf8_lossy(&buffer).to_string();
+                seen.push(request);
+                let body = if index == 0 {
+                    r#"{"data":[{"id":"qwen2.5:7b"},{"id":"llama3.2:3b"}]}"#
+                } else {
+                    r#"{"choices":[{"message":{"content":"本地模型回答：先查 TP。"}}]}"#
+                };
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                stream.write_all(response.as_bytes()).expect("write");
+            }
+            seen
+        });
+        let store = Store::in_memory(4).expect("store");
+        store
+            .create("exp-local", "local-ai", "asm2d", "{}", None, "hash")
+            .expect("create");
+        store.claim_next().expect("claim").expect("queued");
+        let samples = serde_json::json!([{
+            "minute": 60.0,
+            "flow_m3_h": 100.0,
+            "cod": 10.0,
+            "ss": 2.0,
+            "nh4_n": 1.0,
+            "tn": 3.0,
+            "tp": 0.1,
+            "po4_p": 0.05,
+            "do_mg_l": 2.0
+        }])
+        .to_string();
+        store
+            .finish_success("exp-local", r#"{"reactors":[]}"#, &samples)
+            .expect("finish");
+        let provider = AiProvider {
+            id: "local-openai-compatible".to_owned(),
+            model: "auto".to_owned(),
+            remote: Some(RemoteConfig {
+                base_url: base,
+                api_key: None,
+                timeout: Duration::from_secs(5),
+            }),
+            local: true,
+            endpoint_source: "AQUAPILOT_LOCAL_MODEL_URL".to_owned(),
+            discovered_model: Arc::new(Mutex::new(None)),
+            store,
+        };
+        let result = provider
+            .explain("exp-local", "先看什么？", "tester")
+            .expect("explain");
+        assert_eq!(result["answer"], "本地模型回答：先查 TP。");
+        assert_eq!(result["degraded"], false);
+        assert_eq!(result["provider"], "local-openai-compatible");
+        assert_eq!(result["provider_kind"], "local_model");
+        assert_eq!(result["local"], true);
+        assert_eq!(result["model"], "qwen2.5:7b");
+        assert_eq!(provider.display_model(), "qwen2.5:7b");
+        let seen = server.join().expect("server");
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].to_ascii_lowercase().starts_with("get /models "));
+        assert!(seen[1]
+            .to_ascii_lowercase()
+            .starts_with("post /chat/completions "));
+        assert!(seen[1].contains(r#""model":"qwen2.5:7b""#));
+        for request in &seen {
+            assert!(!request.to_ascii_lowercase().contains("authorization:"));
+        }
+    }
+
+    #[test]
+    fn local_model_unreachable_degrades_to_local_evidence() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let addr = listener.local_addr().expect("addr");
+        drop(listener);
+        let store = Store::in_memory(4).expect("store");
+        store
+            .create("exp-down", "local-ai-down", "asm2d", "{}", None, "hash")
+            .expect("create");
+        store.claim_next().expect("claim").expect("queued");
+        let samples = serde_json::json!([{
+            "minute": 60.0,
+            "flow_m3_h": 100.0,
+            "cod": 10.0,
+            "ss": 2.0,
+            "nh4_n": 1.0,
+            "tn": 3.0,
+            "tp": 0.1,
+            "po4_p": 0.05,
+            "do_mg_l": 2.0
+        }])
+        .to_string();
+        store
+            .finish_success("exp-down", r#"{"reactors":[]}"#, &samples)
+            .expect("finish");
+        let provider = AiProvider {
+            id: "local-openai-compatible".to_owned(),
+            model: "auto".to_owned(),
+            remote: Some(RemoteConfig {
+                base_url: format!("http://{addr}/v1"),
+                api_key: None,
+                timeout: Duration::from_secs(2),
+            }),
+            local: true,
+            endpoint_source: "AQUAPILOT_LOCAL_MODEL_URL".to_owned(),
+            discovered_model: Arc::new(Mutex::new(None)),
+            store,
+        };
+        let result = provider
+            .explain("exp-down", "为什么？", "tester")
+            .expect("explain falls back");
+        assert_eq!(result["degraded"], true);
+        assert_eq!(result["provider_kind"], "local_model");
+        assert_eq!(result["local"], true);
+        assert!(result["answer"].as_str().expect("answer").contains("评分"));
+        assert!(result["provider_error"]
+            .as_str()
+            .expect("error")
+            .contains("GET /models"));
     }
 }

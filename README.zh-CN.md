@@ -2,14 +2,15 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.17 发布证据](docs/V2-v0.2.17.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.18 发布证据](docs/V2-v0.2.18.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.17 发布证据](docs/V2-v0.2.17.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.18 发布证据](docs/V2-v0.2.18.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
 - **AI 全程自动化，人只定目标、划边界、接管异常。** 每个周期执行 感知 → 估计 → 预测 → 规划 → 校验 → 执行 → 审计 → 复盘。六里程碑任务计划（`aquapilot.task-plan/1`）是确定性的，可无副作用预检，并在 EKF 守护、护栏或候选可行性变化时记录重规划/安全事件。
 - **底层是确定性内核。** ASM1、ASM2d、ADM1、Takács 二沉池、泥线、BSM1/BSM2 稳态基准、EKF 状态估计、Clarabel 驱动的 MPC 计算所有数值。大模型只从已过护栏的可行候选中选择并解释，不改目标、边界、控制器数值。
+- **本地模型一等支持（v0.2.18）。** `AQUAPILOT_LOCAL_MODEL_URL` 对接 Ollama / LM Studio / llama.cpp / vLLM / SGLang / Xinference 等 OpenAI 兼容本地运行时：无需 API Key，模型名留空自动从 `/models` 选首个模型，支持 `GET /api/v1/ai/models` 与控制台「探测模型」；超时/不可达自动回退本地确定性规则并标记 `degraded=true`。Rust 后端纯 CPU；3D 控制台需浏览器 WebGL2（集显即可）；本地 LLM 运行时可选，CPU/GPU 均可。
 - **硬安全边界。** 现场策略（`simulation`、`read_only`、`dry_run`、`auto_with_guardrails`、`manual_confirm`）、五点映射、联锁、单周期限速、两阶段哈希审计链、自动回滚、持久化急停、独立 dead-man 看门狗。
 - **工业接口。** OPC UA（安全通道/订阅/显式写）、Modbus TCP、MQTT（TLS/mTLS + 证书固定）；默认模拟网关，配置真实网关后才接触现场点表。
 - **资产与运维。** 设备五态状态机（运行/待机/故障锁存/检修/ESD 锁存）、故障码与健康度、维修工单；N+1 备机自动切换与释放、备件库存/工单原子扣减、可用率/MTBF/MTTR；ESD 精确复归触发前状态并支持全厂 ESD、设计寿命磨损、运行小时/日历双触发预防性维护、工单开始/取消/优先级/负责人/逾期；故障/检修时同点位健康备机可接管，ESD 始终阻断，所有动作可审计。
@@ -41,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.17.md`](docs/V2-v0.2.17.md)。
+完整验收证据（本地模型 E2E、GPU 边界、回归与界面巡检）与 release 二进制哈希见 [`docs/V2-v0.2.18.md`](docs/V2-v0.2.18.md)。
 
 ## 仓库结构
 
@@ -58,7 +59,7 @@ cargo test --workspace
 
 | 命令 | 证明什么 |
 | --- | --- |
-| `cargo test --workspace` | 263 个单元/集成测试（模型、引擎、服务、worker） |
+| `cargo test --workspace` | 268 个单元/集成测试（模型、引擎、服务、worker） |
 | `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
 | `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
 | `python3 scripts/soak_v2.py --duration 60` | 服务 soak 冒烟（不是 24 h 验收） |

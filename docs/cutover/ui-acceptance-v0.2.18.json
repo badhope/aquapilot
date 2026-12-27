@@ -1,0 +1,182 @@
+{
+  "schema": "aquapilot.ui_acceptance.v1",
+  "version": "0.2.18",
+  "default_rules": {
+    "desktop": {
+      "tabs": {
+        "run": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "results": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "topology": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "studies": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "ai": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "est": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "bench": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        },
+        "industrial": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        }
+      },
+      "errors": [],
+      "probe": {
+        "provider": "local-evidence · rules-v1 · 本地规则",
+        "status": "未配置模型端点（当前本地规则）",
+        "noOverflow": true
+      }
+    },
+    "mobile": {
+      "tabs": {
+        "run": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "results": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "topology": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "studies": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "ai": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "est": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "bench": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        },
+        "industrial": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        }
+      },
+      "errors": [],
+      "probe": {
+        "provider": "local-evidence · rules-v1 · 本地规则",
+        "status": "未配置模型端点（当前本地规则）",
+        "noOverflow": true
+      }
+    }
+  },
+  "local_model": {
+    "desktop": {
+      "errors": [],
+      "aiTabLabel": {
+        "text": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "title": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)"
+      },
+      "before": {
+        "provider": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "providerTitle": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)",
+        "status": "未探测模型端点",
+        "probeButton": true
+      },
+      "after": {
+        "provider": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "providerTitle": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)",
+        "status": "本地模型可达 · 2 个模型：qwen2.5:7b、llama3.2:3b",
+        "statusTitle": "端点 http://127.0.0.1:35195/v1 · 当前模型 qwen2.5:7b · 推荐 qwen2.5:7b",
+        "overflow": {
+          "innerWidth": 1600,
+          "doc": 1600,
+          "body": 1600,
+          "noOverflow": true
+        }
+      },
+      "shot": "v2-ui-v0.2.18-ai-local-model.png"
+    },
+    "mobile": {
+      "errors": [],
+      "aiTabLabel": {
+        "text": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "title": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)"
+      },
+      "before": {
+        "provider": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "providerTitle": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)",
+        "status": "未探测模型端点",
+        "probeButton": true
+      },
+      "after": {
+        "provider": "local-openai-compatible · qwen2.5:7b · 本地模型",
+        "providerTitle": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:35195/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)",
+        "status": "本地模型可达 · 2 个模型：qwen2.5:7b、llama3.2:3b",
+        "statusTitle": "端点 http://127.0.0.1:35195/v1 · 当前模型 qwen2.5:7b · 推荐 qwen2.5:7b",
+        "overflow": {
+          "innerWidth": 390,
+          "doc": 390,
+          "body": 390,
+          "noOverflow": true
+        }
+      },
+      "shot": "v2-ui-v0.2.18-mobile-ai-local-model.png"
+    }
+  },
+  "screenshots": [
+    "v2-ui-v0.2.18-ai-local-model.png",
+    "v2-ui-v0.2.18-mobile-ai-local-model.png",
+    "v2-ui-v0.2.18-ai-default-rules.png",
+    "v2-ui-v0.2.18-mobile-ai-default-rules.png"
+  ]
+}

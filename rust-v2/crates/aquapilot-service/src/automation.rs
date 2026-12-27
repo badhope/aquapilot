@@ -615,7 +615,7 @@ impl AutomationRequest {
                 "local-policy".to_owned()
             },
             model: if remote {
-                ai.model.clone()
+                ai.display_model()
             } else {
                 "deterministic-v1".to_owned()
             },
@@ -1613,7 +1613,7 @@ fn action_text(proposal: &ActionProposal) -> String {
 
 fn now_run_provider(ai: &AiProvider) -> (String, String) {
     if ai.remote_configured() {
-        (ai.id.clone(), ai.model.clone())
+        (ai.id.clone(), ai.display_model())
     } else {
         ("local-policy".to_owned(), "deterministic-v1".to_owned())
     }
@@ -1770,7 +1770,12 @@ fn parse_llm_choice(content: &str, feasible: &[&Candidate]) -> Result<(usize, St
         .map_err(|error| format!("LLM 响应 JSON 无法解析：{error}"))?;
     let index = value
         .get("candidate_index")
-        .and_then(Value::as_u64)
+        .and_then(|raw| {
+            raw.as_u64().or_else(|| {
+                raw.as_str()
+                    .and_then(|text| text.trim().parse::<u64>().ok())
+            })
+        })
         .map(|value| value as usize)
         .ok_or_else(|| "LLM 响应缺少整数 candidate_index".to_owned())?;
     if !feasible.iter().any(|candidate| candidate.index == index) {

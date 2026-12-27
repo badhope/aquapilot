@@ -113,6 +113,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/watchdog", get(watchdog_status))
         .route("/api/v1/ai/explain", post(ai_explain))
         .route("/api/v1/ai/status", get(ai_status))
+        .route("/api/v1/ai/models", get(ai_models))
         .route("/api/v1/ai/plan/preview", post(preview_ai_plan))
         .route(
             "/api/v1/ai/cycles",
@@ -736,6 +737,23 @@ async fn ai_status(
 ) -> Result<Json<Value>, ApiError> {
     state.security.authorize(&headers, Role::Viewer)?;
     Ok(Json(state.ai.status()))
+}
+
+async fn ai_models(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.security.authorize(&headers, Role::Viewer)?;
+    let ai = state.ai.clone();
+    let payload = tokio::task::spawn_blocking(move || ai.models_payload())
+        .await
+        .map_err(|error| {
+            ApiError::internal(
+                "AI_PROBE_FAILED",
+                format!("model probe task failed: {error}"),
+            )
+        })?;
+    Ok(Json(payload))
 }
 
 async fn ai_explain(
@@ -3234,7 +3252,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 41] = [
+const AUTH_READ_PATHS: [&str; 42] = [
     "/api/metrics",
     "/api/v1/assets",
     "/api/v1/assets/{id}",
@@ -3248,6 +3266,7 @@ const AUTH_READ_PATHS: [&str; 41] = [
     "/api/v1/automation/field-state",
     "/api/v1/automation/field-confirmations",
     "/api/v1/ai/status",
+    "/api/v1/ai/models",
     "/api/v1/ai/cycles",
     "/api/v1/ai/cycles/{id}",
     "/api/v1/experiments",
@@ -3319,7 +3338,8 @@ fn openapi_document() -> Value {
             },
             "/api/v1/industrial/audit": {"get": {"summary": "Hash-chained write audit", "parameters": [{"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}], "responses": {"200": {"description": "Newest audit records first"}}}},
             "/api/v1/watchdog": {"get": {"summary": "Queue watchdog status", "responses": {"200": {"description": "Last watchdog check, stale threshold and warning"}}}},
-            "/api/v1/ai/status": {"get": {"summary": "Configured AI provider status (remote or local evidence)", "responses": {"200": {"description": "Provider, model, mode and fallback policy"}}}},
+            "/api/v1/ai/status": {"get": {"summary": "Configured AI provider status (local model / remote model / local evidence rules)", "responses": {"200": {"description": "Provider kind, model, mode, redacted endpoint, local setup hints and fallback policy"}}}},
+            "/api/v1/ai/models": {"get": {"summary": "Probe the configured OpenAI-compatible endpoint /models and list available models without leaking API keys", "responses": {"200": {"description": "configured, local, provider_kind, endpoint, reachable, models, recommended_model, error"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Viewer or higher required"}}}},
             "/api/v1/ai/explain": {
                 "post": {
                     "summary": "Explain a completed experiment with the configured AI provider",
@@ -8869,5 +8889,72 @@ mod tests {
         assert!(openapi["paths"]["/api/v1/assets/esd"]["post"].is_object());
         assert!(openapi["paths"]["/api/v1/maintenance/orders/{id}/start"]["post"].is_object());
         assert!(openapi["paths"]["/api/v1/maintenance/orders/{id}/cancel"]["post"].is_object());
+    }
+
+    #[tokio::test]
+    async fn ai_models_probe_contract_and_status_kind() {
+        let store = Store::in_memory(4).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+        let anon = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/ai/models")
+                    .body(Body::empty())
+                    .expect("anon request"),
+            )
+            .await
+            .expect("anon response");
+        assert_eq!(anon.status(), StatusCode::UNAUTHORIZED);
+        let viewer = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/ai/models")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("viewer request"),
+            )
+            .await
+            .expect("viewer response");
+        assert_eq!(viewer.status(), StatusCode::OK);
+        let viewer = body_json(viewer).await;
+        assert_eq!(viewer["configured"], false);
+        assert_eq!(viewer["local"], true);
+        assert_eq!(viewer["provider_kind"], "rules");
+        assert_eq!(viewer["reachable"], false);
+        assert_eq!(viewer["models"].as_array().expect("models").len(), 0);
+        let status = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/ai/status")
+                    .header(header::AUTHORIZATION, "Bearer view")
+                    .body(Body::empty())
+                    .expect("status request"),
+            )
+            .await
+            .expect("status response");
+        assert_eq!(status.status(), StatusCode::OK);
+        let status = body_json(status).await;
+        assert_eq!(status["provider"], "local-evidence");
+        assert_eq!(status["provider_kind"], "rules");
+        assert_eq!(status["local"], true);
+        assert_eq!(status["api_key_required"], false);
+        assert_eq!(status["local_setup"].as_array().expect("setup").len(), 4);
+        let openapi = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/openapi.json")
+                    .body(Body::empty())
+                    .expect("openapi request"),
+            )
+            .await
+            .expect("openapi response");
+        let openapi = body_json(openapi).await;
+        assert!(openapi["paths"]["/api/v1/ai/models"]["get"].is_object());
     }
 }

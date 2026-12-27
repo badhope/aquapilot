@@ -62,7 +62,7 @@ routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
 cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                 # 263 tests in v0.2.17
+cargo test --workspace                 # 268 tests in v0.2.18
 cargo build --release -p aquapilot-cli
 ```
 
@@ -113,4 +113,4 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.17.md`
+- Latest release evidence: `docs/V2-v0.2.18.md`
