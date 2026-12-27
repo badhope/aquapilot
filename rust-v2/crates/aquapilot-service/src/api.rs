@@ -363,7 +363,10 @@ async fn auth_required(State(state): State<AppState>, headers: HeaderMap) -> Jso
 }
 
 async fn openapi() -> Json<Value> {
-    Json(openapi_document())
+    // The contract is compiled into the binary and immutable per process; build
+    // the large JSON tree once instead of re-allocating ~1k lines per request.
+    static CACHE: OnceLock<Value> = OnceLock::new();
+    Json(CACHE.get_or_init(openapi_document).clone())
 }
 
 async fn list_assets(

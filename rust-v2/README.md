@@ -15,7 +15,9 @@ AquaPilot 当前唯一实现：用 Rust 重写的污水处理数字孪生与 **A
 | `crates/aquapilot-service` | Axum API/SSE、SQLite、worker、AI 闭环、planning、EKF、MPC、autolab、工业网关、field safety、内嵌控制台 |
 | `crates/aquapilot-cli` | `aquapilot-v2`：`serve`、CLI 仿真、MCP、网关检查、一致性 `backup` |
 
-当前版本 **v0.2.18**，268 tests，见 `../docs/V2-v0.2.18.md` 与 `../CHANGELOG.md`。
+当前版本 **v0.2.19**，272 tests，见 `../docs/V2-v0.2.19.md` 与 `../CHANGELOG.md`。
+
+依赖审计：`cargo audit`（CI 强制；上游例外记录在 `.cargo/audit.toml` 与 `../SECURITY.md`）。
 
 本地模型（v0.2.18）：`AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434 ./target/release/aquapilot-v2 serve ...`（Ollama/LM Studio/llama.cpp/vLLM 等，OpenAI 兼容，无需 Key；模型名留空自动发现；详见 `.env.example`）。不配置任何模型端点时使用本地确定性规则，后端纯 CPU，3D 控制台需浏览器 WebGL2。
 
@@ -32,8 +34,9 @@ cargo run --release -p aquapilot-cli -- serve \
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo audit
 cargo build --release -p aquapilot-cli
 
 # 一致性备份

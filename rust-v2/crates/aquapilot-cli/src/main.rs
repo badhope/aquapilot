@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use aquapilot_domain::PlantTopology;
-use aquapilot_engine::{simulate, CompiledPlant, SimulationConfig, Simulator};
+use aquapilot_engine::{CompiledPlant, SimulationConfig, Simulator};
 use aquapilot_model::adm1::{simulate_adm1, Adm1Config};
 use aquapilot_model::adm1_sludge::{simulate_sludge_line, SludgeLineConfig};
 use aquapilot_model::asm2d::Asm2dParams;
@@ -1019,13 +1019,4 @@ fn load_topology(path: &std::path::Path) -> Result<PlantTopology, Box<dyn std::e
     let text = std::fs::read_to_string(path)?;
     let topology: PlantTopology = serde_json::from_str(&text)?;
     Ok(topology)
-}
-
-// Keep the unused import check honest if the CLI grows a direct simulate call.
-#[allow(dead_code)]
-fn _simulate_once(
-    topology: &PlantTopology,
-    config: SimulationConfig,
-) -> Result<aquapilot_engine::Snapshot, aquapilot_engine::EngineError> {
-    simulate(topology, config, Asm1Params::default())
 }

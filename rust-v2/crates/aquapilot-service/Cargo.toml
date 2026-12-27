@@ -13,7 +13,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 libc = "0.2"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
@@ -21,7 +21,7 @@ hex = "0.4"
 tracing = "0.1"
 futures-util = "0.3"
 ureq = { version = "2", features = ["json"] }
-async-opcua = { version = "0.19", features = ["client"] }
+async-opcua = { version = "0.20", features = ["client"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
 webpki-roots = "1"
 rustls-pemfile = "2"

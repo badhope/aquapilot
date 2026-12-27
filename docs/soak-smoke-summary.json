@@ -1,31 +1,31 @@
 {
   "schema": "aquapilot.soak.v1",
   "requested_duration_seconds": 10.0,
-  "elapsed_seconds": 10.015,
+  "elapsed_seconds": 10.036,
   "completed_24h": false,
   "model": "asm1",
-  "binary": "/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/target/debug/aquapilot-v2",
-  "db_path": "/tmp/aquapilot-soak-79w6k2tf/aquapilot.sqlite",
-  "workdir": "/tmp/aquapilot-soak-79w6k2tf",
+  "binary": "rust-v2/target/release/aquapilot-v2",
+  "db_path": "/tmp/aquapilot-soak-h_110bqq/aquapilot.sqlite",
+  "workdir": "/tmp/aquapilot-soak-h_110bqq",
   "submitted": 10,
   "accepted_202": 10,
   "replayed_200": 0,
   "queue_full_429": 0,
   "request_failures": 0,
   "health_failures": 0,
-  "max_rss_kb": 28160,
+  "max_rss_kb": 13056,
   "max_open_fds": 14,
   "create_latency_ms": {
     "count": 10,
-    "p50": 3.267,
-    "p95": 3.925,
-    "max": 3.903
+    "p50": 1.74,
+    "p95": 5.942,
+    "max": 4.725
   },
   "final_status_counts": {
     "succeeded": 10
   },
-  "db_bytes": 1318216,
+  "db_bytes": 1314096,
   "db_bytes_note": "main + WAL + SHM",
-  "finished_at_unix": 1798353115,
-  "service_log": "/tmp/aquapilot-soak-79w6k2tf/service.log"
+  "finished_at_unix": 1798367523,
+  "service_log": "/tmp/aquapilot-soak-h_110bqq/service.log"
 }

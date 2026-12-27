@@ -224,7 +224,8 @@ def main() -> int:
                 result["checks"]["detail_persisted_history_context"] = detail_ok
 
                 result["passed"] = bool(
-                    health.get("version") == "0.2.3"
+                    isinstance(health.get("version"), str)
+                    and bool(health.get("version"))
                     and accepted_strategy
                     and final_status == "succeeded"
                     and summary.get("field_write") is False

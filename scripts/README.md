@@ -17,6 +17,10 @@ self-contained.
 | `deadman_real_e2e.py` | Real background dead-man watchdog timeout → emergency-stop latch |
 | `history_replay_e2e.py` | History backfill → autolab computed replay variant |
 | `cutover_gate_v3.py` | Machine-evaluated Cutover gate from JSON evidence; production remains NO-GO until site gates pass |
+| `auth_probe_v2.py` | RBAC/OpenAPI/legacy-route contract probe against a release binary (Viewer/Operator/Admin, 42 read paths) |
+| `local_model_e2e_v2.py` | Loopback mock OpenAI-compatible server: URL normalization, no-key local model, `/models` auto-discovery, chat payload, explain flow |
+| `ui_acceptance_v2.js` | Desktop + mobile 8-tab overflow/console/error audit and AI model probe UI (requires `playwright-core` + Chromium; see file header) |
+| `_harness.py` | Shared stdlib helpers for new acceptance scripts (free port, HTTP JSON, health wait, service lifecycle) |
 | `render_v2_dashboard.py`, `render_v2_pac_dashboard.py`, `render_v2_tertiary_dashboard.py` | Render the V2 30-day dashboard evidence images |
 
 ## Conventions
@@ -24,8 +28,10 @@ self-contained.
 - All scripts target the Rust V2 service; old TypeScript V1 scripts were removed
   in v0.2.13. They are Python 3 standard-library only unless noted (dashboard
   renderers use matplotlib/numpy).
-- Harnesses that start the service take `--bin` (soak_v2/coverage_v2/journeys_v2)
-  or run a specified binary (rollback_drill); defaults point at `rust-v2/target`.
+- Harnesses that start the service take `--bin`. `soak_v3.py` and `rollback_drill.py`
+  default to the release binary; `soak_v2.py`, `coverage_v2.py` and `journeys_v2.py`
+  default to `rust-v2/target/debug/aquapilot-v2` for historical reasons, so CI
+  passes `--bin rust-v2/target/release/aquapilot-v2` explicitly.
 - Evidence output is JSON with explicit `completed_24h`, `simulation_only` and
   `field_write` style flags; never edit those by hand.
 - Scripts are verification aids; the runtime contract lives in `docs/V2-API.md`

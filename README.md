@@ -2,15 +2,15 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.18 release evidence](docs/V2-v0.2.18.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.19 release evidence](docs/V2-v0.2.19.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.18 release evidence](docs/V2-v0.2.18.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.19 release evidence](docs/V2-v0.2.19.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
 - **AI operates the whole loop; humans set goals, boundaries and exceptions.** Every cycle runs observe → estimate → forecast → plan → verify → execute → audit → review. The six-milestone task plan (`aquapilot.task-plan/1`) is deterministic, can be previewed without side effects, and records replanning/safety events when the EKF guard, guardrails, or candidate feasibility change the plan.
 - **Deterministic kernel underneath.** ASM1, ASM2d, ADM1, Takács clarifiers, sludge line, BSM1/BSM2 steady-state benchmarks, EKF state estimation, and Clarabel-backed MPC compute every number. The LLM only selects among already-verified candidates and explains; it never changes targets, limits, or controller outputs.
-- **Local model, first-class (v0.2.18).** `AQUAPILOT_LOCAL_MODEL_URL` (Ollama / LM Studio / llama.cpp / vLLM / SGLang / Xinference, OpenAI-compatible) needs no API key, auto-discovers the first model from `/models` when the model name is empty, and is probeable from `GET /api/v1/ai/models` and the console. Failures/timeouts fall back to deterministic local rules with `degraded=true`. The Rust backend is CPU-only; the 3D console needs browser WebGL2 (integrated GPU is enough); a local LLM runtime is optional and may use CPU or GPU.
+- **Local model, first-class (v0.2.18, hardened in v0.2.19).** `AQUAPILOT_LOCAL_MODEL_URL` (Ollama / LM Studio / llama.cpp / vLLM / SGLang / Xinference, OpenAI-compatible) needs no API key, auto-discovers the first model from `/models` when the model name is empty, and is probeable from `GET /api/v1/ai/models` and the console. Failures/timeouts fall back to deterministic local rules with `degraded=true`. The Rust backend is CPU-only; the 3D console needs browser WebGL2 (integrated GPU is enough); a local LLM runtime is optional and may use CPU or GPU.
 - **Hard safety boundaries.** Field policies (`simulation`, `read_only`, `dry_run`, `auto_with_guardrails`, `manual_confirm`), five-point setpoint mapping, interlocks, per-cycle rate limits, two-stage hash-chained audit, automatic rollback, persistent emergency stop, and an independent dead-man watchdog.
 - **Industrial interfaces.** OPC UA (secure channel / subscription / explicit writes), Modbus TCP, MQTT with TLS/mTLS and certificate pinning; mock gateway by default, real gateway only through explicit configuration.
 - **Asset & maintenance operations.** Five-state asset state machine (running / standby / fault-latched / maintenance / ESD-latched), whitelisted fault codes with health deductions, maintenance orders; N+1 standby backup auto-failover/release, spare-parts inventory with atomic work-order consumption, availability/MTBF/MTTR; ESD restores the exact pre-ESD state and supports plant-wide ESD, design-life health wear, runtime/calendar dual preventive maintenance, work-order start/cancel/priority/assignee/overdue; ESD always blocks while healthy same-point backups cover fault/maintenance, all audited.
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the full v0.2.18 local-model E2E, GPU boundary, regression and UI audit evidence plus release binary hash, see [`docs/V2-v0.2.18.md`](docs/V2-v0.2.18.md).
+For the full v0.2.19 hardening evidence (dependency/audit status, CI/coverage gate, reproducible acceptance scripts, regression and UI audit) plus release binary hash, see [`docs/V2-v0.2.19.md`](docs/V2-v0.2.19.md).
 
 ## Repository layout
 
@@ -59,9 +59,12 @@ For the full v0.2.18 local-model E2E, GPU boundary, regression and UI audit evid
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 268 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 272 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
+| `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |
+| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Auth/RBAC, 42 read paths, OpenAPI and legacy-route contract probe |
+| `python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2` | Local OpenAI-compatible model protocol E2E (mock server) |
 | `python3 scripts/soak_v2.py --duration 60` | Service soak smoke (not 24 h acceptance) |
 | `python3 scripts/rollback_drill.py` | V2 experiment → stop → SQLite backup → restore → restart recovery drill |
 | `python3 scripts/cutover_gate_v3.py --api ...` | Machine-evaluated Cutover gate; production remains **NO-GO** until site gates are supplied |

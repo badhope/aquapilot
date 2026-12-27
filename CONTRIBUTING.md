@@ -9,12 +9,17 @@ runtime or legacy V1 API shims.
 ```bash
 cd rust-v2
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo audit
 ```
 
-CI runs the same Rust gates plus Python service acceptance (`coverage_v2.py`,
-`journeys_v2.py`, `soak_v2.py`). Keep all of them green before opening a PR.
+CI runs the same Rust gates plus a line-coverage gate (`cargo llvm-cov
+--fail-under-lines 80`), dependency audit, Python protocol probes
+(`auth_probe_v2.py`, `local_model_e2e_v2.py`) and service acceptance
+(`coverage_v2.py`, `journeys_v2.py`, `soak_v2.py`, rollback drill). Keep all of
+them green before opening a PR. Accepted dependency-audit exceptions live in
+`rust-v2/.cargo/audit.toml` and must be justified in `SECURITY.md`.
 
 ## Branches and commits
 

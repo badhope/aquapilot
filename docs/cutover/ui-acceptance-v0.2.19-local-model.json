@@ -1,0 +1,131 @@
+{
+  "base": "http://127.0.0.1:53013",
+  "expectLocal": true,
+  "desktop": {
+    "tabs": {
+      "run": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "results": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "topology": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "studies": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "ai": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "est": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "bench": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "industrial": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      }
+    },
+    "errors": [],
+    "aiTabLabel": {
+      "text": "local-openai-compatible · auto · 本地模型",
+      "title": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:48443/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)"
+    },
+    "probe": {
+      "provider": "local-openai-compatible · auto · 本地模型",
+      "status": "本地模型可达 · 2 个模型：qwen2.5:7b、llama3.2:3b",
+      "statusTitle": "端点 http://127.0.0.1:48443/v1 · 当前模型 auto · 推荐 qwen2.5:7b",
+      "noOverflow": true
+    }
+  },
+  "mobile": {
+    "tabs": {
+      "run": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "results": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "topology": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "studies": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "ai": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "est": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "bench": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "industrial": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      }
+    },
+    "errors": [],
+    "aiTabLabel": {
+      "text": "local-openai-compatible · auto · 本地模型",
+      "title": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。\n端点：http://127.0.0.1:48443/v1\n本地端点无需 API Key\n回退：local-evidence on error/timeout (degraded=true)"
+    },
+    "probe": {
+      "provider": "local-openai-compatible · auto · 本地模型",
+      "status": "本地模型可达 · 2 个模型：qwen2.5:7b、llama3.2:3b",
+      "statusTitle": "端点 http://127.0.0.1:48443/v1 · 当前模型 auto · 推荐 qwen2.5:7b",
+      "noOverflow": true
+    }
+  },
+  "passed": true
+}

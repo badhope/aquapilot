@@ -10,7 +10,7 @@ RUN apt-get update \
 
 COPY rust-v2/Cargo.toml rust-v2/Cargo.lock ./
 COPY rust-v2/crates ./crates
-RUN cargo build --release -p aquapilot-cli \
+RUN cargo build --locked --release -p aquapilot-cli \
   && strip target/release/aquapilot-v2
 
 # --- runtime ---------------------------------------------------------------

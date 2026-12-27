@@ -92,3 +92,59 @@ fn now_seconds() -> u64 {
         .map(|duration| duration.as_secs())
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn watchdog_with_stale_after(store: Store, stale_after_seconds: u64) -> Watchdog {
+        Watchdog {
+            store,
+            status: Arc::new(Mutex::new(json!({"healthy": null}))),
+            stale_after_seconds,
+        }
+    }
+
+    #[test]
+    fn healthy_snapshot_reports_empty_queue() {
+        let store = Store::in_memory(2).expect("store");
+        let watchdog = watchdog_with_stale_after(store, 300);
+        watchdog.check();
+        let snapshot = watchdog.snapshot();
+        assert_eq!(snapshot["healthy"], true);
+        assert_eq!(snapshot["stale_after_seconds"], 300);
+        assert!(snapshot["checked_at"].as_u64().is_some());
+        assert!(snapshot["oldest_running_seconds"].is_null());
+    }
+
+    #[test]
+    fn stale_running_experiment_marks_watchdog_unhealthy() {
+        let store = Store::in_memory(2).expect("store");
+        store
+            .create(
+                "stale-run",
+                "stale watchdog test",
+                "asm1",
+                "{}",
+                None,
+                "hash",
+            )
+            .expect("create");
+        store.claim_next().expect("claim").expect("queued");
+        let watchdog = watchdog_with_stale_after(store.clone(), 0);
+        // started_at is second-granularity; wait until at least one second has
+        // elapsed so the age is strictly greater than stale_after_seconds=0.
+        std::thread::sleep(Duration::from_millis(1100));
+        watchdog.check();
+        let snapshot = watchdog.snapshot();
+        assert_eq!(snapshot["healthy"], false, "{snapshot}");
+        assert!(
+            snapshot["warning"]
+                .as_str()
+                .expect("warning")
+                .contains("has not updated its checkpoint"),
+            "{snapshot}"
+        );
+        assert!(snapshot["oldest_running_seconds"].as_u64().unwrap_or(0) >= 1);
+    }
+}

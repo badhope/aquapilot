@@ -2,36 +2,59 @@
 
 ## Reporting
 
-Report vulnerabilities privately to the maintainers. Do not open a public issue
-for anything that could be exploited before a fix is available.
+Report security issues privately through a GitHub Security Advisory
+(<https://github.com/badhope/aquapilot/security/advisories/new>) or directly to
+the maintainer. Do not open a public issue for anything exploitable before a
+fix is available.
 
-## Threat model
+## Supported version
 
-This project is a **local simulation prototype**. It is not hardened for public
-exposure and its threat model reflects that:
+Only the latest semantic version on `main` (currently the `v0.2.x` line) is
+supported. There are no long-term support branches.
+
+## Threat model (Rust V2)
+
+AquaPilot is a single-binary simulation, AI decision-support and industrial
+control plane. The default configuration is intended for **loopback / trusted
+lab use**; it is not a certified safety instrumented system (SIS). Before any
+non-local deployment:
 
 | Concern | Current state |
 |---|---|
-| Authentication | Opt-in single shared token (`AQUAPILOT_TOKEN`), constant-time compared. Off by default; set it before exposing the server beyond localhost |
-| Authorization | Single-user. Every connected client can control the plant |
-| Transport | Plain HTTP/WebSocket. Terminate TLS and set `AQUAPILOT_TOKEN` at a proxy before any non-local exposure |
-| Input validation | All client messages validated and range-checked server-side; HTTP API is read-only (GET/HEAD only) |
-| Payload size | WebSocket frames capped at 512 KB |
-| Origin | WebSocket connections restricted to localhost origins |
-| Rate limits | Control operations 500 ms, topology changes 5 s, per client |
-| Secrets | None stored in the repository; CI scans for tokens and private keys |
-| LLM dialogue | Off by default. When enabled, only computed facts are sent; answers whose numbers are absent from those facts are discarded and the rule answer is kept |
-| Exports | Read-only CSV/Markdown generation; auth-gated like every other `/api/*` route |
+| Network exposure | Default bind is `127.0.0.1:5173`. Authentication is **off by default** for local development. Any non-loopback deployment must enable auth (`AQUAPILOT_TOKENS` or `AQUAPILOT_API_TOKEN`) and terminate TLS at a reverse proxy. |
+| Authentication | Stateless Bearer tokens compared as SHA-256 digests in constant time (`subtle`). `AQUAPILOT_TOKENS` accepts comma-separated `token:role` entries; `AQUAPILOT_API_TOKEN` is a single admin-token shortcut. Unknown-role entries fall back to `viewer`. |
+| Authorization (RBAC) | `viewer` reads data and probes models; `operator` runs experiments, studies, AI cycles, field confirmations and writes; `admin` additionally reads the hash-chained write audit (`/api/v1/industrial/audit`) and administrative operations. Mutating endpoints are rate-limited per token subject (`AQUAPILOT_RATE_LIMIT_PER_MIN`, default 30/min). |
+| Transport | HTTP + Server-Sent Events (SSE). There is no built-in TLS listener; put Caddy/Nginx/Envoy in front for any non-loopback use. The browser console keeps tokens in `sessionStorage` and uses `fetch` + `ReadableStream` for SSE (never `EventSource` query-string tokens). |
+| Input limits | JSON request bodies are capped at **64 KiB** (`DefaultBodyLimit`); oversized bodies return RFC 9457 `application/problem+json` (`PAYLOAD_TOO_LARGE`). All IDs, cursors, enum values and numeric controls are validated server-side. |
+| Security headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and a restrictive CSP. The single-file offline console intentionally requires `'unsafe-inline'` for its embedded scripts/styles and `data:`/`blob:` for embedded textures. |
+| Field / PLC writes | Five explicit policies: `simulation` (default), `read_only`, `dry_run`, `auto_with_guardrails`, `manual_confirm`. Real gateways are used only when `AQUAPILOT_GATEWAY_CONFIG` is explicitly configured; otherwise an in-process mock gateway is used. Writes pass whitelisting, point-quality, hard bounds, rate limits, interlocks, EKF and asset-state gates, two-stage hash-chained audit (`intent` before write, `result`/rollback after), and a persistent emergency-stop latch. The independent field dead-man watchdog latches emergency stop when an armed heartbeat goes stale. Any failure fails closed. |
+| MQTT TLS | Optional real MQTT TLS uses `rumqttc` plus a pinned rustls `ClientConfig` with CA, optional mTLS and SHA-256 server-certificate pins. For production MQTT, configure `ca_cert_path` and/or `server_cert_pins`; do not rely on public roots alone (see accepted upstream risk below). |
+| OPC UA / Modbus | Real Modbus TCP (`tokio-modbus`) and OPC UA (`async-opcua`) paths are opt-in and fail closed when configuration or connectivity is missing. Security profile/mode validation rejects inconsistent settings. Real gateway/PLC commissioning is a site responsibility. |
+| AI models | No model endpoint configured ⇒ deterministic local evidence rules (`local-evidence`). A local OpenAI-compatible endpoint (`AQUAPILOT_LOCAL_MODEL_URL`) needs no key; a remote endpoint (`AQUAPILOT_AI_BASE_URL`) gets a Bearer key from `AQUAPILOT_AI_API_KEY` (never returned by APIs). LLMs only select among already-guarded feasible candidates and explain; they never change targets, limits or controller outputs. Failures/timeouts fall back to local rules with `degraded=true`. An enabled remote endpoint is a trust boundary because prompts contain plant state. |
+| Data persistence | SQLite in WAL mode (`synchronous=NORMAL`) with an exclusive process lock per DB path. `aquapilot-v2 backup` creates a consistent snapshot. Audit records form a SHA-256 hash chain; `synchronous=NORMAL` is not a power-loss guarantee — replicate backups and use UPS/durable storage where audit durability is contractual. |
+| Secrets | No secrets in the repository; `.env.example` contains empty placeholders only. Tokens, API keys and gateway passwords are read from the process environment and omitted from status/API responses. |
+| AI/MCP surface | The optional `aquapilot-v2 mcp` stdio server forwards only to the configured HTTP API with an optional Bearer token; it exposes no direct filesystem or PLC access. |
 
 ## Known limitations
 
-- No per-user identity: the token is one shared secret, so actions cannot be attributed
-- AI decisions are persisted with their reasoning; manual control changes are not written to an audit log
-- Simulation state is in memory; history (decisions, snapshots) is persisted to SQLite on Node 22+ and used for replay
-- No TLS termination inside the process
-- An enabled LLM endpoint is a trust boundary: the prompt contains plant state. Point it at a provider you are willing to share simulated operating data with, and never at an untrusted proxy
+- Opt-in RBAC replaces the retired single-token V1 model; there is no per-user identity, MFA or SSO.
+- Rate-limit counters and token tables are in-process; restarting resets rate-limit windows.
+- No built-in TLS listener or FIPS-mode claim.
+- The 3D console requires browser WebGL2 and executes large inline scripts; CSP allows inline code for the single-file offline design.
+- Real PLC/DCS commissioning, same-plant BOD5 laboratory validation and formal standards certification are customer/third-party gates (`PENDING_SITE_DATA`), not software deliverables.
+- SQLite uses one process-wide connection guarded by a mutex; sufficient for a single-binary local/low-concurrency deployment, not a multi-tenant database.
 
-## Dependency vulnerabilities
+## Dependency security
 
-`npm audit --audit-level=high` runs in CI. If it fails, the build is red; do not
-merge around it.
+CI runs `cargo audit` against `rust-v2/Cargo.lock` with `cargo-audit 0.22.2`.
+`rust-v2/.cargo/audit.toml` contains **accepted, documented upstream exceptions**
+only:
+
+- `RUSTSEC-2026-0049`, `-0098`, `-0099`, `-0104`, `-0382` (`rustls-webpki 0.102.8`): `rumqttc 0.25.1` (latest crates.io release, and upstream `main` at the time of writing) directly pins `rustls-webpki 0.102.8`. Reachable only when real MQTT-over-TLS is enabled; the default mock gateway does not use it. Mitigation: use `ca_cert_path` and/or `server_cert_pins` for production MQTT and re-audit as soon as a `rumqttc` release upgrades webpki.
+
+`cargo audit` also reports two informational `unmaintained` warnings
+(`chrono` via `async-opcua`, `rustls-pemfile` via `rumqttc`/direct use). They
+are not vulnerability advisories; track replacements in minor releases.
+
+If you discover a new advisory, do not add it to the ignore list without a
+written reachability assessment and mitigation in this file.

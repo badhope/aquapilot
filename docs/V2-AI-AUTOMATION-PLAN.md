@@ -268,9 +268,10 @@
 | v0.2.16 | 资产运维补完（N+1 备机自动切换/释放、备件库存与工单原子扣减、可用率/MTBF/MTTR、v0.2.15 旧库迁移）+ 3D 4 张高清 WebP 贴图/夜景全景/水面波动/气泡/污泥絮体/相机弹簧物理动效 + 控制台优化 | v0.2.15 | 已完成（2026-12-27；259 tests，4 textures loaded + frameDiff/pointerSpring，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.17 | 资产运维深挖（ESD 精确复归 + 全厂 ESD、设计寿命健康磨损 + 运行小时/日历双触发保养、工单 start/cancel/优先级/负责人/计划工时/逾期）+ 3D 1024² 法线贴图×2/夜景雾气/流量驱动水波 + 移动端 4×2 页签与全界面 22 图巡检 | v0.2.16 | 已完成（2026-12-27；263 tests，6 textures loaded + 9/9 normalMap + frameDiff，desktop/mobile 8/8 无溢出 0 error，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.18 | 本地模型一等支持（`AQUAPILOT_LOCAL_MODEL_URL` 优先、本地端点自动识别、无 Key、`/models` 自动发现、状态/探测 API 与 UI、失败回退）+ GPU 边界澄清（后端纯 CPU、3D 需 WebGL2 集显可） | v0.2.17 | 已完成（2026-12-27；268 tests，本地 mock E2E 通过、desktop/mobile 8/8 无溢出 0 error，Gate developer 5/5 PASS、生产 NO-GO；真实本地运行时未装于 VM，仅 mock 验证） |
+| v0.2.19 | 工业级交付收口 I：依赖安全（cargo update + rusqlite 0.44/async-opcua 0.20.1）、CI 修复 + 覆盖率门 + cargo audit、鉴权/本地模型/UI 验收脚本入库、SECURITY/DEPLOYMENT 重写、死代码与过期资产清理、CLI/MCP/看门狗测试补强 | v0.2.18 | 已完成（2026-12-27；272 tests，lines 83.98% / fn 76.80%，Gate developer 5/5 PASS、生产 NO-GO；5 条 rumqttc→webpki 上游审计例外已记录） |
 | v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.18 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.19 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
 
 ## 7. 最终完成定义（Definition of Done）
 

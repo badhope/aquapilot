@@ -36,13 +36,18 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy (warnings are errors)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Unit and integration tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
+
+      - name: Dependency security audit
+        run: |
+          cargo install cargo-audit --version 0.22.2 --locked
+          cargo audit
 
       - name: Release build
-        run: cargo build --release -p aquapilot-cli
+        run: cargo build --locked --release -p aquapilot-cli
 
       - name: Inline JavaScript syntax
         working-directory: .
@@ -129,12 +134,18 @@ jobs:
           print('rollback drill ok')
           PY
 
+      - name: Auth, OpenAPI and local-model protocol probes
+        working-directory: .
+        run: |
+          python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/auth-probe.json
+          python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/local-model-e2e.json
+
       - name: Smoke model fixtures
         run: |
-          cargo run -q -p aquapilot-cli -- validate fixtures/single-aerobic.json
-          cargo run -q -p aquapilot-cli -- validate fixtures/bsm1-official.json
-          cargo run -q -p aquapilot-cli -- simulate fixtures/three-stage.json --minutes 60 --json > /tmp/three-stage.json
-          cargo run -q -p aquapilot-cli -- simulate fixtures/bsm1-like.json --minutes 1440 --json > /tmp/bsm1-like.json
+          cargo run -q --locked -p aquapilot-cli -- validate fixtures/single-aerobic.json
+          cargo run -q --locked -p aquapilot-cli -- validate fixtures/bsm1-official.json
+          cargo run -q --locked -p aquapilot-cli -- simulate fixtures/three-stage.json --minutes 60 --json > /tmp/three-stage.json
+          cargo run -q --locked -p aquapilot-cli -- simulate fixtures/bsm1-like.json --minutes 1440 --json > /tmp/bsm1-like.json
           python3 - <<'PY'
           import json
           s = json.load(open('/tmp/three-stage.json'))
@@ -147,3 +158,23 @@ jobs:
                   assert isinstance(value, (int, float)) and value == value
           print('model smoke ok')
           PY
+
+  coverage:
+    name: Rust line coverage gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rust-v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'rust-v2 -> target'
+      - name: Coverage gate (lines >= 80%)
+        run: |
+          cargo install cargo-llvm-cov --version 0.9.4 --locked
+          cargo llvm-cov --locked --workspace --summary-only --fail-under-lines 80

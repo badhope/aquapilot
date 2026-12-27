@@ -1,5 +1,11 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.18（2026-12-27，本地模型一等支持 + GPU 边界澄清）**：
+> **当前版本 v0.2.19（2026-12-27，工业级交付收口 I：依赖安全 / CI / 验收可复现 / 文档一致性）**：
+> - **API 契约不变**：OpenAPI 69 paths、POST 操作 31（28 写 + 3 只读 POST）、`AUTH_READ_PATHS` 42；`/api/openapi.json` 由每次请求重建改为进程级 `OnceLock` 缓存后克隆（响应内容不变）；`/api/metrics` 为 `aquapilot_info{version="0.2.19"}`。
+> - 依赖供应链：`serde_json 1.0.157`、`rusqlite 0.44.0`（`libsqlite3-sys 0.41.0`）、`async-opcua 0.20.1`（`rsa 0.10.0`）；5 条 `rumqttc → rustls-webpki 0.102.8` 上游例外记录在 `rust-v2/.cargo/audit.toml` 与 `SECURITY.md`。
+> - 验收脚本：新增 `scripts/auth_probe_v2.py`、`scripts/local_model_e2e_v2.py`、`scripts/ui_acceptance_v2.js`、`scripts/_harness.py`；CI 增加 `cargo audit` 与 `cargo llvm-cov --fail-under-lines 80`。
+> - 说明见 `docs/V2-v0.2.19.md`。
+>
+> **v0.2.18（2026-12-27，本地模型一等支持 + GPU 边界澄清）**：
 > - 本地模型 provider：`AQUAPILOT_LOCAL_MODEL_URL` 优先于 `AQUAPILOT_AI_BASE_URL`，裸地址自动补 `/v1`；`AQUAPILOT_AI_BASE_URL` 命中 loopback/私网/host.docker.internal/`.local` 自动归类 `provider_kind=local_model`（否则 `remote_model`；未配置 `rules`）。本地端点无需 API Key、不发 `Authorization`（`AQUAPILOT_LOCAL_MODEL_API_KEY` 可选，回退 `AQUAPILOT_AI_API_KEY`）；`AQUAPILOT_LOCAL_MODEL_NAME` 留空=`auto`，首次调用 `GET {base}/models` 取首个模型并缓存。超时：本地 `AQUAPILOT_LOCAL_MODEL_TIMEOUT_SECONDS` 默认 60（2..300），远端 `AQUAPILOT_AI_TIMEOUT_SECONDS` 默认 20（2..120）；`AQUAPILOT_AI_MAX_TOKENS` 默认 512（32..4096）；chat 请求体带 `stream:false` 与 `max_tokens`。
 > - `GET /api/v1/ai/status` 新增 `provider_kind/display_name/configured_model/model_auto/local_model_configured/endpoint_source/endpoint（脱敏）/api_key_configured/api_key_required/max_tokens/local_runtimes/local_setup/note`；新增 `GET /api/v1/ai/models`（Viewer，5 秒上限探测 `GET {base}/models`）返回 `configured/local/provider/provider_kind/model/configured_model/model_auto/endpoint/reachable/models/recommended_model/error/note`；未配置/不可达/超时/非 JSON/缺 content 时 `explain` 回退本地规则并标记 `degraded=true` + `provider_error`。
 > - 鉴权与契约：`AUTH_READ_PATHS` 41→42（新增 `/api/v1/ai/models`，Viewer 可读；`/api/v1/industrial/audit` 仍 Admin-only）；OpenAPI paths 68→69；POST 操作保持 31（28 写 + 3 只读 POST）；`/api/metrics` 为 `aquapilot_info{version="0.2.18"}`。

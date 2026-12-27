@@ -915,16 +915,25 @@ fn mqtt_tls_config(settings: &MqttSettings) -> Result<ClientConfig, String> {
     let connect_host = mqtt_broker_host_port(settings)?.0;
     let use_custom_verifier =
         !settings.server_cert_pins.is_empty() || settings.server_name != connect_host;
+    // Explicit ring provider: avoid rustls' process-default provider lookup
+    // and keep behavior deterministic across embedders/tests. `ring` is the
+    // only crypto provider enabled in Cargo.toml; post-quantum key exchange is
+    // intentionally not required for these local industrial gateways.
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
     if use_custom_verifier {
-        let verifier = WebPkiServerVerifier::builder(Arc::new(roots))
-            .build()
-            .map_err(|error| format!("configure MQTT certificate verifier: {error}"))?;
+        let verifier =
+            WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider.clone())
+                .build()
+                .map_err(|error| format!("configure MQTT certificate verifier: {error}"))?;
         let verifier = Arc::new(PinnedServerCertVerifier {
             inner: verifier,
             pins: settings.server_cert_pins.clone(),
             server_name: configured_server_name,
         });
-        let builder = ClientConfig::builder()
+        let builder = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|error| format!("configure MQTT TLS versions: {error}"))?
             .dangerous()
             .with_custom_certificate_verifier(verifier);
         match client_auth {
@@ -934,7 +943,10 @@ fn mqtt_tls_config(settings: &MqttSettings) -> Result<ClientConfig, String> {
             None => Ok(builder.with_no_client_auth()),
         }
     } else {
-        let builder = ClientConfig::builder().with_root_certificates(roots);
+        let builder = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|error| format!("configure MQTT TLS versions: {error}"))?
+            .with_root_certificates(roots);
         match client_auth {
             Some((certs, key)) => builder
                 .with_client_auth_cert(certs, key)

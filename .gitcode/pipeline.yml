@@ -25,13 +25,38 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
       - name: Build release
-        run: cargo build --release -p aquapilot-cli
+        run: cargo build --locked --release -p aquapilot-cli
+      - name: Inline JavaScript syntax
+        working-directory: .
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, tempfile
+          from pathlib import Path
+          html = Path('rust-v2/crates/aquapilot-service/web/index.html').read_text()
+          scripts = re.findall(r'<script[^>]*>(.*?)</script>', html, re.S)
+          assert len(scripts) == 3, f'expected 3 inline scripts, got {len(scripts)}'
+          for i, body in enumerate(scripts):
+              with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as fh:
+                  fh.write(body)
+                  path = fh.name
+              subprocess.run(['node', '--check', path], check=True)
+          print('inline JS syntax ok', len(scripts))
+          PY
+      - name: Python syntax
+        working-directory: .
+        run: python3 -m py_compile scripts/*.py
+      - name: Auth and local-model protocol probes
+        working-directory: .
+        run: |
+          python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/auth-probe.json
+          python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/local-model-e2e.json
       - name: Service smoke
         working-directory: .
         run: |
-          python3 scripts/soak_v2.py --duration 5 --interval 1 --summary /tmp/soak-smoke.json
-          python3 -m py_compile scripts/*.py
+          python3 scripts/soak_v2.py --duration 5 --interval 1 \
+            --bin rust-v2/target/release/aquapilot-v2 \
+            --summary /tmp/soak-smoke.json

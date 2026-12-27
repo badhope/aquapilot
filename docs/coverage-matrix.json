@@ -1,10 +1,10 @@
 {
   "schema": "aquapilot.coverage.v1",
-  "generated_at_unix": 1798353100,
-  "elapsed_seconds": 100.155,
+  "generated_at_unix": 1798367509,
+  "elapsed_seconds": 13.404,
   "coverage_complete": true,
   "completed_24h": false,
-  "bin": "/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/target/debug/aquapilot-v2",
+  "bin": "rust-v2/target/release/aquapilot-v2",
   "models_covered": [
     "adm1",
     "asm1",
@@ -44,10 +44,10 @@
         "report_bytes": 9567
       },
       "submit_http": 202,
-      "experiment_id": "c7a00656-2c48-490b-a3d6-49d4bab06b15",
-      "wait_seconds": 0.256,
+      "experiment_id": "6e3e9cb1-710e-43d3-9284-072a60370d7e",
+      "wait_seconds": 0.253,
       "progress": 1.0,
-      "elapsed_seconds": 0.262
+      "elapsed_seconds": 0.257
     },
     {
       "id": "asm2d-basic",
@@ -77,10 +77,10 @@
         "report_bytes": 11285
       },
       "submit_http": 202,
-      "experiment_id": "278b755a-d5f7-4d3a-bfe9-130e27fa3865",
-      "wait_seconds": 1.519,
+      "experiment_id": "f1855ee4-289c-4a86-9aba-2dae0feb2904",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.528
+      "elapsed_seconds": 0.508
     },
     {
       "id": "asm2d-pac-tertiary",
@@ -110,10 +110,10 @@
         "report_bytes": 10299
       },
       "submit_http": 202,
-      "experiment_id": "219f4520-d1a8-4c56-9ffc-bc603852fd11",
-      "wait_seconds": 1.268,
+      "experiment_id": "05ce6fd5-e766-4894-916d-b5fc1a80aec2",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.277
+      "elapsed_seconds": 0.508
     },
     {
       "id": "asm2d-loop",
@@ -143,10 +143,10 @@
         "report_bytes": 8257
       },
       "submit_http": 202,
-      "experiment_id": "636b0338-de52-43d9-a04f-c965774bee6e",
-      "wait_seconds": 76.793,
+      "experiment_id": "4ce9b7d7-4386-46a8-9a87-e1ceeb01744c",
+      "wait_seconds": 7.792,
       "progress": 1.0,
-      "elapsed_seconds": 76.8
+      "elapsed_seconds": 7.796
     },
     {
       "id": "adm1-tutorial",
@@ -165,10 +165,10 @@
         "report_bytes": 4944
       },
       "submit_http": 202,
-      "experiment_id": "8b5871f3-07b9-4cb3-9199-5221d4caa98f",
-      "wait_seconds": 3.532,
+      "experiment_id": "8be6e07e-8fb4-4cdf-9b95-42c9a5a3649a",
+      "wait_seconds": 0.503,
       "progress": 1.0,
-      "elapsed_seconds": 3.536
+      "elapsed_seconds": 0.506
     },
     {
       "id": "sludge-line",
@@ -187,10 +187,10 @@
         "report_bytes": 5325
       },
       "submit_http": 202,
-      "experiment_id": "6775fbb9-052d-4bd0-9d4d-ddd4b095c74b",
-      "wait_seconds": 9.331,
+      "experiment_id": "d87c58aa-b02b-4586-8952-77e54f113325",
+      "wait_seconds": 1.006,
       "progress": 1.0,
-      "elapsed_seconds": 9.335
+      "elapsed_seconds": 1.008
     },
     {
       "id": "scenario-high-flow",
@@ -220,10 +220,10 @@
         "report_bytes": 10358
       },
       "submit_http": 202,
-      "experiment_id": "0cd47382-7394-4150-97d4-73c7df5e1d6a",
-      "wait_seconds": 1.522,
+      "experiment_id": "b4c1df5e-752a-47ad-84e9-97c89eca4aec",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.531
+      "elapsed_seconds": 0.508
     },
     {
       "id": "scenario-low-do",
@@ -253,10 +253,10 @@
         "report_bytes": 11001
       },
       "submit_http": 202,
-      "experiment_id": "5f2a31de-44cc-40a1-bd64-f2fce7edd8fa",
-      "wait_seconds": 1.518,
+      "experiment_id": "5f1c852e-dc5a-4985-8ea4-026a055e16ec",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.527
+      "elapsed_seconds": 0.507
     },
     {
       "id": "scenario-winter",
@@ -286,10 +286,10 @@
         "report_bytes": 10281
       },
       "submit_http": 202,
-      "experiment_id": "9ea294ca-2a5a-4a7a-a06b-db507d776df7",
-      "wait_seconds": 1.266,
+      "experiment_id": "d2ae8d04-e722-4860-9aa8-862c39da148e",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.274
+      "elapsed_seconds": 0.507
     },
     {
       "id": "scenario-pac-off",
@@ -319,10 +319,10 @@
         "report_bytes": 10292
       },
       "submit_http": 202,
-      "experiment_id": "57e91ec9-506f-41c3-88fc-5c7b1792b585",
-      "wait_seconds": 1.522,
+      "experiment_id": "1b2aa103-2810-47b1-a4ba-47e0b268582b",
+      "wait_seconds": 0.504,
       "progress": 1.0,
-      "elapsed_seconds": 1.53
+      "elapsed_seconds": 0.507
     },
     {
       "id": "scenario-tertiary-bypass",
@@ -352,13 +352,13 @@
         "report_bytes": 11623
       },
       "submit_http": 202,
-      "experiment_id": "e516052c-8e5e-4618-8aa1-331e5404e6e0",
-      "wait_seconds": 1.519,
+      "experiment_id": "56984ece-ec1b-4d81-9724-b1a17643fe7f",
+      "wait_seconds": 0.755,
       "progress": 1.0,
-      "elapsed_seconds": 1.528
+      "elapsed_seconds": 0.758
     }
   ],
-  "service_log": "/tmp/aquapilot-coverage-d4tzpx1d/service.log",
-  "db_path": "/tmp/aquapilot-coverage-d4tzpx1d/aquapilot.sqlite",
+  "service_log": "/tmp/aquapilot-coverage-8ljlctyo/service.log",
+  "db_path": "/tmp/aquapilot-coverage-8ljlctyo/aquapilot.sqlite",
   "note": "Representative end-to-end coverage: every service model plus A2O operating disturbances through submit → queue → worker → detail → samples.csv → report.md → mass balance. This is not a wall-clock 24 h soak; completed_24h remains false."
 }

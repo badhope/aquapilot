@@ -1,0 +1,19 @@
+# cargo-audit configuration for the AquaPilot Rust workspace.
+#
+# Only advisories that are (a) unfixable through any currently published
+# upstream release and (b) documented with a concrete mitigation in SECURITY.md
+# are listed here. Re-evaluate this list whenever dependencies are bumped.
+
+[advisories]
+ignore = [
+    # rumqttc 0.25.1 (latest crates.io release) directly pins rustls-webpki
+    # 0.102.8 for one error type; upsteam main still pins 0.102.8. Reachable
+    # only when real MQTT-over-TLS is configured. Mitigation: require
+    # ca_cert_path or server_cert_pins for production MQTT; the default
+    # gateway is the in-process mock. Track rumqttc release.
+    "RUSTSEC-2026-0049",
+    "RUSTSEC-2026-0098",
+    "RUSTSEC-2026-0099",
+    "RUSTSEC-2026-0104",
+    "RUSTSEC-2026-0382",
+]

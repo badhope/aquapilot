@@ -139,7 +139,7 @@ def main() -> int:
     parser.add_argument(
         "--out",
         type=Path,
-        default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.18.json",
+        default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.19.json",
     )
     args = parser.parse_args()
 

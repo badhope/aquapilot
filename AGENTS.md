@@ -26,7 +26,8 @@ routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
 1. Read the relevant current docs: `docs/V2-API.md`, `docs/V2-UI.md`,
    `docs/V2-AI-AUTOMATION-PLAN.md`, and the latest `docs/V2-v0.2.*.md`.
 2. Run the baseline gates from `rust-v2/`:
-   `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo audit                            # accepted upstream exceptions: rust-v2/.cargo/audit.toml + SECURITY.md`,
    `cargo test --workspace`.
 3. Find the existing test for the area. If there is none, say so in the change
    description instead of implying coverage that does not exist.
@@ -61,9 +62,10 @@ routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
 ```bash
 cd rust-v2
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                 # 268 tests in v0.2.18
-cargo build --release -p aquapilot-cli
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo audit                            # accepted upstream exceptions: rust-v2/.cargo/audit.toml + SECURITY.md
+cargo test --locked --workspace         # 272 tests in v0.2.19
+cargo build --locked --release -p aquapilot-cli
 ```
 
 V2 acceptance harnesses (Python, from repo root):
@@ -113,4 +115,4 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.18.md`
+- Latest release evidence: `docs/V2-v0.2.19.md`

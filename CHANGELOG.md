@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.2.19] — 2026-12-27
+
+### Dependency supply-chain remediation
+
+- `cargo update`: `serde_json 1.0.154 → 1.0.157` (fixes RUSTSEC-2026-0649/-0650/-0659), `serde 1.0.229 → 1.0.230` and other compatible updates; yanked-package warnings gone.
+- `rusqlite 0.32.1 → 0.44.0` / `libsqlite3-sys 0.30.1 → 0.41.0` (fixes SQLite CVE-2026-119375 / RUSTSEC-2026-0459); `async-opcua 0.19.0 → 0.20.1` / `rsa 0.9.10 → 0.10.0` (fixes RUSTSEC-2023-0071); all API-compatible with existing code/tests.
+- `rustls 0.23.49` explicit ring provider in `gateway.rs` (`builder_with_provider` + `with_safe_default_protocol_versions`) to clear deprecation warnings.
+- Remaining 5 `rustls-webpki 0.102.8` advisories come solely from `rumqttc 0.25.1` (latest release; upstream main still pins 0.102.8). Documented as accepted upstream exceptions in `rust-v2/.cargo/audit.toml` and `SECURITY.md` (MQTT TLS only; require `ca_cert_path`/`server_cert_pins`, re-audit on rumqttc upgrade). `cargo audit` now exits 0 with 0 unhandled vulnerabilities and 2 informational unmaintained warnings (`chrono`, `rustls-pemfile`).
+- `[profile.release] strip = true`: release binary shrinks `34,490,840 → 27,410,224` bytes (-20.5%); Dockerfile/CI cargo commands use `--locked`; `/api/openapi.json` is cached via `OnceLock` instead of rebuilding the 1,094-line JSON per request.
+
+### CI and reproducible acceptance
+
+- `.github/workflows/ci.yml`: `--locked` on cargo gates, new dependency-audit step (`cargo-audit 0.22.2`), new auth/local-model protocol probe steps, new `coverage` job (`cargo-llvm-cov 0.9.4`, `--fail-under-lines 80`).
+- `.gitcode/pipeline.yml`: fixed `soak_v2.py` to pass `--bin rust-v2/target/release/aquapilot-v2` (was looking for an unbuilt debug binary), added `--locked`, inline JS/Python syntax and auth/local-model probes.
+- Removed stale `.workflow/aquapilot-ci.yml` (called deleted `npm run ci/e2e` from V1).
+- New committed scripts: `scripts/_harness.py` (shared stdlib service/HTTP helpers), `scripts/auth_probe_v2.py`, `scripts/local_model_e2e_v2.py`, `scripts/ui_acceptance_v2.js`; `scripts/README.md` updated; `scripts/history_replay_e2e.py` no longer hardcodes health version `0.2.3`.
+
+### Documentation consistency and cleanup
+
+- Rewrote `SECURITY.md` for Rust V2 (RBAC, 64 KiB body limit, CSP/security headers, SSE bearer fetch, five field policies + fail-closed interlocks/audit/rollback/E-stop/watchdog, AI trust boundary, SQLite durability limits, MQTT TLS mitigation, dependency audit exceptions, known limitations).
+- Rewrote `docs/DEPLOYMENT.md` for the current Rust V2 binary (build, run, Docker, systemd example, Caddy TLS proxy, backup/restore, upgrade/rollback, verification commands, monitoring, Cutover boundary); added `docs/README.md` index distinguishing current contract vs historical docs.
+- Archived `WORKLOG.md` old 2026-11 log to `docs/archive/WORKLOG-2026-11.md` (root file is now a pointer to CHANGELOG/current docs); archived `.aqg/code-construction/` 17 V1-era notes to `docs/archive/aqg-code-construction/`; removed unreferenced `docs/media/demo.gif` + `demo.mp4` (2.3MB).
+- `.env.example`: fixed local timeout clamp comment `5..300 → 2..300`; documented CLI-only `AQUAPILOT_TOKEN` fallback. Removed dead `_simulate_once` + unused import in `aquapilot-cli/src/main.rs` and unused `study_summary` in `study.rs`.
+
+### Tests and verification
+
+- Added `aquapilot-cli/tests/cli.rs`: real CLI `validate`/`simulate --json` integration test and MCP stdio handshake/tools-list/tools-call/Bearer-forwarding/unknown-tool test; added 2 `watchdog.rs` unit tests. Total **272 passed, 0 failed** (cli 2 / engine 8 / model 51 / service 210 / worker 1).
+- `cargo llvm-cov`: lines **83.98%** (36,647/43,638), functions **76.80%** (2,301/2,996), regions **83.85%**; production region-entry estimate **79.3%**. CLI `main.rs` 0→8.9%, `mcp.rs` 0→42.9%, `watchdog.rs` 35.6→85.1%.
+- Release binary: `27,410,224` bytes, mtime `2026-12-27 18:28:32 +0800`, sha256 `e2ac6f6aee6464410ba1d618fc8b1c10804efcafafe62b93061a31ec578e1467`, health `0.2.19`.
+- Rollback drill PASS (`docs/cutover/rollback-drill-v0.2.19.json`): experiment `e1c60be8-7b51-46fd-b977-436d0a843dad`, backup `262,144` bytes, two SIGTERM exit 0, restored experiment succeeded.
+- Accelerated-equivalent soak PASS (`docs/soak-accelerated-v0.2.19.json`): `62.514 s`, 24/24 batches, 369/360 cycles, 33/33 runs, 0 failures, four fault domains 3/3, 3 restarts, max RSS `28,544` KiB, max FD 14, `completed_24h=false`; gate `docs/cutover/auto-gate-v0.2.19.json`: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, verdict NO-GO, standards 7/6/5.
+- Coverage matrix 11/11 (`13.404 s` on release binary), journeys 5/5 (`2.079 s`), soak smoke 10/10 (`10.036 s`).
+- Auth probe (`docs/cutover/auth-probe-v0.2.19.json`): OpenAPI 69 paths / 31 POST / 42 read paths; all contract checks passed. Local-model E2E (`docs/cutover/local-model-e2e-v0.2.19.json`): passed with mock, `degraded=false`. UI acceptance (`docs/cutover/ui-acceptance-v0.2.19.json`): desktop+mobile 8/8 tabs no overflow/0 console errors, default-rules probe verified; screenshots `docs/screenshots/v2-ui-v0.2.19-{desktop,mobile}-default-rules.png`.
+- Boundary unchanged: AI-full-automation differentiator; real 24 h wall-clock soak pending v0.3.0; BOD5 lab validation/physical PLC-DCS commissioning/formal certification remain customer/third-party gates; production Cutover NO-GO; VM has no Docker daemon (image build not executed) and no real local model weights (protocol mock only).
+
 ## [0.2.18] — 2026-12-27
 
 ### Local model first-class support (CPU backend, no cloud key)

@@ -719,26 +719,6 @@ pub fn study_detail(record: &StudyRecord, children: &[ExperimentRecord]) -> Valu
     })
 }
 
-#[allow(dead_code)]
-pub fn study_summary(record: &StudyRecord, children: &[ExperimentRecord]) -> Value {
-    json!({
-        "id": record.id,
-        "name": record.name,
-        "status": study_status(children),
-        "created_at": record.created_at,
-        "updated_at": record.updated_at,
-        "child_count": children.len(),
-        "completed": children.iter().filter(|child| child.status == "succeeded").count(),
-        "failed": children.iter().filter(|child| child.status == "failed").count(),
-        "cancelled": children.iter().filter(|child| child.status == "cancelled").count(),
-        "links": {
-            "self": format!("/api/v1/studies/{}", record.id),
-            "cancel": format!("/api/v1/studies/{}/cancel", record.id),
-            "report": format!("/api/v1/studies/{}/report.md", record.id),
-        },
-    })
-}
-
 fn child_view(child: &ExperimentRecord) -> Value {
     let analysis = analyze(child).and_then(|value| serde_json::to_value(value).ok());
     let status = if child.status == "running" && child.cancel_requested {
