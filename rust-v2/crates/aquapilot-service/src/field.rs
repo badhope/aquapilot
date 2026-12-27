@@ -2448,6 +2448,8 @@ mod tests {
                 control: None,
                 maintenance_due_hours: Some(800.0),
                 critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: Some("blower-aerobic".to_owned()),
             },
             "ops",

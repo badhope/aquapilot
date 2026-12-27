@@ -82,11 +82,20 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/openapi.json", get(openapi))
         .route("/api/v1/presets", get(presets))
         .route("/api/v1/assets", get(list_assets).post(create_asset))
+        .route("/api/v1/assets/esd", post(plant_esd_control))
         .route("/api/v1/assets/{id}", get(get_asset))
         .route("/api/v1/assets/{id}/transition", post(transition_asset))
         .route("/api/v1/assets/{id}/runtime", post(add_asset_runtime))
         .route("/api/v1/assets/{id}/orders", post(create_asset_order))
         .route("/api/v1/maintenance/orders", get(list_maintenance_orders))
+        .route(
+            "/api/v1/maintenance/orders/{id}/start",
+            post(start_maintenance_order),
+        )
+        .route(
+            "/api/v1/maintenance/orders/{id}/cancel",
+            post(cancel_maintenance_order),
+        )
         .route(
             "/api/v1/maintenance/orders/{id}/complete",
             post(complete_maintenance_order),
@@ -417,6 +426,22 @@ async fn transition_asset(
     )?))
 }
 
+async fn plant_esd_control(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::PlantEsdRequest = parse_request_json(&body, "plant ESD request")?;
+    Ok(Json(assets::plant_esd(
+        &state.store,
+        request,
+        &auth.subject,
+    )?))
+}
+
 async fn add_asset_runtime(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -478,6 +503,44 @@ async fn list_maintenance_orders(
         query.asset_id.as_deref(),
         query.status.as_deref(),
         limit,
+    )?))
+}
+
+async fn start_maintenance_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::StartOrderRequest =
+        parse_request_json(&body, "maintenance start request")?;
+    Ok(Json(assets::start_order(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
+    )?))
+}
+
+async fn cancel_maintenance_order(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.security.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: assets::CancelOrderRequest =
+        parse_request_json(&body, "maintenance cancel request")?;
+    Ok(Json(assets::cancel_order(
+        &state.store,
+        &id,
+        request,
+        &auth.subject,
     )?))
 }
 
@@ -4082,6 +4145,8 @@ fn openapi_document() -> Value {
                     "point_id": {"type": "string", "description": "Existing industrial point id; auto-derived from control when omitted"},
                     "control": {"type": "string", "enum": ["do_setpoint", "internal_recirc", "ras_ratio", "was_ratio", "pac_dose"]},
                     "maintenance_due_hours": {"type": "number", "minimum": 1, "maximum": 100000, "default": 500},
+                    "design_life_hours": {"type": "number", "minimum": 100, "maximum": 1000000, "default": 40000, "description": "Runtime wear basis: health loses 100/design_life_hours per running hour"},
+                    "calendar_due_days": {"type": "number", "minimum": 0, "maximum": 3650, "default": 90, "description": "Calendar preventive-maintenance interval in days; 0 disables the calendar trigger"},
                     "critical": {"type": "boolean", "default": true},
                     "backup_for": {"type": "string", "description": "Primary asset id when registering an N+1 standby backup; kind/point/control must match"}
                 }
@@ -4095,6 +4160,26 @@ fn openapi_document() -> Value {
             }
         }
     });
+    document["paths"]["/api/v1/assets/esd"] = json!({
+        "post": {
+            "summary": "Plant-wide ESD: trip all non-ESD assets or reset and restore each asset's prior state",
+            "description": "trip records each asset's previous status (and backup failover flag) before latching esd_tripped; reset restores running/standby/maintenance/fault precisely, releases failover backups whose primary is running again, and writes per-asset events plus audit rows and a summary audit. Operator only, write rate limited.",
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["action"],
+                "properties": {
+                    "action": {"type": "string", "enum": ["trip", "reset"]},
+                    "reason": {"type": "string", "maxLength": 200}
+                }
+            }}}},
+            "responses": {
+                "200": {"description": "Action, affected count, refreshed assets, asset_audit_seqs and summary audit_seq"},
+                "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"},
+                "403": {"description": "Operator required"}, "413": {"description": "Request body exceeds 64 KiB"},
+                "415": {"description": "Content-Type must be application/json"}, "422": {"description": "Validation failed"},
+                "429": {"description": "Rate limit exceeded"}
+            }
+        }
+    });
     document["paths"]["/api/v1/assets/{id}"] = json!({
         "get": {
             "summary": "Asset detail with open/history work orders and event timeline",
@@ -4105,7 +4190,7 @@ fn openapi_document() -> Value {
     document["paths"]["/api/v1/assets/{id}/transition"] = json!({
         "post": {
             "summary": "Operate the asset state machine (fault / maintenance / ESD / standby / reset) with audit",
-            "description": "Fault and ESD are explicit latches. Fault/maintenance/esd_tripped block guardrail and manual-confirm writes to the asset's mapped field point. Every transition writes an asset event and a hash-chained audit entry.",
+            "description": "Fault and ESD are explicit latches. Fault/maintenance/esd_tripped block guardrail and manual-confirm writes to the asset's mapped field point. trip_esd remembers the pre-ESD status and backup failover flag; reset_esd restores that prior state instead of forcing running. Every transition writes an asset event and a hash-chained audit entry.",
             "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
             "requestBody": {"required": true, "content": {"application/json": {"schema": {
                 "type": "object", "required": ["action"],
@@ -4128,7 +4213,7 @@ fn openapi_document() -> Value {
     });
     document["paths"]["/api/v1/assets/{id}/runtime"] = json!({
         "post": {
-            "summary": "Add simulated/operational runtime hours and auto-create a preventive-maintenance order when due",
+            "summary": "Add simulated/operational runtime hours, apply design-life health wear, and auto-create a preventive-maintenance order when runtime or calendar is due",
             "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
             "requestBody": {"required": true, "content": {"application/json": {"schema": {
                 "type": "object", "required": ["hours"],
@@ -4143,7 +4228,13 @@ fn openapi_document() -> Value {
             "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
             "requestBody": {"required": true, "content": {"application/json": {"schema": {
                 "type": "object", "required": ["title"],
-                "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 120}, "notes": {"type": "string", "maxLength": 500}}
+                "properties": {
+                    "title": {"type": "string", "minLength": 1, "maxLength": 120},
+                    "notes": {"type": "string", "maxLength": 500},
+                    "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"], "default": "normal"},
+                    "assignee": {"type": "string", "maxLength": 60, "default": ""},
+                    "planned_hours": {"type": "number", "minimum": 1, "maximum": 8760, "default": 24}
+                }
             }}}},
             "responses": {"201": {"description": "Order created; Location points to /api/v1/maintenance/orders/{id}"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "ASSET_NOT_FOUND"}, "422": {"description": "Validation failed"}}
         }
@@ -4156,7 +4247,38 @@ fn openapi_document() -> Value {
                 {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["all", "open", "in_progress", "completed", "cancelled"]}},
                 {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}
             ],
-            "responses": {"200": {"description": "Work orders with asset names"}, "400": {"description": "INVALID_LIMIT / INVALID_QUERY"}}
+            "responses": {"200": {"description": "Work orders with asset names, status, priority, assignee, due/overdue and cancel_allowed"}, "400": {"description": "INVALID_LIMIT / INVALID_QUERY"}}
+        }
+    });
+    document["paths"]["/api/v1/maintenance/orders/{id}/start"] = json!({
+        "post": {
+            "summary": "Start an open work order (open -> in_progress), moving its asset into maintenance and activating a healthy standby backup when needed",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": false, "content": {"application/json": {"schema": {
+                "type": "object", "properties": {"assignee": {"type": "string", "maxLength": 60}}
+            }}}},
+            "responses": {
+                "200": {"description": "Started order, updated asset, event, failover activated backups and audit sequence"},
+                "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"},
+                "404": {"description": "MAINTENANCE_ORDER_NOT_FOUND"}, "409": {"description": "MAINTENANCE_ORDER_NOT_OPEN / ASSET_INVALID_TRANSITION (ESD tripped)"},
+                "422": {"description": "Validation failed"}
+            }
+        }
+    });
+    document["paths"]["/api/v1/maintenance/orders/{id}/cancel"] = json!({
+        "post": {
+            "summary": "Cancel an open work order before work starts (blocked while its asset is in maintenance)",
+            "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "properties": {"reason": {"type": "string", "maxLength": 200}}
+            }}}},
+            "responses": {
+                "200": {"description": "Cancelled order, asset, event and audit sequence"},
+                "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"},
+                "404": {"description": "MAINTENANCE_ORDER_NOT_FOUND"},
+                "409": {"description": "MAINTENANCE_ORDER_NOT_OPEN / ORDER_KEEPING_ASSET_IN_MAINTENANCE"},
+                "422": {"description": "Validation failed"}
+            }
         }
     });
     document["paths"]["/api/v1/maintenance/orders/{id}/complete"] = json!({
@@ -8535,5 +8657,217 @@ mod tests {
             1
         );
         assert_eq!(reset["failover"]["released"][0]["status"], "standby");
+    }
+
+    #[tokio::test]
+    async fn asset_ops_v0217_esd_order_lifecycle_workflow() {
+        let store = Store::in_memory(8).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+        let call = |method: &str, uri: &str, token: &str, body: Option<Value>| {
+            let mut builder = Request::builder().method(method).uri(uri);
+            if !token.is_empty() {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            let body = match body {
+                Some(value) => {
+                    builder = builder.header(header::CONTENT_TYPE, "application/json");
+                    Body::from(serde_json::to_vec(&value).expect("json"))
+                }
+                None => Body::empty(),
+            };
+            builder.body(body).expect("request")
+        };
+
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(call(
+                    "POST",
+                    "/api/v1/assets/esd",
+                    "",
+                    Some(json!({"action":"trip"}))
+                ))
+                .await
+                .expect("anon esd")
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(call(
+                    "POST",
+                    "/api/v1/assets/esd",
+                    "view",
+                    Some(json!({"action":"trip"}))
+                ))
+                .await
+                .expect("viewer esd")
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        let trip = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                "/api/v1/assets/esd",
+                "ops",
+                Some(json!({"action":"trip","reason":"api drill"})),
+            ))
+            .await
+            .expect("trip esd");
+        assert_eq!(trip.status(), StatusCode::OK);
+        let trip = body_json(trip).await;
+        assert_eq!(trip["affected"], 5);
+        assert_eq!(trip["audit_action"], "asset.plant_esd_tripped");
+        assert!(trip["assets"]
+            .as_array()
+            .expect("assets")
+            .iter()
+            .all(|asset| asset["status"] == "esd_tripped"));
+        let listed = router
+            .clone()
+            .oneshot(call("GET", "/api/v1/assets", "view", None))
+            .await
+            .expect("list after trip");
+        let listed = body_json(listed).await;
+        assert_eq!(listed["summary"]["esd_tripped"], 5);
+        assert_eq!(listed["summary"]["blocked"], 5);
+        let reset = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                "/api/v1/assets/esd",
+                "ops",
+                Some(json!({"action":"reset","reason":"api drill done"})),
+            ))
+            .await
+            .expect("reset esd");
+        assert_eq!(reset.status(), StatusCode::OK);
+        let reset = body_json(reset).await;
+        assert_eq!(reset["affected"], 5);
+        assert_eq!(reset["audit_action"], "asset.plant_esd_reset");
+        assert!(reset["assets"]
+            .as_array()
+            .expect("assets")
+            .iter()
+            .all(|asset| asset["status"] == "running"));
+
+        let created = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                "/api/v1/assets/pump-ras/orders",
+                "ops",
+                Some(json!({
+                    "title": "API 工单",
+                    "priority": "high",
+                    "assignee": "王工",
+                    "planned_hours": 2.0
+                })),
+            ))
+            .await
+            .expect("create order");
+        assert_eq!(created.status(), StatusCode::CREATED);
+        let created = body_json(created).await;
+        let order_id = created["order"]["id"]
+            .as_str()
+            .expect("order id")
+            .to_owned();
+        assert_eq!(created["order"]["priority"], "high");
+        assert_eq!(created["order"]["assignee"], "王工");
+        assert!(created["order"]["due_at"].as_i64().is_some());
+        let orders = router
+            .clone()
+            .oneshot(call(
+                "GET",
+                "/api/v1/maintenance/orders?asset_id=pump-ras",
+                "view",
+                None,
+            ))
+            .await
+            .expect("list orders");
+        let orders = body_json(orders).await;
+        assert_eq!(orders["items"][0]["asset_status"], "running");
+        assert_eq!(orders["items"][0]["cancel_allowed"], true);
+        let started = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                &format!("/api/v1/maintenance/orders/{order_id}/start"),
+                "ops",
+                Some(json!({"assignee":"李工"})),
+            ))
+            .await
+            .expect("start order");
+        assert_eq!(started.status(), StatusCode::OK);
+        let started = body_json(started).await;
+        assert_eq!(started["order"]["status"], "in_progress");
+        assert_eq!(started["order"]["assignee"], "李工");
+        assert_eq!(started["asset"]["status"], "maintenance");
+        let cancel_active = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                &format!("/api/v1/maintenance/orders/{order_id}/cancel"),
+                "ops",
+                Some(json!({"reason":"no"})),
+            ))
+            .await
+            .expect("cancel active");
+        assert_eq!(cancel_active.status(), StatusCode::CONFLICT);
+        let completed = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                &format!("/api/v1/maintenance/orders/{order_id}/complete"),
+                "ops",
+                Some(json!({"note":"done","parts":[]})),
+            ))
+            .await
+            .expect("complete order");
+        assert_eq!(completed.status(), StatusCode::OK);
+        let completed = body_json(completed).await;
+        assert_eq!(completed["order"]["status"], "completed");
+        assert_eq!(completed["asset"]["status"], "running");
+
+        let created2 = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                "/api/v1/assets/pump-ras/orders",
+                "ops",
+                Some(json!({"title":"待取消工单"})),
+            ))
+            .await
+            .expect("create order 2");
+        let created2 = body_json(created2).await;
+        let order2 = created2["order"]["id"].as_str().expect("order 2 id");
+        let cancelled = router
+            .clone()
+            .oneshot(call(
+                "POST",
+                &format!("/api/v1/maintenance/orders/{order2}/cancel"),
+                "ops",
+                Some(json!({"reason":"计划调整"})),
+            ))
+            .await
+            .expect("cancel order");
+        assert_eq!(cancelled.status(), StatusCode::OK);
+        let cancelled = body_json(cancelled).await;
+        assert_eq!(cancelled["order"]["status"], "cancelled");
+        assert_eq!(cancelled["order"]["cancel_reason"], "计划调整");
+
+        let openapi = router
+            .clone()
+            .oneshot(call("GET", "/api/openapi.json", "", None))
+            .await
+            .expect("openapi");
+        let openapi = body_json(openapi).await;
+        assert!(openapi["paths"]["/api/v1/assets/esd"]["post"].is_object());
+        assert!(openapi["paths"]["/api/v1/maintenance/orders/{id}/start"]["post"].is_object());
+        assert!(openapi["paths"]["/api/v1/maintenance/orders/{id}/cancel"]["post"].is_object());
     }
 }

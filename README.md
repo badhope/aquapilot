@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.16 release evidence](docs/V2-v0.2.16.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.17 release evidence](docs/V2-v0.2.17.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.16 release evidence](docs/V2-v0.2.16.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.17 release evidence](docs/V2-v0.2.17.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -12,8 +12,8 @@
 - **Deterministic kernel underneath.** ASM1, ASM2d, ADM1, Takács clarifiers, sludge line, BSM1/BSM2 steady-state benchmarks, EKF state estimation, and Clarabel-backed MPC compute every number. The LLM only selects among already-verified candidates and explains; it never changes targets, limits, or controller outputs.
 - **Hard safety boundaries.** Field policies (`simulation`, `read_only`, `dry_run`, `auto_with_guardrails`, `manual_confirm`), five-point setpoint mapping, interlocks, per-cycle rate limits, two-stage hash-chained audit, automatic rollback, persistent emergency stop, and an independent dead-man watchdog.
 - **Industrial interfaces.** OPC UA (secure channel / subscription / explicit writes), Modbus TCP, MQTT with TLS/mTLS and certificate pinning; mock gateway by default, real gateway only through explicit configuration.
-- **Asset & maintenance operations.** Five-state asset state machine (running / standby / fault-latched / maintenance / ESD-latched), whitelisted fault codes with health deductions, maintenance orders, runtime hours and automatic preventive maintenance; N+1 standby backup auto-failover/release, spare-parts inventory with atomic work-order consumption, event-derived availability/MTBF/MTTR; ESD always blocks while healthy same-point backups cover fault/maintenance, all audited.
-- **3D digital twin.** Real WebGL2/PBR scenes built with Three.js r160 (bundled offline into the single HTML console with 4 embedded WebP textures and an industrial night panorama), live-bound to process state; animated water vertex waves + dual-UV detail texture, 824 buoyant bubbles, 220 settling clarifier flocs, pointer-spring camera parallax; clickable into the editor and AI decision chain.
+- **Asset & maintenance operations.** Five-state asset state machine (running / standby / fault-latched / maintenance / ESD-latched), whitelisted fault codes with health deductions, maintenance orders; N+1 standby backup auto-failover/release, spare-parts inventory with atomic work-order consumption, availability/MTBF/MTTR; ESD restores the exact pre-ESD state and supports plant-wide ESD, design-life health wear, runtime/calendar dual preventive maintenance, work-order start/cancel/priority/assignee/overdue; ESD always blocks while healthy same-point backups cover fault/maintenance, all audited.
+- **3D digital twin.** Real WebGL2/PBR scenes built with Three.js r160 (bundled offline into the single HTML console with 6 embedded WebP textures: steel/concrete/water albedo + two 1024² normal maps + an industrial night panorama), live-bound to process state; normal-mapped PBR materials, flow-driven water vertex waves + dual-UV detail texture, 824 buoyant bubbles, 220 settling clarifier flocs, pointer-spring camera parallax and drifting night mist; clickable into the editor and AI decision chain.
 - **One binary + SQLite.** `aquapilot-v2` serves the API, SSE, embedded console, worker, watchdogs, and gateway pollers. Durable experiments, studies, AI cycles, audits and gateway state live in SQLite with consistent backups.
 
 ## Quick start
@@ -41,7 +41,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the full v0.2.16 asset/maintenance + 3D evidence and release binary hash, see [`docs/V2-v0.2.16.md`](docs/V2-v0.2.16.md).
+For the full v0.2.17 asset/maintenance + 3D + UI audit evidence and release binary hash, see [`docs/V2-v0.2.17.md`](docs/V2-v0.2.17.md).
 
 ## Repository layout
 
@@ -58,7 +58,7 @@ For the full v0.2.16 asset/maintenance + 3D evidence and release binary hash, se
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 259 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 263 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `python3 scripts/soak_v2.py --duration 60` | Service soak smoke (not 24 h acceptance) |

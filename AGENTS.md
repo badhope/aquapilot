@@ -62,7 +62,7 @@ routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
 cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace                 # 259 tests in v0.2.16
+cargo test --workspace                 # 263 tests in v0.2.17
 cargo build --release -p aquapilot-cli
 ```
 
@@ -99,6 +99,7 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 | UI shows 100% on a safe hold | progress must count only done+skipped milestones, never running-cycle ratio |
 | Field write succeeded without audit | intent audit must be written first; policy/guard/EKF gates must all pass |
 | Auto/manual field write still succeeds on a faulted asset | `field.rs` must call `blocking_assets_for_points` for commands and manual confirmation; blocked assets fail closed with `asset_operational_interlock` / 409 `FIELD_ASSET_INTERLOCK`, except a healthy same-point `running` backup covers fault/maintenance; `esd_tripped` always blocks |
+| ESD reset turns standby/maintenance assets into running | `trip_esd` / plant ESD must persist `pre_esd_status` + `pre_esd_failover_active`, and reset must restore that exact prior state via `restore_pre_esd_status` before releasing failover backups |
 | `NaN` queue gauge treated as empty | unreadable store emits `NaN` and `aquapilot_store_healthy 0` |
 | Health says healthy forever after watchdog dies | `watchdog.fresh` must age out after 30 s |
 | LLM changes boundary/target | planning/guardrails are deterministic; LLM only selects/explains |
@@ -109,7 +110,7 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 - Simulation: `rust-v2/crates/aquapilot-model/src/`, `aquapilot-engine/src/sim.rs`
 - API + routing: `aquapilot-service/src/api.rs`
 - AI loop + plan: `automation.rs`, `planning.rs`, `estimation.rs`, `mpc.rs`
-- Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, maintenance orders, spare-parts inventory/consumption, reliability metrics, field interlock)
+- Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.16.md`
+- Latest release evidence: `docs/V2-v0.2.17.md`

@@ -2,9 +2,9 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.16 发布证据](docs/V2-v0.2.16.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.17 发布证据](docs/V2-v0.2.17.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.16 发布证据](docs/V2-v0.2.16.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.17 发布证据](docs/V2-v0.2.17.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
@@ -12,8 +12,8 @@
 - **底层是确定性内核。** ASM1、ASM2d、ADM1、Takács 二沉池、泥线、BSM1/BSM2 稳态基准、EKF 状态估计、Clarabel 驱动的 MPC 计算所有数值。大模型只从已过护栏的可行候选中选择并解释，不改目标、边界、控制器数值。
 - **硬安全边界。** 现场策略（`simulation`、`read_only`、`dry_run`、`auto_with_guardrails`、`manual_confirm`）、五点映射、联锁、单周期限速、两阶段哈希审计链、自动回滚、持久化急停、独立 dead-man 看门狗。
 - **工业接口。** OPC UA（安全通道/订阅/显式写）、Modbus TCP、MQTT（TLS/mTLS + 证书固定）；默认模拟网关，配置真实网关后才接触现场点表。
-- **资产与运维。** 设备五态状态机（运行/待机/故障锁存/检修/ESD 锁存）、故障码与健康度、维修工单、运行小时与到期预防性维护；N+1 备机自动切换与释放、备件库存/工单原子扣减、事件时间线派生的可用率/MTBF/MTTR；故障/检修时同点位健康备机可接管，ESD 始终阻断，所有动作可审计。
-- **3D 数字孪生。** Three.js r160 WebGL2/PBR 场景（离线内联进单文件 HTML、4 张离线 WebP 高清贴图与工业夜景全景），真实绑定工艺状态；水面顶点波动/双 UV 细节贴图、824 气泡浮力扰动、二沉池污泥絮体沉降、指针弹簧视差；可点击池体进入参数编辑、点击 AI 阶段查看决策链。
+- **资产与运维。** 设备五态状态机（运行/待机/故障锁存/检修/ESD 锁存）、故障码与健康度、维修工单；N+1 备机自动切换与释放、备件库存/工单原子扣减、可用率/MTBF/MTTR；ESD 精确复归触发前状态并支持全厂 ESD、设计寿命磨损、运行小时/日历双触发预防性维护、工单开始/取消/优先级/负责人/逾期；故障/检修时同点位健康备机可接管，ESD 始终阻断，所有动作可审计。
+- **3D 数字孪生。** Three.js r160 WebGL2/PBR 场景（离线内联进单文件 HTML、6 张离线 WebP 贴图：钢材/混凝土/水面反照率 + 2 张 1024² 法线贴图 + 工业夜景全景），真实绑定工艺状态；9 种材质接入法线贴图，水面顶点波动随流量变化、双 UV 细节贴图、824 气泡浮力扰动、二沉池污泥絮体沉降、指针弹簧视差与夜景雾气层；可点击池体进入参数编辑、点击 AI 阶段查看决策链。
 - **单二进制 + SQLite。** `aquapilot-v2` 同时提供 API、SSE、内嵌控制台、队列 worker、看门狗与网关轮询；实验、批量研究、AI 决策链、审计与网关状态全部落 SQLite，支持一致性备份。
 
 ## 快速开始
@@ -41,7 +41,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.16.md`](docs/V2-v0.2.16.md)。
+完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.17.md`](docs/V2-v0.2.17.md)。
 
 ## 仓库结构
 
@@ -58,7 +58,7 @@ cargo test --workspace
 
 | 命令 | 证明什么 |
 | --- | --- |
-| `cargo test --workspace` | 259 个单元/集成测试（模型、引擎、服务、worker） |
+| `cargo test --workspace` | 263 个单元/集成测试（模型、引擎、服务、worker） |
 | `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
 | `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
 | `python3 scripts/soak_v2.py --duration 60` | 服务 soak 冒烟（不是 24 h 验收） |

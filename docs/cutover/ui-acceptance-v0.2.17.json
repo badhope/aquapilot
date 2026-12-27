@@ -1,0 +1,360 @@
+{
+  "base": "http://127.0.0.1:8087",
+  "generated_at": "2026-12-27T05:49:19.668Z",
+  "desktop": {
+    "tabs": {
+      "run": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-run.png"
+      },
+      "results": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-results.png"
+      },
+      "topology": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-topology.png"
+      },
+      "studies": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-studies.png"
+      },
+      "ai": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-ai.png"
+      },
+      "est": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-est.png"
+      },
+      "bench": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-bench.png"
+      },
+      "industrial": {
+        "innerWidth": 1600,
+        "docScrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-desktop-industrial.png"
+      }
+    },
+    "errors": []
+  },
+  "mobile": {
+    "tabs": {
+      "run": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-run.png"
+      },
+      "results": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-results.png"
+      },
+      "topology": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-topology.png"
+      },
+      "studies": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-studies.png"
+      },
+      "ai": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-ai.png"
+      },
+      "est": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-est.png"
+      },
+      "bench": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-bench.png"
+      },
+      "industrial": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true,
+        "shot": "v2-ui-v0.2.17-mobile-industrial.png"
+      }
+    },
+    "errors": [],
+    "assetCard": {
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "formDisplay": "grid",
+      "formWidth": 328,
+      "esdButtons": 2,
+      "cardWidth": 362,
+      "overflow": {
+        "innerWidth": 390,
+        "docScrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      }
+    }
+  },
+  "threeD": {
+    "textures": {
+      "backdrop": {
+        "width": 1600,
+        "height": 900,
+        "loaded": true,
+        "variants": 1
+      },
+      "steel": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 2
+      },
+      "concrete": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 3
+      },
+      "steel_n": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 2
+      },
+      "concrete_n": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 3
+      },
+      "water": {
+        "width": 1024,
+        "height": 1024,
+        "loaded": true,
+        "variants": 1
+      }
+    },
+    "physics": {
+      "time": 0.8992999999999995,
+      "pointer": {
+        "x": 0,
+        "y": 0,
+        "tx": 0,
+        "ty": 0
+      },
+      "flocCount": 220,
+      "bubbleCount": 824,
+      "waterSurfaces": 13,
+      "texturesLoaded": 6
+    },
+    "materials": {
+      "steel": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.5,
+          0.5
+        ],
+        "bumpMap": false
+      },
+      "steelDark": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.46,
+          0.46
+        ],
+        "bumpMap": false
+      },
+      "dark": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.42,
+          0.42
+        ],
+        "bumpMap": false
+      },
+      "chrome": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.28,
+          0.28
+        ],
+        "bumpMap": false
+      },
+      "copper": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.45,
+          0.45
+        ],
+        "bumpMap": false
+      },
+      "concrete": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.9,
+          0.9
+        ],
+        "bumpMap": true
+      },
+      "floor": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.55,
+          0.55
+        ],
+        "bumpMap": false
+      },
+      "floorTile": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.8,
+          0.8
+        ],
+        "bumpMap": true
+      },
+      "rubber": {
+        "map": true,
+        "normalMap": true,
+        "normalScale": [
+          0.5,
+          0.5
+        ],
+        "bumpMap": false
+      }
+    },
+    "heroScene": {
+      "background": true,
+      "backgroundIntensity": 0.55
+    },
+    "frameDiff": true,
+    "backgroundTransform": "translate3d(0px, 0px, 0px) scale(1.035)",
+    "backgroundCssSet": true
+  },
+  "interactions": {
+    "initial": {
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "stats": "平均可用率 100.0%备机 0 台备件低库存 1保养到期 0",
+      "esdNote": "全厂安全位待命 · 5 台设备",
+      "assets": 5,
+      "assetButtons": 20,
+      "spareButtons": 8,
+      "orderForm": true,
+      "esdTripDisabled": false,
+      "esdResetDisabled": true
+    },
+    "esd": {
+      "esdArmText": "再点确认",
+      "esdTripState": {
+        "summary": "5 台 · 运行 0 · 备机 0 · 锁定 5 · 保养到期 0 · 工单 0",
+        "note": "ESD 锁存 5/5 台 · 复归后恢复触发前状态",
+        "active": true,
+        "badges": 5,
+        "resetDisabled": false,
+        "tripDisabled": true
+      },
+      "esdTripToast": "全厂 ESD 已触发：5 台设备进入安全位（审计 #6）",
+      "esdResetArmText": "再点确认",
+      "esdResetState": {
+        "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+        "note": "全厂安全位待命 · 5 台设备",
+        "active": false
+      },
+      "esdResetToast": "全厂 ESD 已复归：5 台设备恢复触发前状态（审计 #12）"
+    },
+    "orders": {
+      "createToast": "工单已创建：UI 验收工单 v0.2.17（紧急 · 计划 2.0h，审计 #13）",
+      "createdText": "UI 验收工单 v0.2.17 · 污泥回流泵（RAS） · 待处理开始维修取消工单完成工单紧急负责人 张工计划 2.0h截止 12/27 15:50人工创建 · — mo-f37a17465fc64c0b8b76c492a3cef032",
+      "startArmText": "再点确认",
+      "startToast": "工单已开始：UI 验收工单 v0.2.17（负责人 张工，审计 #14）",
+      "pumpAfterStart": "污泥回流泵（RAS）检修中泵 · 点位 clarifier.ras · 健康 100.0%（良好） · 设计寿命 40000h保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 1可用率 94.8% · 故障 0 次 · MTTR 0.00h · MTBF —完成检修ESD 跳闸",
+      "completeArmText": "再点确认",
+      "completeToast": "工单已完成：UI 验收工单 v0.2.17；资产已恢复运行（审计 #15）",
+      "pumpAfterComplete": "污泥回流泵（RAS）运行中泵 · 点位 clarifier.ras · 健康 100.0%（良好） · 设计寿命 40000h保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 0可用率 92.9% · 故障 0 次 · MTTR 0.00h · MTBF —上报故障开始检修ESD 跳闸转备机",
+      "hasCancel": 1,
+      "cancelArmText": "再点确认",
+      "cancelToast": "工单已取消：UI 待取消工单 v0.2.17（审计 #17）",
+      "cancelledText": "UI 待取消工单 v0.2.17 · 污泥回流泵（RAS） · 已取消低未指派计划 4.0h截止 12/27 17:50人工创建 · — mo-9124ae78480e4320a1ded9a08b1c6070"
+    },
+    "spares": {
+      "spareBefore": "6.0 / 最低 2.0 件",
+      "spareMid": "7.0 / 最低 2.0 件",
+      "sparePlusToast": "备件已更新：深沟球轴承 6205 +1 → 7.0 件（审计 #18）",
+      "spareMinusToast": "备件已更新：深沟球轴承 6205 -1 → 6.0 件（审计 #19）"
+    },
+    "after": {
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "stats": "平均可用率 95.0%备机 0 台备件低库存 1保养到期 0"
+    }
+  },
+  "viewerGates": {
+    "roleButton": "Token · viewer",
+    "assets": 5,
+    "assetButtons": 20,
+    "disabledAssetButtons": 20,
+    "spareButtons": 8,
+    "disabledSpareButtons": 8,
+    "esdButtons": 2,
+    "disabledEsdButtons": 2,
+    "orderFormControls": 6,
+    "disabledOrderFormControls": 6,
+    "orderActionButtons": 3,
+    "disabledOrderActionButtons": 3,
+    "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 1",
+    "hasOrder": true,
+    "orderButtonsVisible": false,
+    "afterOpen": {
+      "orderActionButtons": 3,
+      "disabledOrderActionButtons": 3
+    },
+    "errors": []
+  }
+}

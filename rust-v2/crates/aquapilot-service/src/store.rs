@@ -327,8 +327,26 @@ pub struct AssetRecord {
     pub backup_for: String,
     #[serde(default)]
     pub failover_active: bool,
+    #[serde(default = "default_design_life_hours")]
+    pub design_life_hours: f64,
+    #[serde(default = "default_calendar_due_days")]
+    pub calendar_due_days: f64,
+    #[serde(default)]
+    pub last_service_at: i64,
+    #[serde(default)]
+    pub pre_esd_status: String,
+    #[serde(default)]
+    pub pre_esd_failover_active: bool,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+fn default_design_life_hours() -> f64 {
+    40_000.0
+}
+
+fn default_calendar_due_days() -> f64 {
+    90.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -342,8 +360,30 @@ pub struct MaintenanceOrderRecord {
     pub notes: String,
     pub created_by: String,
     pub completed_by: Option<String>,
+    #[serde(default = "default_order_priority")]
+    pub priority: String,
+    #[serde(default)]
+    pub assignee: String,
+    #[serde(default = "default_order_planned_hours")]
+    pub planned_hours: f64,
+    #[serde(default)]
+    pub started_at: Option<i64>,
+    #[serde(default)]
+    pub completed_at: Option<i64>,
+    #[serde(default)]
+    pub cancelled_at: Option<i64>,
+    #[serde(default)]
+    pub cancel_reason: String,
     pub created_at: i64,
     pub updated_at: i64,
+}
+
+fn default_order_priority() -> String {
+    "normal".to_owned()
+}
+
+fn default_order_planned_hours() -> f64 {
+    24.0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -677,6 +717,11 @@ impl Store {
                  critical INTEGER NOT NULL DEFAULT 1,
                  backup_for TEXT NOT NULL DEFAULT '',
                  failover_active INTEGER NOT NULL DEFAULT 0,
+                 design_life_hours REAL NOT NULL DEFAULT 40000.0,
+                 calendar_due_days REAL NOT NULL DEFAULT 90.0,
+                 last_service_at INTEGER NOT NULL DEFAULT 0,
+                 pre_esd_status TEXT NOT NULL DEFAULT '',
+                 pre_esd_failover_active INTEGER NOT NULL DEFAULT 0,
                  created_at INTEGER NOT NULL,
                  updated_at INTEGER NOT NULL
              );
@@ -694,6 +739,13 @@ impl Store {
                  notes TEXT NOT NULL DEFAULT '',
                  created_by TEXT NOT NULL,
                  completed_by TEXT,
+                 priority TEXT NOT NULL DEFAULT 'normal',
+                 assignee TEXT NOT NULL DEFAULT '',
+                 planned_hours REAL NOT NULL DEFAULT 24.0,
+                 started_at INTEGER,
+                 completed_at INTEGER,
+                 cancelled_at INTEGER,
+                 cancel_reason TEXT NOT NULL DEFAULT '',
                  created_at INTEGER NOT NULL,
                  updated_at INTEGER NOT NULL
              );
@@ -762,6 +814,10 @@ impl Store {
                  ('sp-mech-seal-45', '机械密封 45 mm', 'MS-45', '件', 3.0, 2.0, 'A-02', '', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
                  ('sp-dosing-tube', '加药泵软管', 'DT-8', '根', 2.0, 1.0, 'B-03', 'dosing-pac', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER)),
                  ('sp-fuse-10a', '控制回路熔断器 10A', 'FUSE-10A', '只', 1.0, 2.0, 'C-01', '', CAST(strftime('%s','now') AS INTEGER), CAST(strftime('%s','now') AS INTEGER));",
+        )?;
+        conn.execute(
+            "UPDATE assets SET last_service_at = created_at WHERE last_service_at = 0",
+            [],
         )?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -2485,7 +2541,8 @@ impl Store {
         let mut statement = conn.prepare(
             "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
                     fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                    critical, backup_for, failover_active, created_at, updated_at
+                    critical, backup_for, failover_active, created_at, updated_at, design_life_hours, calendar_due_days,
+                    last_service_at, pre_esd_status, pre_esd_failover_active
              FROM assets ORDER BY id",
         )?;
         let rows = statement.query_map([], row_to_asset)?;
@@ -2498,7 +2555,8 @@ impl Store {
         conn.query_row(
             "SELECT id, name, kind, point_id, control, status, health_pct, runtime_hours,
                     fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                    critical, backup_for, failover_active, created_at, updated_at
+                    critical, backup_for, failover_active, created_at, updated_at, design_life_hours, calendar_due_days,
+                    last_service_at, pre_esd_status, pre_esd_failover_active
              FROM assets WHERE id = ?1",
             params![id],
             row_to_asset,
@@ -2514,8 +2572,9 @@ impl Store {
             "INSERT OR IGNORE INTO assets
                 (id, name, kind, point_id, control, status, health_pct, runtime_hours,
                  fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours,
-                 critical, backup_for, failover_active, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+                 critical, backup_for, failover_active, design_life_hours, calendar_due_days,
+                 last_service_at, pre_esd_status, pre_esd_failover_active, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
             params![
                 record.id,
                 record.name,
@@ -2532,6 +2591,11 @@ impl Store {
                 if record.critical { 1_i64 } else { 0_i64 },
                 record.backup_for,
                 if record.failover_active { 1_i64 } else { 0_i64 },
+                record.design_life_hours,
+                record.calendar_due_days,
+                record.last_service_at,
+                record.pre_esd_status,
+                if record.pre_esd_failover_active { 1_i64 } else { 0_i64 },
                 record.created_at,
                 record.updated_at,
             ],
@@ -2547,7 +2611,10 @@ impl Store {
                 health_pct = ?7, runtime_hours = ?8, fault_code = ?9,
                 fault_latched = ?10, maintenance_due_hours = ?11,
                 last_service_runtime_hours = ?12, critical = ?13,
-                backup_for = ?14, failover_active = ?15, updated_at = ?16
+                backup_for = ?14, failover_active = ?15,
+                design_life_hours = ?16, calendar_due_days = ?17,
+                last_service_at = ?18, pre_esd_status = ?19,
+                pre_esd_failover_active = ?20, updated_at = ?21
              WHERE id = ?1",
             params![
                 record.id,
@@ -2565,6 +2632,15 @@ impl Store {
                 if record.critical { 1_i64 } else { 0_i64 },
                 record.backup_for,
                 if record.failover_active { 1_i64 } else { 0_i64 },
+                record.design_life_hours,
+                record.calendar_due_days,
+                record.last_service_at,
+                record.pre_esd_status,
+                if record.pre_esd_failover_active {
+                    1_i64
+                } else {
+                    0_i64
+                },
                 record.updated_at,
             ],
         )?;
@@ -2580,7 +2656,8 @@ impl Store {
         let conn = self.locked();
         let mut sql = String::from(
             "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                    created_by, completed_by, created_at, updated_at
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
              FROM maintenance_orders WHERE 1 = 1",
         );
         let mut values: Vec<rusqlite::types::Value> = Vec::new();
@@ -2607,7 +2684,8 @@ impl Store {
         let conn = self.locked();
         let mut statement = conn.prepare(
             "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                    created_by, completed_by, created_at, updated_at
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
              FROM maintenance_orders
              WHERE asset_id = ?1 AND status IN ('open', 'in_progress')
              ORDER BY created_at ASC, id ASC",
@@ -2624,7 +2702,8 @@ impl Store {
         let conn = self.locked();
         conn.query_row(
             "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                    created_by, completed_by, created_at, updated_at
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
              FROM maintenance_orders WHERE id = ?1",
             params![id],
             row_to_order,
@@ -2641,8 +2720,9 @@ impl Store {
         conn.execute(
             "INSERT INTO maintenance_orders
                 (id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                 created_by, completed_by, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 created_by, completed_by, priority, assignee, planned_hours, started_at,
+                 completed_at, cancelled_at, cancel_reason, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 record.id,
                 record.asset_id,
@@ -2653,6 +2733,13 @@ impl Store {
                 record.notes,
                 record.created_by,
                 record.completed_by,
+                record.priority,
+                record.assignee,
+                record.planned_hours,
+                record.started_at,
+                record.completed_at,
+                record.cancelled_at,
+                record.cancel_reason,
                 record.created_at,
                 record.updated_at,
             ],
@@ -2669,11 +2756,71 @@ impl Store {
         let conn = self.locked();
         let changed = conn.execute(
             "UPDATE maintenance_orders
-             SET status = 'completed', completed_by = ?1, updated_at = ?2
+             SET status = 'completed', completed_by = ?1, completed_at = ?2, updated_at = ?2
              WHERE asset_id = ?3 AND status IN ('open', 'in_progress')",
             params![actor, now, asset_id],
         )?;
         Ok(changed)
+    }
+
+    /// Move an `open` order to `in_progress`; returns None when it is missing or
+    /// was not open. Optional assignee replaces the current assignee when set.
+    pub fn start_maintenance_order(
+        &self,
+        id: &str,
+        assignee: Option<&str>,
+        now: i64,
+    ) -> Result<Option<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE maintenance_orders
+             SET status = 'in_progress', started_at = ?2, updated_at = ?2,
+                 assignee = CASE WHEN ?3 != '' THEN ?3 ELSE assignee END
+             WHERE id = ?1 AND status = 'open'",
+            params![id, now, assignee.unwrap_or("")],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
+             FROM maintenance_orders WHERE id = ?1",
+            params![id],
+            row_to_order,
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    /// Cancel an `open` order; returns None when it is missing or not open.
+    pub fn cancel_maintenance_order(
+        &self,
+        id: &str,
+        now: i64,
+        reason: &str,
+    ) -> Result<Option<MaintenanceOrderRecord>, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE maintenance_orders
+             SET status = 'cancelled', cancelled_at = ?2, updated_at = ?2, cancel_reason = ?3
+             WHERE id = ?1 AND status = 'open'",
+            params![id, now, reason],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
+             FROM maintenance_orders WHERE id = ?1",
+            params![id],
+            row_to_order,
+        )
+        .optional()
+        .map_err(StoreError::from)
     }
 
     /// Complete one non-terminal order; returns the updated row or None when it
@@ -2688,7 +2835,7 @@ impl Store {
         let conn = self.locked();
         let changed = conn.execute(
             "UPDATE maintenance_orders
-             SET status = 'completed', completed_by = ?1, updated_at = ?2,
+             SET status = 'completed', completed_by = ?1, completed_at = ?2, updated_at = ?2,
                  notes = CASE WHEN ?3 != '' THEN ?3 ELSE notes END
              WHERE id = ?4 AND status IN ('open', 'in_progress')",
             params![actor, now, note, id],
@@ -2698,7 +2845,8 @@ impl Store {
         }
         conn.query_row(
             "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                    created_by, completed_by, created_at, updated_at
+                    created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
              FROM maintenance_orders WHERE id = ?1",
             params![id],
             row_to_order,
@@ -2726,7 +2874,8 @@ impl Store {
         let existing = tx
             .query_row(
                 "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                        created_by, completed_by, created_at, updated_at
+                        created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
                  FROM maintenance_orders WHERE id = ?1",
                 params![id],
                 row_to_order,
@@ -2788,7 +2937,7 @@ impl Store {
         }
         let changed = tx.execute(
             "UPDATE maintenance_orders
-             SET status = 'completed', completed_by = ?1, updated_at = ?2,
+             SET status = 'completed', completed_by = ?1, completed_at = ?2, updated_at = ?2,
                  notes = CASE WHEN ?3 != '' THEN ?3 ELSE notes END
              WHERE id = ?4 AND status IN ('open', 'in_progress')",
             params![actor, now, note, id],
@@ -2799,7 +2948,8 @@ impl Store {
         let updated = tx
             .query_row(
                 "SELECT id, asset_id, title, status, trigger_kind, due_runtime_hours, notes,
-                        created_by, completed_by, created_at, updated_at
+                        created_by, completed_by, created_at, updated_at,
+                    priority, assignee, planned_hours, started_at, completed_at, cancelled_at, cancel_reason
                  FROM maintenance_orders WHERE id = ?1",
                 params![id],
                 row_to_order,
@@ -3170,6 +3320,11 @@ fn row_to_asset(row: &rusqlite::Row<'_>) -> rusqlite::Result<AssetRecord> {
         failover_active: row.get::<_, i64>(14)? != 0,
         created_at: row.get(15)?,
         updated_at: row.get(16)?,
+        design_life_hours: row.get(17)?,
+        calendar_due_days: row.get(18)?,
+        last_service_at: row.get(19)?,
+        pre_esd_status: row.get(20)?,
+        pre_esd_failover_active: row.get::<_, i64>(21)? != 0,
     })
 }
 
@@ -3209,11 +3364,80 @@ fn migrate_asset_columns(conn: &Connection) -> Result<(), StoreError> {
             [],
         )?;
     }
+    for (column, ddl) in [
+        (
+            "design_life_hours",
+            "ALTER TABLE assets ADD COLUMN design_life_hours REAL NOT NULL DEFAULT 40000.0",
+        ),
+        (
+            "calendar_due_days",
+            "ALTER TABLE assets ADD COLUMN calendar_due_days REAL NOT NULL DEFAULT 90.0",
+        ),
+        (
+            "last_service_at",
+            "ALTER TABLE assets ADD COLUMN last_service_at INTEGER NOT NULL DEFAULT 0",
+        ),
+        (
+            "pre_esd_status",
+            "ALTER TABLE assets ADD COLUMN pre_esd_status TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "pre_esd_failover_active",
+            "ALTER TABLE assets ADD COLUMN pre_esd_failover_active INTEGER NOT NULL DEFAULT 0",
+        ),
+    ] {
+        if !existing.iter().any(|name| name == column) {
+            conn.execute(ddl, [])?;
+        }
+    }
+    conn.execute(
+        "UPDATE assets SET last_service_at = created_at WHERE last_service_at = 0",
+        [],
+    )?;
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_assets_backup_for
          ON assets(backup_for) WHERE backup_for != ''",
         [],
     )?;
+    let mut order_statement = conn.prepare("PRAGMA table_info(maintenance_orders)")?;
+    let order_existing = order_statement
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(order_statement);
+    for (column, ddl) in [
+        (
+            "priority",
+            "ALTER TABLE maintenance_orders ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'",
+        ),
+        (
+            "assignee",
+            "ALTER TABLE maintenance_orders ADD COLUMN assignee TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "planned_hours",
+            "ALTER TABLE maintenance_orders ADD COLUMN planned_hours REAL NOT NULL DEFAULT 24.0",
+        ),
+        (
+            "started_at",
+            "ALTER TABLE maintenance_orders ADD COLUMN started_at INTEGER",
+        ),
+        (
+            "completed_at",
+            "ALTER TABLE maintenance_orders ADD COLUMN completed_at INTEGER",
+        ),
+        (
+            "cancelled_at",
+            "ALTER TABLE maintenance_orders ADD COLUMN cancelled_at INTEGER",
+        ),
+        (
+            "cancel_reason",
+            "ALTER TABLE maintenance_orders ADD COLUMN cancel_reason TEXT NOT NULL DEFAULT ''",
+        ),
+    ] {
+        if !order_existing.iter().any(|name| name == column) {
+            conn.execute(ddl, [])?;
+        }
+    }
     Ok(())
 }
 
@@ -3230,6 +3454,13 @@ fn row_to_order(row: &rusqlite::Row<'_>) -> rusqlite::Result<MaintenanceOrderRec
         completed_by: row.get(8)?,
         created_at: row.get(9)?,
         updated_at: row.get(10)?,
+        priority: row.get(11)?,
+        assignee: row.get(12)?,
+        planned_hours: row.get(13)?,
+        started_at: row.get(14)?,
+        completed_at: row.get(15)?,
+        cancelled_at: row.get(16)?,
+        cancel_reason: row.get(17)?,
     })
 }
 
@@ -3994,7 +4225,15 @@ mod tests {
                     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
                 );
                 INSERT INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, critical, created_at, updated_at)
-                VALUES ('legacy-pump', '历史泵', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 97.0, 123.5, 1, 1, 1);",
+                VALUES ('legacy-pump', '历史泵', 'pump', 'clarifier.ras', 'ras_ratio', 'running', 97.0, 123.5, 1, 1, 1);
+                CREATE TABLE maintenance_orders (
+                    id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, title TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'open', trigger_kind TEXT NOT NULL DEFAULT 'manual',
+                    due_runtime_hours REAL, notes TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL,
+                    completed_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                INSERT INTO maintenance_orders (id, asset_id, title, status, trigger_kind, notes, created_by, created_at, updated_at)
+                VALUES ('legacy-order', 'legacy-pump', '历史工单', 'open', 'manual', 'old', 'ops', 1, 1);",
             )
             .expect("legacy schema");
         }
@@ -4005,6 +4244,23 @@ mod tests {
         assert_eq!(legacy.health_pct, 97.0);
         assert_eq!(legacy.backup_for, "");
         assert!(!legacy.failover_active);
+        assert_eq!(legacy.design_life_hours, 40000.0);
+        assert_eq!(legacy.calendar_due_days, 90.0);
+        assert_eq!(legacy.last_service_at, 1);
+        assert_eq!(legacy.pre_esd_status, "");
+        assert!(!legacy.pre_esd_failover_active);
+        let order = store
+            .get_maintenance_order("legacy-order")
+            .expect("order")
+            .expect("legacy order");
+        assert_eq!(order.status, "open");
+        assert_eq!(order.priority, "normal");
+        assert_eq!(order.assignee, "");
+        assert_eq!(order.planned_hours, 24.0);
+        assert!(order.started_at.is_none());
+        assert!(order.completed_at.is_none());
+        assert!(order.cancelled_at.is_none());
+        assert_eq!(order.cancel_reason, "");
         assert_eq!(store.list_assets().expect("assets").len(), 6);
         assert_eq!(store.list_spare_parts().expect("parts").len(), 4);
         let _ = std::fs::remove_dir_all(&dir);

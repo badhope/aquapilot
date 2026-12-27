@@ -33,6 +33,7 @@ pub const ASSET_KINDS: [&str; 7] = [
     "other",
 ];
 pub const ORDER_STATUSES: [&str; 4] = ["open", "in_progress", "completed", "cancelled"];
+pub const ORDER_PRIORITIES: [&str; 4] = ["low", "normal", "high", "urgent"];
 
 /// Known fault codes with a human label and a health penalty (percentage points).
 pub const FAULT_CODES: [(&str, &str, f64); 6] = [
@@ -61,6 +62,10 @@ pub struct RegisterAssetRequest {
     pub critical: Option<bool>,
     #[serde(default)]
     pub backup_for: Option<String>,
+    #[serde(default)]
+    pub design_life_hours: Option<f64>,
+    #[serde(default)]
+    pub calendar_due_days: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -128,6 +133,34 @@ pub struct MaintenanceOrderRequest {
     pub title: String,
     #[serde(default)]
     pub notes: String,
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub assignee: Option<String>,
+    #[serde(default)]
+    pub planned_hours: Option<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartOrderRequest {
+    #[serde(default)]
+    pub assignee: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CancelOrderRequest {
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantEsdRequest {
+    pub action: String,
+    #[serde(default)]
+    pub reason: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -177,7 +210,98 @@ fn trigger_label(trigger: &str) -> &'static str {
     match trigger {
         "manual" => "人工创建",
         "runtime" => "运行小时触发",
+        "calendar" => "日历到期触发",
+        "both" => "运行小时与日历双触发",
         _ => "其他",
+    }
+}
+
+fn priority_label(priority: &str) -> &'static str {
+    match priority {
+        "low" => "低",
+        "normal" => "普通",
+        "high" => "高",
+        "urgent" => "紧急",
+        _ => "普通",
+    }
+}
+
+fn validate_priority(raw: Option<&str>) -> Result<String, ApiError> {
+    let value = raw.unwrap_or("normal").trim().to_ascii_lowercase();
+    if !ORDER_PRIORITIES.contains(&value.as_str()) {
+        return Err(invalid(
+            "priority",
+            "UNSUPPORTED",
+            format!("priority must be one of {}", ORDER_PRIORITIES.join(", ")),
+        ));
+    }
+    Ok(value)
+}
+
+fn validate_assignee(raw: Option<&str>) -> Result<String, ApiError> {
+    let value = raw.unwrap_or("").trim();
+    if value.chars().count() > 60 || value.chars().any(char::is_control) {
+        return Err(invalid(
+            "assignee",
+            "INVALID",
+            "assignee must be at most 60 characters without control characters",
+        ));
+    }
+    Ok(value.to_owned())
+}
+
+fn validate_planned_hours(raw: Option<f64>) -> Result<f64, ApiError> {
+    let value = raw.unwrap_or(24.0);
+    if !value.is_finite() || !(1.0..=8760.0).contains(&value) {
+        return Err(invalid(
+            "planned_hours",
+            "OUT_OF_RANGE",
+            "planned_hours must be finite and within 1..=8760",
+        ));
+    }
+    Ok(round3(value))
+}
+
+fn calendar_due_at(asset: &AssetRecord) -> Option<i64> {
+    if asset.calendar_due_days > 0.0 && asset.last_service_at > 0 {
+        Some(asset.last_service_at + (asset.calendar_due_days * 86_400.0).round() as i64)
+    } else {
+        None
+    }
+}
+
+/// Returns (runtime_due, calendar_due, due_reason, calendar_due_at).
+fn maintenance_due_flags(asset: &AssetRecord, now: i64) -> (bool, bool, &'static str, Option<i64>) {
+    let hours_since_service = (asset.runtime_hours - asset.last_service_runtime_hours).max(0.0);
+    let runtime_due =
+        asset.maintenance_due_hours > 0.0 && hours_since_service >= asset.maintenance_due_hours;
+    let due_at = calendar_due_at(asset);
+    let calendar_due = due_at.map(|at| now >= at).unwrap_or(false);
+    let reason = match (runtime_due, calendar_due) {
+        (true, true) => "both",
+        (true, false) => "runtime",
+        (false, true) => "calendar",
+        (false, false) => "",
+    };
+    (runtime_due, calendar_due, reason, due_at)
+}
+
+fn apply_runtime_wear(asset: &mut AssetRecord, hours: f64) {
+    if asset.status == "running" && asset.design_life_hours > 0.0 && hours > 0.0 {
+        let wear = hours / asset.design_life_hours * 100.0;
+        asset.health_pct = round3((asset.health_pct - wear).clamp(0.0, 100.0));
+    }
+}
+
+fn health_state(health_pct: f64) -> &'static str {
+    if health_pct >= 80.0 {
+        "good"
+    } else if health_pct >= 50.0 {
+        "watch"
+    } else if health_pct > 0.0 {
+        "poor"
+    } else {
+        "critical"
     }
 }
 
@@ -273,6 +397,26 @@ fn allowed_actions(asset: &AssetRecord, has_open_order: bool) -> Vec<&'static st
     }
 }
 
+fn restore_pre_esd_status(asset: &mut AssetRecord) -> String {
+    let prior = asset.pre_esd_status.trim().to_ascii_lowercase();
+    let target = match prior.as_str() {
+        "running" | "standby" | "maintenance" | "fault" => prior.clone(),
+        _ => {
+            if asset.fault_latched {
+                "fault".to_owned()
+            } else {
+                "running".to_owned()
+            }
+        }
+    };
+    let resume_failover = asset.pre_esd_failover_active && target == "running";
+    asset.pre_esd_status.clear();
+    asset.pre_esd_failover_active = false;
+    asset.failover_active = resume_failover;
+    asset.status = target.clone();
+    target
+}
+
 /// Operational availability and reliability metrics derived from the immutable
 /// asset event timeline: availability % since registration, open/current downtime,
 /// completed repair durations (MTTR) and mean time between recorded faults (MTBF).
@@ -363,10 +507,20 @@ pub fn reliability_metrics(store: &Store, asset: &AssetRecord, now: i64) -> Valu
 
 pub fn asset_view(store: &Store, asset: &AssetRecord) -> Value {
     let open_orders = store.open_asset_orders(&asset.id).unwrap_or_default();
+    let now = now_unix();
     let hours_since_service = (asset.runtime_hours - asset.last_service_runtime_hours).max(0.0);
-    let maintenance_due = asset.status != "maintenance"
-        && asset.maintenance_due_hours > 0.0
-        && hours_since_service >= asset.maintenance_due_hours;
+    let (runtime_due_raw, calendar_due_raw, due_reason, calendar_due_at_value) =
+        maintenance_due_flags(asset, now);
+    let maintenance_due = asset.status != "maintenance" && (runtime_due_raw || calendar_due_raw);
+    let runtime_remaining_hours = if asset.maintenance_due_hours > 0.0 {
+        Some(round3(
+            (asset.maintenance_due_hours - hours_since_service).max(0.0),
+        ))
+    } else {
+        None
+    };
+    let calendar_due_in_days =
+        calendar_due_at_value.map(|at| round3(((at - now).max(0)) as f64 / 86_400.0));
     let blocked = BLOCKING_STATUSES.contains(&asset.status.as_str());
     let backup_name = if asset.backup_for.is_empty() {
         None
@@ -394,6 +548,17 @@ pub fn asset_view(store: &Store, asset: &AssetRecord) -> Value {
         "last_service_runtime_hours": round3(asset.last_service_runtime_hours),
         "hours_since_service": round3(hours_since_service),
         "maintenance_due": maintenance_due,
+        "maintenance_due_reason": due_reason,
+        "runtime_due": runtime_due_raw,
+        "calendar_due": calendar_due_raw,
+        "runtime_remaining_hours": runtime_remaining_hours,
+        "calendar_due_days": round3(asset.calendar_due_days),
+        "calendar_due_at": calendar_due_at_value,
+        "calendar_due_in_days": calendar_due_in_days,
+        "last_service_at": asset.last_service_at,
+        "design_life_hours": round3(asset.design_life_hours),
+        "health_state": health_state(asset.health_pct),
+        "pre_esd_status": asset.pre_esd_status,
         "fault_code": asset.fault_code,
         "fault_label": fault_label(asset.fault_code.as_deref()),
         "fault_latched": asset.fault_latched,
@@ -411,6 +576,14 @@ pub fn asset_view(store: &Store, asset: &AssetRecord) -> Value {
 }
 
 pub fn order_view(order: &MaintenanceOrderRecord) -> Value {
+    let now = now_unix();
+    let active = order.status == "open" || order.status == "in_progress";
+    let due_at = if order.planned_hours > 0.0 {
+        Some(order.created_at + (order.planned_hours * 3600.0).round() as i64)
+    } else {
+        None
+    };
+    let overdue = active && due_at.map(|at| now > at).unwrap_or(false);
     json!({
         "id": order.id,
         "asset_id": order.asset_id,
@@ -423,6 +596,16 @@ pub fn order_view(order: &MaintenanceOrderRecord) -> Value {
         "notes": order.notes,
         "created_by": order.created_by,
         "completed_by": order.completed_by,
+        "priority": order.priority,
+        "priority_label": priority_label(&order.priority),
+        "assignee": order.assignee,
+        "planned_hours": round3(order.planned_hours),
+        "due_at": due_at,
+        "overdue": overdue,
+        "started_at": order.started_at,
+        "completed_at": order.completed_at,
+        "cancelled_at": order.cancelled_at,
+        "cancel_reason": order.cancel_reason,
         "created_at": order.created_at,
         "updated_at": order.updated_at,
     })
@@ -495,6 +678,20 @@ pub fn list_assets_payload(store: &Store) -> Result<Value, ApiError> {
         .iter()
         .filter(|part| part.on_hand <= part.min_quantity)
         .count();
+    let now = now_unix();
+    let overdue_orders = orders
+        .iter()
+        .filter(|order| {
+            let active = order.status == "open" || order.status == "in_progress";
+            active
+                && order.planned_hours > 0.0
+                && now > order.created_at + (order.planned_hours * 3600.0).round() as i64
+        })
+        .count();
+    let in_progress_orders = orders
+        .iter()
+        .filter(|order| order.status == "in_progress")
+        .count();
     Ok(json!({
         "items": views,
         "summary": {
@@ -507,6 +704,8 @@ pub fn list_assets_payload(store: &Store) -> Result<Value, ApiError> {
             "blocked": blocked,
             "maintenance_due": maintenance_due,
             "open_orders": open_orders,
+            "in_progress_orders": in_progress_orders,
+            "overdue_orders": overdue_orders,
             "standby_backups": standby_backups,
             "failover_active": failover_active,
             "availability_avg_pct": availability_avg_pct,
@@ -515,7 +714,7 @@ pub fn list_assets_payload(store: &Store) -> Result<Value, ApiError> {
         },
         "field_integration": {
             "blocking_statuses": BLOCKING_STATUSES,
-            "note": "故障/检修/ESD 锁存会阻断关联现场点位的自动写与人工确认写入；同点位若存在健康 running 备机可自动接管并解除阻断，ESD 始终阻断；运行中的联动资产在自动写成功后累计运行小时；达到保养小时会生成预防性维护工单；维修工单完成时可扣减备件库存",
+            "note": "故障/检修/ESD 锁存会阻断关联现场点位的自动写与人工确认写入；同点位若存在健康 running 备机可自动接管并解除阻断，ESD 始终阻断；运行中的联动资产在自动写成功后累计运行小时并按设计寿命磨损健康度；达到保养小时或日历天数会生成预防性维护工单；维修工单完成时可扣减备件库存；ESD 复归会恢复触发前状态",
         },
     }))
 }
@@ -532,9 +731,18 @@ pub fn asset_detail_payload(store: &Store, id: &str) -> Result<Value, ApiError> 
         .into_iter()
         .filter(|candidate| candidate.backup_for == id)
         .collect::<Vec<_>>();
+    let orders = orders
+        .iter()
+        .map(|order| {
+            let mut view = order_view(order);
+            view["asset_status"] = json!(asset.status);
+            view["cancel_allowed"] = json!(order.status == "open" && asset.status != "maintenance");
+            view
+        })
+        .collect::<Vec<_>>();
     Ok(json!({
         "asset": asset_view(store, &asset),
-        "orders": orders.iter().map(order_view).collect::<Vec<_>>(),
+        "orders": orders,
         "events": events.iter().map(event_view).collect::<Vec<_>>(),
         "backup_assets": backup_assets.iter().map(|item| asset_view(store, item)).collect::<Vec<_>>(),
     }))
@@ -1022,6 +1230,22 @@ pub fn register_asset(
             "maintenance_due_hours must be finite and within 1..=100000",
         ));
     }
+    let design_life_hours = request.design_life_hours.unwrap_or(40_000.0);
+    if !design_life_hours.is_finite() || !(100.0..=1_000_000.0).contains(&design_life_hours) {
+        return Err(invalid(
+            "design_life_hours",
+            "OUT_OF_RANGE",
+            "design_life_hours must be finite and within 100..=1000000",
+        ));
+    }
+    let calendar_due_days = request.calendar_due_days.unwrap_or(90.0);
+    if !calendar_due_days.is_finite() || !(0.0..=3650.0).contains(&calendar_due_days) {
+        return Err(invalid(
+            "calendar_due_days",
+            "OUT_OF_RANGE",
+            "calendar_due_days must be finite and within 0..=3650 (0 disables the calendar trigger)",
+        ));
+    }
     let id = match request
         .id
         .as_deref()
@@ -1062,6 +1286,11 @@ pub fn register_asset(
         critical: request.critical.unwrap_or(true),
         backup_for: backup_for.clone().unwrap_or_default(),
         failover_active: false,
+        design_life_hours,
+        calendar_due_days,
+        last_service_at: now,
+        pre_esd_status: String::new(),
+        pre_esd_failover_active: false,
         created_at: now,
         updated_at: now,
     };
@@ -1158,6 +1387,35 @@ fn create_order_record(
     actor: &str,
     now: i64,
 ) -> Result<MaintenanceOrderRecord, ApiError> {
+    create_order_record_full(
+        store,
+        asset,
+        title,
+        notes,
+        trigger_kind,
+        due_runtime_hours,
+        "normal",
+        "",
+        24.0,
+        actor,
+        now,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_order_record_full(
+    store: &Store,
+    asset: &AssetRecord,
+    title: &str,
+    notes: &str,
+    trigger_kind: &str,
+    due_runtime_hours: Option<f64>,
+    priority: &str,
+    assignee: &str,
+    planned_hours: f64,
+    actor: &str,
+    now: i64,
+) -> Result<MaintenanceOrderRecord, ApiError> {
     let order = MaintenanceOrderRecord {
         id: format!("mo-{}", uuid::Uuid::new_v4().simple()),
         asset_id: asset.id.clone(),
@@ -1168,6 +1426,13 @@ fn create_order_record(
         notes: notes.to_owned(),
         created_by: actor.to_owned(),
         completed_by: None,
+        priority: priority.to_owned(),
+        assignee: assignee.to_owned(),
+        planned_hours,
+        started_at: None,
+        completed_at: None,
+        cancelled_at: None,
+        cancel_reason: String::new(),
         created_at: now,
         updated_at: now,
     };
@@ -1182,8 +1447,8 @@ fn create_order_record(
             Some(&asset.status),
             Some(&asset.status),
             &format!(
-                "order_id={} trigger={} title={}",
-                order.id, trigger_kind, title
+                "order_id={} trigger={} priority={} planned_hours={:.1} title={}",
+                order.id, trigger_kind, priority, planned_hours, title
             ),
             actor,
         )
@@ -1197,30 +1462,41 @@ fn maybe_create_due_order(
     actor: &str,
     now: i64,
 ) -> Result<Option<MaintenanceOrderRecord>, ApiError> {
-    if asset.maintenance_due_hours <= 0.0 {
-        return Ok(None);
-    }
-    let hours_since_service = (asset.runtime_hours - asset.last_service_runtime_hours).max(0.0);
-    if hours_since_service < asset.maintenance_due_hours {
+    let (runtime_due, calendar_due, due_reason, calendar_due_at_value) =
+        maintenance_due_flags(asset, now);
+    if !runtime_due && !calendar_due {
         return Ok(None);
     }
     let open = store.open_asset_orders(&asset.id).map_err(to_api_error)?;
     if !open.is_empty() {
         return Ok(None);
     }
+    let hours_since_service = (asset.runtime_hours - asset.last_service_runtime_hours).max(0.0);
     let due_at = asset.last_service_runtime_hours + asset.maintenance_due_hours;
-    let title = "运行小时到期预防性维护";
+    let title = match due_reason {
+        "both" => "运行小时与日历到期预防性维护",
+        "calendar" => "日历到期预防性维护",
+        _ => "运行小时到期预防性维护",
+    };
+    let days_since_service = ((now - asset.last_service_at).max(0)) as f64 / 86_400.0;
     let notes = format!(
-        "runtime={:.1}h since_service={:.1}h due={:.1}h",
-        asset.runtime_hours, hours_since_service, due_at
+        "trigger={due_reason}; runtime={:.1}h since_service={:.1}h due={:.1}h; calendar_since_service={:.1}d due_days={:.1}; next_service_due_at={}",
+        asset.runtime_hours,
+        hours_since_service,
+        due_at,
+        days_since_service,
+        asset.calendar_due_days,
+        calendar_due_at_value
+            .map(|value| value.to_string())
+            .unwrap_or_else(|| "-".to_owned())
     );
     let order = create_order_record(
         store,
         asset,
         title,
         &notes,
-        "runtime",
-        Some(round3(due_at)),
+        due_reason,
+        runtime_due.then_some(round3(due_at)),
         actor,
         now,
     )?;
@@ -1230,7 +1506,7 @@ fn maybe_create_due_order(
             actor,
             &format!("asset:{}", asset.id),
             Some(asset.runtime_hours),
-            Some(due_at),
+            Some(round3(due_at)),
             &format!("order_id={} {notes}", order.id),
         )
         .map_err(to_api_error)?;
@@ -1532,11 +1808,12 @@ pub fn transition_asset(
             next.status = "running".to_owned();
             next.health_pct = 100.0;
             next.last_service_runtime_hours = next.runtime_hours;
+            next.last_service_at = now;
             next.fault_latched = false;
             next.fault_code = None;
             event_kind = "maintenance_completed";
             event_detail = format!(
-                "orders_completed={completed}; health=100%; last_service_runtime_hours={:.1}",
+                "orders_completed={completed}; health=100%; last_service_runtime_hours={:.1}; last_service_at={now}",
                 next.runtime_hours
             );
             audit_action = "asset.maintenance_completed";
@@ -1548,6 +1825,8 @@ pub fn transition_asset(
                     "asset is already esd_tripped",
                 ));
             }
+            next.pre_esd_status = from_status.clone();
+            next.pre_esd_failover_active = next.failover_active;
             next.status = "esd_tripped".to_owned();
             event_kind = "esd_tripped";
             event_detail = if reason.is_empty() {
@@ -1564,13 +1843,13 @@ pub fn transition_asset(
                     format!("reset_esd is only allowed from esd_tripped, current status is {from_status}"),
                 ));
             }
-            next.status = if next.fault_latched {
-                "fault".to_owned()
-            } else {
-                "running".to_owned()
-            };
+            let restored = restore_pre_esd_status(&mut next);
             event_kind = "esd_reset";
-            event_detail = reason.clone();
+            event_detail = if reason.is_empty() {
+                format!("restored_status={restored}")
+            } else {
+                format!("restored_status={restored}; reason={reason}")
+            };
             audit_action = "asset.esd_reset";
         }
         "set_standby" => {
@@ -1677,6 +1956,7 @@ pub fn add_runtime(
     let now = now_unix();
     let mut next = asset.clone();
     next.runtime_hours = round3(next.runtime_hours + request.hours);
+    apply_runtime_wear(&mut next, request.hours);
     next.updated_at = now;
     store.update_asset(&next).map_err(to_api_error)?;
     let event = store
@@ -1687,9 +1967,10 @@ pub fn add_runtime(
             Some(&asset.status),
             Some(&asset.status),
             &format!(
-                "+{:.3}h; total={:.3}h{}",
+                "+{:.3}h; total={:.3}h; health={:.2}%{}",
                 request.hours,
                 next.runtime_hours,
+                next.health_pct,
                 if reason.is_empty() {
                     String::new()
                 } else {
@@ -1752,6 +2033,7 @@ pub fn record_runtime_for_points(store: &Store, points: &[String], hours: f64, a
         }
         let mut next = asset.clone();
         next.runtime_hours = round3(next.runtime_hours + hours);
+        apply_runtime_wear(&mut next, hours);
         next.updated_at = now;
         if let Err(error) = store.update_asset(&next) {
             tracing::warn!(asset = %asset.id, %error, "asset runtime update failed");
@@ -1784,15 +2066,23 @@ pub fn list_orders_payload(
         .list_asset_orders(asset_id, status, limit)
         .map_err(to_api_error)?;
     let assets = store.list_assets().map_err(to_api_error)?;
-    let names: std::collections::HashMap<&str, &str> = assets
+    let by_id: std::collections::HashMap<&str, &AssetRecord> = assets
         .iter()
-        .map(|asset| (asset.id.as_str(), asset.name.as_str()))
+        .map(|asset| (asset.id.as_str(), asset))
         .collect();
     let items = orders
         .iter()
         .map(|order| {
             let mut view = order_view(order);
-            view["asset_name"] = json!(names.get(order.asset_id.as_str()).copied().unwrap_or(""));
+            let asset = by_id.get(order.asset_id.as_str()).copied();
+            view["asset_name"] = json!(asset.map(|item| item.name.as_str()).unwrap_or(""));
+            view["asset_status"] = json!(asset.map(|item| item.status.as_str()).unwrap_or(""));
+            view["cancel_allowed"] = json!(
+                order.status == "open"
+                    && asset
+                        .map(|item| item.status != "maintenance")
+                        .unwrap_or(true)
+            );
             view
         })
         .collect::<Vec<_>>();
@@ -1815,8 +2105,23 @@ pub fn create_order(
         ));
     }
     let notes = validate_notes(&request.notes)?;
+    let priority = validate_priority(request.priority.as_deref())?;
+    let assignee = validate_assignee(request.assignee.as_deref())?;
+    let planned_hours = validate_planned_hours(request.planned_hours)?;
     let now = now_unix();
-    let order = create_order_record(store, &asset, title, &notes, "manual", None, actor, now)?;
+    let order = create_order_record_full(
+        store,
+        &asset,
+        title,
+        &notes,
+        "manual",
+        None,
+        &priority,
+        &assignee,
+        planned_hours,
+        actor,
+        now,
+    )?;
     let audit = store
         .append_audit(
             "asset.order_created",
@@ -1824,7 +2129,11 @@ pub fn create_order(
             &format!("asset:{asset_id}"),
             None,
             None,
-            &format!("order_id={} title={title}", order.id),
+            &format!(
+                "order_id={} title={title} priority={priority} assigned_to={} planned_hours={planned_hours:.1}",
+                order.id,
+                if assignee.is_empty() { "-" } else { &assignee }
+            ),
         )
         .map_err(to_api_error)?;
     Ok(json!({
@@ -1975,13 +2284,14 @@ pub fn complete_order(
         asset.status = "running".to_owned();
         asset.health_pct = 100.0;
         asset.last_service_runtime_hours = asset.runtime_hours;
+        asset.last_service_at = now;
         asset.fault_latched = false;
         asset.fault_code = None;
         asset.updated_at = now;
         store.update_asset(&asset).map_err(to_api_error)?;
         event_kind = "maintenance_completed";
         event_detail = format!(
-            "{event_detail}; asset released running; health=100%; last_service_runtime_hours={:.1}",
+            "{event_detail}; asset released running; health=100%; last_service_runtime_hours={:.1}; last_service_at={now}",
             asset.runtime_hours
         );
         audit_action = "asset.maintenance_completed";
@@ -2039,6 +2349,341 @@ pub fn complete_order(
         "failover_released": failover_released,
         "audit_seq": audit.seq,
         "audit_action": audit.action,
+    }))
+}
+
+pub fn start_order(
+    store: &Store,
+    order_id: &str,
+    request: StartOrderRequest,
+    actor: &str,
+) -> Result<Value, ApiError> {
+    let order = store
+        .get_maintenance_order(order_id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            not_found(
+                "MAINTENANCE_ORDER_NOT_FOUND",
+                format!("maintenance order {order_id} does not exist"),
+            )
+        })?;
+    if order.status != "open" {
+        return Err(conflict(
+            "MAINTENANCE_ORDER_NOT_OPEN",
+            format!(
+                "maintenance order {order_id} is {} and cannot be started",
+                order.status
+            ),
+        ));
+    }
+    let assignee = validate_assignee(request.assignee.as_deref())?;
+    let asset = asset_or_404(store, &order.asset_id)?;
+    if asset.status == "esd_tripped" {
+        return Err(conflict(
+            "ASSET_INVALID_TRANSITION",
+            format!(
+                "asset {} is esd_tripped; reset ESD before starting maintenance",
+                asset.id
+            ),
+        ));
+    }
+    let now = now_unix();
+    let updated = store
+        .start_maintenance_order(
+            order_id,
+            if assignee.is_empty() {
+                None
+            } else {
+                Some(assignee.as_str())
+            },
+            now,
+        )
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            conflict(
+                "MAINTENANCE_ORDER_NOT_OPEN",
+                format!("maintenance order {order_id} is no longer open"),
+            )
+        })?;
+    let mut next = asset.clone();
+    let from_status = asset.status.clone();
+    let transitioned = next.status != "maintenance";
+    if transitioned {
+        next.status = "maintenance".to_owned();
+        if !next.backup_for.is_empty() {
+            next.failover_active = false;
+        }
+        next.updated_at = now;
+        store.update_asset(&next).map_err(to_api_error)?;
+    }
+    let detail =
+        format!(
+        "order_id={order_id} title={}; priority={}; assignee={}; planned_hours={:.1}; due_at={}",
+        updated.title,
+        updated.priority,
+        if updated.assignee.is_empty() { "-" } else { &updated.assignee },
+        updated.planned_hours,
+        order_view(&updated)["due_at"]
+    );
+    let event = store
+        .append_asset_event(
+            &asset.id,
+            now,
+            "order_started",
+            Some(&from_status),
+            Some(&next.status),
+            &detail,
+            actor,
+        )
+        .map_err(to_api_error)?;
+    let audit = store
+        .append_audit(
+            "asset.order_started",
+            actor,
+            &format!("asset:{}", asset.id),
+            Some(asset.health_pct),
+            Some(next.health_pct),
+            &if transitioned {
+                format!("status {from_status} -> maintenance; {detail}")
+            } else {
+                detail.clone()
+            },
+        )
+        .map_err(to_api_error)?;
+    let activated = if transitioned {
+        activate_standby_backup(store, &next, actor, now)?
+    } else {
+        Vec::new()
+    };
+    Ok(json!({
+        "order": order_view(&updated),
+        "asset": asset_view(store, &next),
+        "event": event_view(&event),
+        "failover": {"activated": activated, "released": []},
+        "audit_seq": audit.seq,
+        "audit_action": audit.action,
+    }))
+}
+
+pub fn cancel_order(
+    store: &Store,
+    order_id: &str,
+    request: CancelOrderRequest,
+    actor: &str,
+) -> Result<Value, ApiError> {
+    let order = store
+        .get_maintenance_order(order_id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            not_found(
+                "MAINTENANCE_ORDER_NOT_FOUND",
+                format!("maintenance order {order_id} does not exist"),
+            )
+        })?;
+    if order.status != "open" {
+        return Err(conflict(
+            "MAINTENANCE_ORDER_NOT_OPEN",
+            format!(
+                "maintenance order {order_id} is {} and cannot be cancelled",
+                order.status
+            ),
+        ));
+    }
+    let asset = asset_or_404(store, &order.asset_id)?;
+    if asset.status == "maintenance" {
+        return Err(conflict(
+            "ORDER_KEEPING_ASSET_IN_MAINTENANCE",
+            "asset is in maintenance; complete the work order instead of cancelling it",
+        ));
+    }
+    let reason = validate_reason(&request.reason)?;
+    let reason = if reason.is_empty() {
+        "人工取消".to_owned()
+    } else {
+        reason
+    };
+    let now = now_unix();
+    let updated = store
+        .cancel_maintenance_order(order_id, now, &reason)
+        .map_err(to_api_error)?
+        .ok_or_else(|| {
+            conflict(
+                "MAINTENANCE_ORDER_NOT_OPEN",
+                format!("maintenance order {order_id} is no longer open"),
+            )
+        })?;
+    let detail = format!(
+        "order_id={order_id} title={}; reason={reason}",
+        updated.title
+    );
+    let event = store
+        .append_asset_event(
+            &asset.id,
+            now,
+            "order_cancelled",
+            Some(&asset.status),
+            Some(&asset.status),
+            &detail,
+            actor,
+        )
+        .map_err(to_api_error)?;
+    let audit = store
+        .append_audit(
+            "asset.order_cancelled",
+            actor,
+            &format!("asset:{}", asset.id),
+            None,
+            None,
+            &detail,
+        )
+        .map_err(to_api_error)?;
+    Ok(json!({
+        "order": order_view(&updated),
+        "asset": asset_view(store, &asset),
+        "event": event_view(&event),
+        "audit_seq": audit.seq,
+        "audit_action": audit.action,
+    }))
+}
+
+/// Plant-wide ESD: `trip` puts every non-ESD asset into `esd_tripped` while
+/// remembering its prior status/failover state; `reset` restores each asset to
+/// that prior state (running/standby/maintenance/fault) rather than blindly
+/// forcing everything to running. Every asset transition writes an event and an
+/// audit row; a summary audit row records the plant action as a whole.
+pub fn plant_esd(store: &Store, request: PlantEsdRequest, actor: &str) -> Result<Value, ApiError> {
+    let action = request.action.trim().to_ascii_lowercase();
+    if action != "trip" && action != "reset" {
+        return Err(invalid(
+            "action",
+            "UNSUPPORTED",
+            "action must be trip or reset",
+        ));
+    }
+    let reason = validate_reason(&request.reason)?;
+    let now = now_unix();
+    let assets = store.list_assets().map_err(to_api_error)?;
+    let mut affected = 0_usize;
+    let mut asset_audit_seqs = Vec::new();
+    if action == "trip" {
+        for asset in &assets {
+            if asset.status == "esd_tripped" {
+                continue;
+            }
+            let from_status = asset.status.clone();
+            let mut next = asset.clone();
+            next.pre_esd_status = from_status.clone();
+            next.pre_esd_failover_active = next.failover_active;
+            next.failover_active = false;
+            next.status = "esd_tripped".to_owned();
+            next.updated_at = now;
+            store.update_asset(&next).map_err(to_api_error)?;
+            let detail = if reason.is_empty() {
+                format!("plant ESD trip; previous_status={from_status}")
+            } else {
+                format!("plant ESD trip; previous_status={from_status}; reason={reason}")
+            };
+            store
+                .append_asset_event(
+                    &asset.id,
+                    now,
+                    "plant_esd_tripped",
+                    Some(&from_status),
+                    Some("esd_tripped"),
+                    &detail,
+                    actor,
+                )
+                .map_err(to_api_error)?;
+            let audit = store
+                .append_audit(
+                    "asset.plant_esd_tripped",
+                    actor,
+                    &format!("asset:{}", asset.id),
+                    None,
+                    None,
+                    &detail,
+                )
+                .map_err(to_api_error)?;
+            asset_audit_seqs.push(audit.seq);
+            affected += 1;
+        }
+    } else {
+        // First restore every ESD-latched asset, then release failover backups
+        // whose primary ended up running again so ordering does not matter.
+        for asset in &assets {
+            if asset.status != "esd_tripped" {
+                continue;
+            }
+            let mut next = asset.clone();
+            let restored = restore_pre_esd_status(&mut next);
+            next.updated_at = now;
+            store.update_asset(&next).map_err(to_api_error)?;
+            let detail = if reason.is_empty() {
+                format!("plant ESD reset; restored_status={restored}")
+            } else {
+                format!("plant ESD reset; restored_status={restored}; reason={reason}")
+            };
+            store
+                .append_asset_event(
+                    &asset.id,
+                    now,
+                    "plant_esd_reset",
+                    Some("esd_tripped"),
+                    Some(&restored),
+                    &detail,
+                    actor,
+                )
+                .map_err(to_api_error)?;
+            let audit = store
+                .append_audit(
+                    "asset.plant_esd_reset",
+                    actor,
+                    &format!("asset:{}", asset.id),
+                    None,
+                    None,
+                    &detail,
+                )
+                .map_err(to_api_error)?;
+            asset_audit_seqs.push(audit.seq);
+            affected += 1;
+        }
+        let restored_assets = store.list_assets().map_err(to_api_error)?;
+        for asset in &restored_assets {
+            if asset.status == "running" && asset.backup_for.is_empty() {
+                let _ = release_failover_backups(store, &asset.id, actor, now)?;
+            }
+        }
+    }
+    let summary_detail = format!(
+        "action={action}; affected={affected}{}",
+        if reason.is_empty() {
+            String::new()
+        } else {
+            format!("; reason={reason}")
+        }
+    );
+    let summary_audit = store
+        .append_audit(
+            if action == "trip" {
+                "asset.plant_esd_tripped"
+            } else {
+                "asset.plant_esd_reset"
+            },
+            actor,
+            "plant:assets",
+            None,
+            None,
+            &summary_detail,
+        )
+        .map_err(to_api_error)?;
+    let refreshed = store.list_assets().map_err(to_api_error)?;
+    Ok(json!({
+        "action": action,
+        "affected": affected,
+        "assets": refreshed.iter().map(|asset| asset_view(store, asset)).collect::<Vec<_>>(),
+        "asset_audit_seqs": asset_audit_seqs,
+        "audit_seq": summary_audit.seq,
+        "audit_action": summary_audit.action,
     }))
 }
 
@@ -2339,6 +2984,8 @@ mod tests {
                 control: Some("do_setpoint".to_owned()),
                 maintenance_due_hours: Some(1000.0),
                 critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: None,
             },
             "ops",
@@ -2357,6 +3004,8 @@ mod tests {
                 control: None,
                 maintenance_due_hours: None,
                 critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: None,
             },
             "ops",
@@ -2374,6 +3023,8 @@ mod tests {
                 control: None,
                 maintenance_due_hours: None,
                 critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: None,
             },
             "ops",
@@ -2403,6 +3054,8 @@ mod tests {
                 control: None,
                 maintenance_due_hours: Some(800.0),
                 critical: Some(true),
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: Some("blower-aerobic".to_owned()),
             },
             "ops",
@@ -2425,6 +3078,8 @@ mod tests {
                 control: None,
                 maintenance_due_hours: None,
                 critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
                 backup_for: Some("blower-aerobic".to_owned()),
             },
             "ops",
@@ -2636,6 +3291,9 @@ mod tests {
             MaintenanceOrderRequest {
                 title: "更换密封".to_owned(),
                 notes: String::new(),
+                priority: None,
+                assignee: None,
+                planned_hours: None,
             },
             "ops",
         )
@@ -2699,6 +3357,9 @@ mod tests {
             MaintenanceOrderRequest {
                 title: "原子回滚测试".to_owned(),
                 notes: String::new(),
+                priority: None,
+                assignee: None,
+                planned_hours: None,
             },
             "ops",
         )
@@ -2796,6 +3457,11 @@ mod tests {
             critical: true,
             backup_for: String::new(),
             failover_active: false,
+            design_life_hours: 40000.0,
+            calendar_due_days: 90.0,
+            last_service_at: start,
+            pre_esd_status: String::new(),
+            pre_esd_failover_active: false,
             created_at: start,
             updated_at: start,
         };
@@ -2840,5 +3506,456 @@ mod tests {
         assert_eq!(metrics["mttr_hours"], 1.0);
         assert_eq!(metrics["mtbf_hours"], 1.778);
         assert_eq!(metrics["current_downtime_seconds"], 0.0);
+    }
+
+    #[test]
+    fn esd_reset_restores_prior_status_and_plant_esd_roundtrip() {
+        let store = store();
+        // standby -> esd -> standby (not forced to running)
+        let standby = transition_asset(
+            &store,
+            "pump-ras",
+            AssetTransitionRequest {
+                action: "set_standby".to_owned(),
+                reason: "redundant pump".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("set standby");
+        assert_eq!(standby["asset"]["status"], "standby");
+        let tripped = transition_asset(
+            &store,
+            "pump-ras",
+            AssetTransitionRequest {
+                action: "trip_esd".to_owned(),
+                reason: "test esd".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("trip esd");
+        assert_eq!(tripped["asset"]["status"], "esd_tripped");
+        assert_eq!(tripped["asset"]["pre_esd_status"], "standby");
+        let reset = transition_asset(
+            &store,
+            "pump-ras",
+            AssetTransitionRequest {
+                action: "reset_esd".to_owned(),
+                reason: "clear esd".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("reset esd");
+        assert_eq!(reset["asset"]["status"], "standby");
+        assert_eq!(reset["asset"]["pre_esd_status"], "");
+
+        // maintenance -> esd -> maintenance (order and state preserved)
+        let started = transition_asset(
+            &store,
+            "pump-was",
+            AssetTransitionRequest {
+                action: "start_maintenance".to_owned(),
+                reason: "service".to_owned(),
+                fault_code: None,
+                title: Some("WAS 检修".to_owned()),
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("start maintenance");
+        assert_eq!(started["asset"]["status"], "maintenance");
+        let _ = transition_asset(
+            &store,
+            "pump-was",
+            AssetTransitionRequest {
+                action: "trip_esd".to_owned(),
+                reason: "test".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("trip maintenance esd");
+        let reset = transition_asset(
+            &store,
+            "pump-was",
+            AssetTransitionRequest {
+                action: "reset_esd".to_owned(),
+                reason: "reset".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("reset maintenance esd");
+        assert_eq!(reset["asset"]["status"], "maintenance");
+        assert_eq!(reset["asset"]["open_order_count"], 1);
+
+        // Plant ESD with a faulted primary covered by an active standby backup.
+        let points = vec![
+            "aerobic.do".to_owned(),
+            "anoxic.recirc".to_owned(),
+            "clarifier.ras".to_owned(),
+            "clarifier.was".to_owned(),
+            "pac.dose".to_owned(),
+        ];
+        register_asset(
+            &store,
+            RegisterAssetRequest {
+                id: Some("blower-aerobic-backup".to_owned()),
+                name: "备用好氧曝气风机".to_owned(),
+                kind: "blower".to_owned(),
+                point_id: None,
+                control: None,
+                maintenance_due_hours: Some(800.0),
+                critical: None,
+                design_life_hours: None,
+                calendar_due_days: None,
+                backup_for: Some("blower-aerobic".to_owned()),
+            },
+            "ops",
+            &points,
+        )
+        .expect("register backup");
+        let fault = transition_asset(
+            &store,
+            "blower-aerobic",
+            AssetTransitionRequest {
+                action: "report_fault".to_owned(),
+                reason: "bearing".to_owned(),
+                fault_code: Some("BEARING_OVERHEAT".to_owned()),
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("fault primary");
+        assert_eq!(
+            fault["failover"]["activated"]
+                .as_array()
+                .expect("activated")
+                .len(),
+            1
+        );
+        let trip = plant_esd(
+            &store,
+            PlantEsdRequest {
+                action: "trip".to_owned(),
+                reason: "drill".to_owned(),
+            },
+            "ops",
+        )
+        .expect("plant esd trip");
+        assert_eq!(trip["affected"], 6);
+        let all = store.list_assets().expect("assets");
+        assert!(all.iter().all(|asset| asset.status == "esd_tripped"));
+        assert!(all.iter().all(|asset| !asset.failover_active));
+        let blocks = store
+            .blocking_assets_for_points(&["aerobic.do".to_owned()])
+            .expect("blocks");
+        assert!(!blocks.is_empty());
+        let reset = plant_esd(
+            &store,
+            PlantEsdRequest {
+                action: "reset".to_owned(),
+                reason: "drill done".to_owned(),
+            },
+            "ops",
+        )
+        .expect("plant esd reset");
+        assert_eq!(reset["affected"], 6);
+        let blower = store
+            .get_asset("blower-aerobic")
+            .expect("get")
+            .expect("row");
+        assert_eq!(blower.status, "fault");
+        assert!(blower.pre_esd_status.is_empty());
+        let backup = store
+            .get_asset("blower-aerobic-backup")
+            .expect("get")
+            .expect("row");
+        assert_eq!(backup.status, "running");
+        assert!(backup.failover_active);
+        assert!(backup.pre_esd_status.is_empty());
+        let was = store.get_asset("pump-was").expect("get").expect("row");
+        assert_eq!(was.status, "maintenance");
+        let ras = store.get_asset("pump-ras").expect("get").expect("row");
+        assert_eq!(ras.status, "standby");
+    }
+
+    #[test]
+    fn runtime_wear_and_dual_preventive_maintenance_triggers() {
+        let store = store();
+        let points = vec!["aerobic.do".to_owned()];
+        register_asset(
+            &store,
+            RegisterAssetRequest {
+                id: Some("wear-blower".to_owned()),
+                name: "磨损测试风机".to_owned(),
+                kind: "blower".to_owned(),
+                point_id: Some("aerobic.do".to_owned()),
+                control: None,
+                maintenance_due_hours: Some(500.0),
+                critical: None,
+                design_life_hours: Some(1000.0),
+                calendar_due_days: Some(30.0),
+                backup_for: None,
+            },
+            "ops",
+            &points,
+        )
+        .expect("register wear asset");
+        let first = add_runtime(
+            &store,
+            "wear-blower",
+            AssetRuntimeRequest {
+                hours: 100.0,
+                reason: "run".to_owned(),
+            },
+            "ops",
+        )
+        .expect("runtime 100h");
+        assert_eq!(first["asset"]["health_pct"], 90.0);
+        assert_eq!(first["asset"]["runtime_remaining_hours"], 400.0);
+        assert_eq!(first["asset"]["maintenance_due"], false);
+        assert_eq!(first["created_order"], Value::Null);
+
+        let mut stored = store.get_asset("wear-blower").expect("get").expect("row");
+        stored.last_service_at = now_unix() - 31 * 86_400;
+        store.update_asset(&stored).expect("backdate service date");
+        let calendar_due = add_runtime(
+            &store,
+            "wear-blower",
+            AssetRuntimeRequest {
+                hours: 1.0,
+                reason: "run".to_owned(),
+            },
+            "ops",
+        )
+        .expect("calendar due runtime");
+        assert_eq!(calendar_due["asset"]["health_pct"], 89.9);
+        assert_eq!(calendar_due["asset"]["maintenance_due"], true);
+        assert_eq!(calendar_due["asset"]["maintenance_due_reason"], "calendar");
+        assert_eq!(calendar_due["asset"]["calendar_due"], true);
+        assert_eq!(calendar_due["created_order"]["trigger"], "calendar");
+        assert_eq!(calendar_due["created_order"]["priority"], "normal");
+
+        register_asset(
+            &store,
+            RegisterAssetRequest {
+                id: Some("runtime-blower".to_owned()),
+                name: "运行小时测试风机".to_owned(),
+                kind: "blower".to_owned(),
+                point_id: Some("aerobic.do".to_owned()),
+                control: None,
+                maintenance_due_hours: Some(5.0),
+                critical: None,
+                design_life_hours: Some(100.0),
+                calendar_due_days: Some(0.0),
+                backup_for: None,
+            },
+            "ops",
+            &points,
+        )
+        .expect("register runtime asset");
+        let runtime_due = add_runtime(
+            &store,
+            "runtime-blower",
+            AssetRuntimeRequest {
+                hours: 5.0,
+                reason: "run".to_owned(),
+            },
+            "ops",
+        )
+        .expect("runtime due");
+        assert_eq!(runtime_due["asset"]["health_pct"], 95.0);
+        assert_eq!(runtime_due["asset"]["maintenance_due_reason"], "runtime");
+        assert_eq!(runtime_due["created_order"]["trigger"], "runtime");
+        assert_eq!(runtime_due["asset"]["calendar_due_at"], Value::Null);
+
+        let started = transition_asset(
+            &store,
+            "runtime-blower",
+            AssetTransitionRequest {
+                action: "start_maintenance".to_owned(),
+                reason: "service due".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("start maintenance for due order");
+        assert_eq!(started["asset"]["status"], "maintenance");
+        assert_eq!(started["asset"]["open_order_count"], 1);
+        let completed = transition_asset(
+            &store,
+            "runtime-blower",
+            AssetTransitionRequest {
+                action: "complete_maintenance".to_owned(),
+                reason: "service done".to_owned(),
+                fault_code: None,
+                title: None,
+                notes: None,
+            },
+            "ops",
+        )
+        .expect("complete maintenance");
+        assert_eq!(completed["asset"]["status"], "running");
+        assert_eq!(completed["asset"]["health_pct"], 100.0);
+        assert_eq!(completed["asset"]["maintenance_due"], false);
+        assert_eq!(completed["asset"]["last_service_runtime_hours"], 5.0);
+    }
+
+    #[test]
+    fn order_lifecycle_priority_assignee_start_cancel_and_release() {
+        let store = store();
+        let created = create_order(
+            &store,
+            "pump-ras",
+            MaintenanceOrderRequest {
+                title: "更换机械密封".to_owned(),
+                notes: "发现渗漏".to_owned(),
+                priority: Some("urgent".to_owned()),
+                assignee: Some("张工".to_owned()),
+                planned_hours: Some(2.0),
+            },
+            "ops",
+        )
+        .expect("create order");
+        let order_id = created["order"]["id"].as_str().expect("id").to_owned();
+        assert_eq!(created["order"]["priority"], "urgent");
+        assert_eq!(created["order"]["priority_label"], "紧急");
+        assert_eq!(created["order"]["assignee"], "张工");
+        assert_eq!(created["order"]["planned_hours"], 2.0);
+        assert_eq!(created["order"]["overdue"], false);
+        assert!(created["order"]["due_at"].as_i64().is_some());
+        let listed = list_orders_payload(&store, Some("pump-ras"), None, 10).expect("list");
+        assert_eq!(listed["items"][0]["asset_status"], "running");
+        assert_eq!(listed["items"][0]["cancel_allowed"], true);
+
+        let cancelled = cancel_order(
+            &store,
+            &order_id,
+            CancelOrderRequest {
+                reason: "计划调整".to_owned(),
+            },
+            "ops",
+        )
+        .expect("cancel");
+        assert_eq!(cancelled["order"]["status"], "cancelled");
+        assert_eq!(cancelled["order"]["cancel_reason"], "计划调整");
+        assert!(cancelled["order"]["cancelled_at"].as_i64().is_some());
+        assert_eq!(cancelled["audit_action"], "asset.order_cancelled");
+        let again = cancel_order(
+            &store,
+            &order_id,
+            CancelOrderRequest {
+                reason: "again".to_owned(),
+            },
+            "ops",
+        )
+        .expect_err("cancel terminal");
+        assert_eq!(again.code, "MAINTENANCE_ORDER_NOT_OPEN");
+
+        let created2 = create_order(
+            &store,
+            "pump-ras",
+            MaintenanceOrderRequest {
+                title: "更换轴承".to_owned(),
+                notes: String::new(),
+                priority: Some("high".to_owned()),
+                assignee: None,
+                planned_hours: Some(4.0),
+            },
+            "ops",
+        )
+        .expect("create order 2");
+        let order2 = created2["order"]["id"].as_str().expect("id").to_owned();
+        let started = start_order(
+            &store,
+            &order2,
+            StartOrderRequest {
+                assignee: Some("李工".to_owned()),
+            },
+            "ops",
+        )
+        .expect("start order");
+        assert_eq!(started["order"]["status"], "in_progress");
+        assert_eq!(started["order"]["assignee"], "李工");
+        assert!(started["order"]["started_at"].as_i64().is_some());
+        assert_eq!(started["asset"]["status"], "maintenance");
+        assert_eq!(started["audit_action"], "asset.order_started");
+        let open_order = create_order(
+            &store,
+            "pump-ras",
+            MaintenanceOrderRequest {
+                title: "备件核对".to_owned(),
+                notes: String::new(),
+                priority: None,
+                assignee: None,
+                planned_hours: None,
+            },
+            "ops",
+        )
+        .expect("create open order while maintenance");
+        let open_order_id = open_order["order"]["id"].as_str().expect("id").to_owned();
+        let blocked = cancel_order(
+            &store,
+            &open_order_id,
+            CancelOrderRequest {
+                reason: "cancel".to_owned(),
+            },
+            "ops",
+        )
+        .expect_err("maintenance blocks cancel");
+        assert_eq!(blocked.code, "ORDER_KEEPING_ASSET_IN_MAINTENANCE");
+        let detail = asset_detail_payload(&store, "pump-ras").expect("detail");
+        let in_progress_item = detail["orders"]
+            .as_array()
+            .expect("orders")
+            .iter()
+            .find(|item| item["id"] == order2.as_str())
+            .expect("order 2 view");
+        assert_eq!(in_progress_item["cancel_allowed"], false);
+
+        let completed = complete_order(
+            &store,
+            &order2,
+            CompleteOrderRequest {
+                note: "换好".to_owned(),
+                parts: Vec::new(),
+            },
+            "ops",
+        )
+        .expect("complete order 2");
+        assert_eq!(completed["order"]["status"], "completed");
+        assert!(completed["order"]["completed_at"].as_i64().is_some());
+        assert_eq!(completed["released_asset"], false);
+        let summary = list_assets_payload(&store).expect("summary");
+        assert_eq!(summary["summary"]["in_progress_orders"], 0);
+        assert_eq!(summary["summary"]["overdue_orders"], 0);
+        let _ = complete_order(
+            &store,
+            &open_order_id,
+            CompleteOrderRequest {
+                note: "done".to_owned(),
+                parts: Vec::new(),
+            },
+            "ops",
+        )
+        .expect("complete remaining order");
+        let asset = store.get_asset("pump-ras").expect("get").expect("row");
+        assert_eq!(asset.status, "running");
     }
 }
