@@ -50,6 +50,16 @@ them green before opening a PR. Accepted dependency-audit exceptions live in
 - **Document limits.** State known gaps explicitly in the relevant V2 doc and
   `docs/INDUSTRIAL-STANDARDS.md`; do not call a self-assessment a certification.
 
+## Embedded console
+
+The browser console is shipped as one offline file
+`rust-v2/crates/aquapilot-service/web/index.html` embedded in the binary. Edit
+the sources under `rust-v2/crates/aquapilot-service/web/src/` (`index.template.html`,
+`app.css`, `app.js`, `vendor-three.js`, `scene3d.js`) and run
+`python3 rust-v2/crates/aquapilot-service/web/build.py` to regenerate
+`index.html`. CI runs `build.py --check` and `node --check` on the sources and
+the three inline script blocks.
+
 ## Environment
 
 Copy `.env.example` for optional overrides. Never commit a real `.env`, API key,

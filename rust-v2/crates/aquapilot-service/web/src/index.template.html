@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaPilot · 污水处理 AI 数字孪生</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f766e'/%3E%3Cpath d='M4 14.5c2.4 0 2.4 1.5 4.8 1.5s2.4-1.5 4.8-1.5 2.4 1.5 4.8 1.5 1.2-.6 1.6-1.1V18c-1 .4-2.2.5-3.2.1-2.4-.9-3.4-.9-5.8 0-1.1.3-2.2.3-3.2 0-.9-.4-1.9-.4-3.2.1V14.5z' fill='%23dff1ec'/%3E%3C/svg%3E">
+<style>/*__AQUAPILOT_APP_CSS__*/</style>
+</head>
+<body>
+<canvas id="abyss-bg" aria-hidden="true"></canvas>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 14.5c2.4 0 2.4 1.5 4.8 1.5s2.4-1.5 4.8-1.5 2.4 1.5 4.8 1.5 1.2-.6 1.6-1.1V18c-1 .4-2.2.5-3.2.1-2.4-.9-3.4-.9-5.8 0-1.1.3-2.2.3-3.2 0-.9-.4-1.9-.4-3.2.1V14.5z"/><path d="M6 8.1c1.3-.8 3.2-.7 5.4.5 3.4 1.8 6.4 1.3 8.6-.9l1 2.2c-2.6 2.6-6.2 3.1-10.3 1-1.7-.9-2.9-1.1-3.7-.6L6 8.1z"/></svg>
+    </div>
+    <div><h1>AquaPilot</h1><p>AI autonomous digital twin</p></div>
+  </div>
+  <nav class="tabnav" role="tablist" aria-label="工作区">
+    <button class="tabnav-btn active" type="button" role="tab" aria-selected="true" data-tab="run">运行实验</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="results">实验结果</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="topology">工艺编排</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="studies">批量研究</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="ai">AI 闭环</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="est">状态估计</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="bench">基准标定</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="industrial">工业网关</button>
+  </nav>
+  <div class="top-spacer"></div>
+  <div class="top-status">
+    <div class="status-chip" title="服务健康"><span class="dot" id="svc-dot"></span><span id="svc-label">连接中</span></div>
+    <div class="status-chip"><span class="mono" id="queue-chip">队列 0 / 32</span></div>
+    <div class="status-chip"><span class="mono" id="svc-version">v—</span></div>
+  </div>
+  <span class="top-link mono" id="crumb-model" title="当前模型">ASM2d · 整厂</span>
+  <button class="top-link" id="set-token" title="服务端启用鉴权时，设置 Bearer Token">Token</button>
+  <button class="top-link" id="open-api">API 文档 ↗</button>
+</header>
+
+<div class="auth-banner hidden" id="auth-banner" role="status">
+  <span>服务已启用访问令牌（Bearer Token），当前浏览器会话还没有填写有效 Token，数据接口会返回 401。</span>
+  <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
+</div>
+
+<dialog class="auth-dialog" id="auth-dialog" aria-label="设置访问令牌">
+  <h3>设置访问令牌</h3>
+  <p class="hint" style="margin:0">令牌只保存在当前浏览器会话（sessionStorage），关闭标签页后清除；不会写入本地存储或服务端日志。</p>
+  <input type="password" id="auth-token-input" class="control" autocomplete="off" placeholder="粘贴 Bearer Token" aria-label="Bearer Token">
+  <div class="dialog-actions">
+    <button class="btn ghost" id="auth-token-cancel" type="button">取消</button>
+    <button class="btn ghost" id="auth-token-clear" type="button">清除 Token</button>
+    <button class="btn primary" id="auth-token-save" type="button">保存并重新加载</button>
+  </div>
+</dialog>
+
+<main class="workspace">
+
+  <!-- ====================== 运行实验 ====================== -->
+  <section class="tab-panel" data-tab-panel="run" role="tabpanel" aria-label="运行实验">
+    <div class="page-head">
+      <h2>开始一次实验</h2>
+      <p>三步：选一个工艺预设 → 确认名字和时长 → 点“启动实验”。提交后会自动跳到“实验结果”，进度和出水指标都在那里看。</p>
+    </div>
+
+    <section class="twin-hero" id="twin-hero" aria-label="3D 数字孪生驾驶舱">
+      <canvas id="twin-canvas" class="holo-canvas"></canvas>
+      <div class="twin-copy">
+        <div class="eyebrow"><span class="live-dot"></span>LIVE DIGITAL TWIN · A²O 全厂</div>
+        <h3>会呼吸的<br><em>数字污水厂</em></h3>
+        <p>拖动旋转 · 滚轮缩放 · 点击池体查看单元。让工艺先被看见，再交给 AI 去计算。</p>
+        <div class="twin-chips">
+          <span class="twin-chip"><b>5</b> 反应池</span>
+          <span class="twin-chip"><b>1</b> 二沉池</span>
+          <span class="twin-chip"><b>8</b> AI 阶段</span>
+        </div>
+        <div class="twin-live" id="twin-live"></div>
+      </div>
+      <div class="twin-hud hud-top"><span class="hud-label">MODEL</span><span class="mono" id="twin-model-tag">ASM2d · 整厂</span></div>
+      <div class="twin-controls"><span>DRAG 旋转</span><span>SCROLL 缩放</span><span><i class="pulse-dot"></i>LIVE</span></div>
+      <div class="twin-hud hud-right">
+        <div class="hud-metric"><span>目标</span><b>GB18918 一级 A</b></div>
+        <div class="hud-metric"><span>边界</span><b>COD≤50 · NH₄-N≤5</b></div>
+      </div>
+      <div class="twin-inspect" id="twin-inspect">点击池体 · 查看单元工况</div>
+    </section>
+
+    <div class="run-main">
+      <section class="card">
+        <div class="card-step"><span class="step-no">1</span><h3>选择工艺预设</h3><span class="card-note" id="preset-count">—</span></div>
+        <div class="preset-grid" id="preset-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-step"><span class="step-no">2</span><h3>实验设置</h3></div>
+        <div class="form-row one">
+          <div class="field"><label for="exp-name">实验名称</label><input id="exp-name" class="control" autocomplete="off"></div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="duration" id="duration-label">模拟时长（分钟）</label>
+            <input id="duration" class="control mono" type="number" min="1" step="1">
+            <span class="field-hint" id="duration-hint">—</span>
+          </div>
+          <div class="field">
+            <label for="sample-every">采样间隔（分钟）</label>
+            <input id="sample-every" class="control mono" type="number" min="1" step="1">
+          </div>
+        </div>
+        <details class="more">
+          <summary>更多设置：计算模型、步长、泥线天数</summary>
+          <div class="form-row">
+            <div class="field"><label for="model">计算模型</label><select id="model" class="control"><option value="asm2d">ASM2d 整厂</option><option value="asm2d-parallel">ASM2d 多系列 2×500</option><option value="asm2d-adm1-loop">ASM2d + ADM1 回流闭环</option><option value="asm1">ASM1 自由拓扑 / BSM1</option><option value="adm1">ADM1 消化器</option><option value="sludge-line">泥线</option></select></div>
+            <div class="field"><label for="dt" id="dt-label">步长</label><input id="dt" class="control mono" type="number" step="any"></div>
+            <div class="field hidden" id="sludge-days-wrap"><label for="sludge-days">泥线天数</label><input id="sludge-days" class="control mono" type="number" min="1" step="1"></div>
+          </div>
+        </details>
+        <p class="hint" id="model-hint">ASM2d 整厂：在「工艺编排」页签里编辑池型、池容、DO、回流与二沉池；不改也能直接跑。</p>
+        <button class="link-btn" type="button" id="goto-topology">要改进水、池子参数或注入冲击工况？去「工艺编排」→</button>
+      </section>
+
+      <section class="launch-card">
+        <div class="line"><strong>提交到持久队列</strong><span id="launch-state">READY</span></div>
+        <button class="btn primary big" id="launch">启动实验 <span aria-hidden="true">→</span></button>
+        <p class="hint">服务端单 worker，按 queued → running → 终态执行；页面通过 SSE 追状态。</p>
+      </section>
+
+      <details class="card fold">
+        <summary>高级：JSON 配置导入 / 导出</summary>
+        <p class="hint">可视化只暴露关键参数；沉降参数、初始场、进水全组分在高级 JSON 里保留。</p>
+        <div class="btn-row" style="margin-top:14px">
+          <button class="btn" id="open-json">查看 / 编辑 JSON</button>
+          <button class="btn" id="export-json">导出</button>
+          <button class="btn" id="import-btn">导入</button>
+          <input id="import-file" type="file" accept="application/json" class="hidden">
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ====================== 实验结果 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="results" role="tabpanel" aria-label="实验结果">
+    <div class="page-head">
+      <h2>实验结果</h2>
+      <p>当前选中实验的出水指标、评分卡、趋势与三本账。在右侧“最近实验”里切换；新提交的实验会自动出现在这里。</p>
+    </div>
+
+    <section class="holo-strip result-holo" aria-label="出水全息舱">
+      <canvas id="result-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">EFFLUENT HOLO-VESSEL</span>
+        <h3>把出水水质<br><em>握在掌心</em></h3>
+        <p>3D 全息反应柱随当前实验的出水指标实时起伏。</p>
+      </div>
+      <span class="holo-tag" id="result-tag">3D · EFFLUENT</span>
+      <div class="holo-readout" id="result-readout"><span>COD <b>—</b></span><span>NH₄-N <b>—</b></span><span>TN <b>—</b></span><span>TP <b>—</b></span></div>
+      <span class="holo-hint">拖动旋转 · 滚轮缩放</span>
+    </section>
+
+    <div class="results-grid">
+      <div class="results-main">
+        <section class="monitor-card" id="monitor">
+          <div class="monitor-top">
+            <div><h2>实验监看</h2><div class="exp-id" id="exp-id">尚未提交实验</div></div>
+            <span class="status-pill" id="exp-status"><span class="dot"></span><span>idle</span></span>
+          </div>
+          <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
+          <div class="monitor-meta"><span><span id="progress-label">0.0%</span><span class="stream-note hidden" id="stream-note" role="status"></span></span><span id="exp-model">—</span></div>
+          <div class="monitor-actions">
+            <button class="btn" id="cancel-exp" disabled>取消实验</button>
+            <button class="btn ghost" id="refresh-exp" disabled>刷新</button>
+          </div>
+
+          <h3 class="block-title">出水指标（mg/L）</h3>
+          <div class="metric-grid" id="metric-grid"></div>
+
+          <div class="scorecard" id="scorecard"><div class="score-label">出水评分</div><div class="score-meta">等待实验</div></div>
+          <div class="ai-panel"><button class="btn" id="ai-explain" disabled>AI 解读</button><span class="faint" id="ai-provider">local-evidence · rules-v1</span><button class="btn ghost" id="ai-probe-model" type="button">探测模型</button><span class="faint" id="ai-models-status">未探测模型端点</span><div class="ai-answer hidden" id="ai-answer"></div></div>
+
+          <div class="chart-head" style="margin-top:24px"><strong>出水趋势</strong><select id="chart-metric"><option value="cod">COD</option><option value="nh4">NH4-N</option><option value="tn">TN</option><option value="tp">TP</option><option value="ss">SS</option><option value="po4">PO4-P</option></select></div>
+          <div class="chart-wrap" id="chart-wrap"><div class="chart-empty">实验成功后显示采样序列</div></div>
+
+          <h3 class="block-title">三本账</h3>
+          <div class="balance" id="balance"></div>
+          <p class="hint balance-hint" id="balance-hint">三本账残差按边界库存计算；短时实验未闭合是初始场/库存变化，不是运行错误。</p>
+
+          <div class="monitor-actions" id="download-links"></div>
+        </section>
+      </div>
+
+      <aside class="results-side">
+        <section class="card">
+          <div class="card-step" style="margin-bottom:14px"><h3>最近实验</h3><span class="card-note" id="queue-tag">live</span></div>
+          <div class="queue-list" id="queue-list"><div class="empty">加载中…</div></div>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ====================== 工艺编排 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="topology" role="tabpanel" aria-label="工艺编排">
+    <div class="stage-head">
+      <div>
+        <div class="eyebrow" id="stage-eyebrow">PROCESS TOPOLOGY / A2O</div>
+        <h2 class="stage-title">工艺编排台 <small id="stage-tag">ASM2d plant</small></h2>
+        <p class="stage-sub" id="stage-sub">拖拽池体改串联顺序，点选节点在下方改参数；内回流、RAS/WAS、PAC 与三级过滤都在同一条流程上可见。</p>
+      </div>
+      <div class="stage-actions">
+        <button class="btn ghost" id="reset-preset">重置预设</button>
+        <button class="btn" id="add-reactor-top">+ 反应器</button>
+      </div>
+    </div>
+
+    <section class="holo-strip topology-holo" aria-label="工艺 3D 镜像">
+      <canvas id="topology-3d-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">3D PROCESS MIRROR</span>
+        <h3>先看空间<br><em>再改参数</em></h3>
+        <p>WebGL 实时镜像下方拓扑；拖拽旋转，点击单元查看。</p>
+      </div>
+      <span class="holo-tag" id="topology-3d-tag">A²O · LIVE</span>
+      <div class="holo-readout" id="topology-readout"><span>单元 <b>—</b></span><span>工艺 <b>A²O</b></span></div>
+      <span class="holo-hint">拖动旋转 · 点击池体</span>
+    </section>
+
+    <div class="flow-shell">
+      <div class="train-tabs hidden" id="train-tabs"></div>
+      <div class="train-network hidden" id="train-network"></div>
+      <div class="flow-scroll"><div class="flow" id="flow"></div></div>
+      <div class="recycle-strip" id="recycle-strip"></div>
+    </div>
+    <div class="stage-foot">
+      <div class="legend">
+        <span><i class="swatch"></i>厌氧 / 好氧</span>
+        <span><i class="swatch amber"></i>缺氧 / 回流</span>
+        <span><i class="swatch red"></i>限制 / 旁路</span>
+      </div>
+      <div class="stage-foot-tools">
+        <button class="chip" id="select-pac">PAC</button>
+        <button class="chip" id="select-tertiary">三级过滤</button>
+      </div>
+      <div id="stage-validation" class="mono">—</div>
+    </div>
+
+    <div class="inspector" id="inspector"></div>
+
+    <div class="topo-extras">
+      <section class="card">
+        <div class="card-step"><h3>工况注入</h3><span class="card-note">SCENARIO</span></div>
+        <div class="scenario-grid" id="scenario-grid"></div>
+        <p class="hint">点一下先改成冲击工况，再在画布上继续微调；启动的实验会记录完整 spec。</p>
+      </section>
+
+      <section class="card">
+        <div class="card-step"><h3>我的拓扑</h3><span class="card-note" id="topo-lib-count">LOCAL</span></div>
+        <div class="topo-save-row">
+          <input id="topo-name" class="control" placeholder="给当前拓扑起个名字" autocomplete="off">
+          <button class="btn" id="topo-save" title="保存当前 ASM1 拓扑到本机">保存</button>
+        </div>
+        <div id="topo-library" class="topo-library"><div class="empty">还没有保存的拓扑</div></div>
+        <p class="hint">只保存 ASM1 自由拓扑到本机浏览器；保存前会再走一次服务端编译。换浏览器或清缓存会丢失。</p>
+      </section>
+    </div>
+
+    <p class="footer-note">模型边界：ASM2d 19 组分 / ADM1 24 组分；BOD、粪大肠菌群、色度未建模的字段在报告里留空，不伪造 0 值。三级过滤是理想化 TSS 捕集 + 经验 PO₄ 抛光。</p>
+  </section>
+
+  <!-- ====================== 批量研究 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="studies" role="tabpanel" aria-label="批量研究">
+    <div class="page-head">
+      <h2>批量研究</h2>
+      <p>一个研究 = 多组变体（比如不同 DO 设定）+ 重复次数 + 优化目标，由服务端依次跑完并给出排名与 Pareto 前沿。基准预设和时长直接在下方选择，不必回「运行实验」；也可以用 MCP 或 <code>POST /api/v1/studies</code> 创建。</p>
+    </div>
+
+    <section class="holo-strip studies-holo" aria-label="Pareto 3D 地形">
+      <canvas id="studies-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">PARETO TERRAIN</span>
+        <h3>一次实验，<em>看见整片前沿</em></h3>
+        <p>真实变体指标驱动的 3D 散点与 Pareto 前沿。</p>
+      </div>
+      <span class="holo-tag" id="studies-tag">3D · PARETO</span>
+      <div class="holo-readout" id="studies-readout"><span>当前研究 <b>未选择</b></span><span>变体 <b>—</b></span><span>Pareto <b>—</b></span></div>
+      <span class="holo-hint">拖动旋转 · 点击变体</span>
+    </section>
+
+    <section class="card study-create" id="study-create">
+      <div class="card-step"><h3>新建研究</h3><span class="card-note" id="study-base-tag">—</span></div>
+      <p class="hint" id="study-base-hint" style="margin-top:0">—</p>
+      <div class="study-create-grid">
+        <div class="field"><label for="study-name">研究名称</label><input id="study-name" class="control" maxlength="96" autocomplete="off" placeholder="如：好氧 DO 梯度对比"></div>
+        <div class="field"><label for="study-base-preset">基准预设</label><select id="study-base-preset" class="control"><option value="">沿用「运行实验」当前配置</option></select></div>
+        <div class="field"><label for="study-duration-days">研究时长（天）</label><input id="study-duration-days" class="control mono" type="number" min="0.1" max="365" step="0.1" placeholder="如 1"></div>
+        <div class="field"><label for="study-replicates">每个变体重复</label><select id="study-replicates" class="control"><option value="1">1 次（推荐）</option><option value="2">2 次</option><option value="3">3 次</option></select></div>
+      </div>
+      <div id="study-variants"></div>
+      <p class="hint">每行一个变体：只填想对比的参数，留空的沿用基准；当前基准不支持的参数（比如没有 PAC 投加）请留空。</p>
+      <div class="objective-block">
+        <div class="objective-head">
+          <span class="objective-title">优化目标<small>可选 · 最多 4 个</small></span>
+          <span class="hint" style="margin:0">填了会按顺序排名并算 Pareto 前沿；不填则只按综合评分看。</span>
+        </div>
+        <div id="study-objectives"></div>
+        <p class="objective-empty" id="study-objective-empty">还没有优化目标。</p>
+      </div>
+      <div class="study-create-actions">
+        <div class="study-add-actions">
+          <button class="link-btn" type="button" id="study-add-variant">+ 再加一个变体</button>
+          <button class="link-btn" type="button" id="study-add-objective">+ 加一个优化目标</button>
+          <span id="study-draft-state"></span>
+        </div>
+        <button class="btn primary" id="study-create-btn" type="button">创建批量研究</button>
+      </div>
+    </section>
+
+    <div class="studies-grid">
+      <section class="card">
+        <div class="card-step"><h3>最近研究</h3><span class="card-note" id="study-tag">—</span></div>
+        <div class="queue-list" id="study-list"><div class="empty">加载中…</div></div>
+      </section>
+
+      <section class="card">
+        <div class="card-step"><h3>研究详情</h3></div>
+        <p class="hint" id="study-empty" style="margin-top:0">从左侧选择一个研究，查看进度、变体排名与研究报告。</p>
+        <div class="study-detail hidden" id="study-detail"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ====================== AI 闭环 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="ai" role="tabpanel" aria-label="AI 闭环">
+    <div class="page-head">
+      <h2>AI 闭环</h2>
+      <p>人只定目标和边界，AI 在数字孪生里完成观察、估计、预测、规划、护栏、执行、审计、复盘；每一步写入决策链，可按周期回放。</p>
+      <details class="more" style="margin-top:12px">
+        <summary>版本与现场执行边界说明</summary>
+        <p class="hint">v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。v0.2.2 补齐独立心跳真实超时验证、Modbus TCP 现场写回放、回滚演练与 30 天全厂六项达标证据；v0.2.3 把归集的历史决策控制样本接入自动实验的可复算候选（重新仿真后再参与排名/回归门，不直接采信历史结论）。</p>
+      </details>
+    </div>
+
+    <section class="holo-strip ai-holo" aria-label="AI 八阶段闭环轨道">
+      <canvas id="ai-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">AUTONOMOUS LOOP · 8 STAGES</span>
+        <h3>从观察到复盘<br><em>AI 全程接管</em></h3>
+        <p>感知 → 估计 → 预测 → 规划 → 护栏 → 执行 → 审计 → 复盘，每一步写入可回放决策链。</p>
+      </div>
+      <span class="holo-tag" id="ai-orbit-tag">STANDBY · 8 阶段</span>
+      <div id="ai-orbit-caption"><b>01 · 感知</b>读取在线仪表与工况，先确认数据是否可信。</div>
+      <span class="holo-hint">拖动旋转 · 点击阶段</span>
+    </section>
+
+    <section class="card ai-plan-card" id="ai-plan-card">
+      <div class="card-step">
+        <div class="ai-plan-head"><h3>任务计划</h3><span class="ai-badge" id="ai-plan-state">预检计划</span><button class="btn ghost" type="button" id="ai-plan-refresh">按当前表单预览</button></div>
+        <span class="card-note" id="ai-plan-meta">确定性内核生成 · LLM 只做候选选择与解释</span>
+      </div>
+      <div id="ai-plan-body"><div class="empty">加载任务计划…</div></div>
+    </section>
+
+    <section class="card ai-launch" id="ai-launch">
+      <div class="card-step"><h3>发起无人值守闭环</h3><span class="card-note" id="ai-loop-provider">—</span></div>
+      <div class="ai-form-grid">
+        <div class="field"><label for="ai-cycles">周期数</label><input id="ai-cycles" class="control mono" type="number" min="1" max="96" value="24"></div>
+        <div class="field"><label for="ai-cycle-min">每周期时长（分钟）</label><input id="ai-cycle-min" class="control mono" type="number" min="1" max="720" value="60"></div>
+        <div class="field"><label for="ai-warmup-min">预热（分钟）</label><input id="ai-warmup-min" class="control mono" type="number" min="0" max="10080" value="1440"></div>
+        <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
+        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
+        <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
+        <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
+        <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>
+        <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
+        <div class="field"><label for="ai-field-policy">现场写入策略（覆盖）</label><select id="ai-field-policy" class="control"><option value="">跟随现场策略（当前：仿真内）</option><option value="simulation">仅仿真（不写现场）</option><option value="read_only">只读检查</option><option value="dry_run">影子模式 dry-run</option><option value="auto_with_guardrails">安全包络内自动写</option><option value="manual_confirm">人工确认</option></select></div>
+        <div class="field"><label for="ai-field-fault">现场故障注入（验收）</label><select id="ai-field-fault" class="control"><option value="none">无</option><option value="comm_timeout_once">单次通信超时 → 回滚</option><option value="comm_timeout_persistent">持续通信超时 → 保持安全态</option><option value="interlock_open">设备联锁打开</option><option value="point_quality_bad">点位质量坏</option></select></div>
+      </div>
+      <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
+      <div class="ai-launch-actions">
+        <button class="btn primary" id="ai-start" type="button">启动 24 周期闭环</button>
+        <span class="hint" id="ai-start-note" style="margin:0">默认跟随现场策略（默认仿真，不写现场）；选安全包络内自动写才会经工业网关写设定点。无可行候选、EKF 低置信、越界、联锁/限速失败或通信异常时保持安全设定并回滚/告警。</span>
+      </div>
+    </section>
+
+    <section class="card" id="mpc-card">
+      <div class="card-step"><h3>2 · 滚动 MPC 多目标优化</h3><span class="card-note" id="mpc-tag">24–72 h · Clarabel</span></div>
+      <p class="hint" style="margin-top:0">把当前工况在线线性化后，用确定性 QP 同时权衡水质、曝气能耗、PAC 药耗和剩余污泥；带控制上下限、每步变化限幅和软出水约束。推荐首步先经全厂 ASM2d 仿真复核，未改善或求解失败时保持当前控制；仅仿真，不写现场。</p>
+      <div class="form-row">
+        <div class="field"><label for="mpc-horizon">预测时域</label><select id="mpc-horizon" class="control"><option value="24">24 小时</option><option value="48" selected>48 小时</option><option value="72">72 小时</option></select></div>
+        <div class="field"><label for="mpc-preset">目标偏好</label><select id="mpc-preset" class="control"><option value="balanced">均衡（默认）</option><option value="quality">水质优先</option><option value="energy">节能优先</option></select></div>
+      </div>
+      <div class="ai-launch-actions">
+        <button class="btn primary" id="mpc-solve" type="button">求解并验证 MPC</button>
+        <button class="btn ghost" id="mpc-pareto" type="button">对比 Pareto 前沿</button>
+        <span class="hint" id="mpc-note" style="margin:0">请求为 4 个控制段；先做主场景 + 暴雨 + 低温情景复核；输出建议，不自动执行。</span>
+      </div>
+      <div class="hidden" id="mpc-result" style="margin-top:16px"></div>
+    </section>
+
+    <section class="card" id="autolab-card">
+      <div class="card-step"><h3>3 · 自动实验与复盘知识库</h3><span class="card-note" id="autolab-tag">假设 → 实验 → 知识 → 策略回归门</span></div>
+      <p class="hint" style="margin-top:0">AI 从当前控制量与安全边界生成可复现假设和变体，复用 ASM2d 全厂仿真做排名与 Pareto，并把证据写入知识库；最佳可行改进须通过 5 情景回归门，<b>accepted</b> 策略才会进入后续 AI 闭环候选。只做仿真，不写现场。</p>
+      <div class="ai-launch-actions">
+        <button class="btn primary" id="autolab-run" type="button">生成假设并自动实验</button>
+        <button class="btn ghost" id="knowledge-backfill" type="button">归集历史记录</button>
+        <button class="btn ghost" id="knowledge-refresh" type="button">刷新知识库</button>
+        <span class="hint" id="autolab-note" style="margin:0">默认 1440 分钟；实验成本为曝气代理 + 出水权重。</span>
+      </div>
+      <div class="hidden" id="autolab-result" style="margin-top:16px"></div>
+      <div class="hidden" id="knowledge-list" style="margin-top:16px"></div>
+    </section>
+
+    <div class="ai-grid">
+      <section class="card">
+        <div class="card-step"><h3>最近闭环</h3><span class="card-note" id="ai-cycle-tag">—</span></div>
+        <div class="queue-list" id="ai-cycle-list"><div class="empty">加载中…</div></div>
+      </section>
+
+      <section class="card">
+        <div class="card-step"><h3>决策链回放</h3><span class="card-note" id="ai-replay-tag">—</span></div>
+        <p class="hint" id="ai-replay-empty" style="margin-top:0">从左侧选择一个闭环，逐周期查看 8 个阶段。</p>
+        <div class="ai-detail hidden" id="ai-detail"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- ====================== 状态估计 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="est" role="tabpanel" aria-label="状态估计">
+    <div class="page-head">
+      <h2>状态估计与传感器健康</h2>
+      <p>AI 不能只相信仪表：用 EKF 从在线测量反推反应器隐藏状态和难测组分，给出带置信区间的软测量；仪表卡死、漂移、偏置、掉线或越界时自动隔离并阻止自动执行。</p>
+    </div>
+
+    <section class="holo-strip est-holo" aria-label="EKF 传感器守护雷达">
+      <canvas id="est-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">EKF SENSOR GUARD</span>
+        <h3>不相信坏数据，<br><em>只相信可验证的估计</em></h3>
+        <p>仪表卡死、漂移、掉线会被自动隔离，低置信时阻止自动执行。</p>
+      </div>
+      <span class="holo-tag" id="est-tag">3D · EKF</span>
+      <div class="holo-readout" id="est-readout"><span>置信守卫 <b>ARMED</b></span><span>故障隔离 <b>ARMED</b></span><span>等待运行状态估计</span></div>
+      <span class="holo-hint">拖动旋转</span>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>1 · 选择仿真工况</h3><span class="card-note" id="est-list-tag">—</span></div>
+      <p class="hint" style="margin-top:0">当前为 <b>ASM1 单池 CSTR 状态估计基准</b>：1 天、每 15 分钟采样，对 COD / BOD5 / SS / NH4-N / NO3-N / DO 加入可复现噪声，再按工况注入仪表故障。仿真真值只用于验收，不是现场实时数据。</p>
+      <div class="form-row">
+        <div class="field"><label for="est-scenario">传感器工况</label><select id="est-scenario" class="control">
+          <option value="clean">正常工况（对照）</option>
+          <option value="do_stuck">DO 仪表卡死</option>
+          <option value="nh4_drift">NH4-N 仪表漂移</option>
+          <option value="cod_offline">COD 仪表掉线</option>
+          <option value="ss_out_of_range">SS 仪表越界</option>
+          <option value="cod_bias">COD 仪表偏置</option>
+          <option value="compound">复合故障（DO 卡死 + NH4 漂移 + COD 掉线）</option>
+        </select><span class="field-hint" id="est-scenario-desc">—</span></div>
+        <div class="field"><label for="est-name">运行名称</label><input id="est-name" class="control" maxlength="120" value="EKF 状态估计 · 正常工况"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="est-duration">仿真时长（分钟）</label><input id="est-duration" class="control mono" type="number" min="300" max="4320" step="60" value="1440"></div>
+        <div class="field"><label for="est-sample">采样间隔（分钟）</label><input id="est-sample" class="control mono" type="number" min="5" max="120" step="5" value="15"></div>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn primary" id="est-run" type="button">运行 EKF 状态估计</button>
+        <span class="hint" id="est-run-note" style="margin:0">正常工况与故障工况用同一套滤波器和阈值；故障工况应看到自动隔离与自动执行被阻止。</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>2 · 最近运行与估计结果</h3><span class="card-note" id="est-detail-tag">—</span></div>
+      <div id="est-list" class="queue-list"></div>
+      <p class="hint" id="est-empty" style="margin-top:12px">还没有状态估计记录。选一个工况点「运行 EKF 状态估计」；结果会保存到 SQLite，可回放。</p>
+      <div id="est-detail" class="hidden" style="margin-top:16px"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>3 · 坏数据下 AI 闭环验收</h3></div>
+      <p class="hint" style="margin-top:0">用复合故障（DO 卡死 + NH4-N 漂移 + COD 掉线）启动 3 个 AI 闭环周期，验证估计阶段会阻断自动执行、保持当前控制、零越界动作；只仿真，不写现场。</p>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn amber" id="est-verify-loop" type="button">跑 3 周期坏数据闭环</button>
+        <span class="hint" id="est-loop-status" style="margin:0">尚未运行</span>
+      </div>
+      <div id="est-loop-result" class="est-loop-box"></div>
+    </section>
+  </section>
+
+  <!-- ====================== 基准与自动标定 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="bench" role="tabpanel" aria-label="基准与自动标定">
+    <div class="page-head">
+      <h2>基准与自动标定</h2>
+      <p>先用公开基准和真实数据把底账核清，再让 AI 自动算参数。标定结果是仿真候选，必须人工审批并通过回归门，绝不会自动替换生产参数。</p>
+    </div>
+
+    <section class="holo-strip bench-holo" aria-label="基准校验 3D 柱体">
+      <canvas id="bench-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">BENCHMARK VERIFICATION</span>
+        <h3>底账先核清，<br><em>再谈自动标定</em></h3>
+        <p>BSM1 / BSM2 公开基准对照与可辨识性校验，候选参数绝不自动替换生产值。</p>
+      </div>
+      <span class="holo-tag" id="bench-holo-tag">3D · VERIFY</span>
+      <div class="holo-readout" id="bench-readout"><span>基准报告 <b>加载中</b></span></div>
+      <span class="holo-hint">拖动旋转 · 点击柱体</span>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>1 · 严格基准对照</h3><span class="card-note" id="bench-tag">加载中</span></div>
+      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。</p>
+      <div id="bench-list" class="bench-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>2 · 导入数据并体检</h3></div>
+      <p class="hint" style="margin-top:0">上传水厂 CSV（时间 + 水质列）。系统会校验表头、统一单位、标注缺失/重复/离群/卡值/跳变，并给出可复现的质量报告；缺测不会被补成 0。</p>
+      <div class="form-row one">
+        <div class="field"><label for="ds-name">数据集名称</label><input id="ds-name" class="control" maxlength="120" placeholder="例如：东区 12 月出水监测"></div>
+      </div>
+      <div class="field">
+        <label for="ds-csv">CSV 内容</label>
+        <textarea id="ds-csv" class="control mono" spellcheck="false" placeholder="time_min,flow_m3_h,cod_mg_l,bod5_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,do_mg_l,temperature_c&#10;0,1000,420,180,210,32,44,4.1,1.8,18.0&#10;60,1005,415,176,205,31.5,43.5,4.0,1.9,18.0"></textarea>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn" id="ds-public" type="button">载入真实公开数据（UCI）</button>
+        <button class="btn" id="ds-sample" type="button">填入合成样例</button>
+        <button class="btn primary" id="ds-import" type="button">导入并体检</button>
+      </div>
+      <p class="hint">支持 time_min / time_h / time_d；flow m3/h、m3/d、L/s；浓度 mg/L、g/m3、g/L、ug/L 自动换算。可载入 <b>UCI 城市污水处理厂真实公开数据</b>（CC BY 4.0，30 天连续日均值），或填入明确标注的合成脏样例。</p>
+      <div class="block-title">已导入数据集</div>
+      <div id="ds-list" class="queue-list"></div>
+      <div id="ds-detail"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-step"><h3>3 · AI 自动标定</h3></div>
+      <div class="cal-banner"><b>护栏：</b>AI 可在仿真偏差超阈值时自动发起标定，也可由你直接排队；结果只写回标定报告（含残差、FIM、后验与参数相关性），<b>不会自动改生产参数</b>，需人工审批与回归门。</div>
+      <div class="form-row" style="margin-top:16px">
+        <div class="field"><label for="cal-dataset">使用数据集</label><select id="cal-dataset" class="control"></select></div>
+        <div class="field"><label for="cal-threshold">自动触发阈值（偏差 %）</label><input id="cal-threshold" class="control" type="number" value="15" min="0" max="1000" step="1"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="cal-name">任务名称（可选）</label><input id="cal-name" class="control" maxlength="120" placeholder="例如：出水 NH4 偏差标定"></div>
+        <div class="field"><label>默认参数（BSM1）</label><div class="tag">mu_h · k_s · b_h · mu_a</div><span class="field-hint">有界 Levenberg–Marquardt + 弱正则；输出可辨识性判断</span></div>
+      </div>
+      <div class="btn-row" style="margin-top:14px">
+        <button class="btn amber" id="cal-auto" type="button">AI 检查偏差并自动触发</button>
+        <button class="btn primary" id="cal-create" type="button">直接排队标定</button>
+      </div>
+      <div class="block-title">标定任务</div>
+      <div id="cal-list" class="queue-list"></div>
+      <div id="cal-detail" class="ai-detail" style="margin-top:14px"></div>
+    </section>
+  </section>
+
+  <!-- ====================== 工业网关 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="industrial" role="tabpanel" aria-label="工业网关">
+    <div class="page-head">
+      <h2>工业网关</h2>
+      <p>OPC UA / Modbus / MQTT 适配层的连接状态、遥测与设定点写入。每次写入都会进入 SQLite 审计链。</p>
+    </div>
+
+    <section class="holo-strip gw-holo" aria-label="工业网关 3D 拓扑">
+      <canvas id="gw-canvas" class="holo-canvas"></canvas>
+      <div class="holo-copy">
+        <span class="eyebrow">INDUSTRIAL GATEWAY MESH</span>
+        <h3>三道协议，<br><em>一条可信写入链</em></h3>
+        <p>OPC UA / Modbus / MQTT 汇聚到网关；白名单、联锁、限速、两阶段审计后才允许写入。</p>
+      </div>
+      <span class="holo-tag" id="gw-holo-tag">3D · GATEWAY</span>
+      <div class="holo-readout" id="gw-readout"><span>网关 <b>加载中</b></span></div>
+      <span class="holo-hint">拖动旋转</span>
+    </section>
+
+    <section class="card" id="field-safety-card">
+      <div class="card-step"><h3>现场自动执行与急停</h3><span class="card-note" id="field-safety-tag">—</span></div>
+      <p class="hint" style="margin-top:0">AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场）。</p>
+      <details class="more" style="margin-top:10px">
+        <summary>完整安全策略与心跳看门狗说明</summary>
+        <p class="hint">通信异常/联锁打开会自动回滚并触发死手（dead-man）安全保持，之后需人工解除急停。选「人工确认」时待确认清单会持久化在下方，由 operator 确认或拒绝；确认时按最新点位/联锁/限速复核再写入。独立心跳看门狗仅在自动写周期 armed，超时会锁存急停。不连接真实 PLC。</p>
+      </details>
+      <div class="form-row">
+        <div class="field"><label for="field-policy">现场执行策略</label><select id="field-policy" class="control">
+          <option value="simulation">仿真内（不写现场）</option>
+          <option value="read_only">只读检查</option>
+          <option value="dry_run">影子模式 dry-run</option>
+          <option value="auto_with_guardrails">安全包络内自动写</option>
+          <option value="manual_confirm">人工确认</option>
+        </select><span class="field-hint" id="field-gateway-note">模拟适配网关（未接现场）</span></div>
+        <div class="field"><label>现场安全控制</label><div class="btn-row" style="margin-top:0;flex-wrap:wrap">
+          <button class="btn primary" id="field-policy-save" type="button">保存策略</button>
+          <button class="btn amber" id="field-estop" type="button">急停</button>
+          <button class="btn ghost" id="field-clear-estop" type="button">解除急停</button>
+        </div><span class="field-hint" id="field-state-note">—</span></div>
+      </div>
+      <div class="hidden" id="field-pending" style="margin-top:12px"></div>
+    </section>
+
+    <section class="card" id="asset-card">
+      <div class="card-step"><h3>资产与运维</h3><span class="card-note" id="asset-summary">—</span></div>
+      <p class="hint" style="margin-top:0">设备台账与现场控制点联动：故障/检修时同点位健康备机自动接管，主设备恢复后自动释放；ESD 始终阻断，复归时恢复触发前状态。运行小时按设计寿命磨损健康度，运行小时或日历到期自动建预防性工单；工单支持新建、开始、取消、优先级/负责人/逾期与原子扣减备件；所有操作写入事件时间线与审计链。</p>
+      <div class="asset-esd-bar" id="asset-esd-bar"><span class="hint" id="asset-esd-note">全厂安全位待命</span><button class="btn amber" id="asset-esd-trip" type="button">全厂 ESD 停机</button><button class="btn ghost" id="asset-esd-reset" type="button">全厂 ESD 复归</button></div>
+      <div class="asset-stats" id="asset-stats"></div>
+      <div class="asset-list" id="asset-list"><span class="hint">加载中…</span></div>
+      <details class="more" id="spare-parts-wrap" style="margin-top:10px">
+        <summary>备件库存 <span id="spare-part-count">0</span> 种 · 低库存 <span id="spare-low-count">0</span></summary>
+        <div class="hint" style="margin-top:6px">库存 <= 最低库存时高亮预警；入库/领用采用 4 秒两击确认，全部写入库存流水与审计链。</div>
+        <div id="spare-parts" class="spare-list"></div>
+      </details>
+      <details class="more" id="asset-orders-wrap" style="margin-top:10px">
+        <summary>维护工单 <span id="asset-order-count">0</span> 条（最近 8 条 · 可新建 / 开始 / 取消 / 完成）</summary>
+        <form class="asset-order-form" id="asset-order-form" autocomplete="off">
+          <select id="asset-order-asset" aria-label="选择设备" required></select>
+          <input id="asset-order-title" type="text" maxlength="120" placeholder="工单标题，如 更换轴承" aria-label="工单标题" required>
+          <select id="asset-order-priority" aria-label="优先级"><option value="normal">普通</option><option value="high">高</option><option value="urgent">紧急</option><option value="low">低</option></select>
+          <input id="asset-order-planned" type="number" min="1" max="8760" step="1" value="24" aria-label="计划工时（小时）" title="计划工时（小时）">
+          <input id="asset-order-assignee" type="text" maxlength="60" placeholder="负责人（可选）" aria-label="负责人">
+          <button class="btn primary" id="asset-order-submit" type="submit">新建工单</button>
+        </form>
+        <div id="asset-orders" class="asset-orders"></div>
+      </details>
+    </section>
+
+    <div class="gw-grid">
+      <section class="card gw-card">
+        <div class="monitor-top">
+          <div><h3>连接与遥测</h3><div class="exp-id" id="gw-mode">OPC UA / Modbus / MQTT · MOCK</div><div class="exp-id" id="gw-security">OPC UA 安全通道：未配置</div></div>
+          <span class="tag" id="gw-state">mock</span>
+        </div>
+        <div class="adapter-row" id="adapter-row"><span class="adapter-chip">加载中…</span></div>
+        <div class="gw-telemetry" id="gw-telemetry"></div>
+      </section>
+
+      <section class="card gw-card">
+        <h3>写入设定点</h3>
+        <p class="hint" style="margin-top:6px">选择可写点位，填新值和原因。原因会随写入一起写进审计链，方便追溯。</p>
+        <div class="gw-write">
+          <select id="gw-point" title="可写设定点"></select>
+          <input id="gw-value" type="number" step="any" placeholder="值" title="写入值">
+          <input id="gw-reason" class="gw-reason" placeholder="写入原因（进入审计链）" maxlength="120">
+          <button class="btn primary" id="gw-write">写入设定点</button>
+        </div>
+        <div class="audit-line" id="audit-line">尚未写入；审计链存在 SQLite。</div>
+      </section>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast-stack" id="toasts"></div>
+
+<div class="modal hidden" id="json-modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div><h2>高级配置 JSON</h2><p id="json-sub">直接编辑模型 config；服务端仍会做 422 校验。</p></div>
+      <button class="btn ghost" id="json-close">关闭 ✕</button>
+    </div>
+    <textarea class="control mono" id="json-text" spellcheck="false"></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="json-format">格式化</button>
+      <button class="btn primary" id="json-apply">应用配置</button>
+    </div>
+  </div>
+</div>
+
+
+<script>/*__AQUAPILOT_APP_JS__*/</script>
+<script>/*__AQUAPILOT_VENDOR_THREE_JS__*/</script>
+<script>/*__AQUAPILOT_SCENE3D_JS__*/</script>
+</body>
+</html>

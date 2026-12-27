@@ -1,5 +1,8 @@
 # V2 可视化编排台
 
+> **v0.2.20 控制台源码化（2026-12-27，patch）**：2,616,162-byte 单文件控制台拆为 `web/src/{index.template.html,app.css,app.js,vendor-three.js,scene3d.js}`，新增 `web/build.py` 确定性内联生成 `web/index.html`（首拆产物与 v0.2.19 逐字节一致）；CI 新增 `web/build.py --check`，`CONTRIBUTING.md`/`AGENTS.md` 已更新。界面显示与交互无变化（274 静态 ID 唯一、3 段 inline JS `node --check` PASS）；release 双端 8/8 页签无溢出、0 console error，截图 `docs/screenshots/v2-ui-v0.2.20-{desktop,mobile}-default-rules.png`，证据 `docs/cutover/ui-acceptance-v0.2.20.json`；详见 `docs/V2-v0.2.20.md`。
+>
+> **v0.2.19 工业级交付收口（2026-12-27，patch）**：
 > **v0.2.19 工业级交付收口（2026-12-27，patch）**：控制台 UI 无改动（HTML 2,616,162 bytes、274 静态 ID 唯一、3 段 inline JS `node --check` PASS）；新增可复现浏览器验收入库 `scripts/ui_acceptance_v2.js`（桌面 1600×950 / 移动 390×844 DPR2 全 8 页签无溢出 + AI 探测按钮默认规则/`EXPECT_LOCAL=1` 本地模型模式，输出 JSON 报告与截图）；本版 release 实测默认规则模式双端 8/8 页签无溢出、0 console error，默认规则截图 `docs/screenshots/v2-ui-v0.2.19-{desktop,mobile}-default-rules.png`；本地 mock 模式（`EXPECT_LOCAL=1`）双端同样 8/8 无溢出、0 error，探测状态 `本地模型可达 · 2 个模型：qwen2.5:7b、llama3.2:3b`，截图 `v2-ui-v0.2.19-{desktop,mobile}-local-model.png`，证据 `docs/cutover/ui-acceptance-v0.2.19.json` 与 `docs/cutover/ui-acceptance-v0.2.19-local-model.json`；详见 `docs/V2-v0.2.19.md`。
 >
 > **v0.2.18 本地模型状态/探测 UI（2026-12-27，patch）**：

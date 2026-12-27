@@ -132,6 +132,57 @@ fn max_tokens() -> u32 {
         .clamp(32, 4096)
 }
 
+/// True for model ids that are clearly not chat models (embedding, rerank,
+/// speech, image generation). Auto-discovery should not select these when a
+/// chat model is also listed by `/models`.
+fn is_probably_non_chat_model(id: &str) -> bool {
+    let lower = id.to_ascii_lowercase();
+    const NON_CHAT_MARKERS: &[&str] = &[
+        "embed",
+        "embedding",
+        "bge-",
+        "nomic-embed",
+        "text-embedding",
+        "rerank",
+        "whisper",
+        "tts",
+        "dall-e",
+        "stable-diffusion",
+        "flux",
+    ];
+    NON_CHAT_MARKERS.iter().any(|marker| lower.contains(marker))
+}
+
+/// Choose the model used when `AQUAPILOT_LOCAL_MODEL_NAME` is `auto`.
+/// Prefer well-known chat/instruct families and skip obvious non-chat models;
+/// fall back to the first listed model if every entry looks non-chat.
+fn choose_auto_model(models: &[String]) -> Option<String> {
+    if models.is_empty() {
+        return None;
+    }
+    let chat_models: Vec<&String> = models
+        .iter()
+        .filter(|model| !is_probably_non_chat_model(model))
+        .collect();
+    let pool: Vec<&String> = if chat_models.is_empty() {
+        models.iter().collect()
+    } else {
+        chat_models
+    };
+    const PREFERRED_FAMILIES: &[&str] = &[
+        "qwen", "llama", "mistral", "deepseek", "gemma", "phi", "chat", "instruct",
+    ];
+    for family in PREFERRED_FAMILIES {
+        if let Some(model) = pool
+            .iter()
+            .find(|model| model.to_ascii_lowercase().contains(family))
+        {
+            return Some((*model).clone());
+        }
+    }
+    pool.first().map(|model| (*model).clone())
+}
+
 impl AiProvider {
     pub fn new(store: Store) -> Self {
         let local_url = env_nonempty("AQUAPILOT_LOCAL_MODEL_URL");
@@ -295,14 +346,14 @@ impl AiProvider {
             return Ok(cached);
         }
         let models = fetch_models(remote)?;
-        let first = models.first().cloned().ok_or_else(|| {
+        let selected = choose_auto_model(&models).ok_or_else(|| {
             "模型端点 /models 返回空列表；请先加载模型，或设置 AQUAPILOT_LOCAL_MODEL_NAME"
                 .to_owned()
         })?;
         if let Ok(mut guard) = self.discovered_model.lock() {
-            *guard = Some(first.clone());
+            *guard = Some(selected.clone());
         }
-        Ok(first)
+        Ok(selected)
     }
 
     /// Probe the configured OpenAI-compatible endpoint for its model list.
@@ -326,21 +377,29 @@ impl AiProvider {
         };
         let display_model = self.display_model();
         match fetch_models(remote) {
-            Ok(models) => json!({
-                "configured": true,
-                "local": self.local,
-                "provider": self.id,
-                "provider_kind": if self.local { "local_model" } else { "remote_model" },
-                "model": display_model,
-                "configured_model": self.model,
-                "model_auto": self.model == "auto",
-                "endpoint": public_endpoint(&remote.base_url),
-                "reachable": true,
-                "models": models,
-                "recommended_model": models.first(),
-                "error": null,
-                "note": if models.is_empty() { "端点可达但 /models 返回空列表；请先加载模型或设置模型名。" } else { "端点可达。" },
-            }),
+            Ok(models) => {
+                let recommended_model = choose_auto_model(&models);
+                let note = if models.is_empty() {
+                    "端点可达但 /models 返回空列表；请先加载模型或设置模型名。"
+                } else {
+                    "端点可达。"
+                };
+                json!({
+                    "configured": true,
+                    "local": self.local,
+                    "provider": self.id,
+                    "provider_kind": if self.local { "local_model" } else { "remote_model" },
+                    "model": display_model,
+                    "configured_model": self.model,
+                    "model_auto": self.model == "auto",
+                    "endpoint": public_endpoint(&remote.base_url),
+                    "reachable": true,
+                    "models": models,
+                    "recommended_model": recommended_model,
+                    "error": null,
+                    "note": note,
+                })
+            }
             Err(error) => json!({
                 "configured": true,
                 "local": self.local,
@@ -1000,5 +1059,40 @@ mod tests {
             .as_str()
             .expect("error")
             .contains("GET /models"));
+    }
+}
+
+#[cfg(test)]
+mod auto_model_tests {
+    use super::*;
+
+    fn ids(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn auto_model_prefers_chat_family_over_embedding_models() {
+        let models = ids(&[
+            "nomic-embed-text:latest",
+            "bge-m3",
+            "llama3.2:3b",
+            "qwen2.5:7b",
+        ]);
+        assert_eq!(choose_auto_model(&models).as_deref(), Some("qwen2.5:7b"));
+        assert!(is_probably_non_chat_model("text-embedding-3-small"));
+        assert!(is_probably_non_chat_model("whisper-large-v3"));
+        assert!(!is_probably_non_chat_model("qwen2.5:7b"));
+    }
+
+    #[test]
+    fn auto_model_falls_back_to_first_model_for_unknown_or_all_embedding_lists() {
+        assert_eq!(choose_auto_model(&[]), None);
+        let unknown = ids(&["custom-model-a", "custom-model-b"]);
+        assert_eq!(
+            choose_auto_model(&unknown).as_deref(),
+            Some("custom-model-a")
+        );
+        let embeddings = ids(&["bge-m3", "nomic-embed-text"]);
+        assert_eq!(choose_auto_model(&embeddings).as_deref(), Some("bge-m3"));
     }
 }

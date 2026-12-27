@@ -30,6 +30,7 @@ pub mod industrial;
 pub mod metrics;
 pub mod mpc;
 pub mod opcua;
+mod openapi;
 pub mod planning;
 pub mod runner;
 pub mod security;

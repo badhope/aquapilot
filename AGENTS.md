@@ -64,7 +64,7 @@ cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo audit                            # accepted upstream exceptions: rust-v2/.cargo/audit.toml + SECURITY.md
-cargo test --locked --workspace         # 272 tests in v0.2.19
+cargo test --locked --workspace         # 275 tests in v0.2.20
 cargo build --locked --release -p aquapilot-cli
 ```
 
@@ -78,9 +78,12 @@ python3 scripts/rollback_drill.py --out /tmp/rollback-drill.json
 python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5320 --out /tmp/gate.json
 ```
 
-Inline frontend scripts live in
-`rust-v2/crates/aquapilot-service/web/index.html` (three `<script>` blocks:
-app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
+Inline frontend sources live under
+`rust-v2/crates/aquapilot-service/web/src/` (`index.template.html`, `app.css`,
+`app.js`, `vendor-three.js`, `scene3d.js`); regenerate the embedded
+`web/index.html` with `python3 rust-v2/crates/aquapilot-service/web/build.py`
+and run CI's `build.py --check`. The generated file has three `<script>` blocks
+(app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 `node --check` after editing and keep static DOM IDs unique.
 
 ## Release discipline
@@ -115,4 +118,4 @@ app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.19.md`
+- Latest release evidence: `docs/V2-v0.2.20.md`

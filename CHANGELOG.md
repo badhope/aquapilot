@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.20] — 2026-12-27
+
+### Structure & behavior improvements after v0.2.19 audit
+
+- **Console sources split**: extracted the 2,616,162-byte single-file console into `web/src/{index.template.html,app.css,app.js,vendor-three.js,scene3d.js}` and added `web/build.py` (deterministic inlining back to `web/index.html`, byte-identical to v0.2.19 output); CI GitHub/GitCode enforce `web/build.py --check`; `CONTRIBUTING.md`/`AGENTS.md` updated.
+- **OpenAPI module extracted**: moved the 1,085-line `openapi_document()` out of `api.rs` into `src/openapi.rs` (`AUTH_READ_PATHS` now `pub(crate)`); contract unchanged (69 paths / 31 POST / 42 read paths); `api.rs` 8,961 → 7,878 lines.
+- **Configurable SQLite durability**: new `AQUAPILOT_SQLITE_SYNCHRONOUS=normal|full|extra` (default `normal`, invalid falls back to `normal`); WAL + `full`/`extra` available for power-loss-sensitive audit/field-write deployments; documented in `.env.example`/`SECURITY.md`; pure helper unit-tested.
+- **Smarter local-model auto discovery**: `is_probably_non_chat_model()` + `choose_auto_model()` skip embedding/rerank/speech/image models and prefer chat families (`qwen/llama/mistral/deepseek/gemma/phi/chat/instruct`) instead of blindly taking the first `/models` entry; `/api/v1/ai/models.recommended_model` uses the same logic; `local_model_e2e_v2.py` mock now lists `nomic-embed-text:latest` first and still selects `qwen2.5:7b`.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **275 passed, 0 failed** (cli 2 / engine 8 / model 51 / service 213 / worker 1; +3 tests: 2 auto-model selection + 1 SQLite synchronous config).
+- `cargo audit` exit 0 (unchanged 5 documented MQTT `rustls-webpki` upstream exceptions; 2 informational unmaintained warnings).
+- Release binary: `27,450,800` bytes, mtime `2026-12-27 23:00:35 +0800`, sha256 `47aecdbbee2cc12ee355636c92e5b811c5fa859b56efac13c669a0c8b98c2da8`, health `0.2.20`.
+- `web/build.py --check` PASS (2,616,162 bytes byte-identical HTML); source JS + inline JS `node --check` PASS.
+- Rollback drill PASS (`docs/cutover/rollback-drill-v0.2.20.json`): experiment `47d0006a-8657-41f7-ac1f-3f9071364328`, backup 262,144 bytes, two SIGTERM exit 0, restored same ID succeeded.
+- Accelerated-equivalent soak PASS (`docs/soak-accelerated-v0.2.20.json`): 62.394 s, 24/24 batches, 369/360 cycles, 33/33 runs, 0 failures, four fault domains 3/3, 3 restarts, max RSS 27,088 KiB, max FD 14, `completed_24h=false`; gate `docs/cutover/auto-gate-v0.2.20.json`: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards 7/6/5.
+- Coverage matrix 11/11 (13.414 s), journeys 5/5 (1.869 s), smoke 10/10 (10.019 s); llvm-cov: lines 84.01% (36,724/43,716), functions 76.91% (2,315/3,010), regions 83.87% (42,526/50,703).
+- Auth probe (`docs/cutover/auth-probe-v0.2.20.json`) passed: 69 paths / 31 POST / 42 reads; all contract checks true. Local-model E2E (`docs/cutover/local-model-e2e-v0.2.20.json`) passed with embedding-first model list -> auto-selected `qwen2.5:7b`, `degraded=false`. UI acceptance (`docs/cutover/ui-acceptance-v0.2.20.json`) passed desktop+mobile 8/8 tabs no overflow/0 errors; screenshots `docs/screenshots/v2-ui-v0.2.20-{desktop,mobile}-default-rules.png`.
+- Boundaries unchanged: AI-full-automation differentiator; 5 MQTT webpki exceptions documented; real 24 h wall-clock soak pending v0.3.0; site gates `PENDING_SITE_DATA`; production Cutover NO-GO; no Docker daemon / no real local model weights in this VM.
+
 ## [0.2.19] — 2026-12-27
 
 ### Dependency supply-chain remediation

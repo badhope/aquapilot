@@ -457,6 +457,25 @@ pub enum CancelOutcome {
     Terminal,
 }
 
+/// SQLite durability mode for the connection. Defaults to NORMAL (WAL-friendly
+/// and fast); `full` / `extra` trade write latency for stronger power-loss
+/// durability (useful for audit/field-write deployments).
+fn sqlite_synchronous_pragma_value(raw: Option<&str>) -> &'static str {
+    match raw.map(|value| value.trim().to_ascii_lowercase()) {
+        Some(value) if value == "full" => "FULL",
+        Some(value) if value == "extra" => "EXTRA",
+        _ => "NORMAL",
+    }
+}
+
+fn sqlite_synchronous_pragma() -> &'static str {
+    sqlite_synchronous_pragma_value(
+        std::env::var("AQUAPILOT_SQLITE_SYNCHRONOUS")
+            .ok()
+            .as_deref(),
+    )
+}
+
 #[derive(Clone)]
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
@@ -799,6 +818,10 @@ impl Store {
              );
 ",
         )?;
+        conn.execute_batch(&format!(
+            "PRAGMA synchronous = {};",
+            sqlite_synchronous_pragma()
+        ))?;
         migrate_asset_columns(&conn)?;
         conn.execute_batch(
             "INSERT OR IGNORE INTO assets (id, name, kind, point_id, control, status, health_pct, runtime_hours, fault_code, fault_latched, maintenance_due_hours, last_service_runtime_hours, critical, backup_for, failover_active, created_at, updated_at)
@@ -4264,5 +4287,19 @@ mod tests {
         assert_eq!(store.list_assets().expect("assets").len(), 6);
         assert_eq!(store.list_spare_parts().expect("parts").len(), 4);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod synchronous_config_tests {
+    use super::*;
+
+    #[test]
+    fn sqlite_synchronous_mode_accepts_full_extra_and_falls_back_to_normal() {
+        assert_eq!(sqlite_synchronous_pragma_value(Some("normal")), "NORMAL");
+        assert_eq!(sqlite_synchronous_pragma_value(Some(" FULL ")), "FULL");
+        assert_eq!(sqlite_synchronous_pragma_value(Some("Extra")), "EXTRA");
+        assert_eq!(sqlite_synchronous_pragma_value(Some("bogus")), "NORMAL");
+        assert_eq!(sqlite_synchronous_pragma_value(None), "NORMAL");
     }
 }

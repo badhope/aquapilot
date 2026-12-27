@@ -49,6 +49,10 @@ jobs:
       - name: Release build
         run: cargo build --locked --release -p aquapilot-cli
 
+      - name: Embedded console sources in sync
+        working-directory: .
+        run: python3 rust-v2/crates/aquapilot-service/web/build.py --check
+
       - name: Inline JavaScript syntax
         working-directory: .
         run: |

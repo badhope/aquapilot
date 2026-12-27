@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-cli"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-engine",
@@ -128,7 +128,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-domain"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "serde",
  "thiserror 2.0.24",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-engine"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-model",
@@ -147,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-model"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "aquapilot-domain",
  "serde",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "aquapilot-service"
-version = "0.2.19"
+version = "0.2.20"
 dependencies = [
  "aquapilot-domain",
  "aquapilot-engine",

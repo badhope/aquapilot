@@ -39,6 +39,9 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
   token when auth is enabled); API contract: `GET /api/openapi.json`.
 - Local model example (no API key): `AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434`
   (Ollama/LM Studio/llama.cpp/vLLM all follow the OpenAI-compatible `/v1` shape).
+- SQLite durability: default `AQUAPILOT_SQLITE_SYNCHRONOUS=normal` (WAL fast). For
+  field-write/audit deployments where power-loss durability matters more than
+  write latency, set `full` (or `extra`).
 - Real PLC/Modbus/MQTT/OPC UA is opt-in via `AQUAPILOT_GATEWAY_CONFIG`; absent
   that variable the server uses the in-process mock gateway and never touches
   field hardware.

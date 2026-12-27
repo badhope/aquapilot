@@ -1,5 +1,11 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.19（2026-12-27，工业级交付收口 I：依赖安全 / CI / 验收可复现 / 文档一致性）**：
+> **当前版本 v0.2.20（2026-12-27，结构优化 II：控制台源码化 / OpenAPI 独立模块 / SQLite 持久性选项 / 本地模型自动发现）**：
+> - **API 契约不变**：OpenAPI 69 paths、POST 31、`AUTH_READ_PATHS` 42；OpenAPI 文档生成器移至 `src/openapi.rs`（1,085 行），`/api/openapi.json` 仍由 `OnceLock` 缓存后克隆；`/api/metrics` 为 `aquapilot_info{version="0.2.20"}`。
+> - 本地模型 `/api/v1/ai/models` 的 `recommended_model` 与 `auto` 模型选择：跳过 embedding/rerank/语音/图像模型，优先 qwen/llama/mistral/deepseek/gemma/phi/chat/instruct 家族，再回退首个模型。
+> - 新增配置 `AQUAPILOT_SQLITE_SYNCHRONOUS=normal|full|extra`（默认 normal），用于审计/现场写对掉电耐久性的要求。
+> - 说明见 `docs/V2-v0.2.20.md`。
+>
+> **v0.2.19（2026-12-27，工业级交付收口 I：依赖安全 / CI / 验收可复现 / 文档一致性）**：> **当前版本 v0.2.19（2026-12-27，工业级交付收口 I：依赖安全 / CI / 验收可复现 / 文档一致性）**：
 > - **API 契约不变**：OpenAPI 69 paths、POST 操作 31（28 写 + 3 只读 POST）、`AUTH_READ_PATHS` 42；`/api/openapi.json` 由每次请求重建改为进程级 `OnceLock` 缓存后克隆（响应内容不变）；`/api/metrics` 为 `aquapilot_info{version="0.2.19"}`。
 > - 依赖供应链：`serde_json 1.0.157`、`rusqlite 0.44.0`（`libsqlite3-sys 0.41.0`）、`async-opcua 0.20.1`（`rsa 0.10.0`）；5 条 `rumqttc → rustls-webpki 0.102.8` 上游例外记录在 `rust-v2/.cargo/audit.toml` 与 `SECURITY.md`。
 > - 验收脚本：新增 `scripts/auth_probe_v2.py`、`scripts/local_model_e2e_v2.py`、`scripts/ui_acceptance_v2.js`、`scripts/_harness.py`；CI 增加 `cargo audit` 与 `cargo llvm-cov --fail-under-lines 80`。

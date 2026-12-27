@@ -45,7 +45,18 @@ class MockOpenAIHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         self.seen.append({"method": "GET", "path": self.path, "auth": self.headers.get("Authorization")})
         if self.path == "/v1/models":
-            self._json({"object": "list", "data": [{"id": "qwen2.5:7b"}, {"id": "llama3.2:3b"}]})
+            # Embedding model intentionally listed first: auto-discovery must
+            # skip obvious non-chat models and select a chat model.
+            self._json(
+                {
+                    "object": "list",
+                    "data": [
+                        {"id": "nomic-embed-text:latest"},
+                        {"id": "qwen2.5:7b"},
+                        {"id": "llama3.2:3b"},
+                    ],
+                }
+            )
         else:
             self.send_error(404)
 
@@ -168,7 +179,7 @@ def main() -> int:
             and ai_models.get("configured") is True
             and ai_models.get("local") is True
             and ai_models.get("reachable") is True
-            and ai_models.get("models") == ["qwen2.5:7b", "llama3.2:3b"]
+            and ai_models.get("models") == ["nomic-embed-text:latest", "qwen2.5:7b", "llama3.2:3b"]
             and ai_models.get("recommended_model") == "qwen2.5:7b"
             and explain.get("provider_kind") == "local_model"
             and explain.get("local") is True
