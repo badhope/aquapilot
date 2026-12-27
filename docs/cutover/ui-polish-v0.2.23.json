@@ -1,0 +1,521 @@
+{
+  "topbar1600Before": {
+    "h": 71,
+    "rows": 1,
+    "kids": [
+      {
+        "id": "brand",
+        "top": 14,
+        "center": 35,
+        "right": 275,
+        "h": 42
+      },
+      {
+        "id": "tabnav",
+        "top": 11,
+        "center": 35,
+        "right": 1022,
+        "h": 48
+      },
+      {
+        "id": "top-status",
+        "top": 21,
+        "center": 35,
+        "right": 1280,
+        "h": 29
+      },
+      {
+        "id": "crumb-model",
+        "top": 19,
+        "center": 35,
+        "right": 1399,
+        "h": 32
+      },
+      {
+        "id": "set-token",
+        "top": 19,
+        "center": 35,
+        "right": 1497,
+        "h": 33
+      },
+      {
+        "id": "open-api",
+        "top": 19,
+        "center": 35,
+        "right": 1582,
+        "h": 33
+      }
+    ],
+    "iw": 1600,
+    "sw": 1600
+  },
+  "results": {
+    "status": "已完成",
+    "readout": "COD 3457 NH₄-N 83.0 TN 397 SS 2592",
+    "metricClass": "metric-grid four",
+    "gridCols": "206.5px 206.5px 206.5px 206.5px",
+    "scoreSummary": [
+      "出水 COD 超标 · COD 3457.331 mg/L 超过限值 50.0 mg/L",
+      "出水 BOD5 超标 · BOD5 689.682 mg/L 超过限值 10.0 mg/L",
+      "出水 SS 超标 · SS 2592.136 mg/L 超过限值 10.0 mg/L",
+      "出水 NH₄-N 超标 · NH₄-N 82.998 mg/L 超过限值 5.0 mg/L",
+      "出水 TN 超标 · TN 397.331 mg/L 超过限值 15.0 mg/L"
+    ],
+    "firstAlarmTag": "出水 COD 超标",
+    "firstAlarmTitle": "原始信息：COD 3457.331 exceeds 50.0 mg/L",
+    "tpOptionDisabled": true,
+    "po4OptionDisabled": true,
+    "chartVal": "cod",
+    "resultTag": "3D · 超标预警 · 已同步",
+    "resultReadout3d": "COD 3457 NH₄-N 83.0 TN 397 SS 2592"
+  },
+  "alarmCount": 5,
+  "topbar1600After": {
+    "h": 71,
+    "rows": 1,
+    "kids": [
+      {
+        "id": "brand",
+        "top": 14,
+        "center": 35,
+        "right": 275,
+        "h": 42
+      },
+      {
+        "id": "tabnav",
+        "top": 11,
+        "center": 35,
+        "right": 1022,
+        "h": 48
+      },
+      {
+        "id": "top-status",
+        "top": 21,
+        "center": 35,
+        "right": 1280,
+        "h": 29
+      },
+      {
+        "id": "crumb-model",
+        "top": 19,
+        "center": 35,
+        "right": 1399,
+        "h": 32
+      },
+      {
+        "id": "set-token",
+        "top": 19,
+        "center": 35,
+        "right": 1497,
+        "h": 33
+      },
+      {
+        "id": "open-api",
+        "top": 19,
+        "center": 35,
+        "right": 1582,
+        "h": 33
+      }
+    ],
+    "iw": 1600,
+    "sw": 1600
+  },
+  "jsonOpen": {
+    "visible": true,
+    "role": "dialog",
+    "active": "json-text"
+  },
+  "jsonEsc": {
+    "visible": false,
+    "active": "open-json"
+  },
+  "jsonBackdrop": {
+    "visible": false
+  },
+  "industrialBefore": {
+    "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+    "assetButtons": [
+      "report_fault:上报故障:false",
+      "start_maintenance:开始检修:false",
+      "trip_esd:ESD 跳闸:false",
+      "set_standby:转备机:false",
+      "report_fault:上报故障:false",
+      "start_maintenance:开始检修:false",
+      "trip_esd:ESD 跳闸:false",
+      "set_standby:转备机:false"
+    ],
+    "esdNote": "全厂安全位待命 · 5 台设备"
+  },
+  "faultArmed": "再点确认",
+  "afterFault": {
+    "summary": "5 台 · 运行 4 · 备机 0 · 锁定 1 · 保养到期 0 · 工单 0",
+    "toasts": [
+      {
+        "text": "设备已更新：好氧曝气风机（DO 回路） → 故障锁存（审计 #1）",
+        "role": "status"
+      }
+    ],
+    "first": "好氧曝气风机（DO 回路）\n故障锁存\n人工上报故障\n鼓风机 · 点位 aerobic.do · 健康 90.0%（良好） · 设计寿命 40000h\n保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 0\n可用率 100.0% · 故障 1 次 · MTTR — · MTBF 0.01h\n故障"
+  },
+  "afterOrder": {
+    "orders": "细节验收-更换轴承 · 好氧曝气风机（DO 回路） · 待处理\n开始维修\n取消工单\n完成工单\n普通\n负责人 张工\n计划 24.0h\n截止 12/29 02:36\n人工创建 · — mo-a26d07b541f54860949786787542ba6a",
+    "toasts": [
+      "工单已创建：细节验收-更换轴承（普通 · 计划 24.0h，审计 #2）"
+    ]
+  },
+  "spareArmed": "再点确认",
+  "afterSpare": {
+    "toasts": [
+      "备件已更新：深沟球轴承 6205 +1 → 7.0 件（审计 #3）"
+    ],
+    "firstQty": "7.0 / 最低 2.0 件",
+    "spareBox": "深沟球轴承 6205\n7.0 / 最低 2.0 件\nSKF-6205 · 库位 A-01\n入库 +1\n领用 -1\n加药泵软管\n2.0 / 最低 1.0 根\nDT-8 · 库位 B-03 · 专用 PAC 加药泵\n入库 +1\n领用 -1\n控制"
+  },
+  "topology": {
+    "hintText": "← 横向滚动查看全部单元 →",
+    "hintHidden": true,
+    "scrollW": 1262,
+    "clientW": 1262
+  },
+  "bench": {
+    "bodyH": 2171,
+    "cards": [
+      {
+        "id": "bsm1-official",
+        "open": false,
+        "h": 60
+      },
+      {
+        "id": "bsm1-calibrated",
+        "open": false,
+        "h": 60
+      },
+      {
+        "id": "bsm2-full-plant",
+        "open": false,
+        "h": 60
+      },
+      {
+        "id": "bsm2-waterline",
+        "open": false,
+        "h": 60
+      },
+      {
+        "id": "bsm2-units",
+        "open": false,
+        "h": 60
+      }
+    ],
+    "listH": 335,
+    "text": "BSM1 Table 6 — official parameter set\n通过\nTable 6 已对齐\n官方参数集\nBSM1 Table 6 — legacy calibration candidate (withdrawn)\n部分对齐\n存在未通过项\n站点候选参数\nBSM2 full plant (waterline"
+  },
+  "viewports": {
+    "w1280": {
+      "iw": 1280,
+      "sw": 1280,
+      "presetCols": 4,
+      "presetH": 151,
+      "presetGridH": 426,
+      "bodyH": 1964,
+      "topbar": {
+        "h": 70,
+        "rows": 1,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 13,
+            "center": 34,
+            "right": 275,
+            "h": 42
+          },
+          {
+            "id": "tabnav",
+            "top": 11,
+            "center": 35,
+            "right": 821,
+            "h": 48
+          },
+          {
+            "id": "top-status",
+            "top": 20,
+            "center": 35,
+            "right": 1079,
+            "h": 29
+          },
+          {
+            "id": "set-token",
+            "top": 18,
+            "center": 35,
+            "right": 1177,
+            "h": 33
+          },
+          {
+            "id": "open-api",
+            "top": 18,
+            "center": 35,
+            "right": 1262,
+            "h": 33
+          }
+        ],
+        "iw": 1280,
+        "sw": 1280
+      },
+      "topology": {
+        "scrollW": 1222,
+        "clientW": 1222,
+        "hintHidden": true,
+        "hintText": "← 横向滚动查看全部单元 →"
+      }
+    },
+    "w1366": {
+      "iw": 1366,
+      "sw": 1366,
+      "presetCols": 4,
+      "presetH": 131,
+      "presetGridH": 406,
+      "bodyH": 1944,
+      "topbar": {
+        "h": 70,
+        "rows": 1,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 13,
+            "center": 34,
+            "right": 275,
+            "h": 42
+          },
+          {
+            "id": "tabnav",
+            "top": 11,
+            "center": 35,
+            "right": 907,
+            "h": 48
+          },
+          {
+            "id": "top-status",
+            "top": 20,
+            "center": 35,
+            "right": 1165,
+            "h": 29
+          },
+          {
+            "id": "set-token",
+            "top": 18,
+            "center": 35,
+            "right": 1263,
+            "h": 33
+          },
+          {
+            "id": "open-api",
+            "top": 18,
+            "center": 35,
+            "right": 1348,
+            "h": 33
+          }
+        ],
+        "iw": 1366,
+        "sw": 1366
+      }
+    },
+    "w1440": {
+      "iw": 1440,
+      "sw": 1440,
+      "presetCols": 4,
+      "presetH": 131,
+      "presetGridH": 406,
+      "bodyH": 1944,
+      "topbar": {
+        "h": 70,
+        "rows": 1,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 13,
+            "center": 34,
+            "right": 275,
+            "h": 42
+          },
+          {
+            "id": "tabnav",
+            "top": 11,
+            "center": 35,
+            "right": 981,
+            "h": 48
+          },
+          {
+            "id": "top-status",
+            "top": 20,
+            "center": 35,
+            "right": 1239,
+            "h": 29
+          },
+          {
+            "id": "set-token",
+            "top": 18,
+            "center": 35,
+            "right": 1337,
+            "h": 33
+          },
+          {
+            "id": "open-api",
+            "top": 18,
+            "center": 35,
+            "right": 1422,
+            "h": 33
+          }
+        ],
+        "iw": 1440,
+        "sw": 1440
+      }
+    },
+    "w1920": {
+      "iw": 1920,
+      "sw": 1920,
+      "presetCols": 4,
+      "presetH": 131,
+      "presetGridH": 406,
+      "bodyH": 1945,
+      "topbar": {
+        "h": 71,
+        "rows": 1,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 14,
+            "center": 35,
+            "right": 275,
+            "h": 42
+          },
+          {
+            "id": "tabnav",
+            "top": 11,
+            "center": 35,
+            "right": 1342,
+            "h": 48
+          },
+          {
+            "id": "top-status",
+            "top": 21,
+            "center": 35,
+            "right": 1600,
+            "h": 29
+          },
+          {
+            "id": "crumb-model",
+            "top": 19,
+            "center": 35,
+            "right": 1719,
+            "h": 32
+          },
+          {
+            "id": "set-token",
+            "top": 19,
+            "center": 35,
+            "right": 1817,
+            "h": 33
+          },
+          {
+            "id": "open-api",
+            "top": 19,
+            "center": 35,
+            "right": 1902,
+            "h": 33
+          }
+        ],
+        "iw": 1920,
+        "sw": 1920
+      }
+    },
+    "m390": {
+      "iw": 390,
+      "sw": 390,
+      "presetCols": 2,
+      "presetH": 113,
+      "presetGridH": 630,
+      "bodyH": 2524,
+      "topbar": {
+        "h": 142,
+        "rows": 2,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 9,
+            "center": 27,
+            "right": 196,
+            "h": 36
+          },
+          {
+            "id": "tabnav",
+            "top": 53,
+            "center": 93,
+            "right": 378,
+            "h": 79
+          },
+          {
+            "id": "set-token",
+            "top": 11,
+            "center": 27,
+            "right": 294,
+            "h": 33
+          },
+          {
+            "id": "open-api",
+            "top": 11,
+            "center": 27,
+            "right": 378,
+            "h": 33
+          }
+        ],
+        "iw": 390,
+        "sw": 390
+      }
+    },
+    "m320": {
+      "iw": 320,
+      "sw": 320,
+      "presetCols": 2,
+      "presetH": 122,
+      "presetGridH": 694,
+      "bodyH": 2667,
+      "topbar": {
+        "h": 142,
+        "rows": 2,
+        "kids": [
+          {
+            "id": "brand",
+            "top": 9,
+            "center": 27,
+            "right": 135,
+            "h": 36
+          },
+          {
+            "id": "tabnav",
+            "top": 53,
+            "center": 93,
+            "right": 308,
+            "h": 79
+          },
+          {
+            "id": "set-token",
+            "top": 11,
+            "center": 27,
+            "right": 228,
+            "h": 32
+          },
+          {
+            "id": "open-api",
+            "top": 11,
+            "center": 27,
+            "right": 308,
+            "h": 32
+          }
+        ],
+        "iw": 320,
+        "sw": 320
+      }
+    }
+  },
+  "errors": [],
+  "badResponses": []
+}

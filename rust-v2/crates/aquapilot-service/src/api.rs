@@ -1717,14 +1717,25 @@ async fn get_benchmarks(
     state.security.authorize(&headers, Role::Viewer)?;
     static CACHE: OnceLock<Value> = OnceLock::new();
     // Benchmark reports are deterministic locks; compute them once per process.
-    let value = CACHE.get_or_init(|| {
-        json!({
-            "version": env!("CARGO_PKG_VERSION"),
-            "benchmarks": benchmark_reports(),
-            "note": "Honest benchmark reports. BSM1 official passes all 24 gated Table 6 rows after 0.0.45 IWA alignment; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
-        })
-    });
-    Ok(Json(value.clone()))
+    // The first build runs several BSM simulations, so keep it off the async
+    // workers or a cold /benchmarks request can stall unrelated API calls.
+    if let Some(value) = CACHE.get() {
+        return Ok(Json(value.clone()));
+    }
+    let value = tokio::task::spawn_blocking(|| {
+        CACHE
+            .get_or_init(|| {
+                json!({
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "benchmarks": benchmark_reports(),
+                    "note": "Honest benchmark reports. BSM1 official passes all 24 gated Table 6 rows after 0.0.45 IWA alignment; legacy calibrated candidate is withdrawn; BSM2 waterline is partial with explicit missing modules.",
+                })
+            })
+            .clone()
+    })
+    .await
+    .map_err(|error| ApiError::internal("benchmark_worker_failed", error.to_string()))?;
+    Ok(Json(value))
 }
 
 async fn get_industrial_standards(
@@ -1733,10 +1744,20 @@ async fn get_industrial_standards(
 ) -> Result<Json<Value>, ApiError> {
     state.security.authorize(&headers, Role::Viewer)?;
     static CACHE: OnceLock<Value> = OnceLock::new();
-    let value = CACHE.get_or_init(|| {
-        serde_json::to_value(industrial_standards_report()).expect("standards report serializes")
-    });
-    Ok(Json(value.clone()))
+    if let Some(value) = CACHE.get() {
+        return Ok(Json(value.clone()));
+    }
+    let value = tokio::task::spawn_blocking(|| {
+        CACHE
+            .get_or_init(|| {
+                serde_json::to_value(industrial_standards_report())
+                    .expect("standards report serializes")
+            })
+            .clone()
+    })
+    .await
+    .map_err(|error| ApiError::internal("standards_worker_failed", error.to_string()))?;
+    Ok(Json(value))
 }
 
 async fn get_sample_dataset(
@@ -5726,8 +5747,17 @@ mod tests {
         // the detail panel, and rendered status labels are human-readable while
         // keeping the raw status in data-status/title.
         assert!(html.contains(
-            "const STATUS_LABELS = {idle: \"待运行\", queued: \"排队中\", running: \"运行中\""
+            "const STATUS_LABELS = {idle: \"未开始\", queued: \"排队中\", running: \"运行中\""
         ));
+        // v0.2.23: detail polish — localized alarms, ASM1 TP non-modelled,
+        // four-column metric grid, dialog semantics + keyboard close.
+        assert!(html.contains("function alarmLabel("));
+        assert!(html.contains("function alarmMessage("));
+        assert!(html.contains("resultState.model === \"asm1\""));
+        assert!(html.contains("metricGrid.classList.toggle(\"four\""));
+        assert!(html.contains("id=\"json-modal\" role=\"dialog\" aria-modal=\"true\""));
+        assert!(html.contains("id=\"flow-scroll-hint\""));
+        assert!(html.contains("benchOpen: null"));
         assert!(html.contains("function studyDaysValue("));
         assert!(html.contains("basePresetId: $(\"#study-base-preset\")?.value || \"\""));
         assert!(html.contains("durationDays: $(\"#study-duration-days\")?.value || \"\""));

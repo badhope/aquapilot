@@ -2,9 +2,9 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.22 发布证据](docs/V2-v0.2.22.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.23 发布证据](docs/V2-v0.2.23.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.22 发布证据](docs/V2-v0.2.22.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.23 发布证据](docs/V2-v0.2.23.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-完整验收证据（doctor 离线体检与 gateway/OPC UA 配置结构校验、备份完整性校验、SQLite busy_timeout、health 持久性字段、持久性基准与回归/界面巡检）与 release 二进制哈希见 [`docs/V2-v0.2.22.md`](docs/V2-v0.2.22.md)。
+v0.2.23 细节打磨与多角色缺陷修复（告警中文化、ASM1 不再伪造 TP、3D 真实反映当前拓扑/ADM1/泥线、WebGL 场景按页签懒构建、基准缓存移出 async worker、顶栏/移动端/键盘可访问性修复）及完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.23.md`](docs/V2-v0.2.23.md)。
 
 ## 仓库结构
 

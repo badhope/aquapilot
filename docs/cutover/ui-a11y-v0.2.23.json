@@ -1,0 +1,193 @@
+{
+  "tabs": [
+    {
+      "tab": "run",
+      "id": "tab-run",
+      "controls": "panel-run",
+      "panelId": "panel-run",
+      "labelledby": "tab-run",
+      "tabindex": 0
+    },
+    {
+      "tab": "results",
+      "id": "tab-results",
+      "controls": "panel-results",
+      "panelId": "panel-results",
+      "labelledby": "tab-results",
+      "tabindex": -1
+    },
+    {
+      "tab": "topology",
+      "id": "tab-topology",
+      "controls": "panel-topology",
+      "panelId": "panel-topology",
+      "labelledby": "tab-topology",
+      "tabindex": -1
+    },
+    {
+      "tab": "studies",
+      "id": "tab-studies",
+      "controls": "panel-studies",
+      "panelId": "panel-studies",
+      "labelledby": "tab-studies",
+      "tabindex": -1
+    },
+    {
+      "tab": "ai",
+      "id": "tab-ai",
+      "controls": "panel-ai",
+      "panelId": "panel-ai",
+      "labelledby": "tab-ai",
+      "tabindex": -1
+    },
+    {
+      "tab": "est",
+      "id": "tab-est",
+      "controls": "panel-est",
+      "panelId": "panel-est",
+      "labelledby": "tab-est",
+      "tabindex": -1
+    },
+    {
+      "tab": "bench",
+      "id": "tab-bench",
+      "controls": "panel-bench",
+      "panelId": "panel-bench",
+      "labelledby": "tab-bench",
+      "tabindex": -1
+    },
+    {
+      "tab": "industrial",
+      "id": "tab-industrial",
+      "controls": "panel-industrial",
+      "panelId": "panel-industrial",
+      "labelledby": "tab-industrial",
+      "tabindex": -1
+    }
+  ],
+  "firstTab": {
+    "tag": "A",
+    "cls": "skip-link",
+    "text": "跳到主要内容"
+  },
+  "skipVisible": {
+    "top": -64,
+    "outline": "solid"
+  },
+  "afterSkip": {
+    "activeId": "main-workspace",
+    "hash": "#main-workspace"
+  },
+  "arrowRight": {
+    "activeTab": "results",
+    "focused": "tab-results",
+    "selected": "true",
+    "panelVisible": true
+  },
+  "endKey": {
+    "activeTab": "industrial",
+    "focused": "tab-industrial"
+  },
+  "homeKey": {
+    "activeTab": "run",
+    "focused": "tab-run"
+  },
+  "perTab": {
+    "run": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "results": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "topology": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "studies": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "ai": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "est": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "bench": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    },
+    "industrial": {
+      "unlabeledControls": [],
+      "unlabeledButtons": [],
+      "small": []
+    }
+  },
+  "modalStart": {
+    "active": "json-text",
+    "inside": true
+  },
+  "modalTabSeq": [
+    {
+      "id": "json-format",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-apply",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-close",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-text",
+      "tag": "TEXTAREA",
+      "inside": true
+    },
+    {
+      "id": "json-format",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-apply",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-close",
+      "tag": "BUTTON",
+      "inside": true
+    },
+    {
+      "id": "json-text",
+      "tag": "TEXTAREA",
+      "inside": true
+    }
+  ],
+  "modalShiftTab": {
+    "id": "json-close",
+    "inside": true
+  },
+  "modalClosed": {
+    "hidden": true,
+    "active": "open-json"
+  },
+  "mobile": [],
+  "errors": []
+}

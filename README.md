@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.22 release evidence](docs/V2-v0.2.22.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.23 release evidence](docs/V2-v0.2.23.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.22 release evidence](docs/V2-v0.2.22.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.23 release evidence](docs/V2-v0.2.23.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the full v0.2.22 offline gateway/OPC UA config validation in `doctor` (plus v0.2.21 operational hardening) and regression evidence plus release binary hash, see [`docs/V2-v0.2.22.md`](docs/V2-v0.2.22.md).
+For the v0.2.23 detail-polish release (multi-role UX/a11y fixes, truthful 3D topology/ADM1 preview, lazy per-tab WebGL scene build, localized alarms, non-blocking benchmark cache, mobile layout) plus regression evidence and release binary hash, see [`docs/V2-v0.2.23.md`](docs/V2-v0.2.23.md).
 
 ## Repository layout
 

@@ -1,6 +1,12 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.22（2026-12-28，doctor 网关/OPC UA 配置结构校验）**：
-> - `aquapilot-v2 doctor` 的 gateway 检查升级为完整离线结构校验（Modbus/MQTT/OPC UA 适配器字段、映射、证书路径、安全模式等），返回 `schema_valid` 与 `adapters` 摘要，不连接网络、不输出密钥；HTTP/OpenAPI 契约不变，`/api/metrics` 版本为 `0.2.22`。
+> **当前版本 v0.2.23（2026-12-28，细节打磨 / 体验优化 / 多角色缺陷修复）**：
+> - 控制台与 3D 数字孪生细节修复：告警中文化、`EFFLUENT_BOD_HIGH` 的 BOD 建议修复、ASM1 不再伪造 TP、自由拓扑/ADM1/泥线 3D 只画真实存在的单元、WebGL 场景按页签懒构建、顶栏单行/移动端双列预设/横向滚动提示/长文折行、JSON 弹窗 Escape+焦点陷阱+焦点恢复、skip link/ARIA Tabs/触控目标/对比度/reduced-motion。
+> - 鉴权边界：无 Token 或无效 Token 时先加载公开预设并明确只读锁定，受保护请求本地拒绝，不刷 401；角色门控（viewer/operator/admin）实测通过。
+> - 后端响应性：`GET /api/v1/benchmarks` 与 `GET /api/v1/industrial/standards` 首次缓存计算移入 `spawn_blocking`，不阻塞 async worker；HTTP 路径、OpenAPI 69 paths / 31 POST / 42 read 与错误契约不变，`/api/metrics` 版本为 `0.2.23`。
+> - 说明见 `docs/V2-v0.2.23.md`。
+>
+> **v0.2.22（2026-12-28，doctor 网关/OPC UA 配置结构校验）**：
+> - `aquapilot-v2 doctor` 的 gateway 检查升级为完整离线结构校验（Modbus/MQTT/OPC UA 适配器字段、映射、证书路径、安全模式等），返回 `schema_valid` 与 `adapters` 摘要，不连接网络、不输出密钥；`/api/metrics` 版本为 `0.2.22`。
 > - 说明见 `docs/V2-v0.2.22.md`。
 >
 > **v0.2.21（2026-12-27，运维可诊断性与存储加固）**：

@@ -533,7 +533,25 @@ fn inventory(result: &Value) -> Option<Inventory> {
 }
 
 fn effluent_advice(metric: &str, model: &str) -> (Vec<String>, Vec<String>) {
+    if model == "asm1" && matches!(metric, "tp" | "po4_p") {
+        return (
+            vec!["ASM1 不建模磷；该指标不应出现在 ASM1 评分中。".to_owned()],
+            vec!["确认模型选择与评分指标一致，不要用 ASM2d 限值套 ASM1。".to_owned()],
+        );
+    }
     match metric {
+        "bod" => (
+            vec![
+                "可生化有机物负荷高：进水 BOD 超过当前好氧池处理能力".to_owned(),
+                "好氧池 HRT 不足、KLa/DO 偏低，异养菌降解不充分".to_owned(),
+                "自由拓扑缺少二沉池，生物量随出水流失".to_owned(),
+            ],
+            vec![
+                "核对进水 BOD 与流量，先做 1 d 短实验确认是否随负荷下降".to_owned(),
+                "检查好氧池池容、曝气 KLa 与 DO 设定".to_owned(),
+                "确认拓扑里有二沉池或等效固液分离单元".to_owned(),
+            ],
+        ),
         "cod" => (
             vec![
                 "进水 COD 负荷或流量超过当前池容/曝气能力".to_owned(),
@@ -593,10 +611,6 @@ fn effluent_advice(metric: &str, model: &str) -> (Vec<String>, Vec<String>) {
                 "核对 PAC 剂量与投加点，做 0/20/40 mg/L 小矩阵".to_owned(),
                 "检查剩余污泥排放是否正常，避免磷在系统内循环".to_owned(),
             ],
-        ),
-        _ if model == "asm1" => (
-            vec!["ASM1 不建模磷；该指标不应出现在 ASM1 评分中。".to_owned()],
-            vec!["确认模型选择与评分指标一致，不要用 ASM2d 限值套 ASM1。".to_owned()],
         ),
         _ => (
             vec!["该指标超出当前模型边界或工况设计范围。".to_owned()],
@@ -1050,5 +1064,23 @@ mod tests {
         let analysis = analyze_parts("adm1", &serde_json::Value::Null, &[sample(1440.0)]);
         assert_eq!(analysis.applicability, "process_only");
         assert_eq!(analysis.scorecard.grade, "N/A");
+    }
+}
+
+#[cfg(test)]
+mod bod_advice_tests {
+    use super::*;
+
+    #[test]
+    fn bod_alarm_gets_bod_specific_advice_not_phosphorus_advice() {
+        let (causes, actions) = effluent_advice("bod", "asm1");
+        assert!(causes.iter().any(|item| item.contains("BOD")));
+        assert!(causes.iter().all(|item| !item.contains("磷")));
+        assert!(actions.iter().all(|item| !item.contains("磷")));
+        let (causes, actions) = effluent_advice("bod", "asm2d");
+        assert!(causes.iter().any(|item| item.contains("BOD")));
+        assert!(actions.iter().any(|item| item.contains("BOD")));
+        let (causes, _) = effluent_advice("tp", "asm1");
+        assert!(causes.iter().any(|item| item.contains("不建模磷")));
     }
 }

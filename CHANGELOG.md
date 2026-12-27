@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.23] — 2026-12-28
+
+### Detail polish, UX hardening and multi-role bug fixes
+
+- **ASM1/BOD correctness**: fixed `analysis.rs::effluent_advice` missing `"bod"` branch (BOD alarms were answered with phosphorus/model-boundary text) and made ASM1 non-modelled TP/PO4 boundary advice an explicit early return instead of unreachable arm; +1 test `bod_advice_tests::bod_alarm_gets_bod_specific_advice_not_phosphorus_advice`. ASM1 result UI/3D reads COD/NH4-N/TN/SS (TP shows `— 未建模`, no fake `TP 0.00 达标`), TP/PO4 chart options disabled for ASM1, 4-metric grid uses 4 columns on desktop / 2 on mobile.
+- **Localized alarms & full scorecard**: Chinese `ALARM_LABELS` / `alarmLabel()` / `alarmMessage()` for effluent alarms and LOW_DO/MASS_BALANCE/NO_SAMPLES/SPARSE/NONFINITE; raw code/message preserved in `title`; scorecard now renders all alarms (previously truncated to 4 with “另有 N 条”); toast role alert/status and `aria-live`; experiment monitor shows readable name (`#exp-display-name`; fixed duplicate `exp-name` id).
+- **Truthful 3D digital twin**: freeform topology snapshot returns real reactors and `clarifier: null` (no fake clarifier/zero pumps), zero-reactor topologies no longer fall back to 5 fake tanks, topology unit ids map to 3D selection keys (`已选 进水/好氧池…` instead of `未选择`); hero eyebrow/chips/HUD are model-aware; ADM1 preview shows 1 × 850 m³ digester and sludge-line shows thickener/digester(2400 m³)/dewatering with real temperature/volume labels; output pipe/label exists even without a clarifier.
+- **Lazy per-tab WebGL scenes**: replaced 8-scene synchronous startup build with `ensureScene()` per active tab (hero → result → topo → studies → ai → est → bench → gw, built on first visit); shell/presets/service status paint without waiting for WebGL scene graphs (headless SwiftShader: DOM 0.42 s, presets 0.50 s, status 0.50 s; scenes remain lazy/device dependent).
+- **Responsive backend cache**: first `/api/v1/benchmarks` and `/api/v1/industrial/standards` `OnceLock` builds now run in `tokio::task::spawn_blocking`, preventing cold benchmark simulations from stalling unrelated async requests (HTTP/OpenAPI contract unchanged). Benchmarks collapse by default (`benchOpen: null`; 5×60 px cards, 335 px list).
+- **Desktop/mobile layout**: ≥1121 px topbar stays single-row (1280–1920 verified) with ellipsized model crumb; phones ≤540 px use a compact 2-column preset grid (390 px card ~105–113 px; 320/390 no horizontal overflow); flow scroller gets thin scrollbar + `#flow-scroll-hint` via immediate measure + `ResizeObserver`; long toast/AI/alarm/bench text wraps safely.
+- **Auth/empty-state UX**: public presets load before initial tab switch; unauthenticated/invalid-token sessions no longer half-boot on “连接中” or spam 401 console errors — protected requests fail locally with a 401 problem shape, queue/studies show “需要 Bearer Token”, banner explains the lock; reader loops guard `hasRole("viewer")`; role audit passes viewer/operator/admin/no-token/invalid-token with 0 console/4xx errors.
+- **Accessibility**: skip link to `#main-workspace`; ARIA tabs ↔ panels `aria-controls`/`aria-labelledby` with ←/→/Home/End keyboard navigation and roving tabindex; JSON modal Escape/backdrop close, focus restore and Tab/Shift+Tab focus trap (`role=dialog aria-modal=true`); 8 WebGL canvases `aria-hidden="true"`; summary/button targets sized up; unified `:focus-visible` outline; `prefers-reduced-motion` CSS fallback; dark `--faint` bumped `#5e878e → #6b959d` (contrast 4.47→5.38 on panel). Audit: 0 unnamed controls/buttons, 0 visible <24 px targets, modal Tab 8/8 trapped.
+- **Tests/docs**: total **285** tests (cli 3 / engine 8 / model 51 / service 222 / worker 1); added console assertions for localized alarms/ASM1/four-column grid/dialog semantics/flow hint/bench collapse; added `docs/V2-v0.2.23.md`, UI evidence (`ui-polish`, `ui-roles`, `ui-a11y`, `ui-acceptance`), doctor/auth/local-model/rollback/coverage/journeys/smoke/soak/auto-gate/durability evidence.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **285 passed, 0 failed**.
+- `web/build.py --check` PASS (2,637,276 bytes synchronized); source + inline JS `node --check` PASS.
+- `cargo audit` exit 0 (same 5 documented MQTT `rustls-webpki` exceptions + 2 informational unmaintained warnings; no new actionable).
+- llvm-cov: lines **84.19%** (37,503/44,548), functions **77.19%** (2,379/3,082), regions **84.11%** (43,601/51,841).
+- Release binary: `27,662,128` bytes, mtime `2026-12-28 02:31:43 +0800`, sha256 `b5233e303b768c42498b4b76530c8e49c4a1ce012d00d78341a8f3be88317470`, health `0.2.23`.
+- Doctor: `docs/cutover/doctor-v0.2.23.json` (ok=true, status=warn; DB integrity ok, 21 tables); `doctor-v0.2.23-gateway.json` (valid Modbus config, gateway pass `schema_valid=true`, exit 0).
+- Auth probe passed (69 paths / 31 POST / 42 read; viewer POST 403, anonymous POST 401, metrics 0.2.23); local-model E2E passed (embedding-first mock auto-selects `qwen2.5:7b`, 0 Authorization headers, stream=false, max_tokens=512, degraded=false).
+- Rollback drill PASS: experiment `0fefff06-554c-468e-be6e-5ee96538891e`, backup 262,144 B, two SIGTERM exit 0, restored same ID succeeded.
+- Accelerated-equivalent soak PASS: 58.566 s, 24/24 batches, 369/360 decision cycles, 33/33 runs succeeded, 0 failures, four fault domains 3/3 each, 3 restarts, max RSS 31,612 KiB, max FD 14, `completed_24h=false`; auto-gate: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- Coverage matrix 11/11 (12.904 s), journeys 5/5 (2.067 s), smoke 5/5 in 10.016 s (0 request failures, RSS 14,976 KiB).
+- UI acceptance final release: desktop 1600×950 + mobile 390×844 8/8 tabs no overflow, 0 errors, screenshots `docs/screenshots/v2-ui-v0.2.23-{desktop,mobile}-default-rules.png`; polish evidence: ASM1 30 min succeeded, 5 Chinese alarms all shown, BOD advice correct, JSON Esc/backdrop/focus restore PASS, bench 5 collapsed cards (60 px / 335 px list), topbar 1 row at 1280–1920, mobile presets 2 cols at 390/320, 0 errors/4xx.
+- Durability bench (final binary): normal write p50 0.381 ms / 95th 0.470 ms / read 2098.9 RPS; full 1.409 ms (3.70×) / 2072.4 RPS; extra 1.138 ms (2.99×) / 1468.2 RPS; 0 errors (host-dependent).
+- Boundaries unchanged: production Cutover NO-GO pending site gates; real 24 h wall-clock soak pending v0.3.0; no Docker daemon / no real local model weights in VM; historical screenshots kept in local promotion archive, only curated v0.2.23 acceptance + 11 promo images tracked.
+
 ## [0.2.22] — 2026-12-28
 
 ### Offline gateway / OPC UA config validation in doctor

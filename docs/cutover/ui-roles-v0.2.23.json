@@ -1,0 +1,133 @@
+{
+  "noToken": {
+    "tokenBtn": "Token",
+    "bannerVisible": true,
+    "launchDisabled": true,
+    "launchState": "需 OPERATOR",
+    "presetCount": 9,
+    "bodyText": "跳到主要内容\nAquaPilot\n\nAI AUTONOMOUS DIGITAL TWIN\n\n运行实验\n实验结果\n工艺编排\n批量研究\nAI 闭环\n状态估计\n基准标定\n工业网关\n服务正常\n队列 0 / 32\nv0.2.23\nToken\nAPI 文档 ↗\n服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写",
+    "errors": [],
+    "bad": []
+  },
+  "viewer": {
+    "tokenBtn": "Token · viewer",
+    "bannerVisible": false,
+    "launchDisabled": true,
+    "launchState": "需 OPERATOR",
+    "fieldPolicyDisabled": true,
+    "fieldSaveDisabled": true,
+    "estopDisabled": true,
+    "studyDisabled": true,
+    "aiStartDisabled": true,
+    "estRunDisabled": true,
+    "calCreateDisabled": true,
+    "dsImportDisabled": true,
+    "gwWriteDisabled": true,
+    "jsonOpenDisabled": false,
+    "presets": 9,
+    "toasts": [],
+    "industrial": {
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "esdTripDisabled": true,
+      "esdResetDisabled": true,
+      "assetButtons": [
+        {
+          "action": "report_fault",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        },
+        {
+          "action": "start_maintenance",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        },
+        {
+          "action": "trip_esd",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        },
+        {
+          "action": "set_standby",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        },
+        {
+          "action": "report_fault",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        },
+        {
+          "action": "start_maintenance",
+          "disabled": true,
+          "title": "设备操作需要 operator；只读或处理中不可用"
+        }
+      ],
+      "orderInputsDisabled": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "spareDisabled": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "writeTitle": "当前角色 viewer 只读，写入设定点需要 operator",
+      "fieldPolicyTitle": "当前角色 viewer 只读，修改现场策略需要 operator",
+      "auditForbidden": true
+    },
+    "errors": [],
+    "bad": []
+  },
+  "operator": {
+    "tokenBtn": "Token · operator",
+    "launchDisabled": false,
+    "launchState": "READY",
+    "fieldPolicyDisabled": false,
+    "studyDisabled": false,
+    "aiStartDisabled": false,
+    "gwWriteDisabled": false,
+    "estRunDisabled": false,
+    "presetCount": 9,
+    "industrial": {
+      "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "esdTripDisabled": false,
+      "assetEnabledCount": 20,
+      "orderSubmitDisabled": false,
+      "auditForbiddenMessageVisible": true,
+      "auditErrors": [
+        "v0.1.0 加入自动实验、证据知识库与 5 情景策略回归门；v0.2.0 加入现场执行闭环：默认仍只做仿真内执行，选择 auto_with_guardrails 或现场策略后，AI 候选经白名单、硬上下限、设备联锁、限速、前置仿真与两阶段审计写入工业网关（未配置真实网关时为模拟网关，不冒充现场 PLC）。v0.2.2 补齐独立心跳真实超时验证、Modbus TCP 现场写回放、回滚演练与 30 天全厂六项达标证据；v0.2.3 把归集的历史决策控制样本接入自动实验的可复算候选（重新仿真后再参与排名/回归门，不直接采信历史结论）。",
+        "AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场）。",
+        "设备台账与现场控制点联动：故障/检修时同点位健康备机自动接管，主设备恢复后自动释放；ESD 始终阻断，复归时恢复触发前状态。运行小时按设计寿命磨损健康度，运行小时或日历到期自动建预防性工单；工单支持新建、开始、取消、优先级/负责人/逾期与原子扣减备件；所有操作写入事件时间线与审计链。"
+      ],
+      "gwWriteDisabled": false
+    },
+    "afterLaunch": {
+      "tab": "results",
+      "toasts": [
+        "实验 403d73b3 已入队，正在“实验结果”里跟踪。"
+      ],
+      "status": "排队中"
+    },
+    "errors": [],
+    "bad": []
+  },
+  "invalid": {
+    "tokenBtn": "Token",
+    "bannerVisible": true,
+    "launchDisabled": true,
+    "launchState": "需 OPERATOR",
+    "presetCount": 9,
+    "body": "跳到主要内容\nAquaPilot\n\nAI AUTONOMOUS DIGITAL TWIN\n\n运行实验\n实验结果\n工艺编排\n批量研究\nAI 闭环\n状态估计\n基准标定\n工业网关\n服务正常\n队列 0 / 32\nv0.2.23\nToken\nAPI 文档 ↗\n服务已启用访问令牌（Beare",
+    "errors": [],
+    "bad": []
+  }
+}

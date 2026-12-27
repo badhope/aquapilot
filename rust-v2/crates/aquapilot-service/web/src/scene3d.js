@@ -80,10 +80,33 @@
         const clar = units.find((u) => u.type === "clarifier");
         return {
           mode: "topology", model, flow: nv(inf?.flow_m3_h, 1000), influentNh4: nv(inf?.water?.nh4_n, null),
-          units: reactors.length ? reactors : fallbackUnits(),
-          clarifier: { name: clar?.name || "二沉池", ras: nv(clar?.ras_flow_m3_h, 0), was: nv(clar?.was_flow_m3_h, 0), area: nv(clar?.area_m2, 0), note: "Takács 多层沉降 · 泥水分离" },
+          units: reactors,
+          clarifier: clar ? { name: clar.name || "二沉池", ras: nv(clar.ras_flow_m3_h, 0), was: nv(clar.was_flow_m3_h, 0), area: nv(clar.area_m2, 0), note: "Takács 多层沉降 · 泥水分离" } : null,
         };
       }
+    }
+    if (model === "adm1" || model === "sludge-line") {
+      const cfg = b.state?.config || {};
+      const tempK = nv(cfg.temperature_k, 308.15);
+      const tempC = tempK > 200 ? tempK - 273.15 : tempK;
+      const makeUnit = (id, name, kind, volume, note) => ({ id, name, kind, color: KIND_COLOR[kind] || C.cyan, volume, do: 0, kla: 0, temp: tempC, note });
+      if (model === "adm1") {
+        return {
+          mode: "special", model, flow: nv(cfg.flow_m3_per_d, 0) / 24, influentNh4: null,
+          units: [makeUnit("digester", "ADM1 厌氧消化器", "anaerobic", nv(cfg.volume_m3, 850), "ADM1 CSTR · 产沼气 · 无曝气")],
+          clarifier: null,
+        };
+      }
+      const feedFlow = nv(cfg.feed?.flow_m3_per_d, 0) / 24;
+      return {
+        mode: "special", model, flow: feedFlow, influentNh4: null,
+        units: [
+          makeUnit("thickener", "污泥浓缩池", "anoxic", 0, "重力浓缩 · 上清液回流"),
+          makeUnit("digester", "ADM1 厌氧消化器", "anaerobic", nv(cfg.digester_volume_m3, 2400), "ADM1 消化 · 沼气回收"),
+          makeUnit("dewatering", "脱水机房", "aerobic", 0, "泥饼外运 · 滤液回流"),
+        ],
+        clarifier: null,
+      };
     }
     const plant = b.getPlant?.();
     if (plant && Array.isArray(plant.reactors) && plant.reactors.length) {
@@ -103,11 +126,15 @@
     const s = bridge()?.state;
     const result = s?.exp?.result;
     const e = result?.effluent || result?.asm2d?.effluent || result?.asm1?.effluent || null;
-    if (!e) return { has: false };
+    if (!e) return { has: false, model: s?.exp?.model || "" };
     const fin = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+    const model = s?.exp?.model || "";
     return {
-      has: true, status: s?.exp?.status || "",
-      cod: fin(e.cod), nh4: fin(e.nh4_n), tn: fin(e.tn), tp: fin(e.tp), ss: fin(e.ss), po4: fin(e.po4_p),
+      has: true, model, status: s?.exp?.status || "",
+      cod: fin(e.cod), nh4: fin(e.nh4_n), tn: fin(e.tn),
+      // ASM1 does not model phosphorus. Never render its missing TP as 0.00 "达标".
+      tp: model === "asm1" ? null : fin(e.tp),
+      ss: fin(e.ss), po4: model === "asm1" ? null : fin(e.po4_p),
     };
   }
 
@@ -116,11 +143,23 @@
     const sel = b?.state?.selected;
     if (!sel) return null;
     if (sel.type === "reactor" && Number.isInteger(Number(sel.index))) return `tank-${Number(sel.index)}`;
-    if (sel.type === "clarifier") return "clarifier";
+    if (sel.type === "clarifier") return snap?.clarifier ? "clarifier" : null;
     if (sel.type === "influent" || sel.type === "effluent") return sel.type;
     if (sel.type === "unit") {
-      const idx = snap.units.findIndex((u) => u.id === sel.id);
-      if (idx >= 0) return `tank-${idx}`;
+      // Map topology unit ids (influent/effluent/clarifier/reactor) to the same
+      // pick keys the 3D scene uses, so "已选" never falls back to 未选择.
+      const topo = b?.getTopology?.();
+      const units = Array.isArray(topo?.units) ? topo.units : [];
+      const target = units.find((unit) => unit?.id === sel.id);
+      if (!target) return null;
+      const type = target.type || "reactor";
+      if (["aerobic", "anoxic", "anaerobic", "reactor"].includes(type)) {
+        const reactors = units.filter((unit) => ["aerobic", "anoxic", "anaerobic", "reactor"].includes(unit.type || "reactor"));
+        const index = reactors.findIndex((unit) => unit.id === sel.id);
+        if (index >= 0) return `tank-${index}`;
+      }
+      if (type === "influent" || type === "effluent") return type;
+      if (type === "clarifier") return snap?.clarifier ? "clarifier" : null;
     }
     return null;
   }
@@ -302,6 +341,7 @@
     return v.toFixed(2);
   };
   const resultState = {
+    model: "",
     values: { cod: null, nh4: null, tn: null, tp: null, ss: null, po4: null },
     limits: { cod: 50, nh4: 5, tn: 15, tp: 0.5, ss: 10, po4: 1 },
   };
@@ -1479,11 +1519,12 @@
     S.units = [];
     S.flows = [];
     const units = snap.units.slice(0, 6);
-    const n = units.length || 5;
+    const n = units.length;
     const positions = topology ? (n > 5 ? TOPO_TANK_POS6 : TOPO_TANK_POS5) : (n > 5 ? HERO_TANK_POS6 : HERO_TANK_POS);
     const reactors = [];
+    S.clarifier = null;
     for (let i = 0; i < Math.min(n, positions.length); i += 1) {
-      const info = units[i] || fallbackUnits()[i];
+      const info = units[i];
       const built = topology ? makeCylinderReactor(info, i) : makeRectReactor(info, i);
       built.group.position.set(positions[i][0], 0, positions[i][1]);
       built.group.rotation.y = topology ? (positions[i][2] || 0) : (positions[i][2] || 0);
@@ -1497,34 +1538,38 @@
         getHTML: () => {
           const u = snap.units[i] || info;
           const active = (S.topology ? liveSelectedKey(snap) === `tank-${i}` : (ui.heroPin && ui.heroPin.kind === "reactor" && ui.heroPin.index === i));
-          return { html: `<span class="tl-ico ${u.kind}"></span><span class="tl-txt"><b>${esc(u.name)}</b><em>DO ${fv(u.do, 1)} · KLa ${fv(u.kla, 0)}</em></span>`, active, hiddenWhenNarrow: !active };
+          const special = snap.model === "adm1" || snap.model === "sludge-line";
+          const detail = special ? esc(u.note || "厌氧消化") : `DO ${fv(u.do, 1)} · KLa ${fv(u.kla, 0)}`;
+          return { html: `<span class="tl-ico ${u.kind}"></span><span class="tl-txt"><b>${esc(u.name)}</b><em>${detail}</em></span>`, active, hiddenWhenNarrow: !active };
         },
       });
     }
     S.units = reactors;
-    // clarifier location
+    // clarifier location (freeform topologies may have none: never draw a fake one)
     const clarPos = topology ? (n > 5 ? [4.85, -2.55] : [4.55, 1.28]) : [4.72, 0.92];
     const clarR = topology ? 1.72 : 2.28;
-    const clar = makeClarifier(clarR, topology ? 0.5 : 0.62);
-    clar.group.position.set(clarPos[0], 0, clarPos[1]);
-    clar.group.scale.setScalar(topology ? 0.92 : 0.96);
-    S.dynRoot.add(clar.group);
-    S.clarifier = clar;
-    // clarifier pick
-    const cHit = new T.Mesh(new T.CylinderGeometry(clarR + 0.15, clarR + 0.15, 1.2, 24), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
-    cHit.position.set(clarPos[0], 0.6, clarPos[1]);
-    cHit.userData.pick = { kind: "clarifier", index: 0, title: snap.clarifier.name };
-    S.dynRoot.add(cHit);
-    S.pickables.push(cHit);
-    const cEl = makeLabel(S.overlay, "tank-label clarifier-label");
-    S.labels.push({
-      el: cEl, anchorObj: clar.group, offset: V3(0, topology ? 1.55 : 1.86, 0), kind: "clarifier", minDesktopX: topology ? 320 : 380,
-      getHTML: () => ({
-        html: `<span class="tl-ico clar"></span><span class="tl-txt"><b>${esc(snap.clarifier.name)}</b><em>RAS ${fv(snap.clarifier.ras, 0)} · WAS ${fv(snap.clarifier.was, 0)} m³/h</em></span>`,
-        active: S.topology ? liveSelectedKey(snap) === "clarifier" : (ui.heroPin && ui.heroPin.kind === "clarifier"),
-        hiddenWhenNarrow: false,
-      }),
-    });
+    const clar = snap.clarifier ? makeClarifier(clarR, topology ? 0.5 : 0.62) : null;
+    if (clar) {
+      clar.group.position.set(clarPos[0], 0, clarPos[1]);
+      clar.group.scale.setScalar(topology ? 0.92 : 0.96);
+      S.dynRoot.add(clar.group);
+      S.clarifier = clar;
+      // clarifier pick
+      const cHit = new T.Mesh(new T.CylinderGeometry(clarR + 0.15, clarR + 0.15, 1.2, 24), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
+      cHit.position.set(clarPos[0], 0.6, clarPos[1]);
+      cHit.userData.pick = { kind: "clarifier", index: 0, title: snap.clarifier.name };
+      S.dynRoot.add(cHit);
+      S.pickables.push(cHit);
+      const cEl = makeLabel(S.overlay, "tank-label clarifier-label");
+      S.labels.push({
+        el: cEl, anchorObj: clar.group, offset: V3(0, topology ? 1.55 : 1.86, 0), kind: "clarifier", minDesktopX: topology ? 320 : 380,
+        getHTML: () => ({
+          html: `<span class="tl-ico clar"></span><span class="tl-txt"><b>${esc(snap.clarifier.name)}</b><em>RAS ${fv(snap.clarifier.ras, 0)} · WAS ${fv(snap.clarifier.was, 0)} m³/h</em></span>`,
+          active: S.topology ? liveSelectedKey(snap) === "clarifier" : (ui.heroPin && ui.heroPin.kind === "clarifier"),
+          hiddenWhenNarrow: false,
+        }),
+      });
+    }
     // main process pipes between reactors
     if (!topology) {
       const r = 0.1;
@@ -1556,8 +1601,8 @@
         S.flows.push({ curve: p.curve, t: Math.random(), speed: 0.12, color: 0x7bfbf0, size: 0.18 });
       }
     }
-    // clarifier outlet + return pipe to anoxic / first reactor
-    if (reactors.length > 1) {
+    // clarifier return pipe + outlet pipe (only draw what the topology actually has)
+    if (clar && reactors.length > 1) {
       const b = topology ? positions[1] : positions[1];
       const cx = clarPos[0], cz = clarPos[1];
       const y = topology ? 0.32 : 0.48;
@@ -1567,30 +1612,45 @@
         [b[0] + 0.85, y + 0.2, b[1] + 0.9],
       ], 0.105, M.steel, { flanges: 4, seg: 52, ringMat: M.emit.cyan });
       S.flows.push({ curve: p1.curve, t: 0.3, speed: 0.1, color: 0xffc46a, size: 0.18 });
-      // clarifier to effluent
-      const ex = topology ? 6.85 : 7.15;
-      const ep = topology ? -0.9 : -1.75;
+    }
+    const ex = topology ? 6.85 : 7.15;
+    const ep = topology ? -0.9 : -1.75;
+    if (clar) {
+      const cx = clarPos[0], cz = clarPos[1];
+      const y = topology ? 0.32 : 0.48;
       makePipe(S.dynRoot, [
         [cx + clarR * 0.55, y, cz - 0.5], [cx + clarR + 0.45, y, cz - 0.55],
         [ex - 0.5, y, ep + 0.65], [ex, y + 0.16, ep + 0.2],
       ], 0.095, M.chrome, { flanges: 3, seg: 44 });
-      S.outletAnchor = V3(ex, topology ? 1.35 : 1.62, ep);
-      const outEl = makeLabel(S.overlay, "tank-label small");
-      S.labels.push({
-        el: outEl, anchor: V3(ex, topology ? 1.25 : 1.55, ep), kind: "effluent", minDesktopX: topology ? 320 : 380,
-        getHTML: () => {
-          const e = liveEffluentSnapshot();
-          return { html: `<span class="tl-ico out"></span><span class="tl-txt"><b>出水</b><em>${e.has ? `COD ${fv(e.cod, 1)}` : "待实验"}</em></span>`, active: S.topology && liveSelectedKey(snap) === "effluent", hiddenWhenNarrow: false };
-        },
-      });
+    } else if (reactors.length && topology) {
+      // Direct last-reactor → effluent pipe for single-pond / no-clarifier topologies.
+      const last = positions[Math.min(reactors.length, positions.length) - 1];
+      if (last) {
+        const dir = ex >= last[0] ? 1 : -1;
+        makePipe(S.dynRoot, [
+          [last[0] + dir * 0.9, 0.34, last[1] + 0.2], [last[0] + dir * 1.7, 0.34, last[1] + 0.55],
+          [(last[0] + ex) / 2, 0.34, ep + 0.8], [ex - 0.35, 0.36, ep + 0.2],
+        ], 0.095, M.chrome, { flanges: 3, seg: 44 });
+      }
     }
+    S.outletAnchor = V3(ex, topology ? 1.35 : 1.62, ep);
+    const outEl = makeLabel(S.overlay, "tank-label small");
+    S.labels.push({
+      el: outEl, anchor: V3(ex, topology ? 1.25 : 1.55, ep), kind: "effluent", minDesktopX: topology ? 320 : 380,
+      getHTML: () => {
+        const e = liveEffluentSnapshot();
+        return { html: `<span class="tl-ico out"></span><span class="tl-txt"><b>出水</b><em>${e.has ? `COD ${fv(e.cod, 1)}` : "待实验"}</em></span>`, active: S.topology && liveSelectedKey(snap) === "effluent", hiddenWhenNarrow: false };
+      },
+    });
     // inlet label + feed pipe
     const inX = topology ? -5.6 : -7.35, inZ = topology ? 0.3 : 0.15;
     const first = positions[0];
-    if (!topology) {
+    if (first && !topology) {
       makePipe(S.dynRoot, [[inX + 0.5, 0.5, inZ], [-6.55, 0.45, 0.35], [-5.95, 0.45, first[1] - 0.4], [first[0] - 1.15, 0.45, first[1] - 0.35]], 0.1, M.steel, { flanges: 3, seg: 40 });
-    } else {
-      makePipe(S.dynRoot, [[inX - 0.1, 0.36, inZ], [-4.9, 0.36, inZ + 0.2], [first[0] - 1.4, 0.36, first[1] + 0.2], [first[0] - 0.95, 0.36, first[1] + 0.1]], 0.11, M.chrome, { flanges: 3, seg: 40 });
+    } else if (topology) {
+      if (first) {
+        makePipe(S.dynRoot, [[inX - 0.1, 0.36, inZ], [-4.9, 0.36, inZ + 0.2], [first[0] - 1.4, 0.36, first[1] + 0.2], [first[0] - 0.95, 0.36, first[1] + 0.1]], 0.11, M.chrome, { flanges: 3, seg: 40 });
+      }
       const post = new T.Group();
       post.position.set(inX, 0, inZ);
       post.add(boxMesh(0.8, 0.7, 0.8, M.dark2, 0, 0.35, 0));
@@ -2009,6 +2069,9 @@
       S.labels.push({
         el, anchorObj: top, offset: V3(0, 0.34, 0), kind: "bar", index: i, rightPad: 110, topPad: 34, bottomPad: 40,
         getHTML: () => {
+          if (resultState.model === "asm1" && b.key === "tp") {
+            return { html: `<span class="rl-name">TP</span><b>—</b><em>未建模</em>`, active: false, hiddenWhenNarrow: false };
+          }
           const v = S.values[b.key];
           const over = v !== null && v > resultState.limits[b.key];
           return { html: `<span class="rl-name">${b.label}</span><b class="${over ? "over" : ""}">${v === null ? "—" : fmtShort(v)}</b><em>${over ? "超标" : "≤" + resultState.limits[b.key]}</em>`, active: over, hiddenWhenNarrow: false };
@@ -2637,25 +2700,23 @@
     gw: updateGatewayScene,
   };
 
-  function initScenes() {
-    const renderer = initGL();
-    if (!renderer) return;
-    try {
-      GL_STATE.composer = new POST.EffectComposer(renderer);
-      GL_STATE.pass = new POST.RenderPass(new T.Scene(), new T.PerspectiveCamera());
-      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.3, 0.45, 1.0);
-      GL_STATE.composer.addPass(GL_STATE.pass);
-      GL_STATE.composer.addPass(GL_STATE.bloom);
-      GL_STATE.composer.addPass(new POST.OutputPass());
+  function sceneIdForTab(tab) {
+    return ({ run: "hero", results: "result", topology: "topo", studies: "studies", ai: "ai", est: "est", bench: "bench", industrial: "gw" })[tab] || "hero";
+  }
 
-      const hero = buildPlantScene({ canvasId: "twin-canvas" });
-      hero.opts.onPick = (hit) => {
+  function buildSceneById(id) {
+    if (id === "hero") {
+      const S = buildPlantScene({ canvasId: "twin-canvas" });
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         ui.heroPin = { kind: hit.kind || "reactor", index: hit.index, unitId: hit.unitId || null, key: `tank-${hit.index}` };
         syncLiveDom(true);
       };
-      const topo = buildPlantScene({ canvasId: "topology-3d-canvas", topology: true });
-      topo.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "topo") {
+      const S = buildPlantScene({ canvasId: "topology-3d-canvas", topology: true });
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         const b = bridge();
         const kind = hit.kind || "reactor";
@@ -2663,23 +2724,32 @@
         syncLiveDom(true);
         setTimeout(() => syncLiveDom(true), 90);
       };
-      const result = buildResultScene();
-      const studies = buildStudiesScene();
-      studies.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "result") return buildResultScene();
+    if (id === "studies") {
+      const S = buildStudiesScene();
+      S.opts.onPick = (hit) => {
         if (hit && hit.kind === "point" && hit.title) {
           ui.studiesVariant = hit.title;
           syncLiveDom(true);
         }
       };
-      const ai = buildOrbitScene();
-      const est = buildEstScene();
-      est.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "ai") return buildOrbitScene();
+    if (id === "est") {
+      const S = buildEstScene();
+      S.opts.onPick = (hit) => {
         if (!hit || hit.kind !== "sensor") return;
         ui.estPin = { kind: "sensor", sensor: hit.sensor, index: hit.index, title: hit.title || "传感器", note: hit.note || "" };
         syncLiveDom(true);
       };
-      const bench = buildBenchScene();
-      bench.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "bench") {
+      const S = buildBenchScene();
+      S.opts.onPick = (hit) => {
         if (!hit || !hit.reportId) return;
         ui.benchSelected = hit.reportId;
         const card = document.querySelector(`.bench-card[data-bench-id="${CSS.escape(hit.reportId)}"]`);
@@ -2691,8 +2761,11 @@
         }
         syncLiveDom(true);
       };
-      const gw = buildGatewayScene();
-      gw.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "gw") {
+      const S = buildGatewayScene();
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         if (hit.kind === "plc") {
           const g = liveGatewaySnapshot();
@@ -2702,18 +2775,48 @@
         }
         syncLiveDom(true);
       };
-      ui.scenes = { hero, topo, result, studies, ai, est, bench, gw };
+      return S;
+    }
+    return null;
+  }
+
+  let BG_TEX = null;
+  function ensureScene(id) {
+    if (!GL.renderer || !id) return null;
+    if (ui.scenes[id]) return ui.scenes[id];
+    try {
+      const S = buildSceneById(id);
+      if (!S) return null;
       if (TEX_DATA.backdrop) {
-        const bgTex = tex("backdrop", 1, 1, { equirect: true });
-        for (const S of [hero, topo, result, studies, ai, est, bench, gw]) {
-          if (!S || !S.scene) continue;
-          S.scene.background = bgTex;
-          S.scene.backgroundIntensity = S.id === "hero" || S.id === "topo" ? 0.55 : 0.32;
-        }
+        if (!BG_TEX) BG_TEX = tex("backdrop", 1, 1, { equirect: true });
+        S.scene.background = BG_TEX;
+        S.scene.backgroundIntensity = S.id === "hero" || S.id === "topo" ? 0.55 : 0.32;
       }
+      ui.scenes[id] = S;
+      SCENE_LIST.push(S);
       window.__aquapilot3d = { scenes: ui.scenes, GL, list: SCENE_LIST, physics: PHYS };
-      SCENE_LIST.push(hero, result, topo, studies, ai, est, bench, gw);
-      // Draw one frame immediately so the first paint is never an empty rectangle.
+      return S;
+    } catch (err) {
+      console.warn("[AquaPilot 3D] scene init failed:", id, err && err.message);
+      return null;
+    }
+  }
+
+  function initScenes() {
+    const renderer = initGL();
+    if (!renderer) return;
+    try {
+      GL_STATE.composer = new POST.EffectComposer(renderer);
+      GL_STATE.pass = new POST.RenderPass(new T.Scene(), new T.PerspectiveCamera());
+      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.3, 0.45, 1.0);
+      GL_STATE.composer.addPass(GL_STATE.pass);
+      GL_STATE.composer.addPass(GL_STATE.bloom);
+      GL_STATE.composer.addPass(new POST.OutputPass());
+      // Build scenes lazily: only the active tab's WebGL graph is created now;
+      // other tabs are built on first visit (lazy per-tab ensures no 8x upfront
+      // shader/geometry cost on slow GPUs or software WebGL).
+      ensureScene("hero");
+      window.__aquapilot3d = { scenes: ui.scenes, GL, list: SCENE_LIST, physics: PHYS };
       requestAnimationFrame((ts) => {
         LAST_TS = ts;
         tick(ts);
@@ -2789,6 +2892,8 @@
     const dt = clamp((ts - LAST_TS) / 1000 || 0.016, 0.001, 0.05);
     LAST_TS = ts;
     if (document.hidden) return;
+    const activeTab = bridge()?.state?.tab;
+    if (activeTab) ensureScene(sceneIdForTab(activeTab));
     const S = pickActiveScene();
     if (S && GL.renderer) {
       if (S.w === 0) ensureGLSize(S);
@@ -2929,6 +3034,21 @@
       || document.getElementById("model")?.selectedOptions?.[0]?.textContent?.trim()
       || "ASM2d · 整厂";
     if (tagEl.textContent !== label) tagEl.textContent = label;
+    const model = document.getElementById("model")?.value || "asm2d";
+    const target = document.getElementById("twin-target");
+    const bound = document.getElementById("twin-bound");
+    if (target && bound) {
+      if (model === "adm1" || model === "sludge-line") {
+        setText(target, "ADM1 · 厌氧消化");
+        setText(bound, "池容 · 温度 · 沼气");
+      } else if (model === "asm1") {
+        setText(target, "GB18918 一级 A");
+        setText(bound, "COD≤50 · NH₄-N≤5 · TN≤15");
+      } else {
+        setText(target, "GB18918 一级 A");
+        setText(bound, "COD≤50 · NH₄-N≤5");
+      }
+    }
   }
 
   function describePin(pin, snap) {
@@ -2938,11 +3058,14 @@
       if (!u) return null;
       return {
         title: u.name, note: u.note,
-        line: `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · KLa ${fv(u.kla, 0)} h⁻¹ · DO ${fv(u.do, 2)} mg/L`,
+        line: (snap.model === "adm1" || snap.model === "sludge-line")
+          ? `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · ${u.note || "厌氧消化"}`
+          : `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · KLa ${fv(u.kla, 0)} h⁻¹ · DO ${fv(u.do, 2)} mg/L`,
       };
     }
     if (pin.kind === "clarifier") {
       const c = snap.clarifier;
+      if (!c) return null;
       return { title: c.name, note: c.note, line: `RAS ${fv(c.ras, 0)} m³/h · WAS ${fv(c.was, 0)} m³/h · 面积 ${fv(c.area, 0)} m²` };
     }
     if (pin.kind === "influent") {
@@ -2964,17 +3087,30 @@
   }
 
   function syncHeroDom(snap) {
+    const special = snap.model === "adm1" || snap.model === "sludge-line";
+    const specialSummary = () => {
+      const temp = snap.units[0]?.temp;
+      const volume = snap.units.reduce((sum, u) => sum + (Number(u.volume) || 0), 0);
+      return `<span>${snap.model === "adm1" ? "进泥" : "进泥"} <b>${fv(snap.flow, 1)} m³/h</b></span>`
+        + `<span>温度 <b>${fv(temp, 1)} °C</b></span>`
+        + `<span>池容 <b>${fv(volume, 0)} m³</b></span>`
+        + `<span>${snap.units.length} 个单元</span>`;
+    };
     const liveEl = document.getElementById("twin-live");
     if (liveEl) {
-      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
-      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
-      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
-      const eff = liveEffluentSnapshot();
-      setHTML(liveEl,
-        `<span>进水 <b>${fv(snap.flow, 0)} m³/h</b></span>`
-        + `<span>平均 DO <b>${fv(avgDo, 2)} mg/L</b></span>`
-        + `<span>ΣKLa <b>${fv(sumKla, 0)} h⁻¹</b></span>`
-        + `<span>${eff.has ? `最新出水 COD <b>${fv(eff.cod, 1)}</b>` : "出水 <b>待实验</b>"}</span>`);
+      if (special) {
+        setHTML(liveEl, specialSummary());
+      } else {
+        const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+        const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+        const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+        const eff = liveEffluentSnapshot();
+        setHTML(liveEl,
+          `<span>进水 <b>${fv(snap.flow, 0)} m³/h</b></span>`
+          + `<span>平均 DO <b>${fv(avgDo, 2)} mg/L</b></span>`
+          + `<span>ΣKLa <b>${fv(sumKla, 0)} h⁻¹</b></span>`
+          + `<span>${eff.has ? `最新出水 COD <b>${fv(eff.cod, 1)}</b>` : "出水 <b>待实验</b>"}</span>`);
+      }
     }
     const el = document.getElementById("twin-inspect");
     if (!el) return;
@@ -2990,12 +3126,18 @@
       }
     }
     if (!html) {
-      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
-      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
-      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
-      const eff = liveEffluentSnapshot();
-      html = `<b>实时数字孪生</b> · 进水 ${fv(snap.flow, 0)} m³/h · 平均 DO ${fv(avgDo, 2)} mg/L · ΣKLa ${fv(sumKla, 0)} h⁻¹`
-        + `${eff.has ? ` · 最新出水 COD ${fv(eff.cod, 1)} mg/L` : ""} · 点击池体查看/编辑`;
+      if (special) {
+        const temp = snap.units[0]?.temp;
+        const volume = snap.units.reduce((sum, u) => sum + (Number(u.volume) || 0), 0);
+        html = `<b>实时数字孪生</b> · 进泥 ${fv(snap.flow, 1)} m³/h · 温度 ${fv(temp, 1)} °C · 池容 ${fv(volume, 0)} m³ · 点击单元查看`;
+      } else {
+        const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+        const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+        const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+        const eff = liveEffluentSnapshot();
+        html = `<b>实时数字孪生</b> · 进水 ${fv(snap.flow, 0)} m³/h · 平均 DO ${fv(avgDo, 2)} mg/L · ΣKLa ${fv(sumKla, 0)} h⁻¹`
+          + `${eff.has ? ` · 最新出水 COD ${fv(eff.cod, 1)} mg/L` : ""} · 点击池体查看/编辑`;
+      }
     }
     setHTML(el, html);
   }
@@ -3008,6 +3150,12 @@
     // Hero plant digital twin
     syncTwinTag();
     const snap = livePlantSnapshot();
+    const reactorChip = document.getElementById("twin-chip-reactors");
+    if (reactorChip) setText(reactorChip, String(snap.units.length));
+    const reactorChipLabel = document.getElementById("twin-chip-reactors-label");
+    if (reactorChipLabel) setText(reactorChipLabel, (snap.model === "adm1" || snap.model === "sludge-line") ? "单元" : "反应池");
+    const clarifierChip = document.getElementById("twin-chip-clarifiers");
+    if (clarifierChip) setText(clarifierChip, String(snap.clarifier ? 1 : 0));
     if (ui.heroPin && ui.heroPin.kind === "reactor" && !snap.units[ui.heroPin.index]) ui.heroPin = null;
     syncHeroDom(snap);
 
@@ -3017,26 +3165,36 @@
       const selectedKey = liveSelectedKey(snap);
       let selectedName = "未选择";
       if (selectedKey && selectedKey.startsWith("tank-")) selectedName = snap.units[Number(selectedKey.slice(5))]?.name || "反应器";
-      else if (selectedKey === "clarifier") selectedName = snap.clarifier.name;
+      else if (selectedKey === "clarifier" && snap.clarifier) selectedName = snap.clarifier.name;
       else if (selectedKey === "influent") selectedName = "进水";
       else if (selectedKey === "effluent") selectedName = "出水";
       const modelLabel = ({ asm1: "ASM1 自由拓扑", asm2d: "ASM2d 整厂", "asm2d-parallel": "ASM2d 多系列", "asm2d-adm1-loop": "A²O+ADM1 闭环", adm1: "ADM1", "sludge-line": "泥线" })[snap.model] || snap.model;
-      setHTML(topoReadout, `<span>单元 <b>${snap.units.length}</b></span><span>模型 <b>${esc(modelLabel)}</b></span><span>已选 <b>${esc(selectedName)}</b> · 已联动下方参数</span>`);
+      setHTML(topoReadout, `<span>反应器 <b>${snap.units.length}</b></span><span>模型 <b>${esc(modelLabel)}</b></span><span>已选 <b>${esc(selectedName)}</b> · 已联动下方参数</span>`);
     }
 
     // Result readout
     const eff = liveEffluentSnapshot();
+    resultState.model = eff.model || "";
     if (eff.has) {
       resultState.values = { cod: eff.cod, nh4: eff.nh4, tn: eff.tn, tp: eff.tp, ss: eff.ss, po4: eff.po4 };
     }
     const resultReadout = document.getElementById("result-readout");
     if (resultReadout) {
-      const cells = [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["TP", resultState.values.tp]];
+      const cells = resultState.model === "asm1"
+        ? [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["SS", resultState.values.ss]]
+        : [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["TP", resultState.values.tp]];
       setHTML(resultReadout, cells.map(([label, val]) => `<span>${label} <b>${val === null ? "—" : fmtShort(val)}</b></span>`).join(""));
     }
     const resultTag = document.getElementById("result-tag");
     if (resultTag) {
-      const over = resultState.values.cod !== null && (resultState.values.cod > 50 || resultState.values.nh4 > 5 || resultState.values.tn > 15 || resultState.values.tp > 0.5);
+      const alarms = s.exp?.analysis?.alarms;
+      const overByAlarm = Array.isArray(alarms) ? alarms.some((alarm) => alarm.scope === "effluent" && alarm.severity === "high") : null;
+      const overByValue = resultState.values.cod !== null && (
+        resultState.values.cod > 50 || resultState.values.nh4 > 5 || resultState.values.tn > 15
+        || (resultState.values.tp !== null && resultState.values.tp > 0.5)
+        || (resultState.values.ss !== null && resultState.values.ss > 10)
+      );
+      const over = overByAlarm === null ? overByValue : overByAlarm;
       setText(resultTag, resultState.values.cod === null ? "3D · EFFLUENT" : (over ? "3D · 超标预警 · 已同步" : "3D · 达标 · 已同步"));
     }
 
@@ -3203,9 +3361,23 @@
 
   function boot() {
     initBackground();
-    initScenes();
     initObservers();
     syncLiveDom(true);
+    // Let the console shell, presets and status paint before the heavy WebGL
+    // scene graph is built. Previously all 8 scenes initialized synchronously
+    // on DOMContentLoaded and blocked first interaction for seconds on slow GPUs.
+    let scenesStarted = false;
+    const startScenes = () => {
+      if (scenesStarted) return;
+      scenesStarted = true;
+      initScenes();
+      if (ui.scenes.hero) syncLiveDom(true);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(startScenes, { timeout: 900 });
+    } else {
+      setTimeout(startScenes, 80);
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

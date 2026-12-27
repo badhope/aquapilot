@@ -631,7 +631,7 @@ textarea.control{height:auto;min-height:120px;padding:10px 12px;resize:vertical;
   --paper-2:rgba(5,18,25,.74);
   --ink:#e9fbf7;
   --muted:#8ab2b8;
-  --faint:#5e878e;
+  --faint:#6b959d;
   --line:rgba(86,226,216,.16);
   --line-strong:rgba(86,226,216,.28);
   --navy:#03141b;
@@ -1751,9 +1751,73 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 .asset-order-meta{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:3px;font-size:11.5px}
 @media (max-width:760px){.asset-order-form{grid-template-columns:1fr 1fr}.asset-order-form #asset-order-title,.asset-order-form #asset-order-asset,.asset-order-form #asset-order-assignee,.asset-order-form .btn{grid-column:1 / -1}.asset-order-form select{text-overflow:ellipsis}.asset-esd-bar .btn{flex:1 1 calc(50% - 4px)}}
 @media (max-width:600px){.asset-list{grid-template-columns:1fr}.asset-actions .btn{flex:1 1 calc(50% - 6px)}.asset-stats{gap:4px}.asset-stat{font-size:11px;padding:2px 7px}.spare-item{align-items:flex-start}.spare-actions .btn{flex:1 1 calc(50% - 6px)}}
+
+/* ---------- v0.2.23 detail polish & responsive fixes ---------- */
+/* Keep the desktop command bar on one row; let the tab strip scroll instead of
+   pushing "API 文档" onto a lone second line when the active model label is long. */
+@media (min-width:1121px){
+  .topbar{flex-wrap:nowrap;gap:8px;padding-left:18px;padding-right:18px}
+  .tabnav{flex:1 1 auto;min-width:0}
+  .top-spacer{display:none}
+  .top-status{flex:0 0 auto;gap:5px}
+  .top-status .status-chip{padding:4px 9px;font-size:11.5px}
+  .top-link{font-size:12.5px;padding:6px 6px}
+  .top-link.mono{max-width:122px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (min-width:1121px) and (max-width:1500px){
+  .top-link.mono{display:none}
+}
+/* Four-metric ASM1 result rows align in one row on desktop, two columns on small screens. */
+.metric-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:820px){
+  .metric-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Discoverable horizontal process flow. */
+.flow-scroll{scrollbar-width:thin;scrollbar-color:rgba(56,242,221,.38) transparent}
+.flow-scroll::-webkit-scrollbar{height:8px}
+.flow-scroll::-webkit-scrollbar-track{background:rgba(4,16,22,.7);border-radius:99px}
+.flow-scroll::-webkit-scrollbar-thumb{background:rgba(56,242,221,.34);border-radius:99px;border:1px solid rgba(4,16,22,.7)}
+.flow-scroll-hint{font-size:11px;line-height:1.5;color:#82b2b7;text-align:right;padding:2px 6px 0;letter-spacing:.02em}
+/* Comfortable tap targets for disclosure rows and keyboard focus visibility. */
+.more>summary,.fold>summary{min-height:42px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.more[open]>summary{margin-bottom:14px}
+.fold[open]>summary{margin-bottom:6px}
+.bench-card>summary{min-height:44px}
+.alarm-item summary{min-height:36px;display:flex;align-items:center;gap:4px}
+.plan-details summary{min-height:36px;display:flex;align-items:center}
+.ai-step summary{min-height:32px;display:flex;align-items:center;gap:4px}
+:where(button,a,input,select,textarea,summary):focus-visible{outline:2px solid rgba(98,255,240,.72);outline-offset:2px}
+.alarm-item summary:focus-visible{outline:2px solid rgba(98,255,240,.72);outline-offset:2px}
+/* Compact two-column presets on phones: 9 presets stay scannable without a 1000px scroll. */
+@media (max-width:540px){
+  .preset-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .preset{padding:11px 11px 10px;min-height:0;border-radius:10px}
+  .preset .p-label{font-size:13.5px;line-height:1.3}
+  .preset .p-model{font-size:10px;padding:1px 5px;margin-top:5px}
+  .preset .p-desc{margin-top:6px;font-size:11.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .flow-scroll-hint{text-align:left}
+}
+
+
+/* Skip link for keyboard users; visible only on focus. */
+.skip-link{position:fixed;left:14px;top:-64px;z-index:120;background:#e9f7f2;color:#0b3d3a;border-radius:10px;padding:10px 14px;font-weight:650;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:top .15s ease}
+.skip-link:focus{top:12px;outline:2px solid #38f2dd;outline-offset:2px}
+
+
+/* Respect reduced-motion for HTML chrome as the 3D scenes already do. */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+}
+
+
+/* Long API/error text must wrap instead of pushing the layout sideways. */
+.toast,.ai-answer,.alarm-item,.bench-note,.problem-text{overflow-wrap:anywhere;word-break:break-word}
+.exp-name{font-size:14.5px;font-weight:650;color:var(--ink);margin-top:2px;line-height:1.4;overflow-wrap:anywhere}
+.exp-id{margin-top:2px}
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main-workspace">跳到主要内容</a>
 <canvas id="abyss-bg" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="brand">
@@ -1784,7 +1848,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 </header>
 
 <div class="auth-banner hidden" id="auth-banner" role="status">
-  <span>服务已启用访问令牌（Bearer Token），当前浏览器会话还没有填写有效 Token，数据接口会返回 401。</span>
+  <span>服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。</span>
   <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
 </div>
 
@@ -1799,7 +1863,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   </div>
 </dialog>
 
-<main class="workspace">
+<main class="workspace" id="main-workspace" tabindex="-1">
 
   <!-- ====================== 运行实验 ====================== -->
   <section class="tab-panel" data-tab-panel="run" role="tabpanel" aria-label="运行实验">
@@ -1809,14 +1873,14 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="twin-hero" id="twin-hero" aria-label="3D 数字孪生驾驶舱">
-      <canvas id="twin-canvas" class="holo-canvas"></canvas>
+      <canvas id="twin-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="twin-copy">
-        <div class="eyebrow"><span class="live-dot"></span>LIVE DIGITAL TWIN · A²O 全厂</div>
+        <div class="eyebrow"><span class="live-dot"></span>LIVE DIGITAL TWIN · 3D 实时预览</div>
         <h3>会呼吸的<br><em>数字污水厂</em></h3>
         <p>拖动旋转 · 滚轮缩放 · 点击池体查看单元。让工艺先被看见，再交给 AI 去计算。</p>
         <div class="twin-chips">
-          <span class="twin-chip"><b>5</b> 反应池</span>
-          <span class="twin-chip"><b>1</b> 二沉池</span>
+          <span class="twin-chip"><b id="twin-chip-reactors">5</b> <span id="twin-chip-reactors-label">反应池</span></span>
+          <span class="twin-chip"><b id="twin-chip-clarifiers">1</b> 二沉池</span>
           <span class="twin-chip"><b>8</b> AI 阶段</span>
         </div>
         <div class="twin-live" id="twin-live"></div>
@@ -1824,8 +1888,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       <div class="twin-hud hud-top"><span class="hud-label">MODEL</span><span class="mono" id="twin-model-tag">ASM2d · 整厂</span></div>
       <div class="twin-controls"><span>DRAG 旋转</span><span>SCROLL 缩放</span><span><i class="pulse-dot"></i>LIVE</span></div>
       <div class="twin-hud hud-right">
-        <div class="hud-metric"><span>目标</span><b>GB18918 一级 A</b></div>
-        <div class="hud-metric"><span>边界</span><b>COD≤50 · NH₄-N≤5</b></div>
+        <div class="hud-metric"><span>目标</span><b id="twin-target">GB18918 一级 A</b></div>
+        <div class="hud-metric"><span>边界</span><b id="twin-bound">COD≤50 · NH₄-N≤5</b></div>
       </div>
       <div class="twin-inspect" id="twin-inspect">点击池体 · 查看单元工况</div>
     </section>
@@ -1891,7 +1955,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip result-holo" aria-label="出水全息舱">
-      <canvas id="result-canvas" class="holo-canvas"></canvas>
+      <canvas id="result-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">EFFLUENT HOLO-VESSEL</span>
         <h3>把出水水质<br><em>握在掌心</em></h3>
@@ -1906,7 +1970,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       <div class="results-main">
         <section class="monitor-card" id="monitor">
           <div class="monitor-top">
-            <div><h2>实验监看</h2><div class="exp-id" id="exp-id">尚未提交实验</div></div>
+            <div><h2>实验监看</h2><div class="exp-name" id="exp-display-name">—</div><div class="exp-id" id="exp-id">尚未提交实验</div></div>
             <span class="status-pill" id="exp-status"><span class="dot"></span><span>idle</span></span>
           </div>
           <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
@@ -1957,7 +2021,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip topology-holo" aria-label="工艺 3D 镜像">
-      <canvas id="topology-3d-canvas" class="holo-canvas"></canvas>
+      <canvas id="topology-3d-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">3D PROCESS MIRROR</span>
         <h3>先看空间<br><em>再改参数</em></h3>
@@ -1972,6 +2036,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       <div class="train-tabs hidden" id="train-tabs"></div>
       <div class="train-network hidden" id="train-network"></div>
       <div class="flow-scroll"><div class="flow" id="flow"></div></div>
+      <div class="flow-scroll-hint hidden" id="flow-scroll-hint" aria-hidden="true">← 横向滚动查看全部单元 →</div>
       <div class="recycle-strip" id="recycle-strip"></div>
     </div>
     <div class="stage-foot">
@@ -2018,7 +2083,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip studies-holo" aria-label="Pareto 3D 地形">
-      <canvas id="studies-canvas" class="holo-canvas"></canvas>
+      <canvas id="studies-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">PARETO TERRAIN</span>
         <h3>一次实验，<em>看见整片前沿</em></h3>
@@ -2084,7 +2149,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip ai-holo" aria-label="AI 八阶段闭环轨道">
-      <canvas id="ai-canvas" class="holo-canvas"></canvas>
+      <canvas id="ai-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">AUTONOMOUS LOOP · 8 STAGES</span>
         <h3>从观察到复盘<br><em>AI 全程接管</em></h3>
@@ -2175,7 +2240,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip est-holo" aria-label="EKF 传感器守护雷达">
-      <canvas id="est-canvas" class="holo-canvas"></canvas>
+      <canvas id="est-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">EKF SENSOR GUARD</span>
         <h3>不相信坏数据，<br><em>只相信可验证的估计</em></h3>
@@ -2237,7 +2302,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip bench-holo" aria-label="基准校验 3D 柱体">
-      <canvas id="bench-canvas" class="holo-canvas"></canvas>
+      <canvas id="bench-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">BENCHMARK VERIFICATION</span>
         <h3>底账先核清，<br><em>再谈自动标定</em></h3>
@@ -2250,7 +2315,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 
     <section class="card">
       <div class="card-step"><h3>1 · 严格基准对照</h3><span class="card-note" id="bench-tag">加载中</span></div>
-      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。</p>
+      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。<span class="faint">点击基准条目展开明细。</span></p>
       <div id="bench-list" class="bench-list"></div>
     </section>
 
@@ -2304,7 +2369,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     </div>
 
     <section class="holo-strip gw-holo" aria-label="工业网关 3D 拓扑">
-      <canvas id="gw-canvas" class="holo-canvas"></canvas>
+      <canvas id="gw-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">INDUSTRIAL GATEWAY MESH</span>
         <h3>三道协议，<br><em>一条可信写入链</em></h3>
@@ -2390,12 +2455,12 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 
 </main>
 
-<div class="toast-stack" id="toasts"></div>
+<div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<div class="modal hidden" id="json-modal">
+<div class="modal hidden" id="json-modal" role="dialog" aria-modal="true" aria-labelledby="json-modal-title">
   <div class="modal-card">
     <div class="modal-head">
-      <div><h2>高级配置 JSON</h2><p id="json-sub">直接编辑模型 config；服务端仍会做 422 校验。</p></div>
+      <div><h2 id="json-modal-title">高级配置 JSON</h2><p id="json-sub">直接编辑模型 config；服务端仍会做 422 校验。</p></div>
       <button class="btn ghost" id="json-close">关闭 ✕</button>
     </div>
     <textarea class="control mono" id="json-text" spellcheck="false"></textarea>
@@ -2502,7 +2567,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     estLoopTimer: null,
     estChartKey: null,
     benchmarks: null,
-    benchOpen: "bsm1-official",
+    benchOpen: null,
     datasets: [],
     datasetId: null,
     datasetDetail: null,
@@ -2628,7 +2693,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     return ({queued: "queued", running: "running", cancelling: "cancelling", succeeded: "succeeded", partial: "partial", failed: "failed", cancelled: "cancelled", empty: "empty"})[status] || "";
   }
 
-  const STATUS_LABELS = {idle: "待运行", queued: "排队中", running: "运行中", cancelling: "取消中", succeeded: "已完成", partial: "部分完成", failed: "失败", cancelled: "已取消", empty: "空"};
+  const STATUS_LABELS = {idle: "未开始", queued: "排队中", running: "运行中", cancelling: "取消中", succeeded: "已完成", partial: "部分完成", failed: "失败", cancelled: "已取消", empty: "空"};
 
   function statusLabel(status) {
     return STATUS_LABELS[status] || String(status ?? "—");
@@ -2653,6 +2718,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     if (!options.keepScroll) window.scrollTo(0, 0);
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
+    if (name === "topology") updateFlowScrollHint();
     if (name === "studies" && state.booted) renderStudyBase();
     if (name === "ai" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }
     if (name === "est" && state.booted) loadEstimationTab({quiet: true});
@@ -2674,6 +2740,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function toast(message, type = "info") {
     const node = document.createElement("div");
     node.className = `toast ${type === "error" ? "error" : type === "warn" ? "warn" : ""}`;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
     node.textContent = message;
     $("#toasts").appendChild(node);
     setTimeout(() => node.remove(), type === "error" ? 7000 : 4200);
@@ -2710,7 +2777,19 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       .catch((error) => toast(error.message, "error"));
   });
 
+  const API_PUBLIC_PATHS = ["/api/health", "/api/auth-required", "/api/v1/presets", "/api/openapi.json", "/api/v1/datasets/public"];
+
+  function isPublicApiPath(path) {
+    const clean = String(path || "").split("?")[0];
+    return API_PUBLIC_PATHS.some((prefix) => clean === prefix || (prefix.endsWith("/") && clean.startsWith(prefix)));
+  }
+
   async function api(path, options = {}) {
+    if (state.authRequired === true && !state.role && !isPublicApiPath(path)) {
+      const error = new Error("尚未填写有效的访问令牌（Bearer Token），数据读取与操作已锁定。");
+      error.problem = { status: 401, code: "unauthorized", detail: "尚未填写有效的访问令牌（Bearer Token），数据读取与操作已锁定。" };
+      throw error;
+    }
     const headers = authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) });
     const response = await fetch(path, { ...options, headers });
     const text = await response.text();
@@ -3280,6 +3359,30 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     }));
   }
 
+  let flowHintRaf = 0;
+  function measureFlowScrollHint(scroller, hint) {
+    const overflow = scroller.clientWidth > 0 && scroller.scrollWidth > scroller.clientWidth + 4;
+    hint.classList.toggle("hidden", !overflow);
+    if (overflow) {
+      const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4;
+      hint.textContent = atEnd ? "← 横向滚动返回" : "← 横向滚动查看全部单元 →";
+    }
+  }
+  function updateFlowScrollHint() {
+    const scroller = document.querySelector(".flow-scroll");
+    const hint = $("#flow-scroll-hint");
+    if (!scroller || !hint) return;
+    // Measure immediately when the topology panel is visible; rAF is only a
+    // fallback for hidden panels (mobile software WebGL can starve frames).
+    if (scroller.clientWidth > 0) {
+      if (flowHintRaf) { cancelAnimationFrame(flowHintRaf); flowHintRaf = 0; }
+      measureFlowScrollHint(scroller, hint);
+      return;
+    }
+    if (flowHintRaf) cancelAnimationFrame(flowHintRaf);
+    flowHintRaf = requestAnimationFrame(() => { flowHintRaf = 0; measureFlowScrollHint(scroller, hint); });
+  }
+
   function renderFlow() {
     renderTrainTabs();
     renderTrainNetwork();
@@ -3300,13 +3403,14 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       : specialModel
         ? `<span><i class="swatch"></i>物料流</span><span><i class="swatch amber"></i>沼气 / 回流</span><span><i class="swatch red"></i>泥饼 / 滤液</span>`
         : `<span><i class="swatch"></i>厌氧 / 好氧</span><span><i class="swatch amber"></i>缺氧 / 回流</span><span><i class="swatch red"></i>限制 / 旁路</span>`;
-    if (specialModel) { renderSpecialFlow(); renderStageChips(); return; }
-    if (isTopologyModel(state.model)) { renderTopologyFlow(); renderStageChips(); return; }
+    if (specialModel) { renderSpecialFlow(); renderStageChips(); updateFlowScrollHint(); return; }
+    if (isTopologyModel(state.model)) { renderTopologyFlow(); renderStageChips(); updateFlowScrollHint(); return; }
     const plant = getPlant();
     if (!isVisualModel(state.model) || !plant) {
       flow.innerHTML = `<div class="empty-visual" style="min-width:680px"><strong>该模型没有 A2O 可视化链</strong>当前模型使用 JSON 配置；点“高级 JSON”查看或修改。ASM1 / ADM1 / 泥线仍可从左侧预设一键运行。</div>`;
       $("#recycle-strip").innerHTML = "";
       renderStageChips();
+      updateFlowScrollHint();
       return;
     }
     const reactors = plant.reactors || [];
@@ -3396,6 +3500,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     }));
     $("#add-recycle").addEventListener("click", addRecycle);
     renderStageChips();
+    updateFlowScrollHint();
   }
 
   function topologyTypeLabel(type) {
@@ -4493,6 +4598,41 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     return result.whole_balance || result.mass_balance || null;
   }
 
+  const ALARM_LABELS = {
+    EFFLUENT_COD_HIGH: "出水 COD 超标",
+    EFFLUENT_BOD_HIGH: "出水 BOD5 超标",
+    EFFLUENT_SS_HIGH: "出水 SS 超标",
+    EFFLUENT_NH4_N_HIGH: "出水 NH₄-N 超标",
+    EFFLUENT_TN_HIGH: "出水 TN 超标",
+    EFFLUENT_TP_HIGH: "出水 TP 超标",
+    EFFLUENT_PO4_P_HIGH: "出水 PO₄-P 超标",
+    LOW_DO: "低溶解氧",
+    MASS_BALANCE_OPEN: "三本账未闭合",
+    NO_SAMPLES: "无采样点",
+    SPARSE_SAMPLES: "采样点过稀",
+    NONFINITE_SAMPLE: "采样含非有限值",
+  };
+  const EFFLUENT_METRIC_LABELS = {cod: "COD", bod: "BOD5", ss: "SS", nh4_n: "NH₄-N", tn: "TN", tp: "TP", po4_p: "PO₄-P"};
+
+  function alarmLabel(alarm) {
+    return ALARM_LABELS[alarm.code] || alarm.code || "告警";
+  }
+
+  function alarmMessage(alarm) {
+    const metric = alarm.metric || "";
+    const hasValue = finiteNumber(alarm.value);
+    const hasLimit = finiteNumber(alarm.limit);
+    if (alarm.scope === "effluent" && metric && hasValue && hasLimit) {
+      return `${EFFLUENT_METRIC_LABELS[metric] || metric} ${fmt(alarm.value, 3)} mg/L 超过限值 ${fmt(alarm.limit, 1)} mg/L`;
+    }
+    if (alarm.code === "LOW_DO" && hasValue) return `最低溶解氧 ${fmt(alarm.value, 2)} mg/L 低于 1.0 mg/L`;
+    if (alarm.code === "MASS_BALANCE_OPEN" && hasValue) return `全厂 COD/N/P 三本账未闭合（最大残差 ${fmt(alarm.value, 2)}%）`;
+    if (alarm.code === "NO_SAMPLES") return "实验成功但没有采样点";
+    if (alarm.code === "SPARSE_SAMPLES") return "只有一个采样点，无法形成日/周汇总";
+    if (alarm.code === "NONFINITE_SAMPLE" && hasValue && hasLimit) return `采样含非有限值（${fmt(alarm.value, 0)}/${fmt(alarm.limit, 0)} 个有限点）`;
+    return alarm.message || "";
+  }
+
   function alarmExplain(alarm) {
     const sections = [
       ["证据", alarm.evidence || []],
@@ -4523,12 +4663,14 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       </div>
       <div class="score-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>
       ${alarms.length
-        ? `<div class="alarm-list">${alarms.slice(0, 4).map((alarm) => {
+        ? `<div class="alarm-list">${alarms.map((alarm) => {
           const explain = alarmExplain(alarm);
+          const tag = `<span class="tag" title="原始代码：${esc(alarm.code)}">${esc(alarmLabel(alarm))}</span>`;
+          const msg = esc(alarmMessage(alarm));
           return explain
-            ? `<details class="alarm-item ${esc(alarm.severity)}"><summary><span class="tag">${esc(alarm.code)}</span> · ${esc(alarm.message)}</summary>${explain}</details>`
-            : `<div class="alarm-item ${esc(alarm.severity)}">${esc(alarm.code)} · ${esc(alarm.message)}</div>`;
-        }).join("")}${alarms.length > 4 ? `<div class="score-meta">另有 ${alarms.length - 4} 条，见 Markdown 报告。</div>` : ""}</div>`
+            ? `<details class="alarm-item ${esc(alarm.severity)}" title="原始信息：${esc(alarm.message || "")}"><summary>${tag} · ${msg}</summary>${explain}</details>`
+            : `<div class="alarm-item ${esc(alarm.severity)}" title="原始信息：${esc(alarm.message || "")}">${tag} · ${msg}</div>`;
+        }).join("")}</div>`
         : `<div class="score-ok">${score.grade === "N/A" ? "过程模型不做出水合规评分；数据质量与过程告警见上。" : "无告警；出水指标在已检查限值内。"}</div>`}
     `;
   }
@@ -4536,6 +4678,8 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   function renderTelemetry() {
     const exp = state.exp;
     const status = exp?.status || "idle";
+    const expName = $("#exp-display-name");
+    if (expName) expName.textContent = exp ? (exp.name || "未命名实验") : "—";
     $("#exp-id").textContent = exp?.id || "尚未提交实验";
     $("#exp-id").title = exp?.spec_error ? `请求元数据损坏：${exp.spec_error}` : "";
     $("#exp-model").textContent = exp?.model ? modelLabel(exp.model) : "—";
@@ -4564,11 +4708,21 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       ["SS", effluent.ss, "mg/L", 10],
       ...(viewedModel === "asm1" ? [] : [["PO₄-P", effluent.po4_p, "mg/L", 0.5]]),
     ];
-    $("#metric-grid").innerHTML = metrics.map(([key, value, unit, limit]) => {
+    const metricGrid = $("#metric-grid");
+    metricGrid.classList.toggle("four", metrics.length === 4);
+    metricGrid.innerHTML = metrics.map(([key, value, unit, limit]) => {
       const has = finiteNumber(value);
       const good = has && Number(value) <= limit;
       return `<div class="metric ${has ? (good ? "good" : "warn") : ""}"><div class="k">${key}</div><div class="v">${has ? fmt(value, key === "TP" ? 3 : 2) : "—"}<span class="u">${unit}</span></div></div>`;
     }).join("");
+    const chartSelect = $("#chart-metric");
+    if (chartSelect) {
+      $$("#chart-metric option").forEach((option) => { option.disabled = viewedModel === "asm1" && ["tp", "po4"].includes(option.value); });
+      if (viewedModel === "asm1" && ["tp", "po4"].includes(state.chartMetric)) {
+        state.chartMetric = "cod";
+        chartSelect.value = "cod";
+      }
+    }
     renderScorecard(exp?.analysis);
     const balance = balanceOf(result);
     if (balance && typeof balance === "object") {
@@ -4634,6 +4788,11 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   }
 
   async function refreshQueue() {
+    if (!hasRole("viewer")) {
+      $("#queue-tag").textContent = "需要 Token";
+      $("#queue-list").innerHTML = `<div class="empty">需要 Bearer Token<small>点右上角「Token」或顶部横幅里的「填写 Token」</small></div>`;
+      return;
+    }
     try {
       const data = await api("/api/v1/experiments?limit=12");
       const items = data.items || [];
@@ -4644,7 +4803,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       $("#queue-list").innerHTML = items.map((item) => `
         <div class="queue-item ${item.id === state.activeId ? "active" : ""}" data-id="${esc(item.id)}">
           <span class="status-pill ${statusClass(item.status)}" data-status="${esc(item.status)}" title="原始状态：${esc(item.status)}"><span class="dot"></span><span>${esc(statusLabel(item.status))}</span></span>
-          <span class="q-name">${esc(item.name || item.id)}</span>
+          <span class="q-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</span>
           <span class="q-time">${new Date(item.created_at * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"})}</span>
         </div>`).join("");
       $$("#queue-list .queue-item").forEach((node) => node.addEventListener("click", () => {
@@ -4664,6 +4823,11 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   }
 
   async function refreshStudies() {
+    if (!hasRole("viewer")) {
+      $("#study-tag").textContent = "需要 Token";
+      $("#study-list").innerHTML = `<div class="empty">需要 Bearer Token<small>填写 Token 后查看批量研究</small></div>`;
+      return;
+    }
     try {
       const data = await api("/api/v1/studies?limit=5");
       const items = data.items || [];
@@ -4677,7 +4841,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         const status = aggregate.status || item.status;
         return `<div class="queue-item ${item.id === state.studyId ? "active" : ""}" data-study="${esc(item.id)}">
           <span class="status-pill ${statusClass(status)}" data-status="${esc(status)}" title="原始状态：${esc(status)}"><span class="dot"></span><span>${esc(statusLabel(status))}</span></span>
-          <span class="q-name">${esc(item.name || item.id)}</span>
+          <span class="q-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</span>
           <span class="q-time">${esc(aggregate.progressPercent ?? 0)}%</span>
         </div>`;
       }).join("");
@@ -4964,8 +5128,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     const presets = state.presets || [];
     const runPreset = presets.find((item) => item.id === state.presetId);
     const runLabel = runPreset ? runPreset.label : modelLabel(state.model);
-    select.innerHTML = `<option value="">沿用「运行实验」当前配置（${esc(runLabel)}）</option>` + presets.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.label)} · ${esc(modelLabel(preset.model))}</option>`).join("");
+    select.innerHTML = `<option value="">沿用运行实验配置（${esc(runLabel)}）</option>` + presets.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.label)} · ${esc(modelLabel(preset.model))}</option>`).join("");
     select.value = previous && presets.some((item) => item.id === previous) ? previous : "";
+    select.title = select.options[select.selectedIndex]?.textContent || "";
   }
 
   function updateStudyBaseHint() {
@@ -5236,14 +5401,23 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     else { state.model = model; renderRun(); }
   }
 
+  let jsonReturnFocus = null;
+
   function openJson() {
     if (!state.config) return;
+    jsonReturnFocus = document.activeElement;
     $("#json-text").value = JSON.stringify(state.config, null, 2);
     $("#json-modal").classList.remove("hidden");
     setTimeout(() => $("#json-text").focus(), 50);
   }
 
-  function closeJson() { $("#json-modal").classList.add("hidden"); }
+  function closeJson() {
+    const modal = $("#json-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    if (jsonReturnFocus && typeof jsonReturnFocus.focus === "function") jsonReturnFocus.focus();
+    jsonReturnFocus = null;
+  }
 
   function applyJson() {
     try {
@@ -5355,6 +5529,22 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     });
     $("#open-json").addEventListener("click", openJson);
     $("#json-close").addEventListener("click", closeJson);
+    $("#json-modal").addEventListener("click", (event) => { if (event.target === $("#json-modal")) closeJson(); });
+    document.addEventListener("keydown", (event) => {
+      const modal = $("#json-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (event.key === "Escape") { closeJson(); return; }
+      if (event.key !== "Tab") return;
+      // Keep keyboard focus inside the JSON dialog while it is open.
+      const focusables = $$("#json-modal button, #json-modal textarea, #json-modal input, #json-modal select, #json-modal a[href]")
+        .filter((el) => !el.disabled && el.getClientRects().length);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!modal.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
     $("#json-apply").addEventListener("click", applyJson);
     $("#json-format").addEventListener("click", () => {
       try { $("#json-text").value = JSON.stringify(JSON.parse($("#json-text").value), null, 2); }
@@ -5380,6 +5570,41 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
+    document.querySelector(".flow-scroll")?.addEventListener("scroll", updateFlowScrollHint, {passive: true});
+    window.addEventListener("resize", updateFlowScrollHint);
+    if (typeof ResizeObserver !== "undefined") {
+      const flowObserver = new ResizeObserver(updateFlowScrollHint);
+      const flowScroller = document.querySelector(".flow-scroll");
+      if (flowScroller) flowObserver.observe(flowScroller);
+      const flowInner = $("#flow");
+      if (flowInner) flowObserver.observe(flowInner);
+    }
+    // Link ARIA tabs with their panels and support Left/Right/Home/End keyboard navigation.
+    $$(".tabnav [data-tab]").forEach((button) => {
+      const name = button.dataset.tab;
+      const panel = document.querySelector(`[data-tab-panel="${name}"]`);
+      button.id = `tab-${name}`;
+      if (panel) {
+        panel.id = `panel-${name}`;
+        button.setAttribute("aria-controls", panel.id);
+        panel.setAttribute("aria-labelledby", button.id);
+      }
+    });
+    $(".tabnav")?.addEventListener("keydown", (event) => {
+      const current = event.target.closest("[data-tab]");
+      if (!current) return;
+      const tabs = $$(".tabnav [data-tab]");
+      const index = tabs.indexOf(current);
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      else return;
+      event.preventDefault();
+      switchTab(next.dataset.tab, {keepHash: false, keepScroll: false});
+      next.focus();
+    });
     $("#set-token").addEventListener("click", openTokenDialog);
     $("#auth-banner-btn").addEventListener("click", openTokenDialog);
     $("#auth-token-save").addEventListener("click", () => applyTokenFromDialog(false));
@@ -7131,7 +7356,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
         const qc = item.qc || {};
         const usable = qc.usable === true;
         return `<button class="queue-item ${item.id === state.datasetId ? "active" : ""}" type="button" data-dataset="${esc(item.id)}">
-          <span class="q-name">${esc(item.name)}</span>
+          <span class="q-name" title="${esc(item.name)}">${esc(item.name)}</span>
           <span class="ai-badge ${usable ? "good" : "warn"}">${usable ? "可用" : "暂不可用"} · ${fmt(qc.score, 0)} 分</span>
           <span class="q-time">${(item.row_count || 0)} 行</span>
         </button>`;
@@ -7277,7 +7502,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
       return;
     }
     list.innerHTML = jobs.map((job) => `<button class="queue-item ${job.id === state.calJobId ? "active" : ""}" type="button" data-cal-job="${esc(job.id)}">
-      <span class="q-name">${esc(job.name)}</span>
+      <span class="q-name" title="${esc(job.name)}">${esc(job.name)}</span>
       <span class="status-pill ${statusClass(job.status)}" data-status="${esc(job.status)}"><span class="dot"></span><span>${esc(statusLabel(job.status))}</span></span>
       <span class="q-time">${esc(job.dataset_id || "")}</span>
     </button>`).join("");
@@ -7694,7 +7919,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
   async function init() {
     bindEvents();
     await checkAuth();
-    loadAiStatus();
+    if (hasRole("viewer")) loadAiStatus();
     state.topologies = readTopologyLibrary();
     renderTopologyLibrary();
     renderScenarios();
@@ -7826,8 +8051,11 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     });
     let initialTab = "run";
     try { initialTab = location.hash.replace("#", "") || sessionStorage.getItem("aquapilot-tab") || "run"; } catch (_) { initialTab = location.hash.replace("#", "") || "run"; }
-    switchTab(initialTab, {keepHash: true, keepScroll: true});
+    // Public presets must load before the first tab render: an unauthenticated
+    // or invalid-token visit still gets the full shell shell instead of a
+    // half-booted "连接中" screen while the auth banner explains the lock.
     await loadPresets();
+    switchTab(initialTab, {keepHash: true, keepScroll: true});
     state.booted = true;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
@@ -7841,9 +8069,9 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
     setInterval(refreshQueue, 12000);
     setInterval(refreshStudies, 12000);
     setInterval(() => loadIndustrial(), 10000);
-    setInterval(() => { if (state.tab === "ai") loadAiCycles({quiet: true}); }, 10000);
-    setInterval(() => { if (state.tab === "est") loadEstimationRuns({quiet: true}); }, 12000);
-    setInterval(() => { if (state.tab === "bench") loadCalJobs({quiet: true}); }, 12000);
+    setInterval(() => { if (state.tab === "ai" && hasRole("viewer")) loadAiCycles({quiet: true}); }, 10000);
+    setInterval(() => { if (state.tab === "est" && hasRole("viewer")) loadEstimationRuns({quiet: true}); }, 12000);
+    setInterval(() => { if (state.tab === "bench" && hasRole("viewer")) loadCalJobs({quiet: true}); }, 12000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 
@@ -11837,10 +12065,33 @@ void main() {
         const clar = units.find((u) => u.type === "clarifier");
         return {
           mode: "topology", model, flow: nv(inf?.flow_m3_h, 1000), influentNh4: nv(inf?.water?.nh4_n, null),
-          units: reactors.length ? reactors : fallbackUnits(),
-          clarifier: { name: clar?.name || "二沉池", ras: nv(clar?.ras_flow_m3_h, 0), was: nv(clar?.was_flow_m3_h, 0), area: nv(clar?.area_m2, 0), note: "Takács 多层沉降 · 泥水分离" },
+          units: reactors,
+          clarifier: clar ? { name: clar.name || "二沉池", ras: nv(clar.ras_flow_m3_h, 0), was: nv(clar.was_flow_m3_h, 0), area: nv(clar.area_m2, 0), note: "Takács 多层沉降 · 泥水分离" } : null,
         };
       }
+    }
+    if (model === "adm1" || model === "sludge-line") {
+      const cfg = b.state?.config || {};
+      const tempK = nv(cfg.temperature_k, 308.15);
+      const tempC = tempK > 200 ? tempK - 273.15 : tempK;
+      const makeUnit = (id, name, kind, volume, note) => ({ id, name, kind, color: KIND_COLOR[kind] || C.cyan, volume, do: 0, kla: 0, temp: tempC, note });
+      if (model === "adm1") {
+        return {
+          mode: "special", model, flow: nv(cfg.flow_m3_per_d, 0) / 24, influentNh4: null,
+          units: [makeUnit("digester", "ADM1 厌氧消化器", "anaerobic", nv(cfg.volume_m3, 850), "ADM1 CSTR · 产沼气 · 无曝气")],
+          clarifier: null,
+        };
+      }
+      const feedFlow = nv(cfg.feed?.flow_m3_per_d, 0) / 24;
+      return {
+        mode: "special", model, flow: feedFlow, influentNh4: null,
+        units: [
+          makeUnit("thickener", "污泥浓缩池", "anoxic", 0, "重力浓缩 · 上清液回流"),
+          makeUnit("digester", "ADM1 厌氧消化器", "anaerobic", nv(cfg.digester_volume_m3, 2400), "ADM1 消化 · 沼气回收"),
+          makeUnit("dewatering", "脱水机房", "aerobic", 0, "泥饼外运 · 滤液回流"),
+        ],
+        clarifier: null,
+      };
     }
     const plant = b.getPlant?.();
     if (plant && Array.isArray(plant.reactors) && plant.reactors.length) {
@@ -11860,11 +12111,15 @@ void main() {
     const s = bridge()?.state;
     const result = s?.exp?.result;
     const e = result?.effluent || result?.asm2d?.effluent || result?.asm1?.effluent || null;
-    if (!e) return { has: false };
+    if (!e) return { has: false, model: s?.exp?.model || "" };
     const fin = (v) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+    const model = s?.exp?.model || "";
     return {
-      has: true, status: s?.exp?.status || "",
-      cod: fin(e.cod), nh4: fin(e.nh4_n), tn: fin(e.tn), tp: fin(e.tp), ss: fin(e.ss), po4: fin(e.po4_p),
+      has: true, model, status: s?.exp?.status || "",
+      cod: fin(e.cod), nh4: fin(e.nh4_n), tn: fin(e.tn),
+      // ASM1 does not model phosphorus. Never render its missing TP as 0.00 "达标".
+      tp: model === "asm1" ? null : fin(e.tp),
+      ss: fin(e.ss), po4: model === "asm1" ? null : fin(e.po4_p),
     };
   }
 
@@ -11873,11 +12128,23 @@ void main() {
     const sel = b?.state?.selected;
     if (!sel) return null;
     if (sel.type === "reactor" && Number.isInteger(Number(sel.index))) return `tank-${Number(sel.index)}`;
-    if (sel.type === "clarifier") return "clarifier";
+    if (sel.type === "clarifier") return snap?.clarifier ? "clarifier" : null;
     if (sel.type === "influent" || sel.type === "effluent") return sel.type;
     if (sel.type === "unit") {
-      const idx = snap.units.findIndex((u) => u.id === sel.id);
-      if (idx >= 0) return `tank-${idx}`;
+      // Map topology unit ids (influent/effluent/clarifier/reactor) to the same
+      // pick keys the 3D scene uses, so "已选" never falls back to 未选择.
+      const topo = b?.getTopology?.();
+      const units = Array.isArray(topo?.units) ? topo.units : [];
+      const target = units.find((unit) => unit?.id === sel.id);
+      if (!target) return null;
+      const type = target.type || "reactor";
+      if (["aerobic", "anoxic", "anaerobic", "reactor"].includes(type)) {
+        const reactors = units.filter((unit) => ["aerobic", "anoxic", "anaerobic", "reactor"].includes(unit.type || "reactor"));
+        const index = reactors.findIndex((unit) => unit.id === sel.id);
+        if (index >= 0) return `tank-${index}`;
+      }
+      if (type === "influent" || type === "effluent") return type;
+      if (type === "clarifier") return snap?.clarifier ? "clarifier" : null;
     }
     return null;
   }
@@ -12059,6 +12326,7 @@ void main() {
     return v.toFixed(2);
   };
   const resultState = {
+    model: "",
     values: { cod: null, nh4: null, tn: null, tp: null, ss: null, po4: null },
     limits: { cod: 50, nh4: 5, tn: 15, tp: 0.5, ss: 10, po4: 1 },
   };
@@ -13236,11 +13504,12 @@ void main() {
     S.units = [];
     S.flows = [];
     const units = snap.units.slice(0, 6);
-    const n = units.length || 5;
+    const n = units.length;
     const positions = topology ? (n > 5 ? TOPO_TANK_POS6 : TOPO_TANK_POS5) : (n > 5 ? HERO_TANK_POS6 : HERO_TANK_POS);
     const reactors = [];
+    S.clarifier = null;
     for (let i = 0; i < Math.min(n, positions.length); i += 1) {
-      const info = units[i] || fallbackUnits()[i];
+      const info = units[i];
       const built = topology ? makeCylinderReactor(info, i) : makeRectReactor(info, i);
       built.group.position.set(positions[i][0], 0, positions[i][1]);
       built.group.rotation.y = topology ? (positions[i][2] || 0) : (positions[i][2] || 0);
@@ -13254,34 +13523,38 @@ void main() {
         getHTML: () => {
           const u = snap.units[i] || info;
           const active = (S.topology ? liveSelectedKey(snap) === `tank-${i}` : (ui.heroPin && ui.heroPin.kind === "reactor" && ui.heroPin.index === i));
-          return { html: `<span class="tl-ico ${u.kind}"></span><span class="tl-txt"><b>${esc(u.name)}</b><em>DO ${fv(u.do, 1)} · KLa ${fv(u.kla, 0)}</em></span>`, active, hiddenWhenNarrow: !active };
+          const special = snap.model === "adm1" || snap.model === "sludge-line";
+          const detail = special ? esc(u.note || "厌氧消化") : `DO ${fv(u.do, 1)} · KLa ${fv(u.kla, 0)}`;
+          return { html: `<span class="tl-ico ${u.kind}"></span><span class="tl-txt"><b>${esc(u.name)}</b><em>${detail}</em></span>`, active, hiddenWhenNarrow: !active };
         },
       });
     }
     S.units = reactors;
-    // clarifier location
+    // clarifier location (freeform topologies may have none: never draw a fake one)
     const clarPos = topology ? (n > 5 ? [4.85, -2.55] : [4.55, 1.28]) : [4.72, 0.92];
     const clarR = topology ? 1.72 : 2.28;
-    const clar = makeClarifier(clarR, topology ? 0.5 : 0.62);
-    clar.group.position.set(clarPos[0], 0, clarPos[1]);
-    clar.group.scale.setScalar(topology ? 0.92 : 0.96);
-    S.dynRoot.add(clar.group);
-    S.clarifier = clar;
-    // clarifier pick
-    const cHit = new T.Mesh(new T.CylinderGeometry(clarR + 0.15, clarR + 0.15, 1.2, 24), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
-    cHit.position.set(clarPos[0], 0.6, clarPos[1]);
-    cHit.userData.pick = { kind: "clarifier", index: 0, title: snap.clarifier.name };
-    S.dynRoot.add(cHit);
-    S.pickables.push(cHit);
-    const cEl = makeLabel(S.overlay, "tank-label clarifier-label");
-    S.labels.push({
-      el: cEl, anchorObj: clar.group, offset: V3(0, topology ? 1.55 : 1.86, 0), kind: "clarifier", minDesktopX: topology ? 320 : 380,
-      getHTML: () => ({
-        html: `<span class="tl-ico clar"></span><span class="tl-txt"><b>${esc(snap.clarifier.name)}</b><em>RAS ${fv(snap.clarifier.ras, 0)} · WAS ${fv(snap.clarifier.was, 0)} m³/h</em></span>`,
-        active: S.topology ? liveSelectedKey(snap) === "clarifier" : (ui.heroPin && ui.heroPin.kind === "clarifier"),
-        hiddenWhenNarrow: false,
-      }),
-    });
+    const clar = snap.clarifier ? makeClarifier(clarR, topology ? 0.5 : 0.62) : null;
+    if (clar) {
+      clar.group.position.set(clarPos[0], 0, clarPos[1]);
+      clar.group.scale.setScalar(topology ? 0.92 : 0.96);
+      S.dynRoot.add(clar.group);
+      S.clarifier = clar;
+      // clarifier pick
+      const cHit = new T.Mesh(new T.CylinderGeometry(clarR + 0.15, clarR + 0.15, 1.2, 24), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
+      cHit.position.set(clarPos[0], 0.6, clarPos[1]);
+      cHit.userData.pick = { kind: "clarifier", index: 0, title: snap.clarifier.name };
+      S.dynRoot.add(cHit);
+      S.pickables.push(cHit);
+      const cEl = makeLabel(S.overlay, "tank-label clarifier-label");
+      S.labels.push({
+        el: cEl, anchorObj: clar.group, offset: V3(0, topology ? 1.55 : 1.86, 0), kind: "clarifier", minDesktopX: topology ? 320 : 380,
+        getHTML: () => ({
+          html: `<span class="tl-ico clar"></span><span class="tl-txt"><b>${esc(snap.clarifier.name)}</b><em>RAS ${fv(snap.clarifier.ras, 0)} · WAS ${fv(snap.clarifier.was, 0)} m³/h</em></span>`,
+          active: S.topology ? liveSelectedKey(snap) === "clarifier" : (ui.heroPin && ui.heroPin.kind === "clarifier"),
+          hiddenWhenNarrow: false,
+        }),
+      });
+    }
     // main process pipes between reactors
     if (!topology) {
       const r = 0.1;
@@ -13313,8 +13586,8 @@ void main() {
         S.flows.push({ curve: p.curve, t: Math.random(), speed: 0.12, color: 0x7bfbf0, size: 0.18 });
       }
     }
-    // clarifier outlet + return pipe to anoxic / first reactor
-    if (reactors.length > 1) {
+    // clarifier return pipe + outlet pipe (only draw what the topology actually has)
+    if (clar && reactors.length > 1) {
       const b = topology ? positions[1] : positions[1];
       const cx = clarPos[0], cz = clarPos[1];
       const y = topology ? 0.32 : 0.48;
@@ -13324,30 +13597,45 @@ void main() {
         [b[0] + 0.85, y + 0.2, b[1] + 0.9],
       ], 0.105, M.steel, { flanges: 4, seg: 52, ringMat: M.emit.cyan });
       S.flows.push({ curve: p1.curve, t: 0.3, speed: 0.1, color: 0xffc46a, size: 0.18 });
-      // clarifier to effluent
-      const ex = topology ? 6.85 : 7.15;
-      const ep = topology ? -0.9 : -1.75;
+    }
+    const ex = topology ? 6.85 : 7.15;
+    const ep = topology ? -0.9 : -1.75;
+    if (clar) {
+      const cx = clarPos[0], cz = clarPos[1];
+      const y = topology ? 0.32 : 0.48;
       makePipe(S.dynRoot, [
         [cx + clarR * 0.55, y, cz - 0.5], [cx + clarR + 0.45, y, cz - 0.55],
         [ex - 0.5, y, ep + 0.65], [ex, y + 0.16, ep + 0.2],
       ], 0.095, M.chrome, { flanges: 3, seg: 44 });
-      S.outletAnchor = V3(ex, topology ? 1.35 : 1.62, ep);
-      const outEl = makeLabel(S.overlay, "tank-label small");
-      S.labels.push({
-        el: outEl, anchor: V3(ex, topology ? 1.25 : 1.55, ep), kind: "effluent", minDesktopX: topology ? 320 : 380,
-        getHTML: () => {
-          const e = liveEffluentSnapshot();
-          return { html: `<span class="tl-ico out"></span><span class="tl-txt"><b>出水</b><em>${e.has ? `COD ${fv(e.cod, 1)}` : "待实验"}</em></span>`, active: S.topology && liveSelectedKey(snap) === "effluent", hiddenWhenNarrow: false };
-        },
-      });
+    } else if (reactors.length && topology) {
+      // Direct last-reactor → effluent pipe for single-pond / no-clarifier topologies.
+      const last = positions[Math.min(reactors.length, positions.length) - 1];
+      if (last) {
+        const dir = ex >= last[0] ? 1 : -1;
+        makePipe(S.dynRoot, [
+          [last[0] + dir * 0.9, 0.34, last[1] + 0.2], [last[0] + dir * 1.7, 0.34, last[1] + 0.55],
+          [(last[0] + ex) / 2, 0.34, ep + 0.8], [ex - 0.35, 0.36, ep + 0.2],
+        ], 0.095, M.chrome, { flanges: 3, seg: 44 });
+      }
     }
+    S.outletAnchor = V3(ex, topology ? 1.35 : 1.62, ep);
+    const outEl = makeLabel(S.overlay, "tank-label small");
+    S.labels.push({
+      el: outEl, anchor: V3(ex, topology ? 1.25 : 1.55, ep), kind: "effluent", minDesktopX: topology ? 320 : 380,
+      getHTML: () => {
+        const e = liveEffluentSnapshot();
+        return { html: `<span class="tl-ico out"></span><span class="tl-txt"><b>出水</b><em>${e.has ? `COD ${fv(e.cod, 1)}` : "待实验"}</em></span>`, active: S.topology && liveSelectedKey(snap) === "effluent", hiddenWhenNarrow: false };
+      },
+    });
     // inlet label + feed pipe
     const inX = topology ? -5.6 : -7.35, inZ = topology ? 0.3 : 0.15;
     const first = positions[0];
-    if (!topology) {
+    if (first && !topology) {
       makePipe(S.dynRoot, [[inX + 0.5, 0.5, inZ], [-6.55, 0.45, 0.35], [-5.95, 0.45, first[1] - 0.4], [first[0] - 1.15, 0.45, first[1] - 0.35]], 0.1, M.steel, { flanges: 3, seg: 40 });
-    } else {
-      makePipe(S.dynRoot, [[inX - 0.1, 0.36, inZ], [-4.9, 0.36, inZ + 0.2], [first[0] - 1.4, 0.36, first[1] + 0.2], [first[0] - 0.95, 0.36, first[1] + 0.1]], 0.11, M.chrome, { flanges: 3, seg: 40 });
+    } else if (topology) {
+      if (first) {
+        makePipe(S.dynRoot, [[inX - 0.1, 0.36, inZ], [-4.9, 0.36, inZ + 0.2], [first[0] - 1.4, 0.36, first[1] + 0.2], [first[0] - 0.95, 0.36, first[1] + 0.1]], 0.11, M.chrome, { flanges: 3, seg: 40 });
+      }
       const post = new T.Group();
       post.position.set(inX, 0, inZ);
       post.add(boxMesh(0.8, 0.7, 0.8, M.dark2, 0, 0.35, 0));
@@ -13766,6 +14054,9 @@ void main() {
       S.labels.push({
         el, anchorObj: top, offset: V3(0, 0.34, 0), kind: "bar", index: i, rightPad: 110, topPad: 34, bottomPad: 40,
         getHTML: () => {
+          if (resultState.model === "asm1" && b.key === "tp") {
+            return { html: `<span class="rl-name">TP</span><b>—</b><em>未建模</em>`, active: false, hiddenWhenNarrow: false };
+          }
           const v = S.values[b.key];
           const over = v !== null && v > resultState.limits[b.key];
           return { html: `<span class="rl-name">${b.label}</span><b class="${over ? "over" : ""}">${v === null ? "—" : fmtShort(v)}</b><em>${over ? "超标" : "≤" + resultState.limits[b.key]}</em>`, active: over, hiddenWhenNarrow: false };
@@ -14394,25 +14685,23 @@ void main() {
     gw: updateGatewayScene,
   };
 
-  function initScenes() {
-    const renderer = initGL();
-    if (!renderer) return;
-    try {
-      GL_STATE.composer = new POST.EffectComposer(renderer);
-      GL_STATE.pass = new POST.RenderPass(new T.Scene(), new T.PerspectiveCamera());
-      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.3, 0.45, 1.0);
-      GL_STATE.composer.addPass(GL_STATE.pass);
-      GL_STATE.composer.addPass(GL_STATE.bloom);
-      GL_STATE.composer.addPass(new POST.OutputPass());
+  function sceneIdForTab(tab) {
+    return ({ run: "hero", results: "result", topology: "topo", studies: "studies", ai: "ai", est: "est", bench: "bench", industrial: "gw" })[tab] || "hero";
+  }
 
-      const hero = buildPlantScene({ canvasId: "twin-canvas" });
-      hero.opts.onPick = (hit) => {
+  function buildSceneById(id) {
+    if (id === "hero") {
+      const S = buildPlantScene({ canvasId: "twin-canvas" });
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         ui.heroPin = { kind: hit.kind || "reactor", index: hit.index, unitId: hit.unitId || null, key: `tank-${hit.index}` };
         syncLiveDom(true);
       };
-      const topo = buildPlantScene({ canvasId: "topology-3d-canvas", topology: true });
-      topo.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "topo") {
+      const S = buildPlantScene({ canvasId: "topology-3d-canvas", topology: true });
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         const b = bridge();
         const kind = hit.kind || "reactor";
@@ -14420,23 +14709,32 @@ void main() {
         syncLiveDom(true);
         setTimeout(() => syncLiveDom(true), 90);
       };
-      const result = buildResultScene();
-      const studies = buildStudiesScene();
-      studies.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "result") return buildResultScene();
+    if (id === "studies") {
+      const S = buildStudiesScene();
+      S.opts.onPick = (hit) => {
         if (hit && hit.kind === "point" && hit.title) {
           ui.studiesVariant = hit.title;
           syncLiveDom(true);
         }
       };
-      const ai = buildOrbitScene();
-      const est = buildEstScene();
-      est.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "ai") return buildOrbitScene();
+    if (id === "est") {
+      const S = buildEstScene();
+      S.opts.onPick = (hit) => {
         if (!hit || hit.kind !== "sensor") return;
         ui.estPin = { kind: "sensor", sensor: hit.sensor, index: hit.index, title: hit.title || "传感器", note: hit.note || "" };
         syncLiveDom(true);
       };
-      const bench = buildBenchScene();
-      bench.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "bench") {
+      const S = buildBenchScene();
+      S.opts.onPick = (hit) => {
         if (!hit || !hit.reportId) return;
         ui.benchSelected = hit.reportId;
         const card = document.querySelector(`.bench-card[data-bench-id="${CSS.escape(hit.reportId)}"]`);
@@ -14448,8 +14746,11 @@ void main() {
         }
         syncLiveDom(true);
       };
-      const gw = buildGatewayScene();
-      gw.opts.onPick = (hit) => {
+      return S;
+    }
+    if (id === "gw") {
+      const S = buildGatewayScene();
+      S.opts.onPick = (hit) => {
         if (!hit) return;
         if (hit.kind === "plc") {
           const g = liveGatewaySnapshot();
@@ -14459,18 +14760,48 @@ void main() {
         }
         syncLiveDom(true);
       };
-      ui.scenes = { hero, topo, result, studies, ai, est, bench, gw };
+      return S;
+    }
+    return null;
+  }
+
+  let BG_TEX = null;
+  function ensureScene(id) {
+    if (!GL.renderer || !id) return null;
+    if (ui.scenes[id]) return ui.scenes[id];
+    try {
+      const S = buildSceneById(id);
+      if (!S) return null;
       if (TEX_DATA.backdrop) {
-        const bgTex = tex("backdrop", 1, 1, { equirect: true });
-        for (const S of [hero, topo, result, studies, ai, est, bench, gw]) {
-          if (!S || !S.scene) continue;
-          S.scene.background = bgTex;
-          S.scene.backgroundIntensity = S.id === "hero" || S.id === "topo" ? 0.55 : 0.32;
-        }
+        if (!BG_TEX) BG_TEX = tex("backdrop", 1, 1, { equirect: true });
+        S.scene.background = BG_TEX;
+        S.scene.backgroundIntensity = S.id === "hero" || S.id === "topo" ? 0.55 : 0.32;
       }
+      ui.scenes[id] = S;
+      SCENE_LIST.push(S);
       window.__aquapilot3d = { scenes: ui.scenes, GL, list: SCENE_LIST, physics: PHYS };
-      SCENE_LIST.push(hero, result, topo, studies, ai, est, bench, gw);
-      // Draw one frame immediately so the first paint is never an empty rectangle.
+      return S;
+    } catch (err) {
+      console.warn("[AquaPilot 3D] scene init failed:", id, err && err.message);
+      return null;
+    }
+  }
+
+  function initScenes() {
+    const renderer = initGL();
+    if (!renderer) return;
+    try {
+      GL_STATE.composer = new POST.EffectComposer(renderer);
+      GL_STATE.pass = new POST.RenderPass(new T.Scene(), new T.PerspectiveCamera());
+      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.3, 0.45, 1.0);
+      GL_STATE.composer.addPass(GL_STATE.pass);
+      GL_STATE.composer.addPass(GL_STATE.bloom);
+      GL_STATE.composer.addPass(new POST.OutputPass());
+      // Build scenes lazily: only the active tab's WebGL graph is created now;
+      // other tabs are built on first visit (lazy per-tab ensures no 8x upfront
+      // shader/geometry cost on slow GPUs or software WebGL).
+      ensureScene("hero");
+      window.__aquapilot3d = { scenes: ui.scenes, GL, list: SCENE_LIST, physics: PHYS };
       requestAnimationFrame((ts) => {
         LAST_TS = ts;
         tick(ts);
@@ -14546,6 +14877,8 @@ void main() {
     const dt = clamp((ts - LAST_TS) / 1000 || 0.016, 0.001, 0.05);
     LAST_TS = ts;
     if (document.hidden) return;
+    const activeTab = bridge()?.state?.tab;
+    if (activeTab) ensureScene(sceneIdForTab(activeTab));
     const S = pickActiveScene();
     if (S && GL.renderer) {
       if (S.w === 0) ensureGLSize(S);
@@ -14686,6 +15019,21 @@ void main() {
       || document.getElementById("model")?.selectedOptions?.[0]?.textContent?.trim()
       || "ASM2d · 整厂";
     if (tagEl.textContent !== label) tagEl.textContent = label;
+    const model = document.getElementById("model")?.value || "asm2d";
+    const target = document.getElementById("twin-target");
+    const bound = document.getElementById("twin-bound");
+    if (target && bound) {
+      if (model === "adm1" || model === "sludge-line") {
+        setText(target, "ADM1 · 厌氧消化");
+        setText(bound, "池容 · 温度 · 沼气");
+      } else if (model === "asm1") {
+        setText(target, "GB18918 一级 A");
+        setText(bound, "COD≤50 · NH₄-N≤5 · TN≤15");
+      } else {
+        setText(target, "GB18918 一级 A");
+        setText(bound, "COD≤50 · NH₄-N≤5");
+      }
+    }
   }
 
   function describePin(pin, snap) {
@@ -14695,11 +15043,14 @@ void main() {
       if (!u) return null;
       return {
         title: u.name, note: u.note,
-        line: `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · KLa ${fv(u.kla, 0)} h⁻¹ · DO ${fv(u.do, 2)} mg/L`,
+        line: (snap.model === "adm1" || snap.model === "sludge-line")
+          ? `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · ${u.note || "厌氧消化"}`
+          : `池容 ${fv(u.volume, 0)} m³ · ${fv(u.temp, 1)} °C · KLa ${fv(u.kla, 0)} h⁻¹ · DO ${fv(u.do, 2)} mg/L`,
       };
     }
     if (pin.kind === "clarifier") {
       const c = snap.clarifier;
+      if (!c) return null;
       return { title: c.name, note: c.note, line: `RAS ${fv(c.ras, 0)} m³/h · WAS ${fv(c.was, 0)} m³/h · 面积 ${fv(c.area, 0)} m²` };
     }
     if (pin.kind === "influent") {
@@ -14721,17 +15072,30 @@ void main() {
   }
 
   function syncHeroDom(snap) {
+    const special = snap.model === "adm1" || snap.model === "sludge-line";
+    const specialSummary = () => {
+      const temp = snap.units[0]?.temp;
+      const volume = snap.units.reduce((sum, u) => sum + (Number(u.volume) || 0), 0);
+      return `<span>${snap.model === "adm1" ? "进泥" : "进泥"} <b>${fv(snap.flow, 1)} m³/h</b></span>`
+        + `<span>温度 <b>${fv(temp, 1)} °C</b></span>`
+        + `<span>池容 <b>${fv(volume, 0)} m³</b></span>`
+        + `<span>${snap.units.length} 个单元</span>`;
+    };
     const liveEl = document.getElementById("twin-live");
     if (liveEl) {
-      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
-      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
-      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
-      const eff = liveEffluentSnapshot();
-      setHTML(liveEl,
-        `<span>进水 <b>${fv(snap.flow, 0)} m³/h</b></span>`
-        + `<span>平均 DO <b>${fv(avgDo, 2)} mg/L</b></span>`
-        + `<span>ΣKLa <b>${fv(sumKla, 0)} h⁻¹</b></span>`
-        + `<span>${eff.has ? `最新出水 COD <b>${fv(eff.cod, 1)}</b>` : "出水 <b>待实验</b>"}</span>`);
+      if (special) {
+        setHTML(liveEl, specialSummary());
+      } else {
+        const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+        const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+        const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+        const eff = liveEffluentSnapshot();
+        setHTML(liveEl,
+          `<span>进水 <b>${fv(snap.flow, 0)} m³/h</b></span>`
+          + `<span>平均 DO <b>${fv(avgDo, 2)} mg/L</b></span>`
+          + `<span>ΣKLa <b>${fv(sumKla, 0)} h⁻¹</b></span>`
+          + `<span>${eff.has ? `最新出水 COD <b>${fv(eff.cod, 1)}</b>` : "出水 <b>待实验</b>"}</span>`);
+      }
     }
     const el = document.getElementById("twin-inspect");
     if (!el) return;
@@ -14747,12 +15111,18 @@ void main() {
       }
     }
     if (!html) {
-      const aerobic = snap.units.filter((u) => u.kind === "aerobic");
-      const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
-      const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
-      const eff = liveEffluentSnapshot();
-      html = `<b>实时数字孪生</b> · 进水 ${fv(snap.flow, 0)} m³/h · 平均 DO ${fv(avgDo, 2)} mg/L · ΣKLa ${fv(sumKla, 0)} h⁻¹`
-        + `${eff.has ? ` · 最新出水 COD ${fv(eff.cod, 1)} mg/L` : ""} · 点击池体查看/编辑`;
+      if (special) {
+        const temp = snap.units[0]?.temp;
+        const volume = snap.units.reduce((sum, u) => sum + (Number(u.volume) || 0), 0);
+        html = `<b>实时数字孪生</b> · 进泥 ${fv(snap.flow, 1)} m³/h · 温度 ${fv(temp, 1)} °C · 池容 ${fv(volume, 0)} m³ · 点击单元查看`;
+      } else {
+        const aerobic = snap.units.filter((u) => u.kind === "aerobic");
+        const avgDo = aerobic.length ? aerobic.reduce((s, u) => s + u.do, 0) / aerobic.length : 0;
+        const sumKla = snap.units.reduce((s, u) => s + u.kla, 0);
+        const eff = liveEffluentSnapshot();
+        html = `<b>实时数字孪生</b> · 进水 ${fv(snap.flow, 0)} m³/h · 平均 DO ${fv(avgDo, 2)} mg/L · ΣKLa ${fv(sumKla, 0)} h⁻¹`
+          + `${eff.has ? ` · 最新出水 COD ${fv(eff.cod, 1)} mg/L` : ""} · 点击池体查看/编辑`;
+      }
     }
     setHTML(el, html);
   }
@@ -14765,6 +15135,12 @@ void main() {
     // Hero plant digital twin
     syncTwinTag();
     const snap = livePlantSnapshot();
+    const reactorChip = document.getElementById("twin-chip-reactors");
+    if (reactorChip) setText(reactorChip, String(snap.units.length));
+    const reactorChipLabel = document.getElementById("twin-chip-reactors-label");
+    if (reactorChipLabel) setText(reactorChipLabel, (snap.model === "adm1" || snap.model === "sludge-line") ? "单元" : "反应池");
+    const clarifierChip = document.getElementById("twin-chip-clarifiers");
+    if (clarifierChip) setText(clarifierChip, String(snap.clarifier ? 1 : 0));
     if (ui.heroPin && ui.heroPin.kind === "reactor" && !snap.units[ui.heroPin.index]) ui.heroPin = null;
     syncHeroDom(snap);
 
@@ -14774,26 +15150,36 @@ void main() {
       const selectedKey = liveSelectedKey(snap);
       let selectedName = "未选择";
       if (selectedKey && selectedKey.startsWith("tank-")) selectedName = snap.units[Number(selectedKey.slice(5))]?.name || "反应器";
-      else if (selectedKey === "clarifier") selectedName = snap.clarifier.name;
+      else if (selectedKey === "clarifier" && snap.clarifier) selectedName = snap.clarifier.name;
       else if (selectedKey === "influent") selectedName = "进水";
       else if (selectedKey === "effluent") selectedName = "出水";
       const modelLabel = ({ asm1: "ASM1 自由拓扑", asm2d: "ASM2d 整厂", "asm2d-parallel": "ASM2d 多系列", "asm2d-adm1-loop": "A²O+ADM1 闭环", adm1: "ADM1", "sludge-line": "泥线" })[snap.model] || snap.model;
-      setHTML(topoReadout, `<span>单元 <b>${snap.units.length}</b></span><span>模型 <b>${esc(modelLabel)}</b></span><span>已选 <b>${esc(selectedName)}</b> · 已联动下方参数</span>`);
+      setHTML(topoReadout, `<span>反应器 <b>${snap.units.length}</b></span><span>模型 <b>${esc(modelLabel)}</b></span><span>已选 <b>${esc(selectedName)}</b> · 已联动下方参数</span>`);
     }
 
     // Result readout
     const eff = liveEffluentSnapshot();
+    resultState.model = eff.model || "";
     if (eff.has) {
       resultState.values = { cod: eff.cod, nh4: eff.nh4, tn: eff.tn, tp: eff.tp, ss: eff.ss, po4: eff.po4 };
     }
     const resultReadout = document.getElementById("result-readout");
     if (resultReadout) {
-      const cells = [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["TP", resultState.values.tp]];
+      const cells = resultState.model === "asm1"
+        ? [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["SS", resultState.values.ss]]
+        : [["COD", resultState.values.cod], ["NH₄-N", resultState.values.nh4], ["TN", resultState.values.tn], ["TP", resultState.values.tp]];
       setHTML(resultReadout, cells.map(([label, val]) => `<span>${label} <b>${val === null ? "—" : fmtShort(val)}</b></span>`).join(""));
     }
     const resultTag = document.getElementById("result-tag");
     if (resultTag) {
-      const over = resultState.values.cod !== null && (resultState.values.cod > 50 || resultState.values.nh4 > 5 || resultState.values.tn > 15 || resultState.values.tp > 0.5);
+      const alarms = s.exp?.analysis?.alarms;
+      const overByAlarm = Array.isArray(alarms) ? alarms.some((alarm) => alarm.scope === "effluent" && alarm.severity === "high") : null;
+      const overByValue = resultState.values.cod !== null && (
+        resultState.values.cod > 50 || resultState.values.nh4 > 5 || resultState.values.tn > 15
+        || (resultState.values.tp !== null && resultState.values.tp > 0.5)
+        || (resultState.values.ss !== null && resultState.values.ss > 10)
+      );
+      const over = overByAlarm === null ? overByValue : overByAlarm;
       setText(resultTag, resultState.values.cod === null ? "3D · EFFLUENT" : (over ? "3D · 超标预警 · 已同步" : "3D · 达标 · 已同步"));
     }
 
@@ -14960,9 +15346,23 @@ void main() {
 
   function boot() {
     initBackground();
-    initScenes();
     initObservers();
     syncLiveDom(true);
+    // Let the console shell, presets and status paint before the heavy WebGL
+    // scene graph is built. Previously all 8 scenes initialized synchronously
+    // on DOMContentLoaded and blocked first interaction for seconds on slow GPUs.
+    let scenesStarted = false;
+    const startScenes = () => {
+      if (scenesStarted) return;
+      scenesStarted = true;
+      initScenes();
+      if (ui.scenes.hero) syncLiveDom(true);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(startScenes, { timeout: 900 });
+    } else {
+      setTimeout(startScenes, 80);
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

@@ -93,7 +93,7 @@
     estLoopTimer: null,
     estChartKey: null,
     benchmarks: null,
-    benchOpen: "bsm1-official",
+    benchOpen: null,
     datasets: [],
     datasetId: null,
     datasetDetail: null,
@@ -219,7 +219,7 @@
     return ({queued: "queued", running: "running", cancelling: "cancelling", succeeded: "succeeded", partial: "partial", failed: "failed", cancelled: "cancelled", empty: "empty"})[status] || "";
   }
 
-  const STATUS_LABELS = {idle: "待运行", queued: "排队中", running: "运行中", cancelling: "取消中", succeeded: "已完成", partial: "部分完成", failed: "失败", cancelled: "已取消", empty: "空"};
+  const STATUS_LABELS = {idle: "未开始", queued: "排队中", running: "运行中", cancelling: "取消中", succeeded: "已完成", partial: "部分完成", failed: "失败", cancelled: "已取消", empty: "空"};
 
   function statusLabel(status) {
     return STATUS_LABELS[status] || String(status ?? "—");
@@ -244,6 +244,7 @@
     if (!options.keepScroll) window.scrollTo(0, 0);
     if (name === "results" && !options.skipAutoLoad && !state.activeId && state.lastQueueId) loadDetail(state.lastQueueId, true);
     if (name === "industrial" && state.booted) loadIndustrial();
+    if (name === "topology") updateFlowScrollHint();
     if (name === "studies" && state.booted) renderStudyBase();
     if (name === "ai" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }
     if (name === "est" && state.booted) loadEstimationTab({quiet: true});
@@ -265,6 +266,7 @@
   function toast(message, type = "info") {
     const node = document.createElement("div");
     node.className = `toast ${type === "error" ? "error" : type === "warn" ? "warn" : ""}`;
+    node.setAttribute("role", type === "error" ? "alert" : "status");
     node.textContent = message;
     $("#toasts").appendChild(node);
     setTimeout(() => node.remove(), type === "error" ? 7000 : 4200);
@@ -301,7 +303,19 @@
       .catch((error) => toast(error.message, "error"));
   });
 
+  const API_PUBLIC_PATHS = ["/api/health", "/api/auth-required", "/api/v1/presets", "/api/openapi.json", "/api/v1/datasets/public"];
+
+  function isPublicApiPath(path) {
+    const clean = String(path || "").split("?")[0];
+    return API_PUBLIC_PATHS.some((prefix) => clean === prefix || (prefix.endsWith("/") && clean.startsWith(prefix)));
+  }
+
   async function api(path, options = {}) {
+    if (state.authRequired === true && !state.role && !isPublicApiPath(path)) {
+      const error = new Error("尚未填写有效的访问令牌（Bearer Token），数据读取与操作已锁定。");
+      error.problem = { status: 401, code: "unauthorized", detail: "尚未填写有效的访问令牌（Bearer Token），数据读取与操作已锁定。" };
+      throw error;
+    }
     const headers = authHeaders({ "Content-Type": "application/json", ...(options.headers || {}) });
     const response = await fetch(path, { ...options, headers });
     const text = await response.text();
@@ -871,6 +885,30 @@
     }));
   }
 
+  let flowHintRaf = 0;
+  function measureFlowScrollHint(scroller, hint) {
+    const overflow = scroller.clientWidth > 0 && scroller.scrollWidth > scroller.clientWidth + 4;
+    hint.classList.toggle("hidden", !overflow);
+    if (overflow) {
+      const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4;
+      hint.textContent = atEnd ? "← 横向滚动返回" : "← 横向滚动查看全部单元 →";
+    }
+  }
+  function updateFlowScrollHint() {
+    const scroller = document.querySelector(".flow-scroll");
+    const hint = $("#flow-scroll-hint");
+    if (!scroller || !hint) return;
+    // Measure immediately when the topology panel is visible; rAF is only a
+    // fallback for hidden panels (mobile software WebGL can starve frames).
+    if (scroller.clientWidth > 0) {
+      if (flowHintRaf) { cancelAnimationFrame(flowHintRaf); flowHintRaf = 0; }
+      measureFlowScrollHint(scroller, hint);
+      return;
+    }
+    if (flowHintRaf) cancelAnimationFrame(flowHintRaf);
+    flowHintRaf = requestAnimationFrame(() => { flowHintRaf = 0; measureFlowScrollHint(scroller, hint); });
+  }
+
   function renderFlow() {
     renderTrainTabs();
     renderTrainNetwork();
@@ -891,13 +929,14 @@
       : specialModel
         ? `<span><i class="swatch"></i>物料流</span><span><i class="swatch amber"></i>沼气 / 回流</span><span><i class="swatch red"></i>泥饼 / 滤液</span>`
         : `<span><i class="swatch"></i>厌氧 / 好氧</span><span><i class="swatch amber"></i>缺氧 / 回流</span><span><i class="swatch red"></i>限制 / 旁路</span>`;
-    if (specialModel) { renderSpecialFlow(); renderStageChips(); return; }
-    if (isTopologyModel(state.model)) { renderTopologyFlow(); renderStageChips(); return; }
+    if (specialModel) { renderSpecialFlow(); renderStageChips(); updateFlowScrollHint(); return; }
+    if (isTopologyModel(state.model)) { renderTopologyFlow(); renderStageChips(); updateFlowScrollHint(); return; }
     const plant = getPlant();
     if (!isVisualModel(state.model) || !plant) {
       flow.innerHTML = `<div class="empty-visual" style="min-width:680px"><strong>该模型没有 A2O 可视化链</strong>当前模型使用 JSON 配置；点“高级 JSON”查看或修改。ASM1 / ADM1 / 泥线仍可从左侧预设一键运行。</div>`;
       $("#recycle-strip").innerHTML = "";
       renderStageChips();
+      updateFlowScrollHint();
       return;
     }
     const reactors = plant.reactors || [];
@@ -987,6 +1026,7 @@
     }));
     $("#add-recycle").addEventListener("click", addRecycle);
     renderStageChips();
+    updateFlowScrollHint();
   }
 
   function topologyTypeLabel(type) {
@@ -2084,6 +2124,41 @@
     return result.whole_balance || result.mass_balance || null;
   }
 
+  const ALARM_LABELS = {
+    EFFLUENT_COD_HIGH: "出水 COD 超标",
+    EFFLUENT_BOD_HIGH: "出水 BOD5 超标",
+    EFFLUENT_SS_HIGH: "出水 SS 超标",
+    EFFLUENT_NH4_N_HIGH: "出水 NH₄-N 超标",
+    EFFLUENT_TN_HIGH: "出水 TN 超标",
+    EFFLUENT_TP_HIGH: "出水 TP 超标",
+    EFFLUENT_PO4_P_HIGH: "出水 PO₄-P 超标",
+    LOW_DO: "低溶解氧",
+    MASS_BALANCE_OPEN: "三本账未闭合",
+    NO_SAMPLES: "无采样点",
+    SPARSE_SAMPLES: "采样点过稀",
+    NONFINITE_SAMPLE: "采样含非有限值",
+  };
+  const EFFLUENT_METRIC_LABELS = {cod: "COD", bod: "BOD5", ss: "SS", nh4_n: "NH₄-N", tn: "TN", tp: "TP", po4_p: "PO₄-P"};
+
+  function alarmLabel(alarm) {
+    return ALARM_LABELS[alarm.code] || alarm.code || "告警";
+  }
+
+  function alarmMessage(alarm) {
+    const metric = alarm.metric || "";
+    const hasValue = finiteNumber(alarm.value);
+    const hasLimit = finiteNumber(alarm.limit);
+    if (alarm.scope === "effluent" && metric && hasValue && hasLimit) {
+      return `${EFFLUENT_METRIC_LABELS[metric] || metric} ${fmt(alarm.value, 3)} mg/L 超过限值 ${fmt(alarm.limit, 1)} mg/L`;
+    }
+    if (alarm.code === "LOW_DO" && hasValue) return `最低溶解氧 ${fmt(alarm.value, 2)} mg/L 低于 1.0 mg/L`;
+    if (alarm.code === "MASS_BALANCE_OPEN" && hasValue) return `全厂 COD/N/P 三本账未闭合（最大残差 ${fmt(alarm.value, 2)}%）`;
+    if (alarm.code === "NO_SAMPLES") return "实验成功但没有采样点";
+    if (alarm.code === "SPARSE_SAMPLES") return "只有一个采样点，无法形成日/周汇总";
+    if (alarm.code === "NONFINITE_SAMPLE" && hasValue && hasLimit) return `采样含非有限值（${fmt(alarm.value, 0)}/${fmt(alarm.limit, 0)} 个有限点）`;
+    return alarm.message || "";
+  }
+
   function alarmExplain(alarm) {
     const sections = [
       ["证据", alarm.evidence || []],
@@ -2114,12 +2189,14 @@
       </div>
       <div class="score-bar"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>
       ${alarms.length
-        ? `<div class="alarm-list">${alarms.slice(0, 4).map((alarm) => {
+        ? `<div class="alarm-list">${alarms.map((alarm) => {
           const explain = alarmExplain(alarm);
+          const tag = `<span class="tag" title="原始代码：${esc(alarm.code)}">${esc(alarmLabel(alarm))}</span>`;
+          const msg = esc(alarmMessage(alarm));
           return explain
-            ? `<details class="alarm-item ${esc(alarm.severity)}"><summary><span class="tag">${esc(alarm.code)}</span> · ${esc(alarm.message)}</summary>${explain}</details>`
-            : `<div class="alarm-item ${esc(alarm.severity)}">${esc(alarm.code)} · ${esc(alarm.message)}</div>`;
-        }).join("")}${alarms.length > 4 ? `<div class="score-meta">另有 ${alarms.length - 4} 条，见 Markdown 报告。</div>` : ""}</div>`
+            ? `<details class="alarm-item ${esc(alarm.severity)}" title="原始信息：${esc(alarm.message || "")}"><summary>${tag} · ${msg}</summary>${explain}</details>`
+            : `<div class="alarm-item ${esc(alarm.severity)}" title="原始信息：${esc(alarm.message || "")}">${tag} · ${msg}</div>`;
+        }).join("")}</div>`
         : `<div class="score-ok">${score.grade === "N/A" ? "过程模型不做出水合规评分；数据质量与过程告警见上。" : "无告警；出水指标在已检查限值内。"}</div>`}
     `;
   }
@@ -2127,6 +2204,8 @@
   function renderTelemetry() {
     const exp = state.exp;
     const status = exp?.status || "idle";
+    const expName = $("#exp-display-name");
+    if (expName) expName.textContent = exp ? (exp.name || "未命名实验") : "—";
     $("#exp-id").textContent = exp?.id || "尚未提交实验";
     $("#exp-id").title = exp?.spec_error ? `请求元数据损坏：${exp.spec_error}` : "";
     $("#exp-model").textContent = exp?.model ? modelLabel(exp.model) : "—";
@@ -2155,11 +2234,21 @@
       ["SS", effluent.ss, "mg/L", 10],
       ...(viewedModel === "asm1" ? [] : [["PO₄-P", effluent.po4_p, "mg/L", 0.5]]),
     ];
-    $("#metric-grid").innerHTML = metrics.map(([key, value, unit, limit]) => {
+    const metricGrid = $("#metric-grid");
+    metricGrid.classList.toggle("four", metrics.length === 4);
+    metricGrid.innerHTML = metrics.map(([key, value, unit, limit]) => {
       const has = finiteNumber(value);
       const good = has && Number(value) <= limit;
       return `<div class="metric ${has ? (good ? "good" : "warn") : ""}"><div class="k">${key}</div><div class="v">${has ? fmt(value, key === "TP" ? 3 : 2) : "—"}<span class="u">${unit}</span></div></div>`;
     }).join("");
+    const chartSelect = $("#chart-metric");
+    if (chartSelect) {
+      $$("#chart-metric option").forEach((option) => { option.disabled = viewedModel === "asm1" && ["tp", "po4"].includes(option.value); });
+      if (viewedModel === "asm1" && ["tp", "po4"].includes(state.chartMetric)) {
+        state.chartMetric = "cod";
+        chartSelect.value = "cod";
+      }
+    }
     renderScorecard(exp?.analysis);
     const balance = balanceOf(result);
     if (balance && typeof balance === "object") {
@@ -2225,6 +2314,11 @@
   }
 
   async function refreshQueue() {
+    if (!hasRole("viewer")) {
+      $("#queue-tag").textContent = "需要 Token";
+      $("#queue-list").innerHTML = `<div class="empty">需要 Bearer Token<small>点右上角「Token」或顶部横幅里的「填写 Token」</small></div>`;
+      return;
+    }
     try {
       const data = await api("/api/v1/experiments?limit=12");
       const items = data.items || [];
@@ -2235,7 +2329,7 @@
       $("#queue-list").innerHTML = items.map((item) => `
         <div class="queue-item ${item.id === state.activeId ? "active" : ""}" data-id="${esc(item.id)}">
           <span class="status-pill ${statusClass(item.status)}" data-status="${esc(item.status)}" title="原始状态：${esc(item.status)}"><span class="dot"></span><span>${esc(statusLabel(item.status))}</span></span>
-          <span class="q-name">${esc(item.name || item.id)}</span>
+          <span class="q-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</span>
           <span class="q-time">${new Date(item.created_at * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"})}</span>
         </div>`).join("");
       $$("#queue-list .queue-item").forEach((node) => node.addEventListener("click", () => {
@@ -2255,6 +2349,11 @@
   }
 
   async function refreshStudies() {
+    if (!hasRole("viewer")) {
+      $("#study-tag").textContent = "需要 Token";
+      $("#study-list").innerHTML = `<div class="empty">需要 Bearer Token<small>填写 Token 后查看批量研究</small></div>`;
+      return;
+    }
     try {
       const data = await api("/api/v1/studies?limit=5");
       const items = data.items || [];
@@ -2268,7 +2367,7 @@
         const status = aggregate.status || item.status;
         return `<div class="queue-item ${item.id === state.studyId ? "active" : ""}" data-study="${esc(item.id)}">
           <span class="status-pill ${statusClass(status)}" data-status="${esc(status)}" title="原始状态：${esc(status)}"><span class="dot"></span><span>${esc(statusLabel(status))}</span></span>
-          <span class="q-name">${esc(item.name || item.id)}</span>
+          <span class="q-name" title="${esc(item.name || item.id)}">${esc(item.name || item.id)}</span>
           <span class="q-time">${esc(aggregate.progressPercent ?? 0)}%</span>
         </div>`;
       }).join("");
@@ -2555,8 +2654,9 @@
     const presets = state.presets || [];
     const runPreset = presets.find((item) => item.id === state.presetId);
     const runLabel = runPreset ? runPreset.label : modelLabel(state.model);
-    select.innerHTML = `<option value="">沿用「运行实验」当前配置（${esc(runLabel)}）</option>` + presets.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.label)} · ${esc(modelLabel(preset.model))}</option>`).join("");
+    select.innerHTML = `<option value="">沿用运行实验配置（${esc(runLabel)}）</option>` + presets.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.label)} · ${esc(modelLabel(preset.model))}</option>`).join("");
     select.value = previous && presets.some((item) => item.id === previous) ? previous : "";
+    select.title = select.options[select.selectedIndex]?.textContent || "";
   }
 
   function updateStudyBaseHint() {
@@ -2827,14 +2927,23 @@
     else { state.model = model; renderRun(); }
   }
 
+  let jsonReturnFocus = null;
+
   function openJson() {
     if (!state.config) return;
+    jsonReturnFocus = document.activeElement;
     $("#json-text").value = JSON.stringify(state.config, null, 2);
     $("#json-modal").classList.remove("hidden");
     setTimeout(() => $("#json-text").focus(), 50);
   }
 
-  function closeJson() { $("#json-modal").classList.add("hidden"); }
+  function closeJson() {
+    const modal = $("#json-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+    if (jsonReturnFocus && typeof jsonReturnFocus.focus === "function") jsonReturnFocus.focus();
+    jsonReturnFocus = null;
+  }
 
   function applyJson() {
     try {
@@ -2946,6 +3055,22 @@
     });
     $("#open-json").addEventListener("click", openJson);
     $("#json-close").addEventListener("click", closeJson);
+    $("#json-modal").addEventListener("click", (event) => { if (event.target === $("#json-modal")) closeJson(); });
+    document.addEventListener("keydown", (event) => {
+      const modal = $("#json-modal");
+      if (!modal || modal.classList.contains("hidden")) return;
+      if (event.key === "Escape") { closeJson(); return; }
+      if (event.key !== "Tab") return;
+      // Keep keyboard focus inside the JSON dialog while it is open.
+      const focusables = $$("#json-modal button, #json-modal textarea, #json-modal input, #json-modal select, #json-modal a[href]")
+        .filter((el) => !el.disabled && el.getClientRects().length);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!modal.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+      else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
     $("#json-apply").addEventListener("click", applyJson);
     $("#json-format").addEventListener("click", () => {
       try { $("#json-text").value = JSON.stringify(JSON.parse($("#json-text").value), null, 2); }
@@ -2971,6 +3096,41 @@
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
+    document.querySelector(".flow-scroll")?.addEventListener("scroll", updateFlowScrollHint, {passive: true});
+    window.addEventListener("resize", updateFlowScrollHint);
+    if (typeof ResizeObserver !== "undefined") {
+      const flowObserver = new ResizeObserver(updateFlowScrollHint);
+      const flowScroller = document.querySelector(".flow-scroll");
+      if (flowScroller) flowObserver.observe(flowScroller);
+      const flowInner = $("#flow");
+      if (flowInner) flowObserver.observe(flowInner);
+    }
+    // Link ARIA tabs with their panels and support Left/Right/Home/End keyboard navigation.
+    $$(".tabnav [data-tab]").forEach((button) => {
+      const name = button.dataset.tab;
+      const panel = document.querySelector(`[data-tab-panel="${name}"]`);
+      button.id = `tab-${name}`;
+      if (panel) {
+        panel.id = `panel-${name}`;
+        button.setAttribute("aria-controls", panel.id);
+        panel.setAttribute("aria-labelledby", button.id);
+      }
+    });
+    $(".tabnav")?.addEventListener("keydown", (event) => {
+      const current = event.target.closest("[data-tab]");
+      if (!current) return;
+      const tabs = $$(".tabnav [data-tab]");
+      const index = tabs.indexOf(current);
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      else return;
+      event.preventDefault();
+      switchTab(next.dataset.tab, {keepHash: false, keepScroll: false});
+      next.focus();
+    });
     $("#set-token").addEventListener("click", openTokenDialog);
     $("#auth-banner-btn").addEventListener("click", openTokenDialog);
     $("#auth-token-save").addEventListener("click", () => applyTokenFromDialog(false));
@@ -4722,7 +4882,7 @@
         const qc = item.qc || {};
         const usable = qc.usable === true;
         return `<button class="queue-item ${item.id === state.datasetId ? "active" : ""}" type="button" data-dataset="${esc(item.id)}">
-          <span class="q-name">${esc(item.name)}</span>
+          <span class="q-name" title="${esc(item.name)}">${esc(item.name)}</span>
           <span class="ai-badge ${usable ? "good" : "warn"}">${usable ? "可用" : "暂不可用"} · ${fmt(qc.score, 0)} 分</span>
           <span class="q-time">${(item.row_count || 0)} 行</span>
         </button>`;
@@ -4868,7 +5028,7 @@
       return;
     }
     list.innerHTML = jobs.map((job) => `<button class="queue-item ${job.id === state.calJobId ? "active" : ""}" type="button" data-cal-job="${esc(job.id)}">
-      <span class="q-name">${esc(job.name)}</span>
+      <span class="q-name" title="${esc(job.name)}">${esc(job.name)}</span>
       <span class="status-pill ${statusClass(job.status)}" data-status="${esc(job.status)}"><span class="dot"></span><span>${esc(statusLabel(job.status))}</span></span>
       <span class="q-time">${esc(job.dataset_id || "")}</span>
     </button>`).join("");
@@ -5285,7 +5445,7 @@
   async function init() {
     bindEvents();
     await checkAuth();
-    loadAiStatus();
+    if (hasRole("viewer")) loadAiStatus();
     state.topologies = readTopologyLibrary();
     renderTopologyLibrary();
     renderScenarios();
@@ -5417,8 +5577,11 @@
     });
     let initialTab = "run";
     try { initialTab = location.hash.replace("#", "") || sessionStorage.getItem("aquapilot-tab") || "run"; } catch (_) { initialTab = location.hash.replace("#", "") || "run"; }
-    switchTab(initialTab, {keepHash: true, keepScroll: true});
+    // Public presets must load before the first tab render: an unauthenticated
+    // or invalid-token visit still gets the full shell shell instead of a
+    // half-booted "连接中" screen while the auth banner explains the lock.
     await loadPresets();
+    switchTab(initialTab, {keepHash: true, keepScroll: true});
     state.booted = true;
     if (state.tab === "industrial") loadIndustrial();
     if (state.tab === "studies") renderStudyBase();
@@ -5432,9 +5595,9 @@
     setInterval(refreshQueue, 12000);
     setInterval(refreshStudies, 12000);
     setInterval(() => loadIndustrial(), 10000);
-    setInterval(() => { if (state.tab === "ai") loadAiCycles({quiet: true}); }, 10000);
-    setInterval(() => { if (state.tab === "est") loadEstimationRuns({quiet: true}); }, 12000);
-    setInterval(() => { if (state.tab === "bench") loadCalJobs({quiet: true}); }, 12000);
+    setInterval(() => { if (state.tab === "ai" && hasRole("viewer")) loadAiCycles({quiet: true}); }, 10000);
+    setInterval(() => { if (state.tab === "est" && hasRole("viewer")) loadEstimationRuns({quiet: true}); }, 12000);
+    setInterval(() => { if (state.tab === "bench" && hasRole("viewer")) loadCalJobs({quiet: true}); }, 12000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 

@@ -55,11 +55,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.22 .
+docker build -t aquapilot:v0.2.23 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.22
+  aquapilot:v0.2.23
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

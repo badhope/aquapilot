@@ -8,6 +8,7 @@
 <style>/*__AQUAPILOT_APP_CSS__*/</style>
 </head>
 <body>
+<a class="skip-link" href="#main-workspace">跳到主要内容</a>
 <canvas id="abyss-bg" aria-hidden="true"></canvas>
 <header class="topbar">
   <div class="brand">
@@ -38,7 +39,7 @@
 </header>
 
 <div class="auth-banner hidden" id="auth-banner" role="status">
-  <span>服务已启用访问令牌（Bearer Token），当前浏览器会话还没有填写有效 Token，数据接口会返回 401。</span>
+  <span>服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。</span>
   <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
 </div>
 
@@ -53,7 +54,7 @@
   </div>
 </dialog>
 
-<main class="workspace">
+<main class="workspace" id="main-workspace" tabindex="-1">
 
   <!-- ====================== 运行实验 ====================== -->
   <section class="tab-panel" data-tab-panel="run" role="tabpanel" aria-label="运行实验">
@@ -63,14 +64,14 @@
     </div>
 
     <section class="twin-hero" id="twin-hero" aria-label="3D 数字孪生驾驶舱">
-      <canvas id="twin-canvas" class="holo-canvas"></canvas>
+      <canvas id="twin-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="twin-copy">
-        <div class="eyebrow"><span class="live-dot"></span>LIVE DIGITAL TWIN · A²O 全厂</div>
+        <div class="eyebrow"><span class="live-dot"></span>LIVE DIGITAL TWIN · 3D 实时预览</div>
         <h3>会呼吸的<br><em>数字污水厂</em></h3>
         <p>拖动旋转 · 滚轮缩放 · 点击池体查看单元。让工艺先被看见，再交给 AI 去计算。</p>
         <div class="twin-chips">
-          <span class="twin-chip"><b>5</b> 反应池</span>
-          <span class="twin-chip"><b>1</b> 二沉池</span>
+          <span class="twin-chip"><b id="twin-chip-reactors">5</b> <span id="twin-chip-reactors-label">反应池</span></span>
+          <span class="twin-chip"><b id="twin-chip-clarifiers">1</b> 二沉池</span>
           <span class="twin-chip"><b>8</b> AI 阶段</span>
         </div>
         <div class="twin-live" id="twin-live"></div>
@@ -78,8 +79,8 @@
       <div class="twin-hud hud-top"><span class="hud-label">MODEL</span><span class="mono" id="twin-model-tag">ASM2d · 整厂</span></div>
       <div class="twin-controls"><span>DRAG 旋转</span><span>SCROLL 缩放</span><span><i class="pulse-dot"></i>LIVE</span></div>
       <div class="twin-hud hud-right">
-        <div class="hud-metric"><span>目标</span><b>GB18918 一级 A</b></div>
-        <div class="hud-metric"><span>边界</span><b>COD≤50 · NH₄-N≤5</b></div>
+        <div class="hud-metric"><span>目标</span><b id="twin-target">GB18918 一级 A</b></div>
+        <div class="hud-metric"><span>边界</span><b id="twin-bound">COD≤50 · NH₄-N≤5</b></div>
       </div>
       <div class="twin-inspect" id="twin-inspect">点击池体 · 查看单元工况</div>
     </section>
@@ -145,7 +146,7 @@
     </div>
 
     <section class="holo-strip result-holo" aria-label="出水全息舱">
-      <canvas id="result-canvas" class="holo-canvas"></canvas>
+      <canvas id="result-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">EFFLUENT HOLO-VESSEL</span>
         <h3>把出水水质<br><em>握在掌心</em></h3>
@@ -160,7 +161,7 @@
       <div class="results-main">
         <section class="monitor-card" id="monitor">
           <div class="monitor-top">
-            <div><h2>实验监看</h2><div class="exp-id" id="exp-id">尚未提交实验</div></div>
+            <div><h2>实验监看</h2><div class="exp-name" id="exp-display-name">—</div><div class="exp-id" id="exp-id">尚未提交实验</div></div>
             <span class="status-pill" id="exp-status"><span class="dot"></span><span>idle</span></span>
           </div>
           <div class="progress"><i id="progress-bar" style="width:0%"></i></div>
@@ -211,7 +212,7 @@
     </div>
 
     <section class="holo-strip topology-holo" aria-label="工艺 3D 镜像">
-      <canvas id="topology-3d-canvas" class="holo-canvas"></canvas>
+      <canvas id="topology-3d-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">3D PROCESS MIRROR</span>
         <h3>先看空间<br><em>再改参数</em></h3>
@@ -226,6 +227,7 @@
       <div class="train-tabs hidden" id="train-tabs"></div>
       <div class="train-network hidden" id="train-network"></div>
       <div class="flow-scroll"><div class="flow" id="flow"></div></div>
+      <div class="flow-scroll-hint hidden" id="flow-scroll-hint" aria-hidden="true">← 横向滚动查看全部单元 →</div>
       <div class="recycle-strip" id="recycle-strip"></div>
     </div>
     <div class="stage-foot">
@@ -272,7 +274,7 @@
     </div>
 
     <section class="holo-strip studies-holo" aria-label="Pareto 3D 地形">
-      <canvas id="studies-canvas" class="holo-canvas"></canvas>
+      <canvas id="studies-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">PARETO TERRAIN</span>
         <h3>一次实验，<em>看见整片前沿</em></h3>
@@ -338,7 +340,7 @@
     </div>
 
     <section class="holo-strip ai-holo" aria-label="AI 八阶段闭环轨道">
-      <canvas id="ai-canvas" class="holo-canvas"></canvas>
+      <canvas id="ai-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">AUTONOMOUS LOOP · 8 STAGES</span>
         <h3>从观察到复盘<br><em>AI 全程接管</em></h3>
@@ -429,7 +431,7 @@
     </div>
 
     <section class="holo-strip est-holo" aria-label="EKF 传感器守护雷达">
-      <canvas id="est-canvas" class="holo-canvas"></canvas>
+      <canvas id="est-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">EKF SENSOR GUARD</span>
         <h3>不相信坏数据，<br><em>只相信可验证的估计</em></h3>
@@ -491,7 +493,7 @@
     </div>
 
     <section class="holo-strip bench-holo" aria-label="基准校验 3D 柱体">
-      <canvas id="bench-canvas" class="holo-canvas"></canvas>
+      <canvas id="bench-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">BENCHMARK VERIFICATION</span>
         <h3>底账先核清，<br><em>再谈自动标定</em></h3>
@@ -504,7 +506,7 @@
 
     <section class="card">
       <div class="card-step"><h3>1 · 严格基准对照</h3><span class="card-note" id="bench-tag">加载中</span></div>
-      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。</p>
+      <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。<span class="faint">点击基准条目展开明细。</span></p>
       <div id="bench-list" class="bench-list"></div>
     </section>
 
@@ -558,7 +560,7 @@
     </div>
 
     <section class="holo-strip gw-holo" aria-label="工业网关 3D 拓扑">
-      <canvas id="gw-canvas" class="holo-canvas"></canvas>
+      <canvas id="gw-canvas" class="holo-canvas" aria-hidden="true"></canvas>
       <div class="holo-copy">
         <span class="eyebrow">INDUSTRIAL GATEWAY MESH</span>
         <h3>三道协议，<br><em>一条可信写入链</em></h3>
@@ -644,12 +646,12 @@
 
 </main>
 
-<div class="toast-stack" id="toasts"></div>
+<div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<div class="modal hidden" id="json-modal">
+<div class="modal hidden" id="json-modal" role="dialog" aria-modal="true" aria-labelledby="json-modal-title">
   <div class="modal-card">
     <div class="modal-head">
-      <div><h2>高级配置 JSON</h2><p id="json-sub">直接编辑模型 config；服务端仍会做 422 校验。</p></div>
+      <div><h2 id="json-modal-title">高级配置 JSON</h2><p id="json-sub">直接编辑模型 config；服务端仍会做 422 校验。</p></div>
       <button class="btn ghost" id="json-close">关闭 ✕</button>
     </div>
     <textarea class="control mono" id="json-text" spellcheck="false"></textarea>
