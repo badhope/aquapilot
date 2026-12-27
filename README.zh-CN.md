@@ -1,74 +1,73 @@
 # AquaPilot
 
-面向污水处理厂的仿真建模软件：可复现的模型与实验，AI 全流程自主编排，带多维验证与可审计 provenance。
+**AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [API](docs/API.md) · [后端现代化](docs/BACKEND-MODERNIZATION.md) · [部署](docs/DEPLOYMENT.md) · [基准](docs/BENCHMARKS.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.13 审计说明](docs/V2-v0.2.13.md)
 
-[![CI](https://github.com/badhope/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/badhope/aquapilot/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![测试](https://img.shields.io/badge/测试-1739%20通过-brightgreen)](docs/BENCHMARKS.md)
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.13 审计说明](docs/V2-v0.2.13.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
-![AquaPilot 控制室](docs/screenshots/01-overview.jpg)
+## 核心能力
 
-AquaPilot 可以直接改工艺流程、跑过程模型，也可以把控制权交给 AI 值守员——预测、决策和护栏都留在界面上可查。离线侧，一次实验由拓扑快照、种子、边界条件和验证报告组成，可被 CLI、MCP 或 REST 复现。
-
-对 BSM1 Table 6，S_NH **−10.8%**、TSS 为 **−7.4%**；门槛与口径见 [基准](docs/BENCHMARKS.md)。
-
-- **可编辑的厂，真实的过程模型。** 加池子、改回流、换模板；ASM1、ASM2d、Takács 与泥线按拓扑重新编译。
-- **AI 全流程自主。** 实时值守之外，AI 可在离线实验里闭环决策；提议、拒绝、被护栏阻断的动作都留日志。
-- **高精度、多维验证。** 有限性、非负、采样覆盖、运行合规、COD/N/P 三本账、重复性与步长收敛分别出结论；模型认证与本次运行合规分开表达。
-- **可集成控制面。** OpenAPI 3.1、RFC 9457、幂等创建、ETag、持久实验队列，以及 MCP 实验工具；可被外部 agent 编排。
-- **多种运行方式。** Node.js 服务、CLI、Windows 单文件可执行程序，以及浏览器界面。
-
-![AI 决策链](docs/screenshots/03-decision.jpg)
-
-| 工艺编排                            | 运营评分卡                             |
-| ----------------------------------- | -------------------------------------- |
-| ![](docs/screenshots/07-editor.jpg) | ![](docs/screenshots/11-scorecard.jpg) |
-
-[![演示](docs/media/demo.gif)](docs/media/demo.mp4)
-
-## 可复现实验
-
-```bash
-# 1 天实验，full 校验（重复性 + 1/2 min 步长收敛）
-npm run cli -- experiment --minutes 1440 --validation full
-
-# 7 天暴雨情景，AI 在实验内闭环，开启全厂边界
-npm run cli -- experiment --days 7 --scenario storm --policy ai --plant --json
-```
-
-批量研究：
-
-```bash
-# 2 个变体 × 2 次重复，按成本与出水氨氮排序并给出 Pareto 前沿
-npm run cli -- study --file study.json
-```
-
-REST 控制面：`POST /api/v1/experiments` / `POST /api/v1/studies` 返回 `202 + Location`；轮询详情、下载 CSV/报告，契约见 `GET /api/openapi.json`。
+- **AI 全程自动化，人只定目标、划边界、接管异常。** 每个周期执行 感知 → 估计 → 预测 → 规划 → 校验 → 执行 → 审计 → 复盘。六里程碑任务计划（`aquapilot.task-plan/1`）是确定性的，可无副作用预检，并在 EKF 守护、护栏或候选可行性变化时记录重规划/安全事件。
+- **底层是确定性内核。** ASM1、ASM2d、ADM1、Takács 二沉池、泥线、BSM1/BSM2 稳态基准、EKF 状态估计、Clarabel 驱动的 MPC 计算所有数值。大模型只从已过护栏的可行候选中选择并解释，不改目标、边界、控制器数值。
+- **硬安全边界。** 现场策略（`simulation`、`read_only`、`dry_run`、`auto_with_guardrails`、`manual_confirm`）、五点映射、联锁、单周期限速、两阶段哈希审计链、自动回滚、持久化急停、独立 dead-man 看门狗。
+- **工业接口。** OPC UA（安全通道/订阅/显式写）、Modbus TCP、MQTT（TLS/mTLS + 证书固定）；默认模拟网关，配置真实网关后才接触现场点表。
+- **3D 数字孪生。** Three.js r160 WebGL2/PBR 场景（离线内联进单文件 HTML），真实绑定工艺状态，可点击池体进入参数编辑、点击 AI 阶段查看决策链。
+- **单二进制 + SQLite。** `aquapilot-v2` 同时提供 API、SSE、内嵌控制台、队列 worker、看门狗与网关轮询；实验、批量研究、AI 决策链、审计与网关状态全部落 SQLite，支持一致性备份。
 
 ## 快速开始
 
-需要 Node.js 22.12 或更高版本。
+需要 Rust stable 工具链（edition 2021）。
 
 ```bash
-npm ci
-npm run build
-npm start          # http://127.0.0.1:5173
+cd rust-v2
+cargo run --release -p aquapilot-cli -- serve \
+  --bind 127.0.0.1:5173 \
+  --db ./aquapilot.sqlite \
+  --queue-capacity 32
 ```
 
-无头运行：
+浏览器打开 <http://127.0.0.1:5173/>。控制台、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets` 公开；鉴权与角色通过 `AQUAPILOT_TOKENS` 或 `AQUAPILOT_API_TOKEN` 开启（见 [`.env.example`](.env.example)）。
 
 ```bash
-npm run cli -- simulate --days 7 --scenario storm
-npm run cli -- experiment --minutes 1440 --validation full --standard gb18918-1b
-npm run cli -- bench
+# 测试与质量门
+cd rust-v2
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# 一致性备份
+./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-Windows 单文件构建：`npm run exe`，产物在 `dist/aquapilot.exe`。
+完整验收证据与 release 二进制哈希见 [`docs/V2-v0.2.13.md`](docs/V2-v0.2.13.md)。
+
+## 仓库结构
+
+| 路径 | 用途 |
+| --- | --- |
+| `rust-v2/` | 当前 Rust workspace：`aquapilot-domain`、`aquapilot-model`、`aquapilot-engine`、`aquapilot-service`、`aquapilot-cli` |
+| `rust-v2/crates/aquapilot-service/web/index.html` | 内嵌单文件控制台（应用 JS/CSS + 离线 Three.js vendor） |
+| `rust-v2/fixtures/` | 官方/BSM 基准与 UCI 公开数据切片、BSM2 参考表 |
+| `scripts/*.py` | V2 验收脚本（soak、覆盖矩阵、角色旅程、回滚、协议 E2E、看板渲染） |
+| `docs/` | V2 API/UI/标准/发布证据；旧文档仅作历史留存 |
+| `.github/workflows/` | Rust fmt/clippy/test CI 与 tag 发布流程 |
+
+## 验证命令
+
+| 命令 | 证明什么 |
+| --- | --- |
+| `cargo test --workspace` | 242 个单元/集成测试（模型、引擎、服务、worker） |
+| `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
+| `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
+| `python3 scripts/soak_v2.py --duration 60` | 服务 soak 冒烟（不是 24 h 验收） |
+| `python3 scripts/rollback_drill.py` | V2 实验 → 停机 → SQLite 备份 → 恢复 → 重启回读 |
+| `python3 scripts/cutover_gate_v3.py --api ...` | 机器判定的 Cutover 门；现场门未提供前生产仍 **NO-GO** |
 
 ## 边界
 
-AquaPilot 是仿真与工程工具，不是设计级模拟器、现场控制系统，也不构成合规保证。模型边界与已知差距见 [docs/BENCHMARKS.md](docs/BENCHMARKS.md) 与 [docs/PLANT-BOUNDARY.md](docs/PLANT-BOUNDARY.md)。
+- 当前版本线软件能力门已具备（BSM2 全厂稳态、BOD5 模型口径、30 天 COD/SS/TP、加速等效 soak、V2 备份恢复演练），但 **真实 24 h wall-clock soak 仍待 v0.3.0**。
+- **生产 Cutover 仍是 NO-GO**：同厂 BOD5 实验室校验、物理 PLC/DCS 现场联调与网络评估、正式标准认证属于使用方/第三方现场门，仍为 `PENDING_SITE_DATA`，不是开发者可伪造的交付物。
+- 这是带硬仿真边界的决策支持/控制平台，不是已认证的设计级模拟器、现场投运验收或法规合规保证。
 
-MIT 许可。
+MIT 许可，详见 [`LICENSE`](LICENSE)、[`SECURITY.md`](SECURITY.md)、[`CONTRIBUTING.md`](CONTRIBUTING.md)。

@@ -1,74 +1,73 @@
 # AquaPilot
 
-A wastewater treatment plant **simulation modelling platform**: reproducible models and experiments, end-to-end AI orchestration, multi-dimensional validation and auditable provenance.
+**AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [API](docs/API.md) · [Backend modernization](docs/BACKEND-MODERNIZATION.md) · [Deployment](docs/DEPLOYMENT.md) · [Benchmarks](docs/BENCHMARKS.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.13 audit notes](docs/V2-v0.2.13.md)
 
-[![CI](https://github.com/badhope/aquapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/badhope/aquapilot/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-1739%20passing-brightgreen)](docs/BENCHMARKS.md)
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.13 audit notes](docs/V2-v0.2.13.md). Historical documents under `docs/` remain for provenance only.
 
-![AquaPilot control room](docs/screenshots/01-overview.jpg)
+## What it does
 
-AquaPilot lets you edit a plant flowsheet, run the process model, and hand control to an AI operator whose forecasts, decisions and guardrails all remain visible. Offline, an experiment is a reproducible resource: topology snapshot, seed, boundary conditions and validation report, runnable from CLI, MCP or REST.
-
-On BSM1 Table 6, S_NH at **−10.8%** and TSS sits at **−7.4%** against the reference; [benchmarks](docs/BENCHMARKS.md) list the gates and method.
-
-- **Editable plant, real process models.** Add tanks, rewire recycles, switch presets; ASM1, ASM2d, Takács and the sludge line recompile from the topology.
-- **AI across the whole loop.** Live operation plus offline experiments where the AI closes the loop; every proposed move, declined move and guardrail block is logged.
-- **High-precision, multi-dimensional validation.** Finite/non-negative samples, sampling coverage, operating compliance, COD/N/P mass balance, repeatability and step-size convergence are separate checks; model certification is distinct from this run's compliance.
-- **Integrable control plane.** OpenAPI 3.1, RFC 9457, idempotent creation, ETag, a durable experiment queue and MCP experiment tools for external agents.
-- **Run it anywhere.** Node.js server, CLI, single-file Windows executable, and a browser UI.
-
-![AI decision trail](docs/screenshots/03-decision.jpg)
-
-| Flowsheet editor                    | Operational scorecard                  |
-| ----------------------------------- | -------------------------------------- |
-| ![](docs/screenshots/07-editor.jpg) | ![](docs/screenshots/11-scorecard.jpg) |
-
-[![Watch the demo](docs/media/demo.gif)](docs/media/demo.mp4)
-
-## Reproducible experiments
-
-```bash
-# One-day experiment with repeatability + 1/2-min step convergence
-npm run cli -- experiment --minutes 1440 --validation full
-
-# Seven-day storm, AI closes the loop inside the experiment, plant boundary on
-npm run cli -- experiment --days 7 --scenario storm --policy ai --plant --json
-```
-
-Batch studies:
-
-```bash
-# 2 variants × 2 replicates, ranked by cost and effluent ammonia, with a Pareto front
-npm run cli -- study --file study.json
-```
-
-REST control plane: `POST /api/v1/experiments` and `POST /api/v1/studies` return `202 + Location`; poll detail, download CSV/report, contract at `GET /api/openapi.json`.
+- **AI operates the whole loop; humans set goals, boundaries and exceptions.** Every cycle runs observe → estimate → forecast → plan → verify → execute → audit → review. The six-milestone task plan (`aquapilot.task-plan/1`) is deterministic, can be previewed without side effects, and records replanning/safety events when the EKF guard, guardrails, or candidate feasibility change the plan.
+- **Deterministic kernel underneath.** ASM1, ASM2d, ADM1, Takács clarifiers, sludge line, BSM1/BSM2 steady-state benchmarks, EKF state estimation, and Clarabel-backed MPC compute every number. The LLM only selects among already-verified candidates and explains; it never changes targets, limits, or controller outputs.
+- **Hard safety boundaries.** Field policies (`simulation`, `read_only`, `dry_run`, `auto_with_guardrails`, `manual_confirm`), five-point setpoint mapping, interlocks, per-cycle rate limits, two-stage hash-chained audit, automatic rollback, persistent emergency stop, and an independent dead-man watchdog.
+- **Industrial interfaces.** OPC UA (secure channel / subscription / explicit writes), Modbus TCP, MQTT with TLS/mTLS and certificate pinning; mock gateway by default, real gateway only through explicit configuration.
+- **3D digital twin.** Real WebGL2/PBR scenes built with Three.js r160 (bundled offline into the single HTML console), live-bound to process state and clickable into the editor and AI decision chain.
+- **One binary + SQLite.** `aquapilot-v2` serves the API, SSE, embedded console, worker, watchdogs, and gateway pollers. Durable experiments, studies, AI cycles, audits and gateway state live in SQLite with consistent backups.
 
 ## Quick start
 
-Requires Node.js 22.12 or newer.
+Rust stable toolchain (edition 2021) is required.
 
 ```bash
-npm ci
-npm run build
-npm start          # http://127.0.0.1:5173
+cd rust-v2
+cargo run --release -p aquapilot-cli -- serve \
+  --bind 127.0.0.1:5173 \
+  --db ./aquapilot.sqlite \
+  --queue-capacity 32
 ```
 
-Headless:
+Open <http://127.0.0.1:5173/>. The console and `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets` are public; enable bearer RBAC with `AQUAPILOT_TOKENS` or `AQUAPILOT_API_TOKEN` (see [`.env.example`](.env.example)).
 
 ```bash
-npm run cli -- simulate --days 7 --scenario storm
-npm run cli -- experiment --minutes 1440 --validation full --standard gb18918-1b
-npm run cli -- bench
+# tests and quality gates
+cd rust-v2
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# backup
+./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-Windows single-file build: `npm run exe`; the output is `dist/aquapilot.exe`.
+For the full v0.2.13 audit/acceptance evidence and release binary hash, see [`docs/V2-v0.2.13.md`](docs/V2-v0.2.13.md).
 
-## Scope
+## Repository layout
 
-AquaPilot is a simulation and engineering tool, not a design-grade simulator, field control system or compliance guarantee. Model boundaries and known gaps are documented in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and [docs/PLANT-BOUNDARY.md](docs/PLANT-BOUNDARY.md).
+| Path | Purpose |
+| --- | --- |
+| `rust-v2/` | Active Rust workspace: `aquapilot-domain`, `aquapilot-model`, `aquapilot-engine`, `aquapilot-service`, `aquapilot-cli` |
+| `rust-v2/crates/aquapilot-service/web/index.html` | Embedded single-file console (app JavaScript + app CSS + offline Three.js vendor) |
+| `rust-v2/fixtures/` | Official/BSM/User-supplied benchmark fixtures, UCI public data slice, BSM2 reference tables |
+| `scripts/*.py` | V2 verification and acceptance harnesses (soak, coverage, journeys, rollback, protocol E2E, dashboards) |
+| `docs/` | V2 API/UI/standards/release evidence; older documents are preserved as historical records |
+| `.github/workflows/` | Rust fmt/clippy/test/CI and tag release workflow |
 
-MIT licensed.
+## Verification map
+
+| Command | What it proves |
+| --- | --- |
+| `cargo test --workspace` | 242 unit/integration tests across model, engine, service and worker |
+| `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
+| `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
+| `python3 scripts/soak_v2.py --duration 60` | Service soak smoke (not 24 h acceptance) |
+| `python3 scripts/rollback_drill.py` | V2 experiment → stop → SQLite backup → restore → restart recovery drill |
+| `python3 scripts/cutover_gate_v3.py --api ...` | Machine-evaluated Cutover gate; production remains **NO-GO** until site gates are supplied |
+
+## Boundaries (read before claiming production readiness)
+
+- The software capability gates are met for the current line (BSM2 steady-state full plant, BOD5 model evidence, 30 d COD/SS/TP, accelerated-equivalent soak, V2 backup/restore drill), **but real 24 h wall-clock soak is still pending v0.3.0**.
+- **Production Cutover verdict remains NO-GO** because operator/third-party gates are not developer deliverables: same-plant BOD5 lab validation, physical PLC/DCS commissioning and network assessment, and formal standards certification remain `PENDING_SITE_DATA`.
+- This is a simulation and AI decision-support/control platform with hard simulation boundaries; it is not a certified design simulator, a substitute for site acceptance, or a guarantee of regulatory compliance.
+
+MIT licensed. See [`LICENSE`](LICENSE), [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md).

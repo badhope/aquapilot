@@ -33,7 +33,7 @@ use crate::data::{
 use crate::error::{ApiError, FieldError};
 use crate::estimation::{self, EstimationRequest, METHOD as ESTIMATION_METHOD};
 use crate::industrial::{IndustrialHub, WriteRequest};
-use crate::legacy;
+use crate::metrics::prometheus_text;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{Role, Security};
 use crate::standards::industrial_standards_report;
@@ -77,12 +77,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/", get(index))
         .route("/api/health", get(health))
         .route("/api/auth-required", get(auth_required))
-        .route("/api/standards", get(legacy_standards))
-        .route("/api/limits", get(legacy_limits))
-        .route("/api/snapshot", get(legacy_snapshot))
-        .route("/api/topology", get(legacy_topology))
-        .route("/api/metrics", get(legacy_metrics))
-        .route("/api/history/snapshots", get(legacy_history))
+        .route("/api/metrics", get(metrics))
         .route("/api/openapi.json", get(openapi))
         .route("/api/v1/presets", get(presets))
         .route("/api/v1/industrial/points", get(industrial_points))
@@ -295,12 +290,6 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "status": if healthy { "ok" } else { "degraded" },
         "version": env!("CARGO_PKG_VERSION"),
         "uptime_seconds": uptime.as_secs_f64(),
-        "uptimeSeconds": uptime.as_secs(),
-        "authRequired": state.security.enabled(),
-        "paused": false,
-        "tickErrors": 0,
-        "lastTickMs": 0.0,
-        "simulationMinutes": 0,
         "queue": {
             "active": active,
             "capacity": state.store.capacity(),
@@ -324,21 +313,9 @@ async fn auth_required(State(state): State<AppState>, headers: HeaderMap) -> Jso
     Json(json!({"required": required, "role": role}))
 }
 
-async fn legacy_standards() -> Json<Value> {
-    Json(serde_json::from_str(LEGACY_STANDARDS).expect("valid legacy standards"))
-}
-
-async fn legacy_limits() -> Json<Value> {
-    Json(serde_json::from_str(LEGACY_LIMITS).expect("valid legacy limits"))
-}
-
 async fn openapi() -> Json<Value> {
     Json(openapi_document())
 }
-
-const LEGACY_STANDARDS: &str = r#"{"standards":[{"id":"gb18918-1a","label":"GB 18918-2002 一级 A","source":"GB 18918-2002 表 1","limits":{"cod":50,"bod":10,"ss":10,"nh":5,"tn":15,"tp":0.5},"note":"SS ≤ 10 严于 BSM1 基准厂的参考出水（TSS ≈ 11.7），基准厂在该口径下 SS 天然吃紧"},{"id":"gb18918-1b","label":"GB 18918-2002 一级 B","source":"GB 18918-2002 表 1","limits":{"cod":60,"bod":20,"ss":20,"nh":8,"tn":20,"tp":1},"note":"SS ≤ 20 与 BSM1 基准厂的出水水平相容"},{"id":"bsm1-reference","label":"BSM1 benchmark reference","source":"IWA BSM1 Technical Report","limits":{"cod":100,"bod":30,"ss":15,"nh":4,"tn":18,"tp":2},"note":"基准评估口径，非法定标准；用于判断模型复现是否忠实"}],"default":"gb18918-1a"}"#;
-
-const LEGACY_LIMITS: &str = r#"{"limits":{"cod":50,"bod":10,"ss":10,"nh":5,"tn":15,"tp":0.5,"phMin":6,"phMax":9},"bounds":{"doSetpoint":{"min":0.8,"max":4,"step":0.1,"unit":"mg/L","label":"好氧区溶解氧设定","precision":1},"internalRecirc":{"min":0,"max":3.5,"step":0.1,"unit":"×Q","label":"内回流比","precision":1},"rasRatio":{"min":0.3,"max":1.5,"step":0.05,"unit":"×Q","label":"污泥回流比","precision":2},"wasRatio":{"min":0.002,"max":0.03,"step":0.001,"unit":"×Q","label":"剩余污泥排放","precision":3},"pacDose":{"min":0,"max":60,"step":1,"unit":"mg/L","label":"PAC 投加","precision":0},"carbonDose":{"min":0,"max":60,"step":1,"unit":"mg/L","label":"碳源投加","precision":0},"alkDose":{"min":0,"max":120,"step":2,"unit":"mg/L","label":"碱度投加","precision":0},"stormStore":{"min":0,"max":1,"step":0.1,"unit":"","label":"雨水调蓄分流","precision":1},"stepFeed":{"min":0,"max":0.5,"step":0.05,"unit":"×Q","label":"缺氧区多点进水","precision":2}},"plant":{"name":"澄川再生水厂","code":"CC-WWTP-03","capacityM3d":48000,"designFlowM3h":2000,"clarifier":{"area":3600,"depth":4.5},"siteAreaHa":4.2,"dischargeStandard":"GB 18918-2002 一级 A"}}"#;
 
 async fn industrial_points(
     State(state): State<AppState>,
@@ -2476,40 +2453,10 @@ fn ensure_succeeded(record: &ExperimentRecord) -> Result<(), ApiError> {
     }
 }
 
-async fn legacy_snapshot(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
-    Ok(Json(legacy::snapshot(&state.store)?))
-}
-
-async fn legacy_topology(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
-    Ok(Json(legacy::topology(&state.store)?))
-}
-
-async fn legacy_history(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    query: Result<Query<ListQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
-    let query = parse_query(query)?;
-    let limit = bounded_limit(query.limit, 100)?;
-    Ok(Json(legacy::history(&state.store, limit)?))
-}
-
-async fn legacy_metrics(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Response, ApiError> {
+async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
     state.security.authorize(&headers, Role::Viewer)?;
     let uptime = state.started.elapsed().as_secs();
-    let text = legacy::metrics(&state.store, env!("CARGO_PKG_VERSION"), uptime);
+    let text = prometheus_text(&state.store, env!("CARGO_PKG_VERSION"), uptime);
     let mut response = (StatusCode::OK, text).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -2976,14 +2923,10 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Data-reading endpoints that need a bearer token once auth is enabled:
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
-/// `/api/health`, `/api/auth-required`, `/api/standards`, `/api/limits`,
-/// `/api/openapi.json`, `/api/v1/presets` and `/` stay public so probes and
-/// the HTML shell keep working without a token.
-const AUTH_READ_PATHS: [&str; 39] = [
-    "/api/snapshot",
-    "/api/topology",
+/// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
+/// and `/` stay public so probes and the HTML shell keep working without a token.
+const AUTH_READ_PATHS: [&str; 36] = [
     "/api/metrics",
-    "/api/history/snapshots",
     "/api/v1/industrial/points",
     "/api/v1/industrial/adapters",
     "/api/v1/industrial/audit",
@@ -3027,18 +2970,13 @@ fn openapi_document() -> Value {
         "info": {
             "title": "AquaPilot V2 experiment API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN), every data read endpoint requires at least the viewer role; only /, /api/health, /api/auth-required, /api/standards, /api/limits, /api/openapi.json and /api/v1/presets stay public."
+            "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN), every data read endpoint requires at least the viewer role; only /, /api/health, /api/auth-required, /api/openapi.json and /api/v1/presets stay public."
         },
         "paths": {
             "/": {"get": {"summary": "Visual process studio", "responses": {"200": {"description": "HTML console"}}}},
             "/api/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "OK"}}}},
             "/api/auth-required": {"get": {"summary": "Whether bearer auth is required, and the role of the presented token", "description": "Public probe. `required` is false and `role` is admin when auth is disabled. When auth is enabled, `role` is viewer/operator/admin for a known Bearer token and null when the header is missing or unknown; the HTTP status stays 200 so the console can read its own role before deciding which actions to show.", "responses": {"200": {"description": "Auth requirement and resolved role"}}}},
-            "/api/standards": {"get": {"summary": "Legacy discharge standards envelope", "responses": {"200": {"description": "Standards"}}}},
-            "/api/limits": {"get": {"summary": "Legacy discharge limits and control bounds", "responses": {"200": {"description": "Limits"}}}},
-            "/api/snapshot": {"get": {"summary": "Legacy read-only snapshot derived from the newest succeeded experiment", "responses": {"200": {"description": "Snapshot with compatibility metadata"}, "503": {"description": "No succeeded experiment yet"}}}},
-            "/api/topology": {"get": {"summary": "Legacy read-only topology translated from the newest experiment request", "responses": {"200": {"description": "Topology with compatibility metadata"}, "503": {"description": "No experiment yet"}}}},
-            "/api/metrics": {"get": {"summary": "Prometheus text metrics (V2 subset)", "responses": {"200": {"description": "text/plain metrics"}}}},
-            "/api/history/snapshots": {"get": {"summary": "Succeeded experiment history projection", "responses": {"200": {"description": "History items"}}}},
+            "/api/metrics": {"get": {"summary": "Prometheus text metrics (V2)", "responses": {"200": {"description": "text/plain; version=0.0.4 metrics"}}}},
             "/api/openapi.json": {"get": {"summary": "This document", "responses": {"200": {"description": "OpenAPI 3.1 document"}}}},
             "/api/v1/presets": {"get": {"summary": "Embedded scenario presets", "responses": {"200": {"description": "Preset list with model configs"}}}},
             "/api/v1/industrial/points": {"get": {"summary": "Industrial point image (mock or real gateway)", "responses": {"200": {"description": "Point list with adapter, range and quality"}}}},
@@ -4068,87 +4006,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn legacy_read_projection_is_explicitly_not_live() {
-        let store = Store::in_memory(2).expect("store");
-        let router = build_router(store.clone());
-        let response = router
-            .clone()
-            .oneshot(request(minimal_body("legacy-projection")))
-            .await
-            .expect("post");
-        let created = body_json(response).await;
-        let id = created["id"].as_str().expect("id").to_owned();
-        let _ = store.claim_next().expect("claim").expect("queued");
-        let samples = vec![Sample {
-            minute: 1440.0,
-            flow_m3_h: 1000.0,
-            cod: 30.0,
-            bod: Some(8.0),
-            ss: 2.0,
-            nh4_n: 1.0,
-            tn: 8.0,
-            tp: 0.1,
-            po4_p: Some(0.05),
-            ph: Some(7.0),
-            temperature_c: Some(20.0),
-            do_mg_l: 2.0,
-            mlss: Some(3000.0),
-            srt_d: Some(15.0),
-            energy_kw: Some(100.0),
-            score: None,
-            blanket_depth_m: Some(0.5),
-        }];
-        let result = json!({
-            "time_min": 1440.0,
-            "effluent": {"flow_m3_h": 1000.0, "cod": 30.0, "ss": 2.0, "nh4_n": 1.0, "tn": 8.0, "tp": 0.1},
-            "reactors": [{"id": "anaerobic", "name": "厌氧池", "kind": "anaerobic", "volume_m3": 1000.0, "flow_in_m3_h": 1000.0, "mlss": 3000.0, "do": 0.0, "cod": 100.0, "nh4_n": 10.0}]
-        });
-        store
-            .finish_success(
-                &id,
-                &result.to_string(),
-                &serde_json::to_string(&samples).expect("samples"),
-            )
-            .expect("finish");
-
-        let snapshot = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/snapshot")
-                    .body(Body::empty())
-                    .expect("snapshot"),
-            )
-            .await
-            .expect("snapshot response");
-        assert_eq!(snapshot.status(), StatusCode::OK);
-        let snapshot = body_json(snapshot).await;
-        assert_eq!(snapshot["compatibility"]["liveTick"], false);
-        assert_eq!(snapshot["compatibility"]["experimentId"], id);
-        assert_eq!(snapshot["effluent"]["cod"], 30.0);
-        assert_eq!(snapshot["energy"]["totalKw"], Value::Null);
-        let margins = snapshot["margins"].as_array().expect("margins");
-        assert!(margins.iter().any(|margin| margin["key"] == "nh"));
-        assert!(margins.iter().any(|margin| margin["key"] == "cod"));
-
-        let topology = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/topology")
-                    .body(Body::empty())
-                    .expect("topology"),
-            )
-            .await
-            .expect("topology response");
-        assert_eq!(topology.status(), StatusCode::OK);
-        assert_eq!(
-            body_json(topology).await["compatibility"]["mode"],
-            "translated-read-only"
-        );
+    async fn removed_legacy_monitoring_routes_are_not_served() {
+        let router = build_router(Store::in_memory(2).expect("store"));
+        for path in [
+            "/api/snapshot",
+            "/api/topology",
+            "/api/history/snapshots",
+            "/api/standards",
+            "/api/limits",
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .expect("legacy route request"),
+                )
+                .await
+                .expect("legacy route response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        }
 
         let metrics = router
-            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/api/metrics")
@@ -4162,24 +4042,12 @@ mod tests {
             metrics.headers().get(header::CONTENT_TYPE).expect("type"),
             "text/plain; version=0.0.4; charset=utf-8"
         );
-
-        let history = router
-            .oneshot(
-                Request::builder()
-                    .uri("/api/history/snapshots")
-                    .body(Body::empty())
-                    .expect("history"),
-            )
+        let body = axum::body::to_bytes(metrics.into_body(), usize::MAX)
             .await
-            .expect("history response");
-        assert_eq!(history.status(), StatusCode::OK);
-        assert_eq!(
-            body_json(history).await["items"]
-                .as_array()
-                .expect("items")
-                .len(),
-            1
-        );
+            .expect("metrics body");
+        let text = String::from_utf8(body.to_vec()).expect("utf8 metrics");
+        assert!(text.contains("aquapilot_info{version="), "{text}");
+        assert!(!text.contains("legacy-read-projection"), "{text}");
     }
 
     #[tokio::test]
@@ -5353,21 +5221,6 @@ mod tests {
         assert!(document["paths"]["/api/v1/automation/field-state"].is_object());
         assert!(document["paths"]["/api/v1/automation/field-control"].is_object());
 
-        let legacy = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/standards")
-                    .body(Body::empty())
-                    .expect("standards request"),
-            )
-            .await
-            .expect("standards response");
-        assert_eq!(legacy.status(), StatusCode::OK);
-        let standards = body_json(legacy).await;
-        assert_eq!(standards["default"], "gb18918-1a");
-        assert_eq!(standards["standards"][0]["limits"]["ss"], 10);
-
         let auth = router
             .clone()
             .oneshot(
@@ -5831,9 +5684,6 @@ mod tests {
             "/api/v1/ai/status".to_owned(),
             "/api/v1/ai/cycles".to_owned(),
             "/api/metrics".to_owned(),
-            "/api/snapshot".to_owned(),
-            "/api/topology".to_owned(),
-            "/api/history/snapshots".to_owned(),
         ];
         for path in &reads {
             let anonymous = router
@@ -5929,8 +5779,6 @@ mod tests {
             "/",
             "/api/health",
             "/api/auth-required",
-            "/api/standards",
-            "/api/limits",
             "/api/openapi.json",
             "/api/v1/presets",
         ] {

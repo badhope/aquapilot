@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.13] — 2026-12-27
+
+### Removed / Changed
+
+- **Removed the frozen TypeScript V1 prototype** from the repository (`src/`, `tests/`, `public/`, `package.json`/lockfile, Vite/Vitest/Stryker/ESLint/Prettier/TypeScript configs, root `index.html`, and all old TS/MJS/SH scripts). Rust V2 is now the only implementation and the only build/CI/runtime path.
+- **Removed the Rust V2 legacy compatibility layer**: deleted `aquapilot-service/src/legacy.rs` and the read-only migration projections. Routes `/api/snapshot`, `/api/topology`, `/api/history/snapshots`, `/api/standards`, `/api/limits` now return 404. `/api/health` dropped legacy fields `authRequired`, `uptimeSeconds`, `paused`, `tickErrors`, `lastTickMs`, `simulationMinutes`; it keeps `ok`, `version`, `status`, `queue`, `watchdog` (and other V2 fields). `AUTH_READ_PATHS` is now 36 entries.
+- **First-class V2 Prometheus metrics**: new `aquapilot-service/src/metrics.rs`; `GET /api/metrics` remains Viewer-protected and serves `text/plain; version=0.0.4` with `aquapilot_info{version="0.2.13"}`, `aquapilot_queue_active` / `aquapilot_queue_capacity`, `aquapilot_studies`, `aquapilot_uptime_seconds` and `aquapilot_store_healthy` — unreadable store counts emit `NaN` with `aquapilot_store_healthy 0`, and no legacy projection labels or fields.
+- **V2-only rollback drill**: rewrote `scripts/rollback_drill.py` to run a real ASM1 experiment on the V2 release server, stop with SIGTERM and prove the port closed, take a consistent SQLite `backup` via the V2 CLI, remove the working database, restore the backup, restart and verify the same experiment is readable as `succeeded`. Output schema `aquapilot.cutover.rollback_drill.v2` at `docs/cutover/rollback-drill-v0.2.13.json`.
+- **Cutover gate updated**: `scripts/cutover_gate_v3.py` validates the v2 rollback drill schema and `v2_stop_verified` / `backup_restore_verified` / `data_preserved`; defaults now point to `rollback-drill-v0.2.13.json` and `auto-gate-v0.2.13.json`.
+- **Repository metadata/CI/docs modernized to Rust V2 only**: rewrote root `README.md`, `README.zh-CN.md`, `rust-v2/README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `CITATION.cff`, `Dockerfile`, `.env.example`, `.gitignore`, `scripts/README.md`; replaced GitHub CI/release workflows with Rust fmt/clippy/test + service acceptance + binary release; mirrored CI in `.gitcode/pipeline.yml`; removed old JS CodeQL and duplicate V2 workflow; switched Dependabot to Cargo + GitHub Actions; updated CODEOWNERS and issue/PR templates; updated `docs/V2-API.md` current contract and `docs/V2-v0.2.13.md` release evidence.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --workspace --all-targets -- -D warnings` PASS; `cargo test --workspace` 242 passed, 0 failed (engine 8 / model 51 / service 182 / worker 1, including the new `removed_legacy_monitoring_routes_are_not_served` and metrics format test).
+- V2 backup/restore rollback drill PASS (`v2_stop_verified=true`, `backup_restore_verified=true`, `data_preserved=true`).
+- Cutover gate re-evaluated against v0.2.13 evidence: developer capability gates remain 5/5 PASS, site-owned gates 0/3 `PENDING_SITE_DATA`; production Cutover remains **NO-GO**; real 24 h wall-clock soak remains pending v0.3.0.
+- Release binary rebuilt from v0.2.13; `/api/health` reports version `0.2.13`; metrics, removed legacy routes (404), public paths, and desktop/mobile 8-tab browser smoke verified. Exact binary hash/evidence in `docs/V2-v0.2.13.md`.
+
 ## [0.2.12] — 2026-12-27
 
 ### Added / Changed

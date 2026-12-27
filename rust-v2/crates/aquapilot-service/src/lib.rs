@@ -26,7 +26,7 @@ pub mod field;
 pub mod field_watchdog;
 pub mod gateway;
 pub mod industrial;
-pub mod legacy;
+pub mod metrics;
 pub mod mpc;
 pub mod opcua;
 pub mod planning;

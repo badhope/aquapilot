@@ -1,5 +1,4 @@
-# GitCode / GitCode CI 流水线配置
-# 等价于 .github/workflows/ci.yml 的门禁，供 GitCode 平台执行。
+# GitCode CI pipeline — mirrors .github/workflows/ci.yml for the Rust V2 workspace.
 name: aquapilot-ci
 
 on:
@@ -10,17 +9,29 @@ on:
 
 jobs:
   verify:
-    name: Verify
+    name: Rust V2 verify
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust-v2
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: '22'
-          cache: npm
-      - name: Local CI gate
-        run: npm run ci
-      - name: Install Chromium
-        run: npx --no-install playwright-core install --with-deps chromium
-      - name: Browser smoke
-        run: npm run e2e
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'rust-v2 -> target'
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+      - name: Build release
+        run: cargo build --release -p aquapilot-cli
+      - name: Service smoke
+        working-directory: .
+        run: |
+          python3 scripts/soak_v2.py --duration 5 --interval 1 --summary /tmp/soak-smoke.json
+          python3 -m py_compile scripts/*.py

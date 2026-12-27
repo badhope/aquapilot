@@ -10,6 +10,12 @@ backups
 .aqg
 docs/media
 docs/screenshots
+rust-v2/target
+soak
+soak-24h-run-*
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.log
 .env
 .env.*

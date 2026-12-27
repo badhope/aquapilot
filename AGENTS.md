@@ -1,110 +1,114 @@
 # Working on AquaPilot
 
 Guidance for humans and AI assistants changing this repository. It records the
-rules that are not obvious from the code, and the traps that have already cost
-someone a day.
+rules that are not obvious from the code and the traps that already cost time.
 
 ## What this project is
 
-A topology-driven wastewater treatment simulator: React console in the browser,
-one Node process serving HTTP + WebSocket + MCP, ASM1/Takács core, SQLite
-history. `docs/QUALITY-ROADMAP.md` records where the model is deliberately
-simplified; `docs/COMPARISON.md` records what it deliberately is not.
+AquaPilot is **AI-full-automation wastewater treatment digital twin** built as a
+clean-room Rust workspace under `rust-v2/`:
+
+- `aquapilot-domain` — topology, units, shared domain types;
+- `aquapilot-model` — ASM1, ASM2d, ADM1, Takács, sludge line, BSM2 units;
+- `aquapilot-engine` — topology compiler and ASM1 simulator;
+- `aquapilot-service` — Axum API/SSE, SQLite store, worker, AI loop, planning,
+  EKF, MPC, calibration, autolab, industrial gateways, field safety, embedded UI;
+- `aquapilot-cli` — `aquapilot-v2` binary: `serve`, CLI simulations, MCP,
+  gateway checks and consistent SQLite backup.
+
+The old TypeScript V1 app and its legacy monitoring projections were removed in
+v0.2.13. Do not reintroduce a second implementation or aliases for deleted V1
+routes (`/api/snapshot`, `/api/topology`, `/api/history/snapshots`,
+`/api/standards`, `/api/limits`).
 
 ## Before you change anything
 
-1. Read `docs/UI-ARCHITECTURE.md` (frontend) or `docs/API.md` (protocol). Both
-   describe the current tree, not a planned state.
-2. Run `npm run ci` first. A red baseline means your change is not the cause, and
-   you need to know that before debugging.
-3. Find the existing test for the area you are touching. If there is none, that is
-   itself information: say so in the change description rather than implying
-   coverage that does not exist.
+1. Read the relevant current docs: `docs/V2-API.md`, `docs/V2-UI.md`,
+   `docs/V2-AI-AUTOMATION-PLAN.md`, and the latest `docs/V2-v0.2.*.md`.
+2. Run the baseline gates from `rust-v2/`:
+   `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo test --workspace`.
+3. Find the existing test for the area. If there is none, say so in the change
+   description instead of implying coverage that does not exist.
 
-## The rules that actually matter here
+## Rules that matter
 
-**Never claim a number you did not measure.** Every figure in the README and
-`docs/BENCHMARKS.md` is reproducible from a command listed next to it. If you
-change a model constant, re-run the benchmark and update the number, or delete the
-claim. An outdated but plausible number is worse than no number.
-
-**Separate "the model is faithful" from "the plant is compliant."** The default
-plant reproduces BSM1, which settles at TSS ≈ 11.7 mg/L. That is faithful to the
-benchmark and above GB 18918 Class 1A's 10 mg/L. Never "fix" the model to make a
-compliance number look better, and never report the Class 1A failure without also
-naming the envelope. `src/sim/standards.ts` exists for exactly this reason.
-
-**Scores are computed, never self-reported.** The AI operator does not grade
-itself. `src/sim/scorecard.ts` computes from simulation output; the reference
-benchmark found LLM self-assessment inflating its own score by up to 20 points.
-
-**Guardrails are not advisory.** `src/server/aiGuard.ts` marks a move as blocked
-when it is clamped back to where it was; the log must say "blocked", not
-"executed". If you add a control path, route it through the same guard.
-
-**Empty is not zero.** A missing sensor series, a disabled persistence layer and a
-zero-valued metric are three different states, and the UI must not collapse them.
-When there is no data, say so; do not render `0.000`.
-
-**Every long-running or expensive path needs a stated cost.** Analysis (~300 ms),
-calibration (up to 156 s) and the 30-day scorecard (~0.8 s) each have a documented
-budget and a reason to be on-demand rather than continuous. Do not put them in the
-tick loop.
+- **AI automates the loop; the deterministic kernel computes every number.**
+  Humans set goals, boundaries and exception handling. The LLM may choose among
+  already-verified candidates and explain; it must never alter targets, limits,
+  controller values, guardrails, milestone status, or safety policy.
+- **Never claim a number you did not measure.** Benchmarks and release notes must
+  match the built binary or a command in the repo. Keep `completed_24h=false`
+  unless a real 86400 s wall-clock run finished. Accelerated-equivalent soak is
+  not a real 24 h run.
+- **Guardrails are hard constraints.** Any new control path must pass the same
+  hard bounds, rate limits, interlocks, EKF guard, simulation gate, two-stage
+  audit and rollback/emergency-stop path. `simulation` remains the default;
+  `field_write=false` unless an explicit field policy succeeds.
+- **Empty is not zero.** Missing measurement, disabled persistence and a zero
+  value are distinct; do not fabricate values or collapse them in API/UI.
+- **Separate software capability from site acceptance.** Production Cutover is
+  NO-GO until operator/third-party site gates (same-plant BOD5 lab validation,
+  physical PLC/DCS commissioning, formal certification) are supplied. Never
+  present synthetic/public data as site acceptance.
+- **No obsolete compatibility.** Delete dead aliases, old V1 projections and
+  unreferenced old fields when removing them is safe; keep only real upstream
+  protocol compatibility (OPC UA/Modbus/MQTT, RFC 9457, OpenAPI 3.1, legacy
+  SQLite schema migrations that preserve existing user data).
 
 ## Verification contract
 
 ```bash
-npm run ci      # 11 steps: deps, version, typecheck, lint+format, tests+coverage,
-                # build, smoke, secrets, backup round-trip, audit, hygiene
-npm run e2e     # real browser: KPIs, panels, canvas, topbar widths, console errors
-npm run exe     # Node SEA single-file binary
+cd rust-v2
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                 # 242 tests in v0.2.13
+cargo build --release -p aquapilot-cli
 ```
 
-A green `npm run ci` is the merge bar. Coverage thresholds are 90 lines / 81
-branches / 95 functions over the model, AI and server sources — they are a
-regression alarm, not a target to chase by lowering.
+V2 acceptance harnesses (Python, from repo root):
 
-When you fix a bug, first write the test that fails because of it. The repository
-has several tests whose comments start with "this exists because of a real
-defect" — that is the intended style: the test documents the failure mode, not
-just the expected output.
+```bash
+python3 scripts/coverage_v2.py --summary /tmp/coverage.json
+python3 scripts/journeys_v2.py --summary /tmp/journeys.json
+python3 scripts/soak_v2.py --duration 60 --summary /tmp/soak-smoke.json
+python3 scripts/rollback_drill.py --out /tmp/rollback-drill.json
+python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5320 --out /tmp/gate.json
+```
 
-## Version discipline
+Inline frontend scripts live in
+`rust-v2/crates/aquapilot-service/web/index.html` (three `<script>` blocks:
+app, offline Three.js vendor, 3D scene layer). Validate JS syntax with
+`node --check` after editing and keep static DOM IDs unique.
 
-`package.json`, `src/shared/version.ts`, `CITATION.cff` and the top CHANGELOG
-section must agree; `npm run check:version` enforces it (and
-`node scripts/check-version.mjs --fix-cff` aligns them). `src/shared/version.ts`
-exists because a runtime `npm_package_version` lookup silently fell back to a
-hardcoded version under Docker and the SEA exe.
+## Release discipline
 
-Release steps: bump the four declarations, move `Unreleased` content into the new
-section, tag `vX.Y.Z`, push, then let `.github/workflows/release.yml` publish.
-
-## Style
-
-- Comments explain **why**, and specifically what went wrong before. A comment
-  that restates the code is noise.
-- Chinese comments and UI copy are the product's default language; public
-  interfaces (MCP tool descriptions, README, API docs) are English.
-- No new runtime dependency without a recorded reason in
-  `docs/DEPENDENCY-EVALUATION.md`.
+- Semantic version `vMAJOR.MINOR.PATCH`; bump `rust-v2/Cargo.toml` workspace
+  version, `CHANGELOG.md` top section and `CITATION.cff` together.
+- One logical change per commit; conventional commit subject; push
+  GitHub/Gitee/GitCode `main`.
+- Release evidence goes in `docs/V2-vX.Y.Z.md`; screenshots/quality JSON under
+  `docs/cutover/` and `docs/screenshots/`.
+- Never commit `soak-24h-run-*/`, private keys/tokens, real `.env`, local
+  runtime SQLite DBs or build output.
 
 ## Traps already hit
 
-| Symptom | Cause | Where it is documented |
-|---|---|---|
-| Trend curves froze after 720 points | cursor counted points instead of using timestamps | `src/server/trendCursor.ts` header |
-| Ghost forecast band after reset | ECharts `setOption` merges by index | `src/client/components/Trends.tsx` |
-| MCP reported version 0.6.0 | `npm_package_version` missing outside npm | `src/shared/version.ts` |
-| Mass balance off by 37.8 % | oxidation was not counted as a COD sink | `src/sim/analysis.ts` |
-| Topbar slid out of viewport | focusing a menu item scrolled an `overflow: hidden` bar | `src/client/styles.css` |
-| CI green locally, red remotely | missing CJK fonts changed text metrics | `.github/workflows/ci.yml` |
+| Symptom | Cause / location |
+| --- | --- |
+| UI shows 100% on a safe hold | progress must count only done+skipped milestones, never running-cycle ratio |
+| Field write succeeded without audit | intent audit must be written first; policy/guard/EKF gates must all pass |
+| `NaN` queue gauge treated as empty | unreadable store emits `NaN` and `aquapilot_store_healthy 0` |
+| Health says healthy forever after watchdog dies | `watchdog.fresh` must age out after 30 s |
+| LLM changes boundary/target | planning/guardrails are deterministic; LLM only selects/explains |
+| Old V1 route reappears | removed routes must stay 404; current API is `/api/v1/*` plus `/api/health`, `/api/auth-required`, `/api/metrics`, `/api/openapi.json` |
 
 ## Where to look first
 
-- Simulation: `src/sim/networkEngine.ts` (the state machine), `src/sim/plantModel.ts`
-  (prediction interface), `src/sim/asm1.ts` + `src/sim/takacs.ts` (the physics).
-- Server: `src/server/index.ts` (wiring only), `snapshotView.ts` (projection),
-  `mcp.ts` (agent surface), `auth.ts` (roles).
-- Client: `src/client/hooks/useSimulation.ts` (all state), `App.tsx` (layout and
-  tabs), `PlantCanvas.tsx` (the flowsheet), `ProcessEditor.tsx` (editing).
+- Simulation: `rust-v2/crates/aquapilot-model/src/`, `aquapilot-engine/src/sim.rs`
+- API + routing: `aquapilot-service/src/api.rs`
+- AI loop + plan: `automation.rs`, `planning.rs`, `estimation.rs`, `mpc.rs`
+- Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`
+- Persistence: `store.rs`
+- UI: `aquapilot-service/web/index.html`
+- Latest release evidence: `docs/V2-v0.2.13.md`

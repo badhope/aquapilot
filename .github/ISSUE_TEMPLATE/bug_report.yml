@@ -5,13 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        For simulation issues, please include the seed and the topology you used —
-        otherwise the result cannot be reproduced.
+        For simulation issues, include the model, fixture/config, seed (if any),
+        and the exact command or API request. Never include tokens or private data.
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: The observed behaviour, including any error output.
+      description: The observed behaviour, including error output.
     validations:
       required: true
   - type: textarea
@@ -25,19 +25,19 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. npm ci && npm run build
-        2. npm start
+        1. cd rust-v2 && cargo run --release -p aquapilot-cli -- serve --bind 127.0.0.1:5173 --db /tmp/aquapilot.sqlite
+        2. POST /api/v1/experiments with fixture ...
         3. ...
     validations:
       required: true
   - type: input
-    id: node
+    id: rust-version
     attributes:
-      label: Node version
-      placeholder: '22.12.0'
+      label: Rust version
+      placeholder: 'rustc 1.85.0'
   - type: textarea
     id: gate
     attributes:
-      label: Output of `npm run ci`
+      label: Output of cargo test / scripts/coverage_v2.py (whichever is relevant)
       description: Paste the last lines. If it fails, say where.
       render: shell

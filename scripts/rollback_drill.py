@@ -1,67 +1,70 @@
 #!/usr/bin/env python3
-"""Execute the V2 cutover rollback drill and write machine-readable evidence.
+"""V2 rollback/recovery drill with machine-readable evidence.
 
-What it actually does (no manual claims):
-  1. Hash the retained old TS data files (data/aquapilot.db, topology files).
-  2. Copy old data + topology to a temp directory (so the retained originals
-     cannot be modified), start the retained old TS server on a loopback port,
-     probe /api/health, /api/snapshot and /api/topology, then stop it.
-  3. Start the V2 release server on its own SQLite, probe /api/health, stop it
-     with SIGTERM, prove the port closed and restart the same DB to prove the
-     V2 data is still readable; stop it again.
-  4. Re-hash the retained old data files and require byte-for-byte equality.
+The old TypeScript product has been removed; rollback now means recovering the
+current Rust V2 service from its own consistent SQLite backup, not starting a
+legacy V1 server. The drill runs on loopback with a temporary database:
 
-The resulting JSON is consumed by scripts/cutover_gate_v3.py item
-`rollback_drill`. A passing drill does NOT mean Cutover is GO; other gates
-(BSM2/BOD5/30 d/24 h) remain independently required.
+  1. start the V2 release server, verify health/OpenAPI, submit a small ASM1
+     experiment and wait for it to succeed;
+  2. stop the server (SIGTERM), prove the port closed, and create a consistent
+     backup with the V2 `backup` CLI;
+  3. remove the working database, restore from the backup, restart the server
+     and prove the original experiment is still readable with the same status;
+  4. stop again and prove the port closed.
+
+The resulting JSON is consumed by `scripts/cutover_gate_v3.py` item
+`rollback_drill`. A passing drill proves recoverability only; production
+Cutover still requires every capability and site gate.
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
-import shutil
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "rust-v2" / "fixtures" / "bsm1-official.json"
 
 
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def http_get(url: str, timeout: float = 5.0):
+def http_json(method: str, url: str, body: dict | None = None, timeout: float = 10.0):
+    data = None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
-            try:
-                body = json.loads(raw) if raw else {}
-            except json.JSONDecodeError:
-                body = {"raw": raw.decode("utf-8", "replace")[:500]}
-            return response.status, body
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            payload = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            payload = {"raw": raw.decode("utf-8", "replace")[:500]}
+        return error.code, payload
     except Exception as error:  # noqa: BLE001 - evidence records failures
         return 0, {"error": str(error)}
 
 
-def wait_health(base: str, process: subprocess.Popen, timeout: float = 20.0):
+def wait_health(base: str, process: subprocess.Popen, timeout: float = 30.0):
     deadline = time.monotonic() + timeout
     last = {"error": "not probed"}
     while time.monotonic() < deadline:
         if process.poll() is not None:
             return 0, {"error": f"process exited early with code {process.returncode}"}
-        status, body = http_get(f"{base}/api/health", timeout=2.0)
+        status, body = http_json("GET", f"{base}/api/health", timeout=2.0)
         if status == 200:
             return status, body
         last = body
@@ -69,7 +72,21 @@ def wait_health(base: str, process: subprocess.Popen, timeout: float = 20.0):
     return 0, last
 
 
-def stop_process(process: subprocess.Popen, timeout: float = 8.0):
+def wait_experiment(base: str, experiment_id: str, process: subprocess.Popen, timeout: float = 90.0):
+    deadline = time.monotonic() + timeout
+    last = {"error": "not polled"}
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            return 0, {"error": f"process exited early with code {process.returncode}"}
+        status, body = http_json("GET", f"{base}/api/v1/experiments/{experiment_id}", timeout=5.0)
+        last = body
+        if status == 200 and body.get("status") in {"succeeded", "failed", "cancelled"}:
+            return status, body
+        time.sleep(0.25)
+    return 0, last
+
+
+def stop_process(process: subprocess.Popen, timeout: float = 10.0):
     if process.poll() is None:
         process.send_signal(signal.SIGTERM)
         try:
@@ -88,179 +105,221 @@ def port_closed(host: str, port: int) -> bool:
         return True
 
 
+def start_server(binary: Path, db: Path, port: int, log_path: Path):
+    log_handle = log_path.open("ab")
+    process = subprocess.Popen(
+        [
+            str(binary),
+            "serve",
+            "--bind",
+            f"127.0.0.1:{port}",
+            "--db",
+            str(db),
+            "--queue-capacity",
+            "4",
+        ],
+        cwd=str(ROOT),
+        stdout=log_handle,
+        stderr=subprocess.STDOUT,
+        env={**os.environ, "RUST_LOG": "info"},
+        start_new_session=True,
+    )
+    return process, log_handle
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--v2-bin", type=Path, default=ROOT / "rust-v2" / "target" / "release" / "aquapilot-v2")
-    parser.add_argument("--old-server", type=Path, default=ROOT / "dist" / "server" / "index.mjs")
-    parser.add_argument("--old-port", type=int, default=5185)
-    parser.add_argument("--v2-port", type=int, default=5326)
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "cutover" / "rollback-drill-v0.3.0.json")
+    parser.add_argument(
+        "--v2-bin",
+        type=Path,
+        default=ROOT / "rust-v2" / "target" / "release" / "aquapilot-v2",
+    )
+    parser.add_argument("--port", type=int, default=5326)
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.13.json",
+    )
     args = parser.parse_args()
 
-    generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     result = {
-        "schema": "aquapilot.cutover.rollback_drill.v1",
-        "generated_at": generated_at,
+        "schema": "aquapilot.cutover.rollback_drill.v2",
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "passed": False,
-        "old_health_ok": False,
         "v2_stop_verified": False,
-        "old_data_untouched": False,
+        "backup_restore_verified": False,
+        "data_preserved": False,
         "checks": {},
         "notes": [],
     }
-    old_data_files = [
-        ROOT / "data" / "aquapilot.db",
-        ROOT / "data" / "topology.json",
-        ROOT / "data" / "topology-history.json",
-    ]
-    missing = [str(path) for path in old_data_files if not path.exists()]
-    if missing:
-        result["notes"].append(f"retained old data files missing: {missing}")
+    if not args.v2_bin.exists():
+        result["notes"].append(f"V2 binary missing: {args.v2_bin}")
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         print(json.dumps(result, ensure_ascii=False))
         return 1
-    before_hashes = {str(path.relative_to(ROOT)): sha256(path) for path in old_data_files}
-    result["checks"]["old_data_hashes_before"] = before_hashes
 
+    fixture = json.loads(FIXTURE.read_text())
+    base = f"http://127.0.0.1:{args.port}"
     with tempfile.TemporaryDirectory(prefix="aquapilot-rollback-drill-") as temp_dir:
         temp = Path(temp_dir)
-        old_data = temp / "old-data"
-        old_data.mkdir()
-        # Copy DB + WAL/SHM (if present) and topology files for an isolated run.
-        for source in [
-            ROOT / "data" / "aquapilot.db",
-            ROOT / "data" / "aquapilot.db-wal",
-            ROOT / "data" / "aquapilot.db-shm",
-            ROOT / "data" / "topology.json",
-            ROOT / "data" / "topology-history.json",
-        ]:
-            if source.exists():
-                shutil.copy2(source, old_data / source.name)
+        db = temp / "v2.sqlite"
+        backup = temp / "v2-backup.sqlite"
+        log = temp / "v2-server.log"
 
-        old_log = temp / "old-server.log"
-        old_env = {
-            **os.environ,
-            "PORT": str(args.old_port),
-            "HOST": "127.0.0.1",
-            "AQUAPILOT_DB": str(old_data / "aquapilot.db"),
-            "AQUAPILOT_TOPOLOGY": str(old_data / "topology.json"),
-            "AQUAPILOT_TOPOLOGY_HISTORY": str(old_data / "topology-history.json"),
-            "LOG_LEVEL": "error",
-        }
-        old_base = f"http://127.0.0.1:{args.old_port}"
-        old_process = None
+        # Phase 1: run a real experiment to have durable state worth recovering.
+        process, log_handle = start_server(args.v2_bin, db, args.port, log)
         try:
-            with old_log.open("wb") as log_handle:
-                old_process = subprocess.Popen(
-                    ["node", str(args.old_server)],
-                    cwd=str(ROOT),
-                    stdout=log_handle,
-                    stderr=subprocess.STDOUT,
-                    env=old_env,
-                    start_new_session=True,
-                )
-                old_health_status, old_health = wait_health(old_base, old_process, timeout=20.0)
-                old_snapshot_status, old_snapshot = http_get(f"{old_base}/api/snapshot")
-                old_topology_status, old_topology = http_get(f"{old_base}/api/topology")
-            result["checks"]["old_server"] = {
-                "binary": str(args.old_server.relative_to(ROOT)),
-                "port": args.old_port,
-                "isolated_data_copy": str(old_data),
-                "health_status": old_health_status,
-                "health": old_health,
-                "snapshot_status": old_snapshot_status,
-                "snapshot_keys": sorted(old_snapshot.keys()) if isinstance(old_snapshot, dict) else None,
-                "topology_status": old_topology_status,
-                "topology_keys": sorted(old_topology.keys()) if isinstance(old_topology, dict) else None,
-            }
-            result["old_health_ok"] = bool(
-                old_health_status == 200
-                and isinstance(old_health, dict)
-                and old_health.get("ok") is True
-                and old_snapshot_status == 200
-                and old_topology_status == 200
+            health_status, health = wait_health(base, process)
+            openapi_status, openapi = http_json("GET", f"{base}/api/openapi.json", timeout=5.0)
+            submit_status, submitted = http_json(
+                "POST",
+                f"{base}/api/v1/experiments",
+                {
+                    "name": "rollback-drill",
+                    "model": "asm1",
+                    "config": fixture,
+                    "duration_min": 30.0,
+                    "dt_min": 1.0,
+                    "sample_every_min": 15.0,
+                },
+                timeout=10.0,
             )
+            experiment_id = submitted.get("id") if isinstance(submitted, dict) else None
+            detail_status = 0
+            detail: dict = {"error": "not polled"}
+            if isinstance(experiment_id, str) and experiment_id:
+                detail_status, detail = wait_experiment(base, experiment_id, process)
+            result["checks"]["phase1"] = {
+                "health_status": health_status,
+                "health_version": health.get("version") if isinstance(health, dict) else None,
+                "openapi_status": openapi_status,
+                "openapi_version": openapi.get("openapi") if isinstance(openapi, dict) else None,
+                "submit_status": submit_status,
+                "experiment_id": experiment_id,
+                "detail_status": detail_status,
+                "experiment_status": detail.get("status") if isinstance(detail, dict) else None,
+            }
         finally:
-            if old_process is not None:
-                result["checks"]["old_exit_code"] = stop_process(old_process)
-            result["checks"]["old_log_tail"] = old_log.read_text(errors="replace")[-1200:]
+            exit_code = stop_process(process)
+            log_handle.close()
+            closed = port_closed("127.0.0.1", args.port)
+            result["checks"]["phase1"].update(
+                {"exit_code": exit_code, "port_closed_after_stop": closed}
+            )
 
-        # V2 phase: start, probe health/OpenAPI, stop, prove port closed, restart same DB.
-        v2_db = temp / "v2.sqlite"
-        v2_log = temp / "v2-server.log"
-        v2_base = f"http://127.0.0.1:{args.v2_port}"
-        v2_ok = True
-        v2_rounds = []
-        for round_no in (1, 2):
-            process = None
-            try:
-                with v2_log.open("ab") as log_handle:
-                    process = subprocess.Popen(
-                        [
-                            str(args.v2_bin), "serve",
-                            "--bind", f"127.0.0.1:{args.v2_port}",
-                            "--db", str(v2_db),
-                            "--queue-capacity", "4",
-                        ],
-                        cwd=str(ROOT),
-                        stdout=log_handle,
-                        stderr=subprocess.STDOUT,
-                        env={**os.environ, "RUST_LOG": "info"},
-                        start_new_session=True,
-                    )
-                    health_status, health = wait_health(v2_base, process, timeout=20.0)
-                    openapi_status, openapi = http_get(f"{v2_base}/api/openapi.json")
-                    round_info = {
-                        "round": round_no,
-                        "health_status": health_status,
-                        "version": health.get("version") if isinstance(health, dict) else None,
-                        "openapi_status": openapi_status,
-                        "openapi_version": openapi.get("openapi") if isinstance(openapi, dict) else None,
-                    }
-                    v2_rounds.append(round_info)
-                    if health_status != 200 or openapi_status != 200:
-                        v2_ok = False
-            finally:
-                if process is not None:
-                    exit_code = stop_process(process)
-                    if v2_rounds:
-                        v2_rounds[-1]["exit_code"] = exit_code
-                    closed = port_closed("127.0.0.1", args.v2_port)
-                    if v2_rounds:
-                        v2_rounds[-1]["port_closed_after_stop"] = closed
-                    if not closed:
-                        v2_ok = False
-                # allow TIME_WAIT / flock release before restart
-                time.sleep(0.4)
-        result["checks"]["v2_rounds"] = v2_rounds
-        result["checks"]["v2_db_exists"] = v2_db.exists()
-        result["checks"]["v2_log_tail"] = v2_log.read_text(errors="replace")[-1200:]
-        result["v2_stop_verified"] = bool(v2_ok and len(v2_rounds) == 2 and v2_db.exists())
+        # Phase 2: consistent SQLite backup via the V2 CLI.
+        backup_proc = subprocess.run(
+            [str(args.v2_bin), "backup", "--db", str(db), "--out", str(backup)],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        backup_ok = backup_proc.returncode == 0 and backup.exists() and backup.stat().st_size > 0
+        result["checks"]["backup"] = {
+            "exit_code": backup_proc.returncode,
+            "stdout": backup_proc.stdout.strip()[-500:],
+            "stderr": backup_proc.stderr.strip()[-500:],
+            "exists": backup.exists(),
+            "bytes": backup.stat().st_size if backup.exists() else 0,
+        }
 
-    after_hashes = {str(path.relative_to(ROOT)): sha256(path) for path in old_data_files}
-    result["checks"]["old_data_hashes_after"] = after_hashes
-    result["old_data_untouched"] = before_hashes == after_hashes
-    result["passed"] = bool(
-        result["old_health_ok"]
-        and result["v2_stop_verified"]
-        and result["old_data_untouched"]
-    )
-    result["notes"] = [
-        "Rollback drill executed on loopback: old TS server ran against an isolated copy of retained data, V2 ran on its own SQLite with stop/restart verification, and the retained old data hashes stayed byte-for-byte unchanged.",
-        "A passing rollback drill proves reversibility only; Cutover remains NO-GO until the other independent gates (BSM2, BOD5, 30 d COD/SS/TP, 24 h soak) also pass.",
-    ]
+        # Phase 3: remove the working DB, restore from backup, restart, re-read.
+        for suffix in ("", "-wal", "-shm"):
+            path = Path(str(db) + suffix)
+            if path.exists():
+                path.unlink()
+        if backup_ok:
+            backup.replace(db)
+        process2, log_handle2 = start_server(args.v2_bin, db, args.port, log)
+        try:
+            health2_status, health2 = wait_health(base, process2)
+            openapi2_status, openapi2 = http_json("GET", f"{base}/api/openapi.json", timeout=5.0)
+            restored_detail_status = 0
+            restored_detail: dict = {"error": "no experiment id"}
+            if isinstance(experiment_id, str) and experiment_id:
+                restored_detail_status, restored_detail = http_json(
+                    "GET",
+                    f"{base}/api/v1/experiments/{experiment_id}",
+                    timeout=5.0,
+                )
+            result["checks"]["phase2"] = {
+                "health_status": health2_status,
+                "health_version": health2.get("version") if isinstance(health2, dict) else None,
+                "openapi_status": openapi2_status,
+                "openapi_version": openapi2.get("openapi") if isinstance(openapi2, dict) else None,
+                "restored_detail_status": restored_detail_status,
+                "restored_experiment_status": restored_detail.get("status")
+                if isinstance(restored_detail, dict)
+                else None,
+                "restored_experiment_id": restored_detail.get("id")
+                if isinstance(restored_detail, dict)
+                else None,
+            }
+        finally:
+            exit2 = stop_process(process2)
+            log_handle2.close()
+            closed2 = port_closed("127.0.0.1", args.port)
+            result["checks"]["phase2"].update(
+                {"exit_code": exit2, "port_closed_after_stop": closed2}
+            )
+        result["checks"]["log_tail"] = log.read_text(errors="replace")[-1200:]
+
+        phase1 = result["checks"]["phase1"]
+        phase2 = result["checks"].get("phase2", {})
+        phase1_ok = (
+            phase1.get("health_status") == 200
+            and phase1.get("openapi_status") == 200
+            and phase1.get("submit_status") in (200, 202)
+            and phase1.get("detail_status") == 200
+            and phase1.get("experiment_status") == "succeeded"
+        )
+        phase2_ok = (
+            phase2.get("health_status") == 200
+            and phase2.get("openapi_status") == 200
+            and phase2.get("restored_detail_status") == 200
+            and phase2.get("restored_experiment_status") == "succeeded"
+            and phase2.get("restored_experiment_id") == experiment_id
+        )
+        result["v2_stop_verified"] = bool(
+            phase1.get("port_closed_after_stop") is True
+            and phase2.get("port_closed_after_stop") is True
+        )
+        result["backup_restore_verified"] = bool(backup_ok and phase1_ok and phase2_ok)
+        result["data_preserved"] = bool(
+            phase1_ok
+            and phase2_ok
+            and isinstance(experiment_id, str)
+            and phase2.get("restored_experiment_id") == experiment_id
+        )
+        result["passed"] = bool(
+            result["v2_stop_verified"]
+            and result["backup_restore_verified"]
+            and result["data_preserved"]
+        )
+        result["notes"] = [
+            "V2-only rollback drill: real ASM1 experiment -> SIGTERM stop -> consistent SQLite backup -> working DB removed -> backup restored -> restart -> experiment readable as succeeded.",
+            "A passing drill proves recoverability only; production Cutover remains NO-GO until every developer and site-owned gate passes.",
+        ]
+
     args.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = args.out.with_name(args.out.name + ".tmp")
     tmp.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
     tmp.replace(args.out)
-    print(json.dumps({
-        "out": str(args.out),
-        "passed": result["passed"],
-        "old_health_ok": result["old_health_ok"],
-        "v2_stop_verified": result["v2_stop_verified"],
-        "old_data_untouched": result["old_data_untouched"],
-    }, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "out": str(args.out),
+                "passed": result["passed"],
+                "v2_stop_verified": result["v2_stop_verified"],
+                "backup_restore_verified": result["backup_restore_verified"],
+                "data_preserved": result["data_preserved"],
+            },
+            ensure_ascii=False,
+        )
+    )
     return 0 if result["passed"] else 1
 
 

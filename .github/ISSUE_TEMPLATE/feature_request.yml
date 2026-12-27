@@ -18,8 +18,9 @@ body:
     attributes:
       label: Area
       options:
-        - Process model
-        - AI decision layer
-        - UI / flowsheet
-        - Server / protocol
+        - Process model (ASM1/ASM2d/ADM1/Takács/BSM)
+        - AI automation / planning / EKF / MPC
+        - Field safety / audit / gateway protocols
+        - UI / 3D digital twin
+        - API / persistence / CLI
         - Tooling / CI

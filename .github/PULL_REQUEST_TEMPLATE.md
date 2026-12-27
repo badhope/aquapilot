@@ -8,11 +8,13 @@
 
 ## Verification
 
-- [ ] `npm run ci` is green
+- [ ] `cd rust-v2 && cargo fmt --all -- --check` is green
+- [ ] `cd rust-v2 && cargo clippy --workspace --all-targets -- -D warnings` is green
+- [ ] `cd rust-v2 && cargo test --workspace` is green
 - [ ] New behaviour has a test that would fail without this change
-- [ ] If a model constant changed, `src/sim/kinetics.ts` is the only place it lives
-- [ ] If a limitation remains, it is recorded in `docs/QUALITY-ROADMAP.md`
+- [ ] Safety boundaries are intact: LLM never writes targets/limits/controller values; field writes remain guarded and audited
+- [ ] If a limitation remains, it is recorded in the V2 release note / standards ledger
 
 ## Evidence
 
-<!-- Command output, screenshots, or numbers. "Tests pass" alone is not evidence. -->
+<!-- Command output, API response, screenshots, or measured numbers. "Tests pass" alone is not evidence. -->

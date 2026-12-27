@@ -1,21 +1,26 @@
 cff-version: 1.2.0
 message: 'If you use AquaPilot in teaching, research or a comparison study, cite this repository.'
-title: 'AquaPilot: an AI-operated wastewater treatment plant simulator'
+title: 'AquaPilot: AI-full-automation wastewater treatment digital twin'
 abstract: >-
-  A runnable open-source prototype that couples a topology-driven ASM1/Takács
-  wastewater treatment simulator with a rolling-horizon AI operator, a
-  fixed-perturbation uncertainty layer and an auditable flowsheet editor.
+  An open-source Rust platform coupling mechanistic wastewater treatment models
+  (ASM1, ASM2d, ADM1, Takács, BSM1/BSM2) with an auditable AI closed loop,
+  deterministic task planning, EKF state estimation, MPC, industrial field
+  boundaries and a live 3D digital-twin console.
 authors:
   - name: 'AquaPilot contributors'
 license: MIT
-repository-code: 'https://github.com/Morningstar202604/aquapilot'
-url: 'https://github.com/Morningstar202604/aquapilot'
+repository-code: 'https://github.com/badhope/aquapilot'
+url: 'https://github.com/badhope/aquapilot'
 keywords:
   - wastewater
   - ASM1
+  - ASM2d
+  - ADM1
   - BSM1
+  - BSM2
   - digital twin
+  - AI automation
   - process control
   - simulation
-version: "0.11.23"
-date-released: "2026-11-26"
+version: "0.2.13"
+date-released: "2026-12-27"

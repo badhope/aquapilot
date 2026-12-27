@@ -1,78 +1,58 @@
 # Contributing
 
+AquaPilot's active implementation is the Rust V2 workspace under `rust-v2/`.
+The frozen TypeScript V1 prototype was removed in v0.2.13; do not add a second
+runtime or legacy V1 API shims.
+
 ## Before you start
 
 ```bash
-npm ci
-npm run ci        # must be green before any commit
+cd rust-v2
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
-`npm run ci` runs the same eleven gates as CI: dependency install, version
-consistency (package.json ↔ CITATION.cff ↔ CHANGELOG), type check, unused-code
-check, tests with coverage thresholds, build, production smoke test, secret scan,
-backup round-trip, dependency audit, and repository hygiene (LICENSE, README,
-CODE_OF_CONDUCT, `.env.example`, Dockerfile, API docs). The GitHub Actions
-workflow, the GitCode pipeline and the Gitee pipeline all invoke the same script,
-so a green local gate predicts a green remote run.
+CI runs the same Rust gates plus Python service acceptance (`coverage_v2.py`,
+`journeys_v2.py`, `soak_v2.py`). Keep all of them green before opening a PR.
 
 ## Branches and commits
 
-- Branch from `main`; the remote keeps a single `main` branch.
-- Conventional commits, imperative mood (see below). One logical change per commit.
-- Bump `package.json` + `CITATION.cff` + CHANGELOG together — `npm run check:version`
-  fails otherwise. Cut a release with an annotated tag `vX.Y.Z`; the release
-  workflow verifies tag/package agreement before publishing.
+- Branch from `main`; the remotes keep a single `main` branch.
+- Conventional commits, imperative mood: `fix:`, `feat:`, `docs:`, `refactor:`,
+  `test:`, `chore:`.
+- Bump `rust-v2/Cargo.toml` (`workspace.package.version`), `CHANGELOG.md` and
+  `CITATION.cff` together. Release tags are annotated `vX.Y.Z`; the release
+  workflow checks tag/version agreement before publishing the binary.
 
 ## Ground rules
 
-- **No unreferenced constants.** Kinetic parameters live in `src/sim/kinetics.ts`,
-  limit values in `src/sim/config.ts`. If you need a new constant, put it where
-  its siblings are.
-- **No silent failure.** Do not swallow errors with empty `catch` blocks, `|| true`
-  or `2>/dev/null`. If a failure is genuinely acceptable, say so in a comment.
-- **Tests assert physics, not implementation.** A test that restates the code it
-  covers is not a test. Prefer assertions on conservation laws, monotonic
-  responses, and bounds.
-- **Document limits.** If something does not work, or works only under
-  assumptions, write it in `docs/QUALITY-ROADMAP.md`.
+- **AI full automation is the product differentiator.** Keep the deterministic
+  kernel authoritative for every numeric value; the LLM only selects among
+  verified candidates and explains. Never let a model write targets, limits or
+  controller outputs directly.
+- **Safety paths must stay fail-closed.** New control actions go through
+  guardrails, EKF guard, simulation pre-check, field policy, audit and rollback.
+- **No fabricated results.** Distinguish measured/test data, model proxies,
+  public historical data, and site data. `auto_applied=false`,
+  `simulation_only=true` and `completed_24h=false` must remain truthful.
+- **No meaningless compatibility.** Delete obsolete projections and aliases
+  rather than keeping dead bridges. Keep real protocol/data compatibility only
+  (OPC UA/Modbus/MQTT, OpenAPI 3.1/RFC 9457, SQLite schema upgrades that preserve
+  existing user data).
+- **Tests assert behavior.** Prefer conservation laws, bounds, state machines and
+  safety invariants over restating implementation details.
+- **Document limits.** State known gaps explicitly in the relevant V2 doc and
+  `docs/INDUSTRIAL-STANDARDS.md`; do not call a self-assessment a certification.
 
 ## Environment
 
-Copy [.env.example](.env.example) if you need to override defaults. Never commit
-a real `.env`. `AQUAPILOT_TOKEN` and the optional `AQUAPILOT_LLM_*` variables are
-the only secrets the server reads; leave them empty for local work.
+Copy `.env.example` for optional overrides. Never commit a real `.env`, API key,
+bearer token or private data. The server reads plain environment variables; the
+default bind is loopback and auth is off for local development.
 
-## Adding a decision criterion
+## Reporting issues
 
-1. Add the term to `scoreCandidate` in `src/ai/agent.ts` with a named constant.
-2. If it should survive the robust pass, express it in terms of the ensemble
-   (`exceedanceProbability`, `worstRatio`) rather than a single-point forecast.
-3. Add a test that shows a candidate losing because of the new term — a term that
-   cannot change a ranking is not a criterion.
-4. Update `docs/BENCHMARKS.md` only with a measured number.
-
-## Commit messages
-
-Conventional commits, imperative mood, lowercase subject:
-
-```
-fix: reject non-finite control values from websocket clients
-feat: add Takacs settler with solids flux limitation
-docs: record why ASM1 integration failed on the first attempt
-```
-
-## Adding a process unit
-
-1. Add the kind to `UnitKind` in `src/model/topology.ts`
-2. Add ports and a default size
-3. Add a palette entry in `ProcessEditor.tsx` if it should be placeable
-4. Decide whether it participates in the reactor train or is a pass-through
-5. Add a layout size in `src/model/layout.ts`
-6. Write a test that proves it changes a solved quantity
-
-## Reporting problems
-
-Include the command you ran, the output, and what you expected. For simulation
-issues, include the seed and the topology you used so the result is reproducible.
-Use the issue templates (bug report / feature request); security issues go to
-[SECURITY.md](SECURITY.md), not the public tracker.
+Include the command you ran, observed vs expected output, the model/config
+fixture used, and whether auth or a real gateway was configured. Security issues
+go to `SECURITY.md`, not the public issue tracker.

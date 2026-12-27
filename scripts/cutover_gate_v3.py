@@ -6,7 +6,7 @@ JSON evidence file (or live API snapshot) and includes its evidence inline.
 Current gate scope (items carry `owner`):
   - developer-owned capability gates: BSM2 full-plant benchmark, BOD5 model output
     evidence, 30 d ASM2d COD/SS/TP six-item check, wall-clock 24 h soak with
-    fault domains, rollback drill for this release line;
+    fault domains, V2 backup/restore rollback drill for this release line;
   - site-owner / third-party gates: same-plant BOD5 lab validation, physical
     PLC/DCS commissioning & site network assessment, formal standards certification.
     These need operator/owner data, hardware or certificates — not developer-supplied
@@ -331,22 +331,24 @@ def evaluate(
         },
     })
 
-    # 5. Rollback drill for the current release line
+    # 5. Rollback/recovery drill for the current release line (V2 backup/restore)
     rb_reasons = []
     if not isinstance(rollback_drill, dict):
-        rb_reasons.append("no rollback drill evidence for v0.3.0 (docs/cutover/rollback-drill-v0.3.0.json missing)")
+        rb_reasons.append("no rollback drill evidence for v0.2.13 (docs/cutover/rollback-drill-v0.2.13.json missing)")
     else:
+        if rollback_drill.get("schema") != "aquapilot.cutover.rollback_drill.v2":
+            rb_reasons.append("rollback drill schema is not aquapilot.cutover.rollback_drill.v2")
         if rollback_drill.get("passed") is not True:
             rb_reasons.append("rollback drill passed is not true")
-        for flag in ("old_health_ok", "v2_stop_verified", "old_data_untouched"):
+        for flag in ("v2_stop_verified", "backup_restore_verified", "data_preserved"):
             if rollback_drill.get(flag) is not True:
                 rb_reasons.append(f"rollback drill {flag} is not true")
     items.append({
         "id": "rollback_drill",
         "owner": DEVELOPER_OWNER,
-        "title": "回滚演练（当前版本线）",
+        "title": "回滚演练（当前版本线：V2 备份恢复）",
         "status": "PASS" if not rb_reasons else "FAIL",
-        "criteria": "rollback drill evidence passed==true AND old_health_ok==true AND v2_stop_verified==true AND old_data_untouched==true",
+        "criteria": "rollback drill schema==aquapilot.cutover.rollback_drill.v2 AND passed==true AND v2_stop_verified==true AND backup_restore_verified==true AND data_preserved==true",
         "evidence": {
             "source": evidence_paths.get("rollback_drill"),
             "drill": rollback_drill,
@@ -426,9 +428,9 @@ def main() -> int:
     parser.add_argument("--soak", type=Path, default=ROOT / "docs" / "soak-24h-summary.json")
     parser.add_argument("--asm2d", type=Path, default=ROOT / "docs" / "cutover" / "asm2d-30d-v2-summary.json")
     parser.add_argument("--bod5-validation", type=Path, default=ROOT / "docs" / "cutover" / "bod5-validation.json")
-    parser.add_argument("--rollback-drill", type=Path, default=ROOT / "docs" / "cutover" / "rollback-drill-v0.3.0.json")
+    parser.add_argument("--rollback-drill", type=Path, default=ROOT / "docs" / "cutover" / "rollback-drill-v0.2.13.json")
     parser.add_argument("--api-rollback", type=Path, default=ROOT / "docs" / "cutover" / "api-rollback.json")
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "cutover" / "auto-gate-v0.3.0.json")
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "cutover" / "auto-gate-v0.2.13.json")
     args = parser.parse_args()
 
     benchmarks = None
