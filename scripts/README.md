@@ -35,5 +35,8 @@ self-contained.
   passes `--bin rust-v2/target/release/aquapilot-v2` explicitly.
 - Evidence output is JSON with explicit `completed_24h`, `simulation_only` and
   `field_write` style flags; never edit those by hand.
+- Browser acceptance screenshots are written to `docs/screenshots/`, but new
+  images are ignored by `.gitignore`; only curated current-release/promotional
+  screenshots are force-added to the repository (see `docs/screenshots/README.md`).
 - Scripts are verification aids; the runtime contract lives in `docs/V2-API.md`
   and the Rust tests.

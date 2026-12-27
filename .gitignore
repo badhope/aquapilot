@@ -39,3 +39,10 @@ Thumbs.db
 .workbuddy/
 .coverage/
 test-results.json
+
+# Keep the repository lean: new screenshots are ignored by default.
+# Curated tracked images remain tracked; force-add only selected current-release/promo assets.
+docs/screenshots/*.png
+docs/screenshots/*.jpg
+docs/screenshots/*.jpeg
+docs/screenshots/*.webp

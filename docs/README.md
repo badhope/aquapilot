@@ -16,6 +16,14 @@
 | [`../CHANGELOG.md`](../CHANGELOG.md) | Full release history |
 | [`../scripts/README.md`](../scripts/README.md) | Verification scripts and how to run them |
 
+## Screenshots and promotional assets
+
+Only curated images are tracked under `docs/screenshots/` (current-release
+acceptance screenshots plus 9 promotional concept images); see
+[`screenshots/README.md`](screenshots/README.md). The full historical
+screenshot set is archived locally outside Git for promotion/provenance and is
+not uploaded wholesale.
+
 ## Historical / provenance only
 
 Earlier V1 design notes, audits, roadmaps, per-version soak evidence and

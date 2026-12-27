@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **截图留存策略（2026-12-28）**：公开仓 `docs/screenshots/` 只保留当前版本验收截图 2 张与 9 张宣传概念图；全部 233 张历史截图/宣传候选已归档到本地宣传素材库（不随 Git 上传），下文历史图片引用以文字标注归档文件名。新生成截图默认被 `.gitignore` 忽略，仅人工挑选后 force-add。详见 `docs/screenshots/README.md`。
+
 > **v0.2.20 控制台源码化（2026-12-27，patch）**：2,616,162-byte 单文件控制台拆为 `web/src/{index.template.html,app.css,app.js,vendor-three.js,scene3d.js}`，新增 `web/build.py` 确定性内联生成 `web/index.html`（首拆产物与 v0.2.19 逐字节一致）；CI 新增 `web/build.py --check`，`CONTRIBUTING.md`/`AGENTS.md` 已更新。界面显示与交互无变化（274 静态 ID 唯一、3 段 inline JS `node --check` PASS）；release 双端 8/8 页签无溢出、0 console error，截图 `docs/screenshots/v2-ui-v0.2.20-{desktop,mobile}-default-rules.png`，证据 `docs/cutover/ui-acceptance-v0.2.20.json`；详见 `docs/V2-v0.2.20.md`。
 >
 > **v0.2.19 工业级交付收口（2026-12-27，patch）**：
@@ -125,19 +127,19 @@
 
 > 版本 0.0.19。服务启动后直接打开 `http://127.0.0.1:5173/`。这是 V2-3 之后补上的可交互前端，不是只读仪表盘：A2O 工况可以在画布上改，ASM1 可以增删节点和连接，提交后进入同一条持久实验队列。
 
-![V2 工艺编排台](screenshots/v2-ui-editor.png)
+*（历史截图已本地归档：V2 工艺编排台，v2-ui-editor.png，未随仓库跟踪）*
 
-![PAC 参数面板](screenshots/v2-ui-pac.png)
+*（历史截图已本地归档：PAC 参数面板，v2-ui-pac.png，未随仓库跟踪）*
 
-![30 d 出水评分卡与日/周汇总入口](screenshots/v2-ui-scorecard.png)
+*（历史截图已本地归档：30 d 出水评分卡与日/周汇总入口，v2-ui-scorecard.png，未随仓库跟踪）*
 
-![7 d 未闭合三本账告警](screenshots/v2-ui-alarm.png)
+*（历史截图已本地归档：7 d 未闭合三本账告警，v2-ui-alarm.png，未随仓库跟踪）*
 
-![ASM1 只评四项，不伪造 TP](screenshots/v2-ui-asm1-alarm.png)
+*（历史截图已本地归档：ASM1 只评四项，不伪造 TP，v2-ui-asm1-alarm.png，未随仓库跟踪）*
 
-![ASM1 自由拓扑：删掉厌氧池、补一条进水流后仍可编译和运行](screenshots/v2-ui-topology.png)
+*（历史截图已本地归档：ASM1 自由拓扑：删掉厌氧池、补一条进水流后仍可编译和运行，v2-ui-topology.png，未随仓库跟踪）*
 
-![自由拓扑工况：高流量 ×1.5 后进水/连接全部 1500 m³/h，服务端已编译，1 d 实验 succeeded](screenshots/v2-ui-topology-scenarios.png)
+*（历史截图已本地归档：自由拓扑工况：高流量 ×1.5 后进水/连接全部 1500 m³/h，服务端已编译，1 d 实验 succeeded，v2-ui-topology-scenarios.png，未随仓库跟踪）*
 
 ## 1. 之前为什么没有前端
 
@@ -227,25 +229,25 @@ cargo run -q -p aquapilot-cli -- serve \
 
 自由拓扑画布上方有“我的拓扑”：输入名字点保存，当前拓扑会先走本地检查和服务端编译，再写入浏览器 `localStorage`；列表可载入、删除，最多 12 个。它只存在本机浏览器，不冒充服务端持久化；换浏览器或清缓存会丢失。
 
-![本机拓扑库：保存 BSM1 副本后刷新仍可载入，9 节点/10 连接服务端已编译](screenshots/v2-ui-topology-library.png)
+*（历史截图已本地归档：本机拓扑库：保存 BSM1 副本后刷新仍可载入，9 节点/10 连接服务端已编译，v2-ui-topology-library.png，未随仓库跟踪）*
 
 ### 3.7 拓扑撤销/重做
 
 ASM1 画布的工具栏有 `↶ 撤销` / `↷ 重做`。增删节点、增删连接、工况注入、池型/边类型修改会压入历史栈（最多 50 步）；撤销会恢复节点、连接与选中状态，并重新走服务端编译。切换预设、载入本机拓扑或应用高级 JSON 会清空历史。支持 `Ctrl+Z`、`Ctrl+Shift+Z` / `Ctrl+Y`，输入框内不拦截。
 
-![拓扑撤销/重做：6 节点/5 连接，撤销与重做按钮可用](screenshots/v2-ui-topology-history.png)
+*（历史截图已本地归档：拓扑撤销/重做：6 节点/5 连接，撤销与重做按钮可用，v2-ui-topology-history.png，未随仓库跟踪）*
 
 ### 3.8 告警解释
 
 告警列表不再只显示代码和一句话：点开每条告警，可以看到证据、可能原因和建议动作。解释来自同一份 `analysis.alarms`，不另做一套前端规则；后端不可用时不会伪造解释。
 
-![告警解释：ASM1 三池 1 d 实验，D 1/4，三条出水告警，展开 SS 告警的证据/原因/建议](screenshots/v2-ui-alarm-explain.png)
+*（历史截图已本地归档：告警解释：ASM1 三池 1 d 实验，D 1/4，三条出水告警，展开 SS 告警的证据/原因/建议，v2-ui-alarm-explain.png，未随仓库跟踪）*
 
 实测数据落在 `docs/alarm-explain-check.json`：同一实验的 `analysis.alarms[]` 带三段解释，`report.md` 含 `### Alarm explanations`。
 
 默认 PAC + 三级过滤 7 d 的 `MASS_BALANCE_OPEN` 也在界面验证：评分 A、6/6，但最大账本残差 6.55%，展开后给出证据、四条可能原因和四条建议动作，不把“出水达标”和“质量平衡闭合”混成一件事。
 
-![质量平衡告警解释：7 d、A 6/6、MASS_BALANCE_OPEN 6.55%，展开证据/原因/建议](screenshots/v2-ui-mass-balance-explain.png)
+*（历史截图已本地归档：质量平衡告警解释：7 d、A 6/6、MASS_BALANCE_OPEN 6.55%，展开证据/原因/建议，v2-ui-mass-balance-explain.png，未随仓库跟踪）*
 
 
 ### 3.9 自定义工况
@@ -257,7 +259,7 @@ ASM1 画布的工具栏有 `↶ 撤销` / `↷ 重做`。增删节点、增删�
 - 进水/池温：同时改进水边界与反应器初始温度；
 - 应用前做范围校验，至少填一项；应用会压入撤销栈，连续应用在当前画布上叠加，可用撤销恢复；没有好氧池时拒绝 DO/KLa。
 
-![自定义工况：流量 ×1.5、DO 3.0、KLa 120、温度 12°C，1 d 实验 succeeded，D 1/4](screenshots/v2-ui-custom-scenario.png)
+*（历史截图已本地归档：自定义工况：流量 ×1.5、DO 3.0、KLa 120、温度 12°C，1 d 实验 succeeded，D 1/4，v2-ui-custom-scenario.png，未随仓库跟踪）*
 
 实测：三池 5 节点/4 连接，应用后进水/四条连接均为 1500 m³/h、好氧池 KLa=120、DO 设定=3、进水温度=12°C；1 d 实验 `succeeded`，D 1/4，三条出水告警。机器可读证据在 `docs/custom-scenario-check.json`。
 
@@ -267,7 +269,7 @@ ASM1 画布的工具栏有 `↶ 撤销` / `↷ 重做`。增删节点、增删�
 
 0.0.15 把同一个自定义面板接到 ASM2d / A2O 可视化工艺链。流量倍率不只乘进水，还乘所有内回流、RAS 与 WAS，保持整厂流量比例；DO/KLa 只改好氧反应器；温度改所有反应器。应用后可用面板里的 `↶`/`↷` 或 `Ctrl+Z` 撤销/重做。
 
-![ASM2d 自定义工况：流量 ×1.5、DO 3.0、KLa 120、温度 12°C，进水 1500、内回流 3000、RAS 1500、WAS 30，1 d A 6/6](screenshots/v2-ui-asm2d-custom-scenario.png)
+*（历史截图已本地归档：ASM2d 自定义工况：流量 ×1.5、DO 3.0、KLa 120、温度 12°C，进水 1500、内回流 3000、RAS 1500、WAS 30，1 d A 6/6，v2-ui-asm2d-custom-scenario.png，未随仓库跟踪）*
 
 实测：默认 PAC + 三级过滤 5 池/1 内回流/1 二沉池，应用后进水 1500、内回流 3000、RAS 1500、WAS 30 m³/h，5 个反应器均 12°C，三个好氧池 KLa=120、DO 设定=3；1 d 实验 `succeeded`，A 6/6，`MASS_BALANCE_OPEN` 30.83% 作为短时账本告警保留，不改写成 30 d 闭环。机器可读证据在 `docs/visual-custom-scenario-check.json`。
 

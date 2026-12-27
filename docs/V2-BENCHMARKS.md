@@ -144,7 +144,7 @@ fixture：`rust-v2/fixtures/bsm1-official.json`
 
 ## 3. V2-2 ASM2d A2O 整厂
 
-![V2 30 天质量账 dashboard](screenshots/v2-30d-dashboard.png)
+*（历史截图已本地归档：V2 30 天质量账 dashboard，v2-30d-dashboard.png，未随仓库跟踪）*
 
 fixture：`rust-v2/fixtures/a2o-asm2d.json`，CLI：`aquapilot-v2 asm2d`。
 
