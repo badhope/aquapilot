@@ -346,6 +346,7 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
             "error": storage_error
         },
         "persistence": "sqlite",
+        "sqlite_synchronous": crate::store::configured_sqlite_synchronous(),
         "watchdog": watchdog,
         "auth": { "enabled": state.security.enabled(), "mode": if state.security.enabled() { "bearer+rbac" } else { "local-dev" } },
     }))

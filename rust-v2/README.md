@@ -15,7 +15,9 @@ AquaPilot 当前唯一实现：用 Rust 重写的污水处理数字孪生与 **A
 | `crates/aquapilot-service` | Axum API/SSE、SQLite、worker、AI 闭环、planning、EKF、MPC、autolab、工业网关、field safety、内嵌控制台 |
 | `crates/aquapilot-cli` | `aquapilot-v2`：`serve`、CLI 仿真、MCP、网关检查、一致性 `backup` |
 
-当前版本 **v0.2.20**，275 tests，见 `../docs/V2-v0.2.20.md` 与 `../CHANGELOG.md`。
+当前版本 **v0.2.21**，281 tests，见 `../docs/V2-v0.2.21.md` 与 `../CHANGELOG.md`。
+
+运维体检：`./target/release/aquapilot-v2 doctor --db ./aquapilot.sqlite` 输出只读 JSON 报告（数据库完整性/持久性/auth/AI/网关）。
 
 控制台源码在 `crates/aquapilot-service/web/src/`，改完运行 `python3 crates/aquapilot-service/web/build.py` 生成内嵌 `index.html`（CI 用 `build.py --check` 校验）。
 

@@ -5,8 +5,8 @@
   "completed_24h": false,
   "model": "asm1",
   "binary": "rust-v2/target/release/aquapilot-v2",
-  "db_path": "/tmp/aquapilot-soak-59mdbj4i/aquapilot.sqlite",
-  "workdir": "/tmp/aquapilot-soak-59mdbj4i",
+  "db_path": "/tmp/aquapilot-soak-qjaj4vb2/aquapilot.sqlite",
+  "workdir": "/tmp/aquapilot-soak-qjaj4vb2",
   "submitted": 10,
   "accepted_202": 10,
   "replayed_200": 0,
@@ -17,15 +17,15 @@
   "max_open_fds": 14,
   "create_latency_ms": {
     "count": 10,
-    "p50": 1.99,
-    "p95": 2.398,
-    "max": 2.315
+    "p50": 2.053,
+    "p95": 5.75,
+    "max": 4.705
   },
   "final_status_counts": {
     "succeeded": 10
   },
   "db_bytes": 1314096,
   "db_bytes_note": "main + WAL + SHM",
-  "finished_at_unix": 1798383747,
-  "service_log": "/tmp/aquapilot-soak-59mdbj4i/service.log"
+  "finished_at_unix": 1798385612,
+  "service_log": "/tmp/aquapilot-soak-qjaj4vb2/service.log"
 }

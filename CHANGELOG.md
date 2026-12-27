@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.21] — 2026-12-27
+
+### Operational diagnostics & SQLite robustness
+
+- **New CLI `aquapilot-v2 doctor`**: offline, read-only JSON report checking database integrity (`PRAGMA integrity_check`, tables/size), `AQUAPILOT_SQLITE_SYNCHRONOUS` validity, auth/RBAC/rate-limit configuration (never prints token values), AI provider configuration (local/remote/rules, key-configured boolean, max-tokens validity, no network probe), and gateway config presence/JSON-object validity. `--out` writes the report; blocking (`fail`) checks exit non-zero. Environment snapshot (`DoctorEnv`) is injectable for deterministic tests.
+- **Backup integrity gate**: `Store::backup_to` now runs `verify_sqlite_integrity` on the temporary `VACUUM INTO` snapshot before the atomic rename; corrupt snapshots are discarded and previous backup is preserved (`BACKUP_INTEGRITY_FAILED`). Removed duplicate `BackupExists` check.
+- **SQLite busy timeout**: both read-write (`from_connection`) and read-only (`open_read_only`) connections set `busy_timeout = 5s`; avoids transient `SQLITE_BUSY` during CLI backup/doctor or multi-process access. Unit test asserts `PRAGMA busy_timeout = 5000`; corrupt-file rejection tested.
+- **Health exposes durability mode**: `GET /api/health` adds `sqlite_synchronous: normal|full|extra`.
+- **Durability benchmark script**: new `scripts/sqlite_durability_bench.py` measures write p50/p95 and 8-thread read throughput across `normal`/`full`/`extra` on the release binary; evidence in `docs/sqlite-durability-bench-v0.2.21.json` (write p50 0.402 / 1.693 / 1.229 ms; full 4.21×, extra 3.06× normal; read 1361 / 1524 / 1487 RPS; 0 errors).
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **281 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 218 / worker 1; +6 vs v0.2.20: 4 doctor tests, 1 CLI doctor test, 1 store busy-timeout/corrupt test).
+- `cargo audit` exit 0 (unchanged 5 documented MQTT `rustls-webpki` exceptions; 2 informational unmaintained warnings).
+- Coverage (llvm-cov): lines **84.15%** (37,232/44,247), functions **77.21%** (2,358/3,054), regions **84.03%** (43,183/51,391); improved from v0.2.20 84.01% / 76.91% / 83.87%.
+- Release binary: `27,509,168` bytes, mtime `2026-12-27 23:31:52 +0800`, sha256 `34c7b852dd20c1451658b536c0147bcb4f8d3cdc5bd7bf3187e89cf541450887`, health `0.2.21`.
+- Rollback drill PASS (`docs/cutover/rollback-drill-v0.2.21.json`): experiment `8f81bdbb-925d-4ac9-ad53-7cfb02e525a6`, backup 262,144 bytes, two SIGTERM exit 0, restored same ID succeeded.
+- Accelerated-equivalent soak PASS (`docs/soak-accelerated-v0.2.21.json`): 62.328 s, 24/24 batches, 369/360 cycles, 33/33 runs, 0 failures, four fault domains 3/3, 3 restarts, max RSS 27,932 KiB, max FD 14, `completed_24h=false`; gate `docs/cutover/auto-gate-v0.2.21.json`: developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards 7/6/5.
+- Coverage matrix 11/11 (13.418 s), journeys 5/5 (2.065 s), smoke 10/10 (10.019 s); auth probe passed (`docs/cutover/auth-probe-v0.2.21.json`); local model E2E passed (`docs/cutover/local-model-e2e-v0.2.21.json`); UI acceptance passed desktop+mobile 8/8 tabs no overflow/0 errors, screenshots `docs/screenshots/v2-ui-v0.2.21-{desktop,mobile}-default-rules.png`.
+- Doctor report on initialized DB (`docs/cutover/doctor-v0.2.21.json`): ok=true, status=warn (local auth disabled warning only), database integrity ok with 21 tables.
+- Boundaries unchanged: AI-full-automation differentiator; production Cutover NO-GO pending site gates; real 24h wall-clock soak pending v0.3.0; no Docker daemon / no real local model weights in VM; 5 MQTT webpki exceptions documented.
+
 ## [0.2.20] — 2026-12-27
 
 ### Structure & behavior improvements after v0.2.19 audit

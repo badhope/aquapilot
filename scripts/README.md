@@ -19,6 +19,7 @@ self-contained.
 | `cutover_gate_v3.py` | Machine-evaluated Cutover gate from JSON evidence; production remains NO-GO until site gates pass |
 | `auth_probe_v2.py` | RBAC/OpenAPI/legacy-route contract probe against a release binary (Viewer/Operator/Admin, 42 read paths) |
 | `local_model_e2e_v2.py` | Loopback mock OpenAI-compatible server: URL normalization, no-key local model, `/models` auto-discovery, chat payload, explain flow |
+| `sqlite_durability_bench.py` | Loopback HTTP write p50/p95 + 8-thread read throughput for `AQUAPILOT_SQLITE_SYNCHRONOUS=normal|full|extra`; evidence generator (host-dependent numbers) |
 | `ui_acceptance_v2.js` | Desktop + mobile 8-tab overflow/console/error audit and AI model probe UI (requires `playwright-core` + Chromium; see file header) |
 | `_harness.py` | Shared stdlib helpers for new acceptance scripts (free port, HTTP JSON, health wait, service lifecycle) |
 | `render_v2_dashboard.py`, `render_v2_pac_dashboard.py`, `render_v2_tertiary_dashboard.py` | Render the V2 30-day dashboard evidence images |

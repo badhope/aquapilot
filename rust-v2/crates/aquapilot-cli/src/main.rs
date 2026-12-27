@@ -97,6 +97,15 @@ enum Command {
         #[arg(long)]
         token: Option<String>,
     },
+    /// Run offline deployment diagnostics and print a JSON report.
+    Doctor {
+        /// SQLite database path to inspect read-only.
+        #[arg(long, default_value = "aquapilot.sqlite")]
+        db: PathBuf,
+        /// Optional path to write the JSON report.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Write a consistent SQLite backup of the experiment database.
     Backup {
         /// Source SQLite database path.
@@ -393,6 +402,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Mcp { api, token } => {
             let token = token.or_else(|| std::env::var("AQUAPILOT_TOKEN").ok());
             mcp::McpServer::new(api, token).run()?;
+        }
+        Command::Doctor { db, out } => {
+            let report = aquapilot_service::doctor::doctor_report(&db);
+            let text = serde_json::to_string_pretty(&report)?;
+            println!("{text}");
+            if let Some(out) = out {
+                std::fs::write(out, format!("{text}\n"))?;
+            }
+            if report["ok"].as_bool() != Some(true) {
+                return Err(std::io::Error::other("doctor found blocking issues").into());
+            }
         }
         Command::Backup { db, out, force } => {
             if !db.exists() {

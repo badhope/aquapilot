@@ -1,5 +1,11 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.20（2026-12-27，结构优化 II：控制台源码化 / OpenAPI 独立模块 / SQLite 持久性选项 / 本地模型自动发现）**：
+> **当前版本 v0.2.21（2026-12-27，运维可诊断性与存储加固）**：
+> - `/api/health` 新增 `"sqlite_synchronous": "normal"|"full"|"extra"`（其余字段与 healthy 判定不变）；`/api/metrics` 版本为 `0.2.21`。
+> - 新增 CLI `aquapilot-v2 doctor [--db PATH] [--out FILE]`：离线只读 JSON 体检（数据库完整性/持久性/auth/AI 配置/网关配置），阻断项 exit 1；不输出任何密钥。
+> - 备份 `backup_to` 发布前执行 SQLite `integrity_check`；读写/只读 SQLite 连接统一 `busy_timeout=5s`。
+> - HTTP 路径、OpenAPI 69 paths、RBAC 角色与响应契约不变；说明见 `docs/V2-v0.2.21.md`。
+>
+> **v0.2.20（2026-12-27，结构优化 II：控制台源码化 / OpenAPI 独立模块 / SQLite 持久性选项 / 本地模型自动发现）**：
 > - **API 契约不变**：OpenAPI 69 paths、POST 31、`AUTH_READ_PATHS` 42；OpenAPI 文档生成器移至 `src/openapi.rs`（1,085 行），`/api/openapi.json` 仍由 `OnceLock` 缓存后克隆；`/api/metrics` 为 `aquapilot_info{version="0.2.20"}`。
 > - 本地模型 `/api/v1/ai/models` 的 `recommended_model` 与 `auto` 模型选择：跳过 embedding/rerank/语音/图像模型，优先 qwen/llama/mistral/deepseek/gemma/phi/chat/instruct 家族，再回退首个模型。
 > - 新增配置 `AQUAPILOT_SQLITE_SYNCHRONOUS=normal|full|extra`（默认 normal），用于审计/现场写对掉电耐久性的要求。

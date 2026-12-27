@@ -1,0 +1,71 @@
+{
+  "checks": [
+    {
+      "data": {
+        "exists": true,
+        "integrity": "ok",
+        "path": "/tmp/aquapilot-v0.2.21-doctor.sqlite",
+        "size_bytes": 4096,
+        "tables": 21
+      },
+      "detail": "database readable and SQLite integrity_check returned ok",
+      "id": "database",
+      "status": "pass"
+    },
+    {
+      "data": {
+        "mode": "normal",
+        "source": "default"
+      },
+      "detail": "AQUAPILOT_SQLITE_SYNCHRONOUS not set; using default normal (WAL)",
+      "id": "sqlite_durability",
+      "status": "pass"
+    },
+    {
+      "data": {
+        "enabled": false,
+        "legacy_admin_token": false,
+        "malformed_entries": 0,
+        "rate_limit_per_minute": 30,
+        "rate_limit_valid": true,
+        "roles": [],
+        "tokens": 0,
+        "unknown_role_entries": 0
+      },
+      "detail": "bearer auth disabled (local development posture); configure AQUAPILOT_TOKENS or AQUAPILOT_API_TOKEN",
+      "id": "auth",
+      "status": "warn"
+    },
+    {
+      "data": {
+        "api_key_configured": false,
+        "endpoint_env": "",
+        "max_tokens": 512,
+        "max_tokens_valid": true,
+        "model": "auto",
+        "network_probe": false,
+        "provider_kind": "rules"
+      },
+      "detail": "no model endpoint configured; deterministic local rules will be used",
+      "id": "ai",
+      "status": "pass"
+    },
+    {
+      "data": {
+        "configured": false
+      },
+      "detail": "field gateway not configured (simulation / read-only posture)",
+      "id": "gateway",
+      "status": "pass"
+    }
+  ],
+  "ok": true,
+  "status": "warn",
+  "summary": {
+    "failed": 0,
+    "passed": 4,
+    "total": 5,
+    "warnings": 1
+  },
+  "version": "0.2.21"
+}

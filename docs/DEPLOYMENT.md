@@ -41,7 +41,13 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
   (Ollama/LM Studio/llama.cpp/vLLM all follow the OpenAI-compatible `/v1` shape).
 - SQLite durability: default `AQUAPILOT_SQLITE_SYNCHRONOUS=normal` (WAL fast). For
   field-write/audit deployments where power-loss durability matters more than
-  write latency, set `full` (or `extra`).
+  write latency, set `full` (or `extra`). Measured on loopback HTTP: write p50
+  0.40 ms (normal) vs 1.69 ms (full) / 1.23 ms (extra); see
+  `docs/sqlite-durability-bench-v0.2.21.json` (host-dependent).
+- Preflight diagnostics (offline, read-only):
+  `./rust-v2/target/release/aquapilot-v2 doctor --db /data/aquapilot.sqlite`
+  checks DB integrity, durability mode, auth/RBAC config, AI provider config and
+  gateway JSON; exits non-zero only on blocking failures.
 - Real PLC/Modbus/MQTT/OPC UA is opt-in via `AQUAPILOT_GATEWAY_CONFIG`; absent
   that variable the server uses the in-process mock gateway and never touches
   field hardware.
@@ -49,11 +55,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.19 .
+docker build -t aquapilot:v0.2.21 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.19
+  aquapilot:v0.2.21
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

@@ -21,6 +21,7 @@ pub mod benchmarks;
 pub mod bsm2_plant;
 pub mod calibration;
 pub mod data;
+pub mod doctor;
 pub mod error;
 pub mod estimation;
 pub mod field;

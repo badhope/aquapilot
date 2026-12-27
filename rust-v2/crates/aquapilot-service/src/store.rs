@@ -7,7 +7,7 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,8 @@ pub enum StoreError {
     BackupExists,
     #[error("backup path is not valid UTF-8")]
     InvalidBackupPath,
+    #[error("backup failed SQLite integrity check: {0}")]
+    BackupIntegrityFailed(String),
     #[error("stored data is corrupt: {0}")]
     Corrupt(String),
     #[error("another decision cycle is already running")]
@@ -476,6 +478,48 @@ fn sqlite_synchronous_pragma() -> &'static str {
     )
 }
 
+/// Normalized durability mode (`normal`, `full`, `extra`) for any raw setting.
+pub fn normalized_sqlite_synchronous(raw: Option<&str>) -> &'static str {
+    match sqlite_synchronous_pragma_value(raw) {
+        "FULL" => "full",
+        "EXTRA" => "extra",
+        _ => "normal",
+    }
+}
+
+/// Normalized durability mode for diagnostics/health (`normal`, `full`, `extra`).
+pub fn configured_sqlite_synchronous() -> &'static str {
+    normalized_sqlite_synchronous(
+        std::env::var("AQUAPILOT_SQLITE_SYNCHRONOUS")
+            .ok()
+            .as_deref(),
+    )
+}
+
+const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Run SQLite's built-in integrity check against an existing database file.
+/// Opens read-only so diagnostics/backup verification never mutate the file.
+pub fn verify_sqlite_integrity(path: &Path) -> Result<(), StoreError> {
+    let conn = Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let mut stmt = conn.prepare("PRAGMA integrity_check;")?;
+    let messages = stmt
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    if messages.len() == 1 && messages[0].eq_ignore_ascii_case("ok") {
+        Ok(())
+    } else {
+        Err(StoreError::BackupIntegrityFailed(if messages.is_empty() {
+            "integrity_check returned no rows".to_owned()
+        } else {
+            messages.join("; ")
+        }))
+    }
+}
+
 #[derive(Clone)]
 pub struct Store {
     conn: Arc<Mutex<Connection>>,
@@ -509,6 +553,7 @@ impl Store {
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
             capacity: 1,
@@ -524,6 +569,7 @@ impl Store {
     }
 
     fn from_connection(conn: Connection, capacity: usize) -> Result<Self, StoreError> {
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -2313,9 +2359,6 @@ impl Store {
         // Write to a sibling temp file first so a failed VACUUM never destroys
         // the previous backup. The rename at the end is atomic on the same
         // filesystem; the store lock is held only while the snapshot is made.
-        if !overwrite && destination.exists() {
-            return Err(StoreError::BackupExists);
-        }
         let parent = destination.parent().unwrap_or_else(|| Path::new("."));
         let file_name = destination
             .file_name()
@@ -2340,6 +2383,8 @@ impl Store {
                 let conn = self.locked();
                 conn.execute_batch(&format!("VACUUM INTO '{}';", path))?;
             }
+            // Never publish a backup that SQLite itself considers corrupt.
+            verify_sqlite_integrity(&temp)?;
             let rename_result = if overwrite {
                 std::fs::rename(&temp, destination)
             } else {
@@ -3712,6 +3757,10 @@ pub fn to_api_error(error: StoreError) -> ApiError {
         StoreError::BackupExists | StoreError::InvalidBackupPath => {
             ApiError::internal("BACKUP_ERROR", "backup path is invalid")
         }
+        StoreError::BackupIntegrityFailed(detail) => {
+            tracing::error!(detail = %detail, "backup failed SQLite integrity check");
+            ApiError::internal("BACKUP_INTEGRITY_FAILED", "backup integrity check failed")
+        }
         StoreError::Corrupt(detail) => {
             tracing::error!(detail = %detail, "stored data failed integrity check");
             ApiError::internal("STORE_CORRUPT", "stored data failed integrity check")
@@ -4026,6 +4075,7 @@ mod tests {
         }
         let read_only = Store::open_read_only(&source).expect("read-only open");
         assert!(read_only.backup_to(&backup, false).is_ok());
+        verify_sqlite_integrity(&backup).expect("backup passes integrity_check");
         let restored = Store::open(&backup, 1).expect("open backup");
         let record = restored
             .get("exp-1")
@@ -4039,6 +4089,25 @@ mod tests {
             let _ = std::fs::remove_file(dir.join(format!("backup.sqlite{suffix}")));
         }
         let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn sqlite_connections_use_busy_timeout_and_reject_corrupt_files() {
+        let store = Store::in_memory(1).expect("store");
+        let conn = store.locked();
+        let timeout: i64 = conn
+            .query_row("PRAGMA busy_timeout;", [], |row| row.get(0))
+            .expect("busy_timeout");
+        assert_eq!(timeout, 5_000);
+        drop(conn);
+
+        let dir =
+            std::env::temp_dir().join(format!("aquapilot-store-corrupt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let bad = dir.join("bad.sqlite");
+        std::fs::write(&bad, b"not a sqlite database").expect("write bad");
+        assert!(verify_sqlite_integrity(&bad).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

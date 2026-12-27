@@ -155,3 +155,61 @@ fn mcp_stdio_handshake_lists_tools_and_forwards_bearer_token() {
         .contains("unknown tool"));
     assert_eq!(responses[5]["result"], serde_json::json!({}));
 }
+
+#[test]
+fn doctor_cli_reports_database_checks_and_writes_out_file() {
+    let dir = std::env::temp_dir().join(format!(
+        "aquapilot-cli-doctor-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let db = dir.join("doctor.sqlite");
+    let out = dir.join("doctor-report.json");
+    let run_doctor = || {
+        Command::new(bin())
+            .args(["doctor", "--db"])
+            .arg(&db)
+            .arg("--out")
+            .arg(&out)
+            .env_remove("AQUAPILOT_GATEWAY_CONFIG")
+            .env_remove("AQUAPILOT_TOKENS")
+            .env_remove("AQUAPILOT_API_TOKEN")
+            .env_remove("AQUAPILOT_LOCAL_MODEL_URL")
+            .env_remove("AQUAPILOT_AI_BASE_URL")
+            .env_remove("AQUAPILOT_SQLITE_SYNCHRONOUS")
+            .output()
+            .expect("run doctor")
+    };
+    let missing = run_doctor();
+    assert!(
+        missing.status.success(),
+        "doctor failed: {}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&missing.stdout).expect("doctor JSON");
+    assert_eq!(report["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(report["checks"][0]["id"], "database");
+    assert_eq!(report["checks"][0]["status"], "warn");
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&out).expect("read doctor out")).expect("out JSON");
+    assert_eq!(written["ok"], true);
+
+    {
+        let _store = aquapilot_service::Store::open(&db, 2).expect("create database");
+    }
+    let live = run_doctor();
+    assert!(
+        live.status.success(),
+        "doctor live db failed: {}",
+        String::from_utf8_lossy(&live.stderr)
+    );
+    let live_report: serde_json::Value =
+        serde_json::from_slice(&live.stdout).expect("doctor live JSON");
+    assert_eq!(live_report["checks"][0]["status"], "pass");
+    assert_eq!(live_report["checks"][0]["data"]["integrity"], "ok");
+    let _ = std::fs::remove_dir_all(&dir);
+}
