@@ -2,12 +2,13 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.28 发布证据](docs/V2-v0.2.28.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.29 发布证据](docs/V2-v0.2.29.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.28 发布证据](docs/V2-v0.2.28.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.29 发布证据](docs/V2-v0.2.29.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
+- **开发生态加固（v0.2.29）。** 用成熟开源库替换手写基础实现：标定线性代数与 12 状态 EKF 改用 `nalgebra`，UTC/RFC 3339 研究时间改用 `time`，URL/本地模型端点判定改用 `url`（修复 `127.0.0.1.evil.example` 等仿冒域名被误判为本机的问题），邮箱校验改用 `email_address`，每主体限流改用 `governor` GCRA 并定期清理过期键，MQTT PEM 证书与指纹解析改用 `rustls-pki-types` + `hex`。294 项测试；release 二进制 30,715,824 字节（+0.23%）。
 - **Gzip 压缩 + ETag 缓存（v0.2.28）。** 2.67 MB 的单文件控制台通过 `tower-http` 协商 `Accept-Encoding: gzip`（`Content-Encoding: gzip`、`Vary: accept-encoding`，2,670,127 → 1,330,606 字节，-50.2%；剩余体积主要是已压缩的内联 WebP 贴图），并用 `ETag` / `If-None-Match` 做重新校验（`304`、空响应体、`Cache-Control: public, max-age=0, must-revalidate`），二次访问不再重复下载整页。JSON API 同样启用 gzip（`/api/openapi.json` 62,256 → 10,835 字节），SSE（`text/event-stream`）保持不压缩以确保增量推送。无需新增环境变量，界面不变；release 二进制 30,645,680 字节。
 - **本地账号 + 游客只读（v0.2.27）。** 设置 `AQUAPILOT_ACCOUNTS=1` 即可用账号名 + 邮箱 + 密码注册（邮箱暂不发送验证码）、登录、退出并访问 `/api/v1/auth/me`；密码以 Argon2id 存储，30 天有效的 `aqs_...` 会话在库内只存 SHA-256。设置 `AQUAPILOT_GUEST_READ=1` 后，未登录访客可以游客身份只读浏览所有 GET 数据，但写操作与 AI 计算端点保持锁定，登录后才能使用。新注册账号固定为 `operator` 角色；原 `AQUAPILOT_TOKENS` 继续用于运维/管理，未设置新环境变量时完全保持旧的 Token-only 行为。
 - **AI 全程自动化，人只定目标、划边界、接管异常。** 每个周期执行 感知 → 估计 → 预测 → 规划 → 校验 → 执行 → 审计 → 复盘。六里程碑任务计划（`aquapilot.task-plan/1`）是确定性的，可无副作用预检，并在 EKF 守护、护栏或候选可行性变化时记录重规划/安全事件。
@@ -44,7 +45,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.28 HTTP 压缩与缓存：接入 `tower-http` 标准 gzip 压缩层（自动跳过 SSE/图片/极短响应并添加 `Vary: accept-encoding`），为单文件控制台增加强 ETag 与 `If-None-Match` 304 重校验（`Cache-Control: public, max-age=0, must-revalidate`），首次访问体积约减半、二次访问只回 304；JSON API/OpenAPI 一并 gzip 压缩，SSE 保持逐条增量输出不压缩。完成 290 项测试、压缩实测探测（2,670,127→1,330,606 字节，50.17%；OpenAPI 62,256→10,835 字节；304 空响应）、全套质量门与桌面/移动/账号浏览器复验，见 [`docs/V2-v0.2.28.md`](docs/V2-v0.2.28.md)。上一版见 [`docs/V2-v0.2.27.md`](docs/V2-v0.2.27.md)。
+v0.2.29 开发生态加固：用 `nalgebra` 替换标定手写高斯消元/求逆/Jacobi 特征值并接管 12 状态 EKF 矩阵运算，用 `time` 替换手写历法换算，用 `url` 替换 URL/本机模型端点字符串解析（修复仿冒域名误判为本机），用 `email_address` 替换手写邮箱校验，用 `governor` 替换手写固定窗口限流并定期清理过期键，用 `rustls-pki-types` + `hex` 替换 MQTT PEM 与指纹十六进制解析。完成 294 项测试、fmt/clippy/audit、全套质量门与桌面/移动/账号浏览器复验；release 二进制 30,715,824 字节，见 [`docs/V2-v0.2.29.md`](docs/V2-v0.2.29.md)。上一版见 [`docs/V2-v0.2.28.md`](docs/V2-v0.2.28.md)。
 
 ## 仓库结构
 

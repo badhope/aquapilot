@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
 
 use crate::analysis::analyze;
 use crate::error::FieldError;
@@ -551,28 +553,10 @@ fn replicate_for(child: &ExperimentRecord) -> i64 {
 }
 
 pub(crate) fn iso8601(timestamp: i64) -> String {
-    let days = timestamp.div_euclid(86_400);
-    let seconds = timestamp.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        seconds / 3600,
-        (seconds % 3600) / 60,
-        seconds % 60
-    )
-}
-
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
-    (y + if m <= 2 { 1 } else { 0 }, m, d)
+    OffsetDateTime::from_unix_timestamp(timestamp)
+        .ok()
+        .and_then(|value| value.format(&Rfc3339).ok())
+        .unwrap_or_else(|| "1970-01-01T00:00:00Z".to_owned())
 }
 
 fn field(path: impl Into<String>, code: &str, message: impl Into<String>) -> FieldError {
@@ -1177,5 +1161,14 @@ mod tests {
         let mut target = json!({"a": {"b": 1, "c": 2}, "d": 3});
         merge_patch(&mut target, &json!({"a": {"b": 9, "c": null}, "e": 4}));
         assert_eq!(target, json!({"a": {"b": 9}, "d": 3, "e": 4}));
+    }
+
+    #[test]
+    fn iso8601_formats_utc_timestamps_with_calendar_correctness() {
+        assert_eq!(iso8601(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso8601(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(iso8601(1_709_164_800), "2024-02-29T00:00:00Z");
+        assert_eq!(iso8601(2_147_483_647), "2038-01-19T03:14:07Z");
+        assert_eq!(iso8601(-1), "1969-12-31T23:59:59Z");
     }
 }

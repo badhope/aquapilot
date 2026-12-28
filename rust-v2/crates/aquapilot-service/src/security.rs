@@ -6,11 +6,15 @@
 //! the UI tokenless only while auth is disabled; the API and UI use the same
 //! process.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Instant;
 
 use axum::http::{header, HeaderMap, StatusCode};
+use governor::clock::DefaultClock;
+use governor::state::keyed::DefaultKeyedStateStore;
+use governor::{Quota, RateLimiter};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
@@ -51,20 +55,22 @@ pub struct AuthContext {
     pub role: Role,
 }
 
-#[derive(Debug)]
-struct RateWindow {
-    started: Instant,
-    count: u32,
-}
+type KeyedRateLimiter = RateLimiter<String, DefaultKeyedStateStore<String>, DefaultClock>;
 
 #[derive(Clone)]
 pub struct Security {
     tokens: Arc<Vec<([u8; 32], Role)>>,
     rate_limit_per_minute: u32,
-    windows: Arc<Mutex<HashMap<String, RateWindow>>>,
+    rate_limiter: Option<Arc<KeyedRateLimiter>>,
+    rate_checks: Arc<AtomicU64>,
     accounts_enabled: bool,
     guest_read: bool,
     registration_enabled: bool,
+}
+
+fn build_rate_limiter(rate_limit_per_minute: u32) -> Option<Arc<KeyedRateLimiter>> {
+    NonZeroU32::new(rate_limit_per_minute)
+        .map(|limit| Arc::new(KeyedRateLimiter::keyed(Quota::per_minute(limit))))
 }
 
 impl Security {
@@ -98,7 +104,8 @@ impl Security {
         Self {
             tokens: Arc::new(tokens),
             rate_limit_per_minute,
-            windows: Arc::new(Mutex::new(HashMap::new())),
+            rate_limiter: build_rate_limiter(rate_limit_per_minute),
+            rate_checks: Arc::new(AtomicU64::new(0)),
             accounts_enabled,
             guest_read,
             registration_enabled,
@@ -113,7 +120,8 @@ impl Security {
         Self {
             tokens: Arc::new(tokens),
             rate_limit_per_minute,
-            windows: Arc::new(Mutex::new(HashMap::new())),
+            rate_limiter: build_rate_limiter(rate_limit_per_minute),
+            rate_checks: Arc::new(AtomicU64::new(0)),
             accounts_enabled: false,
             guest_read: false,
             registration_enabled: false,
@@ -221,42 +229,37 @@ impl Security {
         })
     }
 
-    /// Per-subject fixed-window limiter. A value of 0 disables the limiter.
+    /// Per-subject GCRA rate limiter from `governor`. A value of 0 disables the
+    /// limiter. Stale keys are pruned periodically so arbitrary login
+    /// identifiers cannot grow the limiter state without bound.
     pub fn check_rate(&self, subject: &str) -> Result<(), ApiError> {
-        if self.rate_limit_per_minute == 0 {
+        let Some(limiter) = &self.rate_limiter else {
             return Ok(());
+        };
+        match limiter.check_key(&subject.to_owned()) {
+            Ok(()) => {
+                let checks = self.rate_checks.fetch_add(1, Ordering::Relaxed);
+                if checks.is_multiple_of(512) {
+                    limiter.retain_recent();
+                }
+                Ok(())
+            }
+            Err(rejection) => {
+                let wait = rejection.wait_time_from(Instant::now());
+                let retry_after = wait.as_millis().div_ceil(1000).max(1) as u64;
+                let mut error = ApiError::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "RATE_LIMITED",
+                    "Rate limit exceeded",
+                    format!(
+                        "subject exceeded {} requests per minute; retry after {} s",
+                        self.rate_limit_per_minute, retry_after
+                    ),
+                );
+                error.retry_after = Some(retry_after);
+                Err(error)
+            }
         }
-        let mut windows = self
-            .windows
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let now = Instant::now();
-        let window = windows.entry(subject.to_owned()).or_insert(RateWindow {
-            started: now,
-            count: 0,
-        });
-        if now.duration_since(window.started) >= Duration::from_secs(60) {
-            window.started = now;
-            window.count = 0;
-        }
-        if window.count >= self.rate_limit_per_minute {
-            let retry_after = 60u64
-                .saturating_sub(now.duration_since(window.started).as_secs())
-                .max(1);
-            let mut error = ApiError::new(
-                StatusCode::TOO_MANY_REQUESTS,
-                "RATE_LIMITED",
-                "Rate limit exceeded",
-                format!(
-                    "subject exceeded {} requests per minute; retry after {} s",
-                    self.rate_limit_per_minute, retry_after
-                ),
-            );
-            error.retry_after = Some(retry_after);
-            return Err(error);
-        }
-        window.count += 1;
-        Ok(())
     }
 }
 
@@ -401,7 +404,12 @@ mod tests {
         security.check_rate("ops").expect("second");
         let error = security.check_rate("ops").expect_err("third");
         assert_eq!(error.status, StatusCode::TOO_MANY_REQUESTS);
-        assert!(error.retry_after.is_some());
+        let retry_after = error.retry_after.expect("retry after");
+        assert!((1..=60).contains(&retry_after), "retry_after={retry_after}");
         assert!(security.check_rate("other").is_ok());
+        let disabled = Security::with_tokens(&[("ops", Role::Operator)], 0);
+        for _ in 0..64 {
+            disabled.check_rate("ops").expect("limiter disabled");
+        }
     }
 }

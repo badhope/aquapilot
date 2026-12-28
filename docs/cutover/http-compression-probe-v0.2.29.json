@@ -1,0 +1,46 @@
+{
+  "base": "http://127.0.0.1:58671",
+  "version": "0.2.29",
+  "raw_console": {
+    "status": 200,
+    "bytes": 2670127
+  },
+  "gzip_console": {
+    "status": 200,
+    "bytes": 1330606,
+    "content_encoding": "gzip",
+    "vary": "accept-encoding",
+    "decoded_bytes": 2670127,
+    "decoded_matches_raw": true
+  },
+  "console_saved_percent": 50.17,
+  "etag": "\"659b005139f5bf696d62e60aa65cc914\"",
+  "revalidation": {
+    "status": 304,
+    "bytes": 0,
+    "etag": "\"659b005139f5bf696d62e60aa65cc914\"",
+    "cache_control": "public, max-age=0, must-revalidate"
+  },
+  "openapi": {
+    "raw_status": 200,
+    "raw_bytes": 62256,
+    "gzip_status": 200,
+    "gzip_bytes": 10835,
+    "content_encoding": "gzip"
+  },
+  "passed": true,
+  "checks": {
+    "console_raw_200": true,
+    "console_gzip_200": true,
+    "console_gzip_header": true,
+    "console_gzip_smaller": true,
+    "console_gzip_roundtrip": true,
+    "console_vary_accept_encoding": true,
+    "etag_present": true,
+    "revalidation_304_empty": true,
+    "revalidation_etag_match": true,
+    "api_openapi_gzip": true,
+    "console_contains_title": true,
+    "version_reported": true
+  }
+}

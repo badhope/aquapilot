@@ -1,0 +1,45 @@
+{
+  "schema": "aquapilot.cutover.rollback_drill.v2",
+  "generated_at": "2026-12-28T16:35:28Z",
+  "passed": true,
+  "v2_stop_verified": true,
+  "backup_restore_verified": true,
+  "data_preserved": true,
+  "checks": {
+    "phase1": {
+      "health_status": 200,
+      "health_version": "0.2.29",
+      "openapi_status": 200,
+      "openapi_version": "3.1.0",
+      "submit_status": 202,
+      "experiment_id": "262b5fef-78e1-4ccb-87b9-071b4e2b1c4f",
+      "detail_status": 200,
+      "experiment_status": "succeeded",
+      "exit_code": 0,
+      "port_closed_after_stop": true
+    },
+    "backup": {
+      "exit_code": 0,
+      "stdout": "backup written to /tmp/aquapilot-rollback-drill-f2le9kl9/v2-backup.sqlite",
+      "stderr": "",
+      "exists": true,
+      "bytes": 299008
+    },
+    "phase2": {
+      "health_status": 200,
+      "health_version": "0.2.29",
+      "openapi_status": 200,
+      "openapi_version": "3.1.0",
+      "restored_detail_status": 200,
+      "restored_experiment_status": "succeeded",
+      "restored_experiment_id": "262b5fef-78e1-4ccb-87b9-071b4e2b1c4f",
+      "exit_code": 0,
+      "port_closed_after_stop": true
+    },
+    "log_tail": ""
+  },
+  "notes": [
+    "V2-only rollback drill: real ASM1 experiment -> graceful SIGTERM exit 0 -> consistent SQLite backup -> working DB removed -> backup restored -> restart -> experiment readable as succeeded -> graceful SIGTERM exit 0.",
+    "A passing drill proves recoverability only; production Cutover remains NO-GO until every developer and site-owned gate passes."
+  ]
+}

@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::StatusCode;
+use email_address::{EmailAddress, Options};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -108,30 +109,23 @@ pub fn validate_login(request: LoginRequest) -> Result<(String, String), ApiErro
     Ok((identifier, request.password))
 }
 
+/// RFC 5321/5322-style mailbox validation via `email_address`: requires a
+/// dotted domain (TLD), forbids domain literals and display text, enforces
+/// local-part/domain/subdomain length limits, and rejects whitespace/control
+/// characters that would be ambiguous in the single-line login/register form.
 fn valid_email(email: &str) -> bool {
-    if email
-        .chars()
-        .any(|ch| ch.is_whitespace() || ch.is_control())
+    if email.len() > 254
+        || email
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
     {
         return false;
     }
-    let mut parts = email.split('@');
-    let (Some(local), Some(domain), None) = (parts.next(), parts.next(), parts.next()) else {
-        return false;
-    };
-    if local.is_empty() || local.len() > 64 || domain.len() < 3 || domain.len() > 253 {
-        return false;
-    }
-    if domain.starts_with('.') || domain.ends_with('.') || !domain.contains('.') {
-        return false;
-    }
-    if domain
-        .split('.')
-        .any(|label| label.is_empty() || label.starts_with('-') || label.ends_with('-'))
-    {
-        return false;
-    }
-    true
+    let options = Options::default()
+        .with_required_tld()
+        .without_domain_literal()
+        .without_display_text();
+    EmailAddress::parse_with_options(email, options).is_ok()
 }
 
 pub fn hash_password(password: &str) -> Result<String, ApiError> {
@@ -223,6 +217,36 @@ mod tests {
         .expect_err("invalid");
         assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(bad.errors.len(), 3);
+    }
+
+    #[test]
+    fn email_validation_uses_strict_mailbox_rules() {
+        for valid in [
+            "user@example.com",
+            "user.name+tag@sub.example.co.uk",
+            "a@b.co",
+        ] {
+            assert!(valid_email(valid), "{valid} should be valid");
+        }
+        for invalid in [
+            "not-an-email",
+            "user@localhost",
+            "user@example",
+            "user@example..com",
+            "user@-example.com",
+            "user@example-.com",
+            "user@@example.com",
+            "user name@example.com",
+            "Name <user@example.com>",
+            "user@[127.0.0.1]",
+            "user@example.com\n",
+            ".user@example.com",
+            "user..name@example.com",
+        ] {
+            assert!(!valid_email(invalid), "{invalid} should be invalid");
+        }
+        let long_local = format!("{}@example.com", "a".repeat(65));
+        assert!(!valid_email(&long_local));
     }
 
     #[test]

@@ -13,6 +13,7 @@ use std::time::Duration;
 use aquapilot_domain::PlantTopology;
 use aquapilot_engine::{SimulationConfig, Simulator};
 use aquapilot_model::Asm1Params;
+use nalgebra::{DMatrix, DVector, SymmetricEigen};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -462,137 +463,65 @@ fn residual_jacobian(
     Ok(jacobian)
 }
 
+fn matrix_to_rows(matrix: &DMatrix<f64>) -> Vec<Vec<f64>> {
+    (0..matrix.nrows())
+        .map(|row| (0..matrix.ncols()).map(|col| matrix[(row, col)]).collect())
+        .collect()
+}
+
 fn normal_equations(jacobian: &[Vec<f64>], residuals: &[f64]) -> (Vec<Vec<f64>>, Vec<f64>) {
+    let rows = jacobian.len();
     let n = jacobian.first().map_or(0, Vec::len);
-    let mut jtj = vec![vec![0.0; n]; n];
-    let mut jtr = vec![0.0; n];
-    for (row, residual) in jacobian.iter().zip(residuals) {
-        for i in 0..n {
-            jtr[i] += row[i] * residual;
-            for j in 0..n {
-                jtj[i][j] += row[i] * row[j];
-            }
-        }
+    if rows == 0 || n == 0 || residuals.len() != rows {
+        return (vec![vec![0.0; n]; n], vec![0.0; n]);
     }
-    (jtj, jtr)
+    let j = DMatrix::from_fn(rows, n, |row, col| jacobian[row][col]);
+    let r = DVector::from_column_slice(residuals);
+    let jtj = j.transpose() * &j;
+    let jtr = j.transpose() * r;
+    (matrix_to_rows(&jtj), jtr.iter().copied().collect())
 }
 
-fn solve_linear(mut matrix: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
+/// Solve a dense square system with nalgebra's partial-pivoting LU solver.
+fn solve_linear(matrix: Vec<Vec<f64>>, rhs: Vec<f64>) -> Option<Vec<f64>> {
     let n = rhs.len();
-    for pivot in 0..n {
-        let best = (pivot..n)
-            .max_by(|a, b| {
-                matrix[*a][pivot]
-                    .abs()
-                    .partial_cmp(&matrix[*b][pivot].abs())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-            .unwrap_or(pivot);
-        if matrix[best][pivot].abs() < 1.0e-12 {
-            return None;
-        }
-        matrix.swap(pivot, best);
-        rhs.swap(pivot, best);
-        let diagonal = matrix[pivot][pivot];
-        for value in &mut matrix[pivot][pivot..] {
-            *value /= diagonal;
-        }
-        rhs[pivot] /= diagonal;
-        for row in 0..n {
-            if row == pivot {
-                continue;
-            }
-            let factor = matrix[row][pivot];
-            if factor.abs() < 1.0e-18 {
-                continue;
-            }
-            for column in pivot..n {
-                matrix[row][column] -= factor * matrix[pivot][column];
-            }
-            rhs[row] -= factor * rhs[pivot];
-        }
+    if n == 0 || matrix.len() != n || matrix.iter().any(|row| row.len() != n) {
+        return None;
     }
-    Some(rhs)
+    let a = DMatrix::from_fn(n, n, |row, col| matrix[row][col]);
+    let b = DVector::from_column_slice(&rhs);
+    let solution = a.lu().solve(&b)?;
+    solution
+        .iter()
+        .all(|value| value.is_finite())
+        .then(|| solution.iter().copied().collect())
 }
 
+/// Invert a dense square matrix with nalgebra's LU-based inverse.
 fn invert_matrix(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let n = matrix.len();
-    let mut inverse = vec![vec![0.0; n]; n];
-    for column in 0..n {
-        let mut rhs = vec![0.0; n];
-        rhs[column] = 1.0;
-        let solution = solve_linear(matrix.to_vec(), rhs)?;
-        for row in 0..n {
-            inverse[row][column] = solution[row];
-        }
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return None;
     }
-    Some(inverse)
+    let a = DMatrix::from_fn(n, n, |row, col| matrix[row][col]);
+    let inverse = a.try_inverse()?;
+    let rows = matrix_to_rows(&inverse);
+    rows.iter()
+        .flatten()
+        .all(|value| value.is_finite())
+        .then_some(rows)
 }
 
-/// Symmetric Jacobi eigensolver; returns eigenvalues sorted descending and
-/// the matching eigenvectors as columns.
-#[allow(clippy::needless_range_loop)]
-fn symmetric_eigen(matrix: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
+/// Symmetric eigenvalues via nalgebra's `SymmetricEigen`, sorted descending.
+fn symmetric_eigenvalues(matrix: &[Vec<f64>]) -> Vec<f64> {
     let n = matrix.len();
-    let mut a = matrix.to_vec();
-    let mut v = vec![vec![0.0; n]; n];
-    for (index, row) in v.iter_mut().enumerate() {
-        row[index] = 1.0;
+    if n == 0 || matrix.iter().any(|row| row.len() != n) {
+        return Vec::new();
     }
-    for _sweep in 0..100 {
-        let mut largest = 0.0_f64;
-        let mut p = 0usize;
-        let mut q = 0usize;
-        for i in 0..n {
-            for j in (i + 1)..n {
-                if a[i][j].abs() > largest {
-                    largest = a[i][j].abs();
-                    p = i;
-                    q = j;
-                }
-            }
-        }
-        if largest < 1.0e-12 {
-            break;
-        }
-        let theta = (a[q][q] - a[p][p]) / (2.0 * a[p][q]);
-        let t = theta.signum() / (theta.abs() + (theta * theta + 1.0).sqrt());
-        let c = 1.0 / (t * t + 1.0).sqrt();
-        let s = t * c;
-        for k in 0..n {
-            let akp = a[k][p];
-            let akq = a[k][q];
-            a[k][p] = c * akp - s * akq;
-            a[k][q] = s * akp + c * akq;
-        }
-        for k in 0..n {
-            let apk = a[p][k];
-            let aqk = a[q][k];
-            a[p][k] = c * apk - s * aqk;
-            a[q][k] = s * apk + c * aqk;
-        }
-        for k in 0..n {
-            let vkp = v[k][p];
-            let vkq = v[k][q];
-            v[k][p] = c * vkp - s * vkq;
-            v[k][q] = s * vkp + c * vkq;
-        }
-    }
-    let mut pairs: Vec<(f64, usize)> = (0..n).map(|index| (a[index][index], index)).collect();
-    pairs.sort_by(|left, right| {
-        right
-            .0
-            .partial_cmp(&left.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    let eigenvalues = pairs.iter().map(|(value, _)| *value).collect();
-    let mut eigenvectors = vec![vec![0.0; n]; n];
-    for (new_col, (_, old_col)) in pairs.iter().enumerate() {
-        for row in 0..n {
-            eigenvectors[row][new_col] = v[row][*old_col];
-        }
-    }
-    (eigenvalues, eigenvectors)
+    let a = DMatrix::from_fn(n, n, |row, col| matrix[row][col]);
+    let mut eigenvalues: Vec<f64> = SymmetricEigen::new(a).eigenvalues.iter().copied().collect();
+    eigenvalues.sort_by(|left, right| right.partial_cmp(left).unwrap_or(std::cmp::Ordering::Equal));
+    eigenvalues
 }
 
 #[derive(Debug, Clone)]
@@ -782,7 +711,7 @@ pub fn run_calibration(
         message,
     })?;
     let (fim, _) = normal_equations(&final_jacobian, &residuals);
-    let (eigenvalues, _) = symmetric_eigen(&fim);
+    let eigenvalues = symmetric_eigenvalues(&fim);
     let max_eigen = eigenvalues.first().copied().unwrap_or(0.0).max(0.0);
     let min_eigen = eigenvalues.last().copied().unwrap_or(0.0).max(0.0);
     let rank = eigenvalues
@@ -1262,5 +1191,26 @@ mod tests {
         };
         let error = run_calibration(&request, &rows, &|| true).expect_err("cancelled");
         assert!(error.cancelled);
+    }
+
+    #[test]
+    fn nalgebra_linear_algebra_helpers_are_consistent() {
+        let matrix = vec![vec![4.0, 1.0], vec![1.0, 3.0]];
+        let solution = solve_linear(matrix.clone(), vec![1.0, 2.0]).expect("solution");
+        assert!((4.0 * solution[0] + solution[1] - 1.0).abs() < 1.0e-10);
+        assert!((solution[0] + 3.0 * solution[1] - 2.0).abs() < 1.0e-10);
+        let inverse = invert_matrix(&matrix).expect("inverse");
+        assert!(
+            (matrix[0][0] * inverse[0][0] + matrix[0][1] * inverse[1][0] - 1.0).abs() < 1.0e-10
+        );
+        assert!((matrix[0][0] * inverse[0][1] + matrix[0][1] * inverse[1][1]).abs() < 1.0e-10);
+        let eigenvalues = symmetric_eigenvalues(&matrix);
+        let expected_high = 3.5 + 0.5 * 5.0_f64.sqrt();
+        let expected_low = 3.5 - 0.5 * 5.0_f64.sqrt();
+        assert!((eigenvalues[0] - expected_high).abs() < 1.0e-10);
+        assert!((eigenvalues[1] - expected_low).abs() < 1.0e-10);
+        let singular = vec![vec![1.0, 2.0], vec![2.0, 4.0]];
+        assert!(solve_linear(singular.clone(), vec![1.0, 2.0]).is_none());
+        assert!(invert_matrix(&singular).is_none());
     }
 }

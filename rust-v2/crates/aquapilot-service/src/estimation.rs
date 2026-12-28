@@ -25,6 +25,7 @@
 use std::f64::consts::PI;
 
 use aquapilot_model::{reaction_rates, Asm1Params, Asm1State};
+use nalgebra::{SMatrix, SVector};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -49,8 +50,8 @@ const EVAL_FROM_MIN: f64 = 240.0;
 const UNCERTAINTY_LIMIT_PCT: f64 = 25.0;
 const MIN_DATA_QUALITY_SCORE: f64 = 80.0;
 
-type Vec12 = [f64; STATE_COUNT];
-type Mat12 = [[f64; STATE_COUNT]; STATE_COUNT];
+type Vec12 = SVector<f64, STATE_COUNT>;
+type Mat12 = SMatrix<f64, STATE_COUNT, STATE_COUNT>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -597,7 +598,7 @@ impl CstrModel {
     }
 
     fn h_row(&self, sensor: SensorName) -> Vec12 {
-        let mut row = [0.0; STATE_COUNT];
+        let mut row = Vec12::zeros();
         match sensor {
             SensorName::Cod => {
                 for index in 0..=6 {
@@ -624,7 +625,7 @@ impl CstrModel {
     }
 
     fn derived_gradient(&self, key: &str) -> Option<Vec12> {
-        let mut row = [0.0; STATE_COUNT];
+        let mut row = Vec12::zeros();
         match key {
             "cod" => {
                 for index in 0..=6 {
@@ -681,76 +682,23 @@ impl CstrModel {
 
 fn state_to_vec(state: &Asm1State) -> Vec12 {
     let values = state.values();
-    let mut out = [0.0; STATE_COUNT];
-    out.copy_from_slice(&values[..STATE_COUNT]);
-    out
+    Vec12::from_fn(|index, _| values[index])
 }
 
 fn vec_to_state(x: &Vec12, salk: f64) -> Asm1State {
     let mut values = [0.0; 13];
-    values[..STATE_COUNT].copy_from_slice(x);
+    values[..STATE_COUNT].copy_from_slice(x.as_slice());
     values[12] = salk;
     Asm1State::from_values(values)
 }
 
 fn zero_mat() -> Mat12 {
-    [[0.0; STATE_COUNT]; STATE_COUNT]
-}
-
-fn mat_mul(a: &Mat12, b: &Mat12) -> Mat12 {
-    let mut out = zero_mat();
-    for i in 0..STATE_COUNT {
-        for k in 0..STATE_COUNT {
-            let aik = a[i][k];
-            if aik == 0.0 {
-                continue;
-            }
-            for j in 0..STATE_COUNT {
-                out[i][j] += aik * b[k][j];
-            }
-        }
-    }
-    out
-}
-
-fn mat_transpose(a: &Mat12) -> Mat12 {
-    let mut out = zero_mat();
-    for i in 0..STATE_COUNT {
-        for j in 0..STATE_COUNT {
-            out[i][j] = a[j][i];
-        }
-    }
-    out
-}
-
-fn mat_vec(a: &Mat12, v: &Vec12) -> Vec12 {
-    let mut out = [0.0; STATE_COUNT];
-    for i in 0..STATE_COUNT {
-        let mut total = 0.0;
-        for j in 0..STATE_COUNT {
-            total += a[i][j] * v[j];
-        }
-        out[i] = total;
-    }
-    out
-}
-
-fn dot(a: &Vec12, b: &Vec12) -> f64 {
-    let mut total = 0.0;
-    for i in 0..STATE_COUNT {
-        total += a[i] * b[i];
-    }
-    total
+    Mat12::zeros()
 }
 
 fn symmetrize(matrix: &mut Mat12) {
-    for i in 0..STATE_COUNT {
-        for j in (i + 1)..STATE_COUNT {
-            let average = 0.5 * (matrix[i][j] + matrix[j][i]);
-            matrix[i][j] = average;
-            matrix[j][i] = average;
-        }
-    }
+    let transposed = matrix.transpose();
+    *matrix = (*matrix + transposed) * 0.5;
 }
 
 struct Ekf {
@@ -764,7 +712,7 @@ impl Ekf {
         let mut p = zero_mat();
         for index in 0..STATE_COUNT {
             let sigma = 0.35 * prior[index].abs().max(1.0);
-            p[index][index] = sigma * sigma;
+            p[(index, index)] = sigma * sigma;
         }
         Self { model, x: prior, p }
     }
@@ -778,7 +726,7 @@ impl Ekf {
             perturbed[j] += step;
             let next = self.model.step_vec(&perturbed, 1.0 / 60.0);
             for i in 0..STATE_COUNT {
-                f[i][j] = (next[i] - base[i]) / step;
+                f[(i, j)] = (next[i] - base[i]) / step;
             }
         }
         f
@@ -787,11 +735,10 @@ impl Ekf {
     fn predict_minute(&mut self) {
         let f = self.jacobian();
         self.x = self.model.step_vec(&self.x, 1.0 / 60.0);
-        let ft = mat_transpose(&f);
-        let mut p = mat_mul(&mat_mul(&f, &self.p), &ft);
+        let mut p = f * self.p * f.transpose();
         for i in 0..STATE_COUNT {
             let sigma = 0.001 * self.x[i].abs().max(1.0);
-            p[i][i] += sigma * sigma;
+            p[(i, i)] += sigma * sigma;
         }
         symmetrize(&mut p);
         self.p = p;
@@ -799,9 +746,9 @@ impl Ekf {
 
     fn scalar_stats(&self, sensor: SensorName, observed: f64, r: f64) -> (f64, f64, f64) {
         let h = self.model.h_row(sensor);
-        let ph = mat_vec(&self.p, &h);
+        let ph = self.p * h;
         let predicted = self.model.h_value(&self.x, sensor);
-        let s = dot(&h, &ph) + r.max(1e-9);
+        let s = h.dot(&ph) + r.max(1e-9);
         (predicted, s, observed - predicted)
     }
 
@@ -809,45 +756,22 @@ impl Ekf {
         let h = self.model.h_row(sensor);
         let predicted = self.model.h_value(&self.x, sensor);
         let r = sensor.sigma(predicted).powi(2);
-        let ph = mat_vec(&self.p, &h);
-        let s = dot(&h, &ph) + r;
+        let ph = self.p * h;
+        let s = h.dot(&ph) + r;
         if !s.is_finite() || s <= 1e-12 {
             return;
         }
         let innovation = observed - predicted;
-        let k = {
-            let mut k = [0.0; STATE_COUNT];
-            for i in 0..STATE_COUNT {
-                k[i] = ph[i] / s;
-            }
-            k
-        };
-        for i in 0..STATE_COUNT {
-            self.x[i] += k[i] * innovation;
-        }
+        let k = ph / s;
+        self.x += k * innovation;
         self.clamp_state();
         // Joseph form: P = (I - k h^T) P (I - k h^T)^T + r k k^T.
-        let mut ap = zero_mat();
-        for i in 0..STATE_COUNT {
-            for j in 0..STATE_COUNT {
-                ap[i][j] = self.p[i][j] - k[i] * ph[j];
-            }
-        }
-        let mut next_p = zero_mat();
-        for i in 0..STATE_COUNT {
-            for j in 0..STATE_COUNT {
-                let mut total = r * k[i] * k[j];
-                for l in 0..STATE_COUNT {
-                    let a_jl = if j == l { 1.0 } else { 0.0 } - k[j] * h[l];
-                    total += ap[i][l] * a_jl;
-                }
-                next_p[i][j] = total;
-            }
-        }
+        let a = Mat12::identity() - k * h.transpose();
+        let mut next_p = a * self.p * a.transpose() + (k * k.transpose()) * r;
         symmetrize(&mut next_p);
         for i in 0..STATE_COUNT {
-            if !next_p[i][i].is_finite() || next_p[i][i] <= 1e-12 {
-                next_p[i][i] = 1e-12;
+            if !next_p[(i, i)].is_finite() || next_p[(i, i)] <= 1e-12 {
+                next_p[(i, i)] = 1e-12;
             }
         }
         self.p = next_p;
@@ -864,15 +788,15 @@ impl Ekf {
     }
 
     fn std(&self, index: usize) -> f64 {
-        self.p[index][index].max(0.0).sqrt()
+        self.p[(index, index)].max(0.0).sqrt()
     }
 
     fn derived_std(&self, key: &str) -> f64 {
         let Some(row) = self.model.derived_gradient(key) else {
             return 0.0;
         };
-        let p_row = mat_vec(&self.p, &row);
-        dot(&row, &p_row).max(0.0).sqrt()
+        let p_row = self.p * row;
+        row.dot(&p_row).max(0.0).sqrt()
     }
 }
 
@@ -1290,8 +1214,8 @@ pub fn run_estimation(request: &EstimationRequest) -> Result<EstimationOutput, V
         }));
 
         if time_min + 1e-9 >= EVAL_FROM_MIN {
-            let mut est_vec = [0.0; STATE_COUNT];
-            let mut std_vec = [0.0; STATE_COUNT];
+            let mut est_vec = Vec12::zeros();
+            let mut std_vec = Vec12::zeros();
             for index in 0..STATE_COUNT {
                 est_vec[index] = ekf.x[index];
                 std_vec[index] = ekf.std(index);

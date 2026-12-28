@@ -19,7 +19,7 @@ all gates to pass.
 
 Usage:
   python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5290 \
-      --soak docs/soak-24h-summary.json --out docs/cutover/auto-gate-v0.2.28.json
+      --soak docs/soak-24h-summary.json --out docs/cutover/auto-gate-v0.2.29.json
   python3 scripts/cutover_gate_v3.py --benchmarks-file /tmp/benchmarks.json \
       --out /tmp/gate.json
 """
@@ -33,8 +33,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_ROLLBACK_DRILL = ROOT / "docs" / "cutover" / "rollback-drill-v0.2.28.json"
-DEFAULT_GATE_OUT = ROOT / "docs" / "cutover" / "auto-gate-v0.2.28.json"
+DEFAULT_ROLLBACK_DRILL = ROOT / "docs" / "cutover" / "rollback-drill-v0.2.29.json"
+DEFAULT_GATE_OUT = ROOT / "docs" / "cutover" / "auto-gate-v0.2.29.json"
 DEVELOPER_OWNER = "developer"
 SITE_OWNER = "site_owner"
 SITE_OWNER_NOTE = (
@@ -338,7 +338,7 @@ def evaluate(
     if not isinstance(rollback_drill, dict):
         rb_reasons.append(
             "no rollback drill evidence for current release "
-            "(docs/cutover/rollback-drill-v0.2.28.json missing)"
+            "(docs/cutover/rollback-drill-v0.2.29.json missing)"
         )
     else:
         if rollback_drill.get("schema") != "aquapilot.cutover.rollback_drill.v2":

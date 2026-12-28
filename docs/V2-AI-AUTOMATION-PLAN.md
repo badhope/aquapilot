@@ -278,9 +278,10 @@
 | v0.2.26 | 全页签深度巡检：JSON 按模型校验配置形状/导入不污染状态/导出下载加固、空 reactors/units 参数面板防无限递归、自定义工况清空预览+label、8 页签读屏标签+趋势图中文描述、状态估计按工况最短时长与前端 422 前置拦截 | v0.2.25 | 已完成（2026-12-28；285 tests，llvm-cov lines 84.19%，UI deep/estimation/results-ai/models/industrial/a11y/responsive/acceptance 全通过，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.27 | 本地账号注册/登录 + 游客只读：Argon2id、30 天 aqs_ 会话（库内仅 SHA-256）、`/api/v1/auth/{register,login,me,logout}`、游客 GET 只读与写/计算端点 401、控制台账号弹窗与角色门控；默认 Token-only 行为不变 | v0.2.26 | 已完成（2026-12-28；289 tests，llvm-cov lines 84.32%，accounts probe + UI accounts audit 通过；Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.28 | HTTP gzip 压缩 + 控制台 ETag 304 缓存：`tower-http` 标准 gzip 层（SSE/图片/极短响应跳过）、`GET /` 强 ETag 与 `If-None-Match` 304、JSON/OpenAPI gzip、实时压缩探测脚本；无环境变量/界面变更 | v0.2.27 | 已完成（2026-12-28；290 tests，llvm-cov lines 84.35%，首页 2.67 MB→1.33 MB，OpenAPI 62 KB→10.8 KB，304 空响应；Gate developer 5/5 PASS、生产 NO-GO） |
-| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.28 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
+| v0.2.29 | 生态替换 II：`nalgebra` 替换标定/Jacobi 与 EKF 手写矩阵、`time` 替换 UTC 历法、`url` 替换端点解析（修复仿冒域名误判本机）、`email_address` 替换邮箱校验、`governor` GCRA 替换固定窗口限流并清理过期键、`rustls-pki-types` + `hex` 替换 PEM/指纹解析；无 API/前端/环境变量变更 | v0.2.28 | 已完成（2026-12-29；294 tests，lines 84.54% / fn 77.93%，二进制 +70 KB，Gate developer 5/5 PASS、生产 NO-GO） |
+| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.29 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.28 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.29 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
 
 ## 7. 最终完成定义（Definition of Done）
 

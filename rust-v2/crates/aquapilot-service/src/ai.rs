@@ -15,10 +15,12 @@
 //! selects among pre-verified candidates / explains evidence and never changes
 //! targets, boundaries or controller outputs.
 
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use url::{Host, Url};
 
 use crate::analysis::{analyze, Alarm, DataQuality};
 use crate::error::ApiError;
@@ -49,80 +51,80 @@ fn env_nonempty(name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn endpoint_host(base_url: &str) -> Option<&str> {
-    let after_scheme = base_url.split("://").nth(1).unwrap_or(base_url);
-    let authority = after_scheme
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or(after_scheme);
-    let authority = authority.rsplit('@').next().unwrap_or(authority);
-    if let Some(rest) = authority.strip_prefix('[') {
-        rest.split(']').next()
-    } else {
-        authority.split(':').next()
+fn local_ipv4(ip: Ipv4Addr) -> bool {
+    ip.is_loopback() || ip.is_private() || ip.is_unspecified() || ip.is_link_local()
+}
+
+fn local_ipv6(ip: Ipv6Addr) -> bool {
+    if ip.is_loopback() || ip.is_unspecified() {
+        return true;
     }
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return local_ipv4(mapped);
+    }
+    let first = ip.segments()[0];
+    (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
 }
 
 /// True for loopback / link-local / RFC1918 / container-host names. A local
 /// model server on the same machine or LAN is reached without a cloud key.
+/// Parsing goes through the WHATWG `url` crate so lookalikes such as
+/// `127.0.0.1.evil.example` or userinfo tricks cannot be classified as local.
 fn is_local_endpoint(base_url: &str) -> bool {
-    let Some(host) = endpoint_host(base_url) else {
+    let Ok(parsed) = Url::parse(base_url.trim()) else {
         return false;
     };
-    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
-    if matches!(
-        host.as_str(),
-        "localhost" | "127.0.0.1" | "0.0.0.0" | "::1" | "host.docker.internal"
-    ) || host.ends_with(".local")
-    {
-        return true;
-    }
-    if host.starts_with("127.") || host.starts_with("10.") || host.starts_with("192.168.") {
-        return true;
-    }
-    if let Some(rest) = host.strip_prefix("172.") {
-        if let Some(second) = rest.split('.').next().and_then(|v| v.parse::<u8>().ok()) {
-            return (16..=31).contains(&second);
+    match parsed.host() {
+        Some(Host::Ipv4(ip)) => local_ipv4(ip),
+        Some(Host::Ipv6(ip)) => local_ipv6(ip),
+        Some(Host::Domain(domain)) => {
+            let domain = domain.trim_end_matches('.').to_ascii_lowercase();
+            matches!(domain.as_str(), "localhost" | "host.docker.internal")
+                || domain.ends_with(".localhost")
+                || domain.ends_with(".local")
         }
+        None => false,
     }
-    false
 }
 
 /// Strip credentials/query/fragment before exposing an endpoint in status or API responses.
 fn public_endpoint(base_url: &str) -> String {
-    let clean = base_url
-        .split('?')
-        .next()
-        .unwrap_or(base_url)
-        .split('#')
-        .next()
-        .unwrap_or(base_url);
-    if let Some((scheme, rest)) = clean.split_once("://") {
-        let (authority, path) = match rest.split_once('/') {
-            Some((authority, path)) => (authority, format!("/{path}")),
-            None => (rest, String::new()),
-        };
-        let host = authority.rsplit('@').next().unwrap_or(authority);
-        format!("{scheme}://{host}{path}")
-    } else {
-        clean.to_owned()
+    match Url::parse(base_url.trim()) {
+        Ok(mut parsed) => {
+            let _ = parsed.set_username("");
+            let _ = parsed.set_password(None);
+            parsed.set_query(None);
+            parsed.set_fragment(None);
+            let mut text = parsed.to_string();
+            if parsed.path() == "/" && text.ends_with('/') {
+                text.pop();
+            }
+            text
+        }
+        Err(_) => base_url
+            .trim()
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(base_url)
+            .to_owned(),
     }
 }
 
 /// Local runtimes usually expose OpenAI under `/v1`; accept a bare
 /// `http://127.0.0.1:11434` (Ollama) or `http://127.0.0.1:1234` (LM Studio)
 /// and normalize it to `.../v1` so users do not have to remember the suffix.
-fn normalize_base_url(url: &str, local: bool) -> String {
-    let trimmed = url.trim().trim_end_matches('/');
+fn normalize_base_url(raw: &str, local: bool) -> String {
+    let trimmed = raw.trim().trim_end_matches('/');
     if !local {
         return trimmed.to_owned();
     }
-    let after_scheme = trimmed.split("://").nth(1).unwrap_or(trimmed);
-    if after_scheme.contains('/') {
-        trimmed.to_owned()
-    } else {
-        format!("{trimmed}/v1")
+    if let Ok(mut parsed) = Url::parse(trimmed) {
+        if parsed.path().is_empty() || parsed.path() == "/" {
+            parsed.set_path("/v1");
+            return parsed.to_string().trim_end_matches('/').to_owned();
+        }
     }
+    trimmed.to_owned()
 }
 
 fn max_tokens() -> u32 {
@@ -794,6 +796,24 @@ mod tests {
         }
         assert!(!is_local_endpoint("https://api.deepseek.com/v1"));
         assert!(!is_local_endpoint("https://172.32.0.1/v1"));
+        for spoof in [
+            "http://127.0.0.1.evil.example/v1",
+            "http://10.0.0.5.evil.example/v1",
+            "http://192.168.1.20.evil.example/v1",
+            "http://localhost@evil.example/v1",
+            "not a url",
+        ] {
+            assert!(!is_local_endpoint(spoof), "{spoof} must not be local");
+        }
+        for local in [
+            "http://[::ffff:127.0.0.1]:8080/v1",
+            "http://[fd00::1]:8080/v1",
+            "http://[fe80::1]:8080/v1",
+            "http://api.localhost:8080/v1",
+            "http://localhost.:8080/v1",
+        ] {
+            assert!(is_local_endpoint(local), "{local} should be local");
+        }
         assert_eq!(
             normalize_base_url("http://127.0.0.1:11434", true),
             "http://127.0.0.1:11434/v1"

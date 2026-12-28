@@ -6,7 +6,6 @@
 //! preserved; OPC UA uses `async-opcua` in `crate::opcua` (the sync probe
 //! reports unsupported rather than faking a TCP-only check). No simulator.
 
-use std::io::BufReader;
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,6 +20,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::client::WebPkiServerVerifier;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
+use rustls_pki_types::pem::{Error as PemError, PemObject};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio_modbus::client::sync::tcp as modbus_sync_tcp;
@@ -640,14 +640,13 @@ fn mqtt_pin_bytes(value: &str) -> Result<[u8; 32], String> {
         .chars()
         .filter(|character| !matches!(character, ':' | ' ' | '\t' | '\n' | '\r'))
         .collect();
-    if compact.len() != 64 || !compact.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    let decoded = hex::decode(compact.as_bytes())
+        .map_err(|_| "mqtt.server_cert_sha256 must contain 64 hex characters".to_owned())?;
+    if decoded.len() != 32 {
         return Err("mqtt.server_cert_sha256 must contain 64 hex characters".to_owned());
     }
     let mut pin = [0_u8; 32];
-    for (index, slot) in pin.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(&compact[index * 2..index * 2 + 2], 16)
-            .map_err(|error| format!("parse mqtt.server_cert_sha256: {error}"))?;
-    }
+    pin.copy_from_slice(&decoded);
     Ok(pin)
 }
 
@@ -885,13 +884,13 @@ fn mqtt_client_auth(
     else {
         return Ok(None);
     };
-    let cert_file = std::fs::File::open(cert_path).map_err(|error| {
-        format!(
-            "read mqtt.client_cert_path {}: {error}",
-            cert_path.display()
-        )
-    })?;
-    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut BufReader::new(cert_file))
+    let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(cert_path)
+        .map_err(|error| {
+            format!(
+                "read mqtt.client_cert_path {}: {error}",
+                cert_path.display()
+            )
+        })?
         .collect::<Result<_, _>>()
         .map_err(|error| {
             format!(
@@ -905,16 +904,14 @@ fn mqtt_client_auth(
             cert_path.display()
         ));
     }
-    let key_file = std::fs::File::open(key_path)
-        .map_err(|error| format!("read mqtt.client_key_path {}: {error}", key_path.display()))?;
-    let key = rustls_pemfile::private_key(&mut BufReader::new(key_file))
-        .map_err(|error| format!("parse mqtt.client_key_path {}: {error}", key_path.display()))?
-        .ok_or_else(|| {
-            format!(
-                "mqtt.client_key_path {} has no private key block",
-                key_path.display()
-            )
-        })?;
+    let key = PrivateKeyDer::from_pem_file(key_path).map_err(|error| match error {
+        PemError::Io(error) => format!("read mqtt.client_key_path {}: {error}", key_path.display()),
+        PemError::NoItemsFound => format!(
+            "mqtt.client_key_path {} has no private key block",
+            key_path.display()
+        ),
+        other => format!("parse mqtt.client_key_path {}: {other}", key_path.display()),
+    })?;
     Ok(Some((certs, key)))
 }
 
@@ -925,7 +922,7 @@ fn mqtt_ca_certs(path: &std::path::Path) -> Result<Vec<CertificateDer<'static>>,
         .windows(27)
         .any(|window| window == b"-----BEGIN CERTIFICATE-----")
     {
-        let certs = rustls_pemfile::certs(&mut BufReader::new(bytes.as_slice()))
+        let certs = CertificateDer::pem_slice_iter(&bytes)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|error| format!("parse mqtt.ca_cert_path {}: {error}", path.display()))?;
         if certs.is_empty() {
@@ -1779,5 +1776,53 @@ mod validate_config_tests {
             "security_mode": "SignAndEncrypt"
         }}))
         .is_err());
+    }
+
+    #[test]
+    fn mqtt_pem_files_are_parsed_by_rustls_pki_types() {
+        let dir = std::env::temp_dir().join(format!(
+            "aquapilot-pem-test-{}-{}",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("t")
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let cert_path = dir.join("client.pem");
+        let key_path = dir.join("client.key");
+        let empty_path = dir.join("empty.pem");
+        std::fs::write(
+            &cert_path,
+            "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n",
+        )
+        .expect("write cert");
+        std::fs::write(
+            &key_path,
+            "-----BEGIN PRIVATE KEY-----\nAQID\n-----END PRIVATE KEY-----\n",
+        )
+        .expect("write key");
+        std::fs::write(&empty_path, "").expect("write empty");
+        let settings = mqtt_settings(&json!({
+            "broker": "mqtts://broker.example:8883",
+            "client_cert_path": cert_path.to_string_lossy(),
+            "client_key_path": key_path.to_string_lossy()
+        }))
+        .expect("mtls settings");
+        let (certs, key) = mqtt_client_auth(&settings)
+            .expect("parse mTLS PEM")
+            .expect("client auth");
+        assert_eq!(certs.len(), 1);
+        assert_eq!(certs[0].as_ref(), &[1, 2, 3]);
+        assert!(key.secret_der().len() == 3);
+        let ca = mqtt_ca_certs(&cert_path).expect("CA PEM");
+        assert_eq!(ca.len(), 1);
+        assert_eq!(ca[0].as_ref(), &[1, 2, 3]);
+        let empty_settings = mqtt_settings(&json!({
+            "broker": "mqtts://broker.example:8883",
+            "client_cert_path": empty_path.to_string_lossy(),
+            "client_key_path": key_path.to_string_lossy()
+        }))
+        .expect("empty cert settings");
+        let error = mqtt_client_auth(&empty_settings).expect_err("empty cert must fail");
+        assert!(error.contains("no CERTIFICATE blocks"), "{error}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

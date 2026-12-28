@@ -41,6 +41,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
   revalidate with `304` and an empty body. No env flag is required. If your
   reverse proxy already compresses upstream, leave it enabled or disable one
   layer — double compression is avoided by the `Content-Encoding` check.
+- Ecosystem hardening (v0.2.29): URL/local-model endpoint classification uses `url`,
+  email validation uses `email_address`, per-subject rate limiting uses `governor`
+  GCRA with periodic pruning of stale keys, and MQTT PEM files/pin hex use
+  `rustls-pki-types`/`hex`. No env var or API contract change; keep
+  `AQUAPILOT_RATE_LIMIT_PER_MIN` as before (0 disables).
 - Local accounts + guest read-only (v0.2.27): add `AQUAPILOT_ACCOUNTS=1` and
   `AQUAPILOT_GUEST_READ=1` to serve `/api/v1/auth/register`, `/login`, `/me` and
   `/logout`. Registration takes username + email + password (no email code),
@@ -71,11 +76,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.28 .
+docker build -t aquapilot:v0.2.29 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.28
+  aquapilot:v0.2.29
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

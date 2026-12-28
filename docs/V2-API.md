@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.28（2026-12-28，HTTP gzip 压缩 + 控制台 ETag 缓存）**：
+> **当前版本 v0.2.29（2026-12-29，生态替换 II：数值 / 时间 / URL / 邮箱 / 限流 / 证书）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.29`；前端 `web/index.html` 未改（2,670,127 B）。
+> - **服务端内部替换**：标定线性代数与 12 状态 EKF 改用 `nalgebra`；研究 UTC 时间改用 `time`；本地模型端点/URL 解析改用 `url`（修复 `127.0.0.1.evil.example` 等仿冒域名被误判为本机的问题）；邮箱校验改用 `email_address`；每主体限流改用 `governor` GCRA 并定期清理过期键；MQTT PEM 证书解析改用 `rustls-pki-types`、指纹十六进制解析改用 `hex`。无新增/删除环境变量，接口请求/响应字段不变。
+> - 说明与证据见 `docs/V2-v0.2.29.md`。
+>
+> **v0.2.28（2026-12-28，HTTP gzip 压缩 + 控制台 ETag 缓存）**：
 > - 全站响应接入 `tower-http` gzip 压缩层：客户端发送 `Accept-Encoding: gzip` 时，内嵌控制台（`text/html`）与 JSON API 返回 `Content-Encoding: gzip` 与 `Vary: accept-encoding`；实测控制台 2,670,127 → 1,330,606 字节（-50.17%，解压后与原文完全一致），`/api/openapi.json` 62,256 → 10,835 字节。SSE（`text/event-stream`）、图片、gRPC 与 <32 字节响应不压缩，SSE 保持逐条增量推送。
 > - 控制台 `GET /` 增加强 `ETag: "659b005139f5bf696d62e60aa65cc914..."`（SHA-256 前 16 字节）与 `Cache-Control: public, max-age=0, must-revalidate`；携带匹配 `If-None-Match` 返回 `304 Not Modified`、空响应体并保留 ETag/Cache-Control，不再重传 2.67 MB HTML；SSE 测试同时断言携带 `Accept-Encoding: gzip` 时无 `Content-Encoding`。
 > - 无需新增环境变量；接口路径、鉴权/RBAC、OpenAPI 73 paths / 34 POST / 43 read 与 RFC 9457 错误契约不变；`/api/metrics` 版本 `0.2.28`。说明与证据见 `docs/V2-v0.2.28.md`。

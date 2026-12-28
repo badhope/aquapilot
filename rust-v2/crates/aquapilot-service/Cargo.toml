@@ -26,7 +26,7 @@ ureq = { version = "2", features = ["json"] }
 async-opcua = { version = "0.20", features = ["client"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
 webpki-roots = "1"
-rustls-pemfile = "2"
+rustls-pki-types = { version = "1", features = ["std"] }
 nalgebra = "0.35"
 clarabel = "0.11"
 uom = "0.38"
@@ -34,6 +34,10 @@ csv = "1.4"
 tokio-modbus = { version = "0.17", default-features = false, features = ["tcp-sync"] }
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
 subtle = "2"
+url = "2.5"
+time = { version = "0.3", features = ["formatting"] }
+email_address = { version = "0.3", default-features = false, features = ["std"] }
+governor = { version = "0.10", default-features = false, features = ["std", "dashmap"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
