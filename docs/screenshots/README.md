@@ -2,7 +2,10 @@
 
 This repository tracks only a curated set of images:
 
-- `v2-ui-v0.2.26-{desktop,mobile}-default-rules.png` — acceptance screenshots for the current release (v0.2.26).
+- `v2-ui-v0.2.27-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.27).
+- `v2-ui-v0.2.27-desktop-guest.png` — guest read-only banner and read-only launch state.
+- `v2-ui-v0.2.27-desktop-register.png` — account dialog register tab (username/email/password, no email code).
+- `v2-ui-v0.2.27-mobile-account-dialog.png` — mobile signed-in account dialog (390×844, no overflow).
 - `01-overview.jpg` … `11-scorecard.jpg` — curated promotional concept images.
 
 Historical verification screenshots (233 files, about 122 MB) and a wider

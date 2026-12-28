@@ -2,12 +2,13 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.26 release evidence](docs/V2-v0.2.26.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.27 release evidence](docs/V2-v0.2.27.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.26 release evidence](docs/V2-v0.2.26.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.27 release evidence](docs/V2-v0.2.27.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
+- **Local accounts + guest read-only (v0.2.27).** Set `AQUAPILOT_ACCOUNTS=1` to enable username + email + password registration (no email verification code), login/logout and `/api/v1/auth/me`; passwords use Argon2id and 30-day `aqs_...` sessions store only SHA-256. Set `AQUAPILOT_GUEST_READ=1` so anonymous visitors can browse every GET read as read-only `guest` while writes and AI compute endpoints stay locked until login. New accounts get `operator` role; static `AQUAPILOT_TOKENS` still work for admin/ops, and the default (env unset) stays token-only as before.
 - **AI operates the whole loop; humans set goals, boundaries and exceptions.** Every cycle runs observe → estimate → forecast → plan → verify → execute → audit → review. The six-milestone task plan (`aquapilot.task-plan/1`) is deterministic, can be previewed without side effects, and records replanning/safety events when the EKF guard, guardrails, or candidate feasibility change the plan.
 - **Deterministic kernel underneath.** ASM1, ASM2d, ADM1, Takács clarifiers, sludge line, BSM1/BSM2 steady-state benchmarks, EKF state estimation, and Clarabel-backed MPC compute every number. The LLM only selects among already-verified candidates and explains; it never changes targets, limits, or controller outputs.
 - **Local model, first-class (v0.2.18, hardened in v0.2.19).** `AQUAPILOT_LOCAL_MODEL_URL` (Ollama / LM Studio / llama.cpp / vLLM / SGLang / Xinference, OpenAI-compatible) needs no API key, auto-discovers from `/models` when the model name is empty, skipping embedding/rerank/speech/image models and preferring chat families (qwen/llama/mistral/deepseek/gemma/phi/chat/instruct), and is probeable from `GET /api/v1/ai/models` and the console. Failures/timeouts fall back to deterministic local rules with `degraded=true`. The Rust backend is CPU-only; the 3D console needs browser WebGL2 (integrated GPU is enough); a local LLM runtime is optional and may use CPU or GPU.
@@ -29,7 +30,7 @@ cargo run --release -p aquapilot-cli -- serve \
   --queue-capacity 32
 ```
 
-Open <http://127.0.0.1:5173/>. The console and `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets` are public; enable bearer RBAC with `AQUAPILOT_TOKENS` or `AQUAPILOT_API_TOKEN` (see [`.env.example`](.env.example)).
+Open <http://127.0.0.1:5173/>. The console and `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets` are public; enable bearer RBAC with `AQUAPILOT_TOKENS` or `AQUAPILOT_API_TOKEN`, or enable local registration + read-only guest browsing with `AQUAPILOT_ACCOUNTS=1 AQUAPILOT_GUEST_READ=1` (see [`.env.example`](.env.example)).
 
 ```bash
 # tests and quality gates
@@ -42,7 +43,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.26 release (model-specific JSON config validation and state-safe import/export, empty-config recursion guards for topology and plant inspectors, custom-scenario preview/label polish, all-tab accessibility labels and localized chart description, EKF scenario-aware minimum durations and client validation, plus re-verified results/AI conductor, ADM1/parallel runs, industrial ESD/gateway flows, responsive 320–1280 px and full evidence) plus release binary hash, see [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md). Previous release: [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md).
+For the v0.2.27 release (local account registration/login/logout with Argon2id + persistent 30-day sessions, guest read-only browsing for anonymous visitors, role-gated account dialog and guest banner, new `/api/v1/auth/{register,login,me,logout}` routes with OpenAPI 73 paths / 34 POST / 43 read, plus re-verified probes, 289 tests, coverage, UI acceptance and browser account audit) plus release binary hash, see [`docs/V2-v0.2.27.md`](docs/V2-v0.2.27.md). Previous release: [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md).
 
 ## Repository layout
 
@@ -59,11 +60,13 @@ For the v0.2.26 release (model-specific JSON config validation and state-safe im
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 284 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 289 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |
-| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Auth/RBAC, 42 read paths, OpenAPI and legacy-route contract probe |
+| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Auth/RBAC, 43 read paths, OpenAPI and legacy-route contract probe |
+| `python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Account registration/login/logout, guest read-only boundary and registration-disabled contract probe |
+| `BASE=... node scripts/ui_accounts_audit_v2.js` | Browser guest read-only, register auto-login, run experiment, logout/login flow (accounts-mode service) |
 | `python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2` | Local OpenAI-compatible model protocol E2E (mock server) |
 | `python3 scripts/soak_v2.py --duration 60` | Service soak smoke (not 24 h acceptance) |
 | `python3 scripts/rollback_drill.py` | V2 experiment → stop → SQLite backup → restore → restart recovery drill |

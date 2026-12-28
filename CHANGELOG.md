@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.2.27] — 2026-12-28
+
+### Local accounts (register/login/logout) and guest read-only browsing
+
+- **Local account system**: new SQLite tables `users` / `user_sessions` and `accounts.rs`:
+  - `POST /api/v1/auth/register` (`{username,email,password}`): username 3–32 chars (Chinese/letters/digits/`_`/`-`/`.`, case-insensitive unique), email validated + lowercased (case-insensitive unique), password 8–128 chars; Argon2id PHC hash (new `argon2 = "0.5"` dependency); no email verification code is sent (`email_verified=false`); returns `201 {token,expires_at,user}`; conflicts `409 USERNAME_TAKEN`/`EMAIL_TAKEN`; field errors `422 errors[]`; audit `auth.register`.
+  - `POST /api/v1/auth/login` (`{identifier,password}`): username or email, case-insensitive; success `200 {token,expires_at,user}`; wrong credentials uniformly `401 INVALID_CREDENTIALS`; per-identifier rate limit; audit `auth.login`.
+  - `GET /api/v1/auth/me` and `POST /api/v1/auth/logout` (revokes only the presented session, returns `{ok,revoked}`; audit `auth.logout`); `POST /api/v1/auth/register` and `/login` are public (`security: []`).
+  - Session tokens `aqs_<uuid><uuid>` (≈244-bit), 30-day TTL, only SHA-256 hex stored in `user_sessions`; registered accounts get role `operator`; static `AQUAPILOT_TOKENS` continue to work and take precedence.
+- **Opt-in configuration / backward compatibility**: `AQUAPILOT_ACCOUNTS=1` enables accounts, `AQUAPILOT_GUEST_READ=1` enables anonymous read-only guest, `AQUAPILOT_REGISTRATION_ENABLED=false` closes registration. With none of these env vars set, behavior stays token-only as in v0.2.26.
+- **Guest read-only boundary**: `/api/auth-required` now returns `{required, role, accounts_enabled, registration_enabled, guest_read, user}`. Anonymous guests can call every authorized GET read (admin audit still 403), but all writes and the three read-only POST compute endpoints (`/api/v1/ai/explain`, AI plan preview, topology validate) return 401; they now use `authorize_authenticated(Viewer)`.
+- **Console**: topbar `登录 / 注册` button (or `账号 · username`) replaces the Token button when accounts are enabled; guest banner explains read-only mode; account dialog has login/register tabs with Chinese inline errors, auto-login + reload after register, signed-in view with logout, and `使用访问令牌（管理员 / 运维）` fallback opening the existing token dialog. Session token is kept in `localStorage["aquapilot-session-token"]` (cleared on logout / static token save), `ROLE_RANK` adds `guest` (launch disabled with `登录后可用`), and guest writes are gated in existing role-aware UI.
+- **API / OpenAPI**: `73 paths / 34 POST / 43 read` (`AUTH_READ_PATHS` 43, adds `/api/v1/auth/me`; new register/login/me/logout); `/api/metrics` reports `0.2.27`. Docs/env/CI updated: `.env.example`, `docs/DEPLOYMENT.md`, `docs/V2-API.md`, `docs/V2-UI.md`, `SECURITY.md`, READMEs, `scripts/README.md`, `scripts/accounts_probe_v2.py`, `scripts/ui_accounts_audit_v2.js`; GitHub/GitCode CI runs the accounts probe.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **289 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 226 / worker 1; +3 accounts unit tests, +1 API boundary test, +console static assertions).
+- `web/build.py --check` PASS (2,670,127 bytes synchronized); `node --check app.js` PASS; `cargo audit` exit 0 (5 documented MQTT `rustls-webpki` exceptions in `.cargo/audit.toml` + 2 allowed unmaintained warnings `chrono`, `rustls-pemfile`).
+- llvm-cov: lines **84.32%** (44,648/52,949), functions **77.65%** (2,439/3,141), regions **84.45%** (38,392/45,463).
+- Release binary: `27,855,664` bytes, mtime `2026-12-28 20:01:54.328402000 +0800`, sha256 `234f461ede49f6a3a95c5c4c22cb4de66a1440ec2f9e7c88a70a9f398940534b`, health `0.2.27`.
+- Doctor 4 pass / 1 warn (local auth disabled), DB integrity ok **23 tables**; gateway doctor pass (Modbus schema); auth probe passed (`73/34/43`, viewer 403, anon 401); **accounts probe passed** (guest GET 200, guest POST/AI explain 401, invalid register 422 ×3, register 201 operator, duplicate username/email 409, login wrong 401/valid 200, logout revokes only one session, register-disabled 403, OpenAPI public security); local-model E2E passed.
+- Rollback drill PASS (experiment `eb22db72-75a1-46b3-86a1-4ad3d789a896`, backup 299,008 B, restored succeeded); coverage 11/11 (11.361 s); journeys 5/5 (1.860 s); smoke 10.018 s 5/5 succeeded (0 request/health failures, RSS 13,056 KiB, FD 14).
+- Accelerated-equivalent soak PASS: 46.241 s, 24/24 batches, 369/360 cycles, 33/33 runs succeeded, 24/24 estimations, 0 failures, four fault domains 3/3 each, 3 restarts, RSS 25,152 KiB, FD 14, `completed_24h=false`; auto-gate developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors, 0 overflow; screenshots `v2-ui-v0.2.27-{desktop,mobile}-default-rules.png`); accounts browser audit PASS (guest banner + launch disabled, register validation + auto-login + session persisted after reload, run 10 min ASM2d experiment `已完成`, signed-in dialog + logout back to guest, wrong-password inline error, login by email, mobile dialog 390/390 no overflow, 0 console errors / 0 unexpected HTTP errors; `ui-accounts-audit-v0.2.27.json` + `v2-ui-v0.2.27-{desktop-guest,desktop-register,mobile-account-dialog}.png`).
+- Durability bench (final binary): normal write p50 0.318 ms / 1997.5 RPS; full 2.717 ms (8.54×) / 1935.2 RPS; extra 2.780 ms (8.74×) / 1920.1 RPS; 0 errors (host-dependent).
+
 ## [0.2.26] — 2026-12-28
 
 ### Deep all-tab audit: JSON config guards, empty-config recursion fixes and EKF scenario validation

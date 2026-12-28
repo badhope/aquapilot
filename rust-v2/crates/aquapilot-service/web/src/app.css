@@ -1811,3 +1811,22 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 
 /* ---------- v0.2.24 flow polish ---------- */
 .field-hint.is-warn{color:var(--amber);font-weight:600}
+
+/* ---------- account login / register dialog ---------- */
+.account-dialog{max-height:min(90vh,720px);overflow:auto}
+.account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.account-close{border:0;background:transparent;color:var(--muted);font-size:24px;line-height:1;padding:2px 6px;border-radius:8px;cursor:pointer}
+.account-close:hover{color:var(--ink);background:rgba(127,127,127,.12)}
+.account-tabs{display:flex;gap:8px;margin:16px 0 4px}
+.account-tab{flex:1;min-height:38px;border:1px solid var(--line-strong);border-radius:10px;background:transparent;color:var(--muted);font-size:14px;font-weight:600;cursor:pointer}
+.account-tab.active{background:var(--teal-soft);border-color:var(--teal);color:var(--teal)}
+.account-dialog form .field{margin:12px 0 0}
+.account-dialog form .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.account-dialog form .field input{margin:0;width:100%;box-sizing:border-box}
+.account-dialog form .btn{width:100%;margin-top:16px}
+.account-error{color:var(--red);font-size:13px;line-height:1.5;min-height:20px;margin-top:10px;overflow-wrap:anywhere}
+.account-current{margin:16px 0 0;line-height:1.7;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.account-current b{color:var(--ink);font-size:16px}
+.account-current span{display:block;font-size:13px;color:var(--muted)}
+.account-dialog .dialog-actions{margin-top:16px}
+.account-token-link{font-size:13px;margin-top:6px;text-decoration:underline}

@@ -34,12 +34,13 @@
     <div class="status-chip"><span class="mono" id="svc-version">v—</span></div>
   </div>
   <span class="top-link mono" id="crumb-model" title="当前模型">ASM2d · 整厂</span>
+  <button class="top-link hidden" id="account-btn" type="button" title="登录或注册账号">登录 / 注册</button>
   <button class="top-link" id="set-token" title="服务端启用鉴权时，设置 Bearer Token">Token</button>
   <button class="top-link" id="open-api">API 文档 ↗</button>
 </header>
 
 <div class="auth-banner hidden" id="auth-banner" role="status">
-  <span>服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。</span>
+  <span id="auth-banner-text">服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。</span>
   <button class="link-btn" id="auth-banner-btn" type="button">填写 Token</button>
 </div>
 
@@ -51,6 +52,38 @@
     <button class="btn ghost" id="auth-token-cancel" type="button">取消</button>
     <button class="btn ghost" id="auth-token-clear" type="button">清除 Token</button>
     <button class="btn primary" id="auth-token-save" type="button">保存并重新加载</button>
+  </div>
+</dialog>
+
+<dialog class="auth-dialog account-dialog" id="account-dialog" aria-label="账号登录与注册">
+  <div class="account-head"><h3 id="account-title">登录 / 注册</h3><button class="account-close" id="account-close" type="button" aria-label="关闭账号弹窗">×</button></div>
+  <p class="hint" id="account-sub" style="margin:0">登录或注册后可以运行实验、编排工艺与使用 AI 闭环；未登录可浏览只读内容。</p>
+  <div id="account-signed-in" class="hidden">
+    <p class="account-current">已登录：<b id="account-username"></b><span id="account-email"></span></p>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="account-done" type="button">关闭</button>
+      <button class="btn" id="account-logout" type="button">退出登录</button>
+    </div>
+  </div>
+  <div id="account-forms">
+    <div class="account-tabs" role="tablist" aria-label="登录或注册">
+      <button class="account-tab active" id="account-tab-login" type="button" role="tab" aria-selected="true">登录</button>
+      <button class="account-tab" id="account-tab-register" type="button" role="tab" aria-selected="false">注册</button>
+    </div>
+    <form id="account-login-form" autocomplete="on">
+      <div class="field"><label for="login-identifier">账号名或邮箱</label><input id="login-identifier" class="control" autocomplete="username" maxlength="254" placeholder="用户名或邮箱"></div>
+      <div class="field"><label for="login-password">密码</label><input id="login-password" class="control" type="password" autocomplete="current-password" maxlength="128" placeholder="输入密码"></div>
+      <button class="btn primary" id="login-submit" type="submit">登录</button>
+    </form>
+    <form id="account-register-form" class="hidden" autocomplete="on">
+      <div class="field"><label for="register-username">账号名</label><input id="register-username" class="control" autocomplete="username" maxlength="32" placeholder="3–32 位中文/字母/数字/_ - ."></div>
+      <div class="field"><label for="register-email">邮箱</label><input id="register-email" class="control" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div>
+      <div class="field"><label for="register-password">密码</label><input id="register-password" class="control" type="password" autocomplete="new-password" maxlength="128" placeholder="至少 8 位"></div>
+      <p class="hint" style="margin:8px 0 0">邮箱暂不发送验证码，填写即可注册并开始使用。</p>
+      <button class="btn primary" id="register-submit" type="submit">注册并登录</button>
+    </form>
+    <div class="account-error" id="account-error" role="alert"></div>
+    <button class="link-btn account-token-link" id="account-token-link" type="button">使用访问令牌（管理员 / 运维）</button>
   </div>
 </dialog>
 

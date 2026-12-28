@@ -10,6 +10,7 @@
 #![allow(clippy::result_large_err)]
 #![recursion_limit = "512"]
 
+pub mod accounts;
 pub mod ai;
 pub mod analysis;
 pub use benchmarks::{benchmark_reports, BenchmarkItem, BenchmarkReport};

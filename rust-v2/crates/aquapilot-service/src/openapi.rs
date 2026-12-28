@@ -14,13 +14,13 @@ pub(crate) fn openapi_document() -> Value {
         "info": {
             "title": "AquaPilot V2 experiment API",
             "version": env!("CARGO_PKG_VERSION"),
-            "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN), every data read endpoint requires at least the viewer role; only /, /api/health, /api/auth-required, /api/openapi.json and /api/v1/presets stay public."
+            "description": "Persistent, idempotent wastewater treatment experiments. When bearer auth is enabled (AQUAPILOT_TOKENS / AQUAPILOT_API_TOKEN / AQUAPILOT_ACCOUNTS), every data read endpoint normally requires a viewer/operator/admin role; optional local accounts add register/login/session tokens, and AQUAPILOT_GUEST_READ=true lets anonymous visitors read GET endpoints while writes still require an account or token. /, /api/health, /api/auth-required, /api/openapi.json, /api/v1/presets and /api/v1/auth/{register,login} stay public."
         },
         "security": [{"bearerAuth": []}],
         "paths": {
             "/": {"get": {"summary": "Visual process studio", "responses": {"200": {"description": "HTML console"}}}},
             "/api/health": {"get": {"summary": "Service health", "responses": {"200": {"description": "OK"}}}},
-            "/api/auth-required": {"get": {"summary": "Whether bearer auth is required, and the role of the presented token", "description": "Public probe. `required` is false and `role` is admin when auth is disabled. When auth is enabled, `role` is viewer/operator/admin for a known Bearer token and null when the header is missing or unknown; the HTTP status stays 200 so the console can read its own role before deciding which actions to show.", "responses": {"200": {"description": "Auth requirement and resolved role"}}}},
+            "/api/auth-required": {"get": {"summary": "Whether bearer auth is required, and the resolved role of the presented token or account session", "description": "Public probe. `required` is false and `role` is admin when auth is disabled. When auth is enabled, `role` is viewer/operator/admin for a known Bearer token or account session; if AQUAPILOT_GUEST_READ=true an anonymous/unknown visitor gets role `guest` (GET-only read-only), otherwise null. Also returns accounts_enabled, registration_enabled, guest_read and the signed-in user (id/username/email/role) when a local account session is presented.", "responses": {"200": {"description": "Auth requirement, resolved role, feature flags and optional user"}}}},
             "/api/metrics": {"get": {"summary": "Prometheus text metrics (V2)", "responses": {"200": {"description": "text/plain; version=0.0.4 metrics"}}}},
             "/api/openapi.json": {"get": {"summary": "This document", "responses": {"200": {"description": "OpenAPI 3.1 document"}}}},
             "/api/v1/presets": {"get": {"summary": "Embedded scenario presets", "responses": {"200": {"description": "Preset list with model configs"}}}},
@@ -1067,6 +1067,65 @@ pub(crate) fn openapi_document() -> Value {
                 "properties": {"delta": {"type": "number", "description": "Positive receive, negative issue; non-zero"}, "reason": {"type": "string", "maxLength": 200}, "order_id": {"type": "string", "description": "Optional open maintenance order reference"}}
             }}}},
             "responses": {"200": {"description": "Updated part, movement, low_stock and audit sequence"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "SPARE_PART_NOT_FOUND / MAINTENANCE_ORDER_NOT_FOUND"}, "409": {"description": "SPARE_PART_INSUFFICIENT / MAINTENANCE_ORDER_TERMINAL"}, "422": {"description": "Validation failed"}}
+        }
+    });
+
+    document["paths"]["/api/v1/auth/register"] = json!({
+        "post": {
+            "summary": "Register a local account with username, email and password (email verification is disabled in this release) and receive an opaque session token",
+            "security": [],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["username", "email", "password"],
+                "properties": {
+                    "username": {"type": "string", "minLength": 3, "maxLength": 32, "description": "Chinese/letters/digits and _ - . only, no whitespace"},
+                    "email": {"type": "string", "format": "email", "maxLength": 254},
+                    "password": {"type": "string", "minLength": 8, "maxLength": 128}
+                }
+            }}}},
+            "responses": {
+                "201": {"description": "Account created and auto-logged-in: token, expires_at, user"},
+                "400": {"description": "Malformed JSON"},
+                "403": {"description": "REGISTRATION_DISABLED when AQUAPILOT_REGISTRATION_ENABLED=false"},
+                "409": {"description": "USERNAME_TAKEN or EMAIL_TAKEN"},
+                "413": {"description": "Request body exceeds 64 KiB"},
+                "415": {"description": "Content-Type must be application/json"},
+                "422": {"description": "Validation failed (username/email/password)"},
+                "429": {"description": "Rate limit exceeded"}
+            }
+        }
+    });
+    document["paths"]["/api/v1/auth/login"] = json!({
+        "post": {
+            "summary": "Log in with username or email and password; returns an opaque session token valid for 30 days",
+            "security": [],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["identifier", "password"],
+                "properties": {
+                    "identifier": {"type": "string", "minLength": 1, "maxLength": 254, "description": "Username or email (case-insensitive)"},
+                    "password": {"type": "string", "minLength": 1, "maxLength": 128}
+                }
+            }}}},
+            "responses": {
+                "200": {"description": "Logged in: token, expires_at, user"},
+                "400": {"description": "Malformed JSON"},
+                "401": {"description": "INVALID_CREDENTIALS (generic; does not reveal whether the account exists)"},
+                "413": {"description": "Request body exceeds 64 KiB"},
+                "415": {"description": "Content-Type must be application/json"},
+                "422": {"description": "Validation failed"},
+                "429": {"description": "Rate limit exceeded"}
+            }
+        }
+    });
+    document["paths"]["/api/v1/auth/me"] = json!({
+        "get": {
+            "summary": "Current authenticated identity (account user when logged in, or static token subject)",
+            "responses": {"200": {"description": "role, subject and user (user is null for static env tokens)"}}
+        }
+    });
+    document["paths"]["/api/v1/auth/logout"] = json!({
+        "post": {
+            "summary": "Revoke the presented local account session token (static env tokens are not sessions)",
+            "responses": {"200": {"description": "ok and revoked flag; safe to call with a stale token"}, "401": {"description": "Missing bearer token"}}
         }
     });
 

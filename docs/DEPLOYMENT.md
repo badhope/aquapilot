@@ -35,6 +35,16 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 - Default bind is loopback and auth is off. **Before exposing beyond localhost**,
   enable `AQUAPILOT_TOKENS` (or `AQUAPILOT_API_TOKEN`), terminate TLS at a reverse
   proxy, and keep the SQLite file/backups on restricted storage.
+- Local accounts + guest read-only (v0.2.27): add `AQUAPILOT_ACCOUNTS=1` and
+  `AQUAPILOT_GUEST_READ=1` to serve `/api/v1/auth/register`, `/login`, `/me` and
+  `/logout`. Registration takes username + email + password (no email code),
+  hashes passwords with Argon2id, issues 30-day `aqs_...` sessions and gives
+  the account `operator` role. Anonymous visitors browse all GET reads as
+  read-only `guest`; writes and AI explain/plan preview/topology validation
+  require login. Keep `AQUAPILOT_TOKENS` for admin/automation tokens (they
+  still take precedence), and set `AQUAPILOT_REGISTRATION_ENABLED=false` to
+  close self-registration. Local accounts are single-tenant demo auth: no email
+  verification, MFA or per-user data isolation.
 - Health check: `GET /api/health` (public); metrics: `GET /api/metrics` (Viewer
   token when auth is enabled); API contract: `GET /api/openapi.json`.
 - Local model example (no API key): `AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434`
@@ -55,11 +65,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.26 .
+docker build -t aquapilot:v0.2.27 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.26
+  aquapilot:v0.2.27
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID
@@ -138,6 +148,7 @@ cargo build --locked --release -p aquapilot-cli
 
 # service acceptance (release binary)
 python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2
+python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2
 python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2
 python3 scripts/coverage_v2.py --bin rust-v2/target/release/aquapilot-v2 --summary /tmp/coverage.json
 python3 scripts/journeys_v2.py --bin rust-v2/target/release/aquapilot-v2 --summary /tmp/journeys.json

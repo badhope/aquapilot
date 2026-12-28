@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **v0.2.27 本地账号与游客只读（2026-12-28，patch）**：账号开启时右上角出现「登录 / 注册」（已登录显示「账号 · 用户名」）替代原 Token 按钮；未登录游客看到顶部横幅「游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。」，可浏览全部只读页签与数据，但启动实验等写操作禁用并显示「登录后可用」。账号弹窗含登录/注册两个页签：注册填写账号名、邮箱、密码（提示「邮箱暂不发送验证码，填写即可注册并开始使用。」），校验失败中文化；注册成功自动登录并刷新进入工作台，刷新/重开页面保持登录；已登录弹窗可退出登录。底部「使用访问令牌（管理员 / 运维）」切换到原 Token 弹窗；不开启账号时界面完全保持旧 Token 行为。账号模式证据：`docs/cutover/ui-accounts-audit-v0.2.27.json`（桌面游客只读、注册自动登录、运行 10 min ASM2d 实验成功、退出后回到游客、错误密码中文提示、邮箱登录、390×844 弹窗无溢出，0 console/pageerror），截图 `docs/screenshots/v2-ui-v0.2.27-{desktop-guest,desktop-register,mobile-account-dialog}.png`；默认模式 `ui-acceptance-v0.2.27.json` 双端 8/8 页签通过。
+
 > **截图留存策略（2026-12-28）**：公开仓 `docs/screenshots/` 只保留当前版本验收截图 2 张与 11 张宣传概念图；全部 233 张历史截图/宣传候选已归档到本地宣传素材库（不随 Git 上传），下文历史图片引用以文字标注归档文件名。新生成截图默认被 `.gitignore` 忽略，仅人工挑选后 force-add。详见 `docs/screenshots/README.md`。
 
 > **v0.2.26 全页签深度巡检（2026-12-28，patch）**：高级 JSON 按模型校验配置形状（`asm2d` 不再误收 `{plant:...}` 包装），导入/应用失败不污染状态，导出下载更稳、同一文件可重复导入；空 `reactors` / `units` 时工艺链与拓扑参数面板显示空态，不再无限递归；自定义工况清空后预览复位且四个输入有 `label for`；8 个页签展开全部折叠内容后 175 个可见控件 0 无名称、0 未关联 label、0 <24 px；结果趋势图 SVG 描述改为「NH4-N 出水趋势」等中文文本；状态估计按工况动态显示最短时长（`nh4_drift` 480 / `cod_offline` 360 / `compound` 600 分钟）并在前端中文拦截。证据 `docs/cutover/ui-deep-audit-v0.2.26.json`、`ui-estimation-audit-v0.2.26.json`、`ui-results-ai-v0.2.26.json`、`ui-models-audit-v0.2.26.json`、`ui-industrial-audit-v0.2.26.json`、`ui-a11y-v0.2.26.json`、`ui-responsive-v0.2.26.json`、`ui-acceptance-v0.2.26.json` 与 `docs/screenshots/v2-ui-v0.2.26-{desktop,mobile}-default-rules.png`。详见 `docs/V2-v0.2.26.md`。

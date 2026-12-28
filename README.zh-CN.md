@@ -2,12 +2,13 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.26 发布证据](docs/V2-v0.2.26.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.27 发布证据](docs/V2-v0.2.27.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.26 发布证据](docs/V2-v0.2.26.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.27 发布证据](docs/V2-v0.2.27.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
+- **本地账号 + 游客只读（v0.2.27）。** 设置 `AQUAPILOT_ACCOUNTS=1` 即可用账号名 + 邮箱 + 密码注册（邮箱暂不发送验证码）、登录、退出并访问 `/api/v1/auth/me`；密码以 Argon2id 存储，30 天有效的 `aqs_...` 会话在库内只存 SHA-256。设置 `AQUAPILOT_GUEST_READ=1` 后，未登录访客可以游客身份只读浏览所有 GET 数据，但写操作与 AI 计算端点保持锁定，登录后才能使用。新注册账号固定为 `operator` 角色；原 `AQUAPILOT_TOKENS` 继续用于运维/管理，未设置新环境变量时完全保持旧的 Token-only 行为。
 - **AI 全程自动化，人只定目标、划边界、接管异常。** 每个周期执行 感知 → 估计 → 预测 → 规划 → 校验 → 执行 → 审计 → 复盘。六里程碑任务计划（`aquapilot.task-plan/1`）是确定性的，可无副作用预检，并在 EKF 守护、护栏或候选可行性变化时记录重规划/安全事件。
 - **底层是确定性内核。** ASM1、ASM2d、ADM1、Takács 二沉池、泥线、BSM1/BSM2 稳态基准、EKF 状态估计、Clarabel 驱动的 MPC 计算所有数值。大模型只从已过护栏的可行候选中选择并解释，不改目标、边界、控制器数值。
 - **本地模型一等支持（v0.2.18，v0.2.19 加固）。** `AQUAPILOT_LOCAL_MODEL_URL` 对接 Ollama / LM Studio / llama.cpp / vLLM / SGLang / Xinference 等 OpenAI 兼容本地运行时：无需 API Key，模型名留空自动从 `/models` 发现，跳过 embedding/rerank/语音/图像模型并优先 qwen/llama/mistral/deepseek/gemma/phi/chat/instruct 等对话家族，支持 `GET /api/v1/ai/models` 与控制台「探测模型」；超时/不可达自动回退本地确定性规则并标记 `degraded=true`。Rust 后端纯 CPU；3D 控制台需浏览器 WebGL2（集显即可）；本地 LLM 运行时可选，CPU/GPU 均可。
@@ -29,7 +30,7 @@ cargo run --release -p aquapilot-cli -- serve \
   --queue-capacity 32
 ```
 
-浏览器打开 <http://127.0.0.1:5173/>。控制台、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets` 公开；鉴权与角色通过 `AQUAPILOT_TOKENS` 或 `AQUAPILOT_API_TOKEN` 开启（见 [`.env.example`](.env.example)）。
+浏览器打开 <http://127.0.0.1:5173/>。控制台、`/api/health`、`/api/auth-required`、`/api/openapi.json`、`/api/v1/presets` 公开；鉴权与角色通过 `AQUAPILOT_TOKENS` 或 `AQUAPILOT_API_TOKEN` 开启，也可用 `AQUAPILOT_ACCOUNTS=1 AQUAPILOT_GUEST_READ=1` 开启本地注册登录与游客只读（见 [`.env.example`](.env.example)）。
 
 ```bash
 # 测试与质量门
@@ -42,7 +43,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.26 全页签深度巡检：高级 JSON 按模型校验配置形状且失败不污染状态（`asm2d` 不再误收 `{plant:...}` 包装）、空 `reactors` / `units` 拓扑与工艺链参数面板不再无限递归、自定义工况清空预览与 label 关联、8 页签补齐读屏标签与趋势图中文描述、状态估计按工况拦截过短时长（nh4_drift 480 / cod_offline 360 / compound 600 分钟）并完成复合故障降级复验；同时复核结果 AI 解读、AI 1 周期闭环、ADM1/多系列运行、工业 ESD/网关/工单、320–1280 px 响应式与完整 release 证据，见 [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md)。上一版见 [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md)。
+v0.2.27 本地账号与游客只读：新增账号注册/登录/退出/me 四个接口（账号名大小写不敏感唯一、邮箱格式校验并转小写、密码 8–128 字符、Argon2id、30 天会话、注册后自动登录），未登录访客可只读浏览所有 GET 内容但写操作、AI 解读/推演与拓扑校验保持锁定；控制台新增账号弹窗、游客只读横幅与角色门控，支持 `使用访问令牌` 回退到静态 Token 模式，并完成 289 项测试、OpenAPI 73/34/43 契约、账号边界探测、桌面/移动账户流浏览器实测与完整 release 证据，见 [`docs/V2-v0.2.27.md`](docs/V2-v0.2.27.md)。上一版见 [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md)。
 
 ## 仓库结构
 
@@ -59,11 +60,13 @@ v0.2.26 全页签深度巡检：高级 JSON 按模型校验配置形状且失败
 
 | 命令 | 证明什么 |
 | --- | --- |
-| `cargo test --workspace` | 284 个单元/集成测试（模型、引擎、服务、worker） |
+| `cargo test --workspace` | 289 个单元/集成测试（模型、引擎、服务、worker） |
 | `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
 | `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
 | `cargo audit` | 依赖安全审计门（上游例外见 `rust-v2/.cargo/audit.toml` 与 `SECURITY.md`） |
-| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 鉴权/RBAC、42 读路径、OpenAPI 与旧路由契约探测 |
+| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 鉴权/RBAC、43 读路径、OpenAPI 与旧路由契约探测 |
+| `python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 注册/登录/退出、游客只读边界与关闭注册契约探测 |
+| `BASE=... node scripts/ui_accounts_audit_v2.js` | 账号模式浏览器验收：游客只读、注册自动登录、运行实验、退出/登录 |
 | `python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2` | 本地 OpenAI 兼容模型协议 E2E（mock 服务） |
 | `python3 scripts/soak_v2.py --duration 60` | 服务 soak 冒烟（不是 24 h 验收） |
 | `python3 scripts/rollback_drill.py` | V2 实验 → 停机 → SQLite 备份 → 恢复 → 重启回读 |

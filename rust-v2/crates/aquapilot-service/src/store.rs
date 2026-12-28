@@ -88,6 +88,10 @@ pub enum StoreError {
         requested: f64,
         available: f64,
     },
+    #[error("username is already registered")]
+    UsernameTaken,
+    #[error("email is already registered")]
+    EmailTaken,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +141,18 @@ pub struct StudyOutcome {
     pub record: StudyRecord,
     pub children: Vec<ExperimentRecord>,
     pub created: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct UserRecord {
+    pub id: String,
+    pub username: String,
+    pub email: String,
+    pub password_hash: String,
+    pub role: String,
+    pub email_verified: bool,
+    pub created_at: i64,
+    pub last_login_at: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -862,6 +878,26 @@ impl Store {
                  quantity REAL NOT NULL,
                  PRIMARY KEY (order_id, part_id)
              );
+             CREATE TABLE IF NOT EXISTS users (
+                 id TEXT PRIMARY KEY,
+                 username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                 email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                 password_hash TEXT NOT NULL,
+                 role TEXT NOT NULL DEFAULT 'operator',
+                 email_verified INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER NOT NULL,
+                 last_login_at INTEGER
+             );
+             CREATE TABLE IF NOT EXISTS user_sessions (
+                 token_hash TEXT PRIMARY KEY,
+                 user_id TEXT NOT NULL,
+                 created_at INTEGER NOT NULL,
+                 expires_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_user_sessions_user
+                 ON user_sessions(user_id);
+             CREATE INDEX IF NOT EXISTS idx_user_sessions_expires
+                 ON user_sessions(expires_at);
 ",
         )?;
         conn.execute_batch(&format!(
@@ -3746,6 +3782,144 @@ fn now_unix() -> i64 {
         .map_or(0, |duration| duration.as_secs() as i64)
 }
 
+fn user_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<UserRecord> {
+    Ok(UserRecord {
+        id: row.get(0)?,
+        username: row.get(1)?,
+        email: row.get(2)?,
+        password_hash: row.get(3)?,
+        role: row.get(4)?,
+        email_verified: row.get::<_, i64>(5)? != 0,
+        created_at: row.get(6)?,
+        last_login_at: row.get(7)?,
+    })
+}
+
+impl Store {
+    /// Insert a local user account. Uniqueness is checked inside an IMMEDIATE
+    /// transaction so two concurrent registrations cannot both win the same
+    /// username/email even on a shared SQLite file.
+    pub fn create_user(
+        &self,
+        id: &str,
+        username: &str,
+        email: &str,
+        password_hash: &str,
+        role: &str,
+    ) -> Result<UserRecord, StoreError> {
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing_username: Option<String> = tx
+            .query_row(
+                "SELECT id FROM users WHERE username = ?1 COLLATE NOCASE",
+                [username],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if existing_username.is_some() {
+            return Err(StoreError::UsernameTaken);
+        }
+        let existing_email: Option<String> = tx
+            .query_row(
+                "SELECT id FROM users WHERE email = ?1 COLLATE NOCASE",
+                [email],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if existing_email.is_some() {
+            return Err(StoreError::EmailTaken);
+        }
+        let now = unix_now();
+        tx.execute(
+            "INSERT INTO users (id, username, email, password_hash, role, email_verified, created_at, last_login_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, NULL)",
+            params![id, username, email, password_hash, role, now],
+        )?;
+        tx.commit()?;
+        Ok(UserRecord {
+            id: id.to_owned(),
+            username: username.to_owned(),
+            email: email.to_owned(),
+            password_hash: password_hash.to_owned(),
+            role: role.to_owned(),
+            email_verified: false,
+            created_at: now,
+            last_login_at: None,
+        })
+    }
+
+    pub fn find_user_by_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<Option<UserRecord>, StoreError> {
+        let conn = self.locked();
+        Ok(conn
+            .query_row(
+                "SELECT id, username, email, password_hash, role, email_verified, created_at, last_login_at
+                 FROM users
+                 WHERE username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE
+                 LIMIT 1",
+                [identifier],
+                user_from_row,
+            )
+            .optional()?)
+    }
+
+    pub fn create_user_session(
+        &self,
+        token_hash: &str,
+        user_id: &str,
+        expires_at: i64,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        let now = unix_now();
+        conn.execute("DELETE FROM user_sessions WHERE expires_at <= ?1", [now])?;
+        conn.execute(
+            "INSERT INTO user_sessions (token_hash, user_id, created_at, expires_at)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![token_hash, user_id, now, expires_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn user_by_session(
+        &self,
+        token_hash: &str,
+        now: i64,
+    ) -> Result<Option<UserRecord>, StoreError> {
+        let conn = self.locked();
+        Ok(conn
+            .query_row(
+                "SELECT u.id, u.username, u.email, u.password_hash, u.role, u.email_verified, u.created_at, u.last_login_at
+                 FROM user_sessions s
+                 JOIN users u ON u.id = s.user_id
+                 WHERE s.token_hash = ?1 AND s.expires_at > ?2
+                 LIMIT 1",
+                params![token_hash, now],
+                user_from_row,
+            )
+            .optional()?)
+    }
+
+    pub fn delete_user_session(&self, token_hash: &str) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "DELETE FROM user_sessions WHERE token_hash = ?1",
+            [token_hash],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn touch_last_login(&self, user_id: &str, now: i64) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "UPDATE users SET last_login_at = ?1 WHERE id = ?2",
+            params![now, user_id],
+        )?;
+        Ok(())
+    }
+}
+
 pub fn to_api_error(error: StoreError) -> ApiError {
     match error {
         StoreError::QueueFull => ApiError::queue_full(),
@@ -3782,6 +3956,14 @@ pub fn to_api_error(error: StoreError) -> ApiError {
             format!(
                 "spare part {part_id} has insufficient stock: requested {requested}, available {available}"
             ),
+        ),
+        StoreError::UsernameTaken => ApiError::conflict(
+            "USERNAME_TAKEN",
+            "该账号名已被注册，请换一个账号名或直接登录。",
+        ),
+        StoreError::EmailTaken => ApiError::conflict(
+            "EMAIL_TAKEN",
+            "该邮箱已注册，请直接登录或更换邮箱。",
         ),
     }
 }

@@ -24,7 +24,7 @@ pub enum Role {
 }
 
 impl Role {
-    fn parse(value: &str) -> Option<Self> {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "viewer" | "read" => Some(Self::Viewer),
             "operator" | "write" => Some(Self::Operator),
@@ -62,6 +62,9 @@ pub struct Security {
     tokens: Arc<Vec<([u8; 32], Role)>>,
     rate_limit_per_minute: u32,
     windows: Arc<Mutex<HashMap<String, RateWindow>>>,
+    accounts_enabled: bool,
+    guest_read: bool,
+    registration_enabled: bool,
 }
 
 impl Security {
@@ -86,10 +89,19 @@ impl Security {
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(30);
+        let accounts_enabled = env_flag("AQUAPILOT_ACCOUNTS", false);
+        let guest_read = accounts_enabled && env_flag("AQUAPILOT_GUEST_READ", false);
+        // Registration is open by default when accounts are enabled; an explicit
+        // false/0 value closes it without requiring a code change.
+        let registration_enabled =
+            accounts_enabled && env_flag("AQUAPILOT_REGISTRATION_ENABLED", true);
         Self {
             tokens: Arc::new(tokens),
             rate_limit_per_minute,
             windows: Arc::new(Mutex::new(HashMap::new())),
+            accounts_enabled,
+            guest_read,
+            registration_enabled,
         }
     }
 
@@ -102,11 +114,41 @@ impl Security {
             tokens: Arc::new(tokens),
             rate_limit_per_minute,
             windows: Arc::new(Mutex::new(HashMap::new())),
+            accounts_enabled: false,
+            guest_read: false,
+            registration_enabled: false,
         }
     }
 
+    /// Enable local user accounts (register/login/session tokens) on top of the
+    /// optional static env tokens. Used by tests and by explicit configuration.
+    pub fn with_accounts(
+        tokens: &[(&str, Role)],
+        rate_limit_per_minute: u32,
+        guest_read: bool,
+        registration_enabled: bool,
+    ) -> Self {
+        let mut security = Self::with_tokens(tokens, rate_limit_per_minute);
+        security.accounts_enabled = true;
+        security.guest_read = guest_read;
+        security.registration_enabled = registration_enabled;
+        security
+    }
+
     pub fn enabled(&self) -> bool {
-        !self.tokens.is_empty()
+        !self.tokens.is_empty() || self.accounts_enabled
+    }
+
+    pub fn accounts_enabled(&self) -> bool {
+        self.accounts_enabled
+    }
+
+    pub fn guest_read(&self) -> bool {
+        self.guest_read
+    }
+
+    pub fn registration_enabled(&self) -> bool {
+        self.registration_enabled
     }
 
     /// Constant-time token lookup over the stored SHA-256 digests. Every
@@ -169,18 +211,7 @@ impl Security {
             .find_role(&fingerprint)
             .ok_or_else(|| unauthorized("unknown bearer token"))?;
         if role < required {
-            let mut error = ApiError::new(
-                StatusCode::FORBIDDEN,
-                "ROLE_FORBIDDEN",
-                "Insufficient role",
-                format!(
-                    "requires {} role; token has {}",
-                    required.as_str(),
-                    role.as_str()
-                ),
-            );
-            error.instance = "urn:aquapilot:auth".to_owned();
-            return Err(error);
+            return Err(role_forbidden(required, role));
         }
         let fingerprint_hex = hex::encode(fingerprint);
         Ok(AuthContext {
@@ -229,7 +260,36 @@ impl Security {
     }
 }
 
-fn unauthorized(detail: &str) -> ApiError {
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let header = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = header.split_once(' ')?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = token.trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token)
+    }
+}
+
+pub(crate) fn role_forbidden(required: Role, role: Role) -> ApiError {
+    let mut error = ApiError::new(
+        StatusCode::FORBIDDEN,
+        "ROLE_FORBIDDEN",
+        "Insufficient role",
+        format!(
+            "requires {} role; token has {}",
+            required.as_str(),
+            role.as_str()
+        ),
+    );
+    error.instance = "urn:aquapilot:auth".to_owned();
+    error
+}
+
+pub(crate) fn unauthorized(detail: &str) -> ApiError {
     let mut error = ApiError::new(
         StatusCode::UNAUTHORIZED,
         "UNAUTHORIZED",
@@ -239,6 +299,17 @@ fn unauthorized(detail: &str) -> ApiError {
     error.instance = "urn:aquapilot:auth".to_owned();
     error.www_authenticate = Some("Bearer realm=\"aquapilot\"");
     error
+}
+
+fn env_flag(name: &str, default: bool) -> bool {
+    match std::env::var(name) {
+        Ok(value) => match value.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => default,
+        },
+        Err(_) => default,
+    }
 }
 
 fn hash_token(token: &str) -> [u8; 32] {

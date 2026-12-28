@@ -19,7 +19,9 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
+use crate::accounts::{self, LoginRequest, RegisterRequest, SESSION_TTL_SECONDS};
 use crate::ai::AiProvider;
 use crate::analysis::{analyze, daily_csv, weekly_csv};
 use crate::assets;
@@ -37,11 +39,11 @@ use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::metrics::prometheus_text;
 use crate::openapi::openapi_document;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
-use crate::security::{Role, Security};
+use crate::security::{bearer_token, role_forbidden, unauthorized, AuthContext, Role, Security};
 use crate::standards::industrial_standards_report;
 use crate::store::{
     to_api_error, CalibrationJobRecord, CancelOutcome, DatasetRecord, DecisionCycleRecord,
-    DecisionStepRecord, EstimationRunRecord, ExperimentRecord, Store, StudyChildSpec,
+    DecisionStepRecord, EstimationRunRecord, ExperimentRecord, Store, StudyChildSpec, UserRecord,
 };
 use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
@@ -56,6 +58,96 @@ pub struct AppState {
     pub security: Security,
     pub watchdog: Watchdog,
     pub started: Arc<Instant>,
+}
+
+impl AppState {
+    /// Resolve a presented bearer credential into role + optional local user.
+    /// Static env tokens win over session tokens (ops can override a browser
+    /// session by opening the Token dialog). Unknown/missing tokens return None.
+    pub fn identity(&self, headers: &HeaderMap) -> Option<(Role, Option<UserRecord>)> {
+        if !self.security.enabled() {
+            return Some((Role::Admin, None));
+        }
+        if let Some(role) = self.security.role_of(headers) {
+            return Some((role, None));
+        }
+        if self.security.accounts_enabled() {
+            if let Some(token) = bearer_token(headers) {
+                let digest = accounts::session_token_hash(token);
+                if let Ok(Some(user)) = self.store.user_by_session(&digest, accounts::now_unix()) {
+                    let role = Role::parse(&user.role).unwrap_or(Role::Operator);
+                    return Some((role, Some(user)));
+                }
+            }
+        }
+        None
+    }
+
+    pub fn authorize(&self, headers: &HeaderMap, required: Role) -> Result<AuthContext, ApiError> {
+        self.authorize_with_guest(headers, required, true)
+    }
+
+    /// Same as `authorize` but never falls back to the anonymous guest role.
+    /// Used by read-only POST endpoints (AI explain/preview, topology validate)
+    /// so a guest can read GET content but cannot consume compute endpoints.
+    pub fn authorize_authenticated(
+        &self,
+        headers: &HeaderMap,
+        required: Role,
+    ) -> Result<AuthContext, ApiError> {
+        self.authorize_with_guest(headers, required, false)
+    }
+
+    fn authorize_with_guest(
+        &self,
+        headers: &HeaderMap,
+        required: Role,
+        allow_guest: bool,
+    ) -> Result<AuthContext, ApiError> {
+        if !self.security.enabled() {
+            return Ok(AuthContext {
+                subject: "local-dev".to_owned(),
+                rate_subject: "local-dev".to_owned(),
+                role: Role::Admin,
+            });
+        }
+        if self.security.role_of(headers).is_some() {
+            return self.security.authorize(headers, required);
+        }
+        if self.security.accounts_enabled() {
+            if let Some(token) = bearer_token(headers) {
+                let digest = accounts::session_token_hash(token);
+                if let Some(user) = self
+                    .store
+                    .user_by_session(&digest, accounts::now_unix())
+                    .map_err(to_api_error)?
+                {
+                    let role = Role::parse(&user.role).unwrap_or(Role::Operator);
+                    if role < required {
+                        return Err(role_forbidden(required, role));
+                    }
+                    return Ok(AuthContext {
+                        subject: format!("user:{}#{}", user.id, user.username),
+                        rate_subject: format!("user:{}", user.id),
+                        role,
+                    });
+                }
+            }
+        }
+        if allow_guest && self.security.guest_read() && required == Role::Viewer {
+            return Ok(AuthContext {
+                subject: "guest".to_owned(),
+                rate_subject: "guest".to_owned(),
+                role: Role::Viewer,
+            });
+        }
+        let detail = if self.security.accounts_enabled() {
+            "请先登录或注册后再操作"
+        } else {
+            "missing or invalid bearer token"
+        };
+        Err(unauthorized(detail))
+    }
 }
 
 pub fn build_router(store: Store) -> Router {
@@ -82,6 +174,10 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/metrics", get(metrics))
         .route("/api/openapi.json", get(openapi))
         .route("/api/v1/presets", get(presets))
+        .route("/api/v1/auth/register", post(auth_register))
+        .route("/api/v1/auth/login", post(auth_login))
+        .route("/api/v1/auth/me", get(auth_me))
+        .route("/api/v1/auth/logout", post(auth_logout))
         .route("/api/v1/assets", get(list_assets).post(create_asset))
         .route("/api/v1/assets/esd", post(plant_esd_control))
         .route("/api/v1/assets/{id}", get(get_asset))
@@ -354,14 +450,177 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn auth_required(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
     let required = state.security.enabled();
-    // 鉴权开启时把当前 Bearer Token 的角色一并告诉浏览器，前端据此隐藏/禁用
-    // 当前角色做不到的操作（而不是让人点了再吃 403）；未知或缺失的 Token 返回 null。
-    let role = if required {
-        state.security.role_of(&headers).map(Role::as_str)
+    let identity = if required {
+        state.identity(&headers)
     } else {
-        Some(Role::Admin.as_str())
+        None
     };
-    Json(json!({"required": required, "role": role}))
+    // 鉴权开启时把当前身份的角色一并告诉浏览器，前端据此隐藏/禁用当前角色
+    // 做不到的操作；启用游客只读时未知/缺失 Token 返回 guest，否则为 null。
+    let role = if !required {
+        Some(Role::Admin.as_str())
+    } else if let Some((role, _)) = identity.as_ref() {
+        Some(role.as_str())
+    } else if state.security.guest_read() {
+        Some("guest")
+    } else {
+        None
+    };
+    let user = identity
+        .as_ref()
+        .and_then(|(_, user)| user.as_ref())
+        .map(accounts::public_user);
+    Json(json!({
+        "required": required,
+        "role": role,
+        "accounts_enabled": state.security.accounts_enabled(),
+        "registration_enabled": state.security.registration_enabled(),
+        "guest_read": state.security.guest_read(),
+        "user": user,
+    }))
+}
+
+async fn auth_register(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    check_json_content_type(&headers)?;
+    if !state.security.registration_enabled() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "REGISTRATION_DISABLED",
+            "Registration disabled",
+            "当前站点暂未开放注册",
+        ));
+    }
+    state.security.check_rate("auth:register")?;
+    let request: RegisterRequest = parse_request_json(&body, "register request")?;
+    let valid = accounts::validate_register(request)?;
+    let password_hash =
+        tokio::task::spawn_blocking(move || accounts::hash_password(&valid.password))
+            .await
+            .map_err(|_| ApiError::internal("PASSWORD_HASH_FAILED", "could not hash password"))??;
+    let user_id = Uuid::new_v4().to_string();
+    let initial = state
+        .store
+        .create_user(
+            &user_id,
+            &valid.username,
+            &valid.email,
+            &password_hash,
+            "operator",
+        )
+        .map_err(to_api_error)?;
+    let (token, digest) = accounts::new_session_token();
+    let now = accounts::now_unix();
+    let expires_at = now + SESSION_TTL_SECONDS;
+    state
+        .store
+        .create_user_session(&digest, &initial.id, expires_at)
+        .map_err(to_api_error)?;
+    let _ = state.store.touch_last_login(&initial.id, now);
+    let mut user = initial;
+    user.last_login_at = Some(now);
+    let _ = state.store.append_audit(
+        "auth.register",
+        &format!("user:{}", user.username),
+        &user.username,
+        None,
+        None,
+        "local account registered",
+    );
+    tracing::info!(username = %user.username, user_id = %user.id, "local account registered");
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "token": token,
+            "expires_at": expires_at,
+            "user": accounts::public_user(&user),
+        })),
+    ))
+}
+
+async fn auth_login(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let request: LoginRequest = parse_request_json(&body, "login request")?;
+    let (identifier, password) = accounts::validate_login(request)?;
+    state
+        .security
+        .check_rate(&format!("auth:login:{}", identifier.to_ascii_lowercase()))?;
+    let user = state
+        .store
+        .find_user_by_identifier(&identifier)
+        .map_err(to_api_error)?
+        .ok_or_else(accounts::invalid_credentials)?;
+    let stored_hash = user.password_hash.clone();
+    let valid =
+        tokio::task::spawn_blocking(move || accounts::verify_password(&password, &stored_hash))
+            .await
+            .unwrap_or(false);
+    if !valid {
+        return Err(accounts::invalid_credentials());
+    }
+    let (token, digest) = accounts::new_session_token();
+    let now = accounts::now_unix();
+    let expires_at = now + SESSION_TTL_SECONDS;
+    state
+        .store
+        .create_user_session(&digest, &user.id, expires_at)
+        .map_err(to_api_error)?;
+    let _ = state.store.touch_last_login(&user.id, now);
+    let mut user = user;
+    user.last_login_at = Some(now);
+    let _ = state.store.append_audit(
+        "auth.login",
+        &format!("user:{}", user.username),
+        &user.username,
+        None,
+        None,
+        "local account login",
+    );
+    Ok(Json(json!({
+        "token": token,
+        "expires_at": expires_at,
+        "user": accounts::public_user(&user),
+    })))
+}
+
+async fn auth_me(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let auth = state.authorize_authenticated(&headers, Role::Viewer)?;
+    let user = state
+        .identity(&headers)
+        .and_then(|(_, user)| user)
+        .map(|user| accounts::public_user(&user));
+    Ok(Json(json!({
+        "role": auth.role.as_str(),
+        "subject": auth.subject,
+        "user": user,
+    })))
+}
+
+async fn auth_logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    let Some(token) = bearer_token(&headers) else {
+        return Err(unauthorized("missing bearer token"));
+    };
+    // Static env tokens are not sessions; logging out only revokes local
+    // account sessions. Always answer 200 so a stale browser can clear itself.
+    let digest = accounts::session_token_hash(token);
+    let revoked = state
+        .store
+        .delete_user_session(&digest)
+        .map_err(to_api_error)?;
+    Ok(Json(json!({"ok": true, "revoked": revoked})))
 }
 
 async fn openapi() -> Json<Value> {
@@ -375,7 +634,7 @@ async fn list_assets(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(assets::list_assets_payload(&state.store)?))
 }
 
@@ -384,7 +643,7 @@ async fn get_asset(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(assets::asset_detail_payload(&state.store, &id)?))
 }
 
@@ -394,7 +653,7 @@ async fn create_asset(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::RegisterAssetRequest =
         parse_request_json(&body, "asset register request")?;
@@ -420,7 +679,7 @@ async fn transition_asset(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::AssetTransitionRequest =
         parse_request_json(&body, "asset transition request")?;
@@ -438,7 +697,7 @@ async fn plant_esd_control(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::PlantEsdRequest = parse_request_json(&body, "plant ESD request")?;
     Ok(Json(assets::plant_esd(
@@ -455,7 +714,7 @@ async fn add_asset_runtime(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::AssetRuntimeRequest = parse_request_json(&body, "asset runtime request")?;
     Ok(Json(assets::add_runtime(
@@ -473,7 +732,7 @@ async fn create_asset_order(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::MaintenanceOrderRequest =
         parse_request_json(&body, "maintenance order request")?;
@@ -501,7 +760,7 @@ async fn list_maintenance_orders(
     headers: HeaderMap,
     query: Result<Query<MaintenanceOrdersQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     Ok(Json(assets::list_orders_payload(
@@ -519,7 +778,7 @@ async fn start_maintenance_order(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::StartOrderRequest =
         parse_request_json(&body, "maintenance start request")?;
@@ -538,7 +797,7 @@ async fn cancel_maintenance_order(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::CancelOrderRequest =
         parse_request_json(&body, "maintenance cancel request")?;
@@ -557,7 +816,7 @@ async fn complete_maintenance_order(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::CompleteOrderRequest =
         parse_request_json(&body, "maintenance complete request")?;
@@ -573,7 +832,7 @@ async fn list_spare_parts(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(assets::list_spare_parts_payload(&state.store)?))
 }
 
@@ -582,7 +841,7 @@ async fn get_spare_part(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(assets::spare_part_detail_payload(&state.store, &id)?))
 }
 
@@ -592,7 +851,7 @@ async fn create_spare_part(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::RegisterSparePartRequest =
         parse_request_json(&body, "spare part register request")?;
@@ -613,7 +872,7 @@ async fn adjust_spare_part(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: assets::AdjustSparePartRequest =
         parse_request_json(&body, "spare part adjust request")?;
@@ -629,7 +888,7 @@ async fn industrial_points(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(json!({ "points": state.industrial.points() })))
 }
 
@@ -637,7 +896,7 @@ async fn industrial_adapters(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(state.industrial.adapters()))
 }
 
@@ -702,7 +961,7 @@ async fn industrial_write(
     check_json_content_type(&headers)?;
     // Authorize before deserializing a failed request body: an unauthenticated
     // caller must not learn schema details or force topology/schema work.
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: WriteRequest = parse_request_json(&body, "industrial write")?;
     let value = state.industrial.write(request, &auth.subject).await?;
@@ -714,7 +973,7 @@ async fn industrial_audit(
     headers: HeaderMap,
     query: Result<Query<AuditQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Admin)?;
+    state.authorize(&headers, Role::Admin)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 200)?;
     Ok(Json(json!({ "records": state.industrial.audit(limit)? })))
@@ -724,7 +983,7 @@ async fn watchdog_status(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(state.watchdog.snapshot()))
 }
 
@@ -740,7 +999,7 @@ async fn ai_status(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(state.ai.status()))
 }
 
@@ -748,7 +1007,7 @@ async fn ai_models(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let ai = state.ai.clone();
     let payload = tokio::task::spawn_blocking(move || ai.models_payload())
         .await
@@ -767,7 +1026,7 @@ async fn ai_explain(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Viewer)?;
+    let auth = state.authorize_authenticated(&headers, Role::Viewer)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: AiExplainRequest = parse_request_json(&body, "ai explain request")?;
     let mut errors = Vec::new();
@@ -914,7 +1173,7 @@ async fn field_state(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state.store.field_state().map_err(to_api_error)?;
     Ok(Json(field_state_payload(
         &state.store,
@@ -939,7 +1198,7 @@ async fn field_control(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: FieldControlRequest = parse_request_json(&body, "field control request")?;
     let action = request.action.trim();
@@ -1055,7 +1314,7 @@ async fn list_field_confirmations(
     headers: HeaderMap,
     query: Result<Query<FieldConfirmationQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let status_filter = query
@@ -1098,7 +1357,7 @@ async fn field_confirmation_decision(
     confirm: bool,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: ConfirmationDecisionRequest =
         parse_request_json(body, "field confirmation decision request")?;
@@ -1164,7 +1423,7 @@ async fn backfill_knowledge(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: KnowledgeBackfillRequest =
         parse_request_json(&body, "knowledge backfill request")?;
@@ -1187,7 +1446,7 @@ async fn preview_ai_plan(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize_authenticated(&headers, Role::Viewer)?;
     let request: AutomationRequest = parse_request_json(&body, "AI task plan preview request")?;
     let resolved = request
         .resolve(&state.ai)
@@ -1227,7 +1486,7 @@ async fn create_ai_cycle(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: AutomationRequest = parse_request_json(&body, "AI decision cycle request")?;
     let resolved = request
@@ -1290,7 +1549,7 @@ async fn solve_mpc(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: crate::mpc::MpcRequest = parse_request_json(&body, "MPC solve request")?;
     if let Err(errors) = request.validate() {
@@ -1328,7 +1587,7 @@ async fn solve_mpc_pareto(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: crate::mpc::MpcRequest = parse_request_json(&body, "MPC Pareto request")?;
     if let Err(errors) = request.validate() {
@@ -1365,7 +1624,7 @@ async fn create_autolab_run(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: crate::autolab::AutoLabRequest = parse_request_json(&body, "auto-lab request")?;
     if let Err(errors) = request.validate() {
@@ -1395,7 +1654,7 @@ async fn list_autolab_runs(
     headers: HeaderMap,
     query: Result<Query<AuditQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let runs = state.store.list_autolab_runs(limit).map_err(to_api_error)?;
@@ -1409,7 +1668,7 @@ async fn get_autolab_run(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_autolab_run(&id)
@@ -1432,7 +1691,7 @@ async fn list_knowledge(
     headers: HeaderMap,
     query: Result<Query<KnowledgeQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let kind = query
@@ -1475,7 +1734,7 @@ async fn get_knowledge(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_knowledge_entry(&id)
@@ -1491,7 +1750,7 @@ async fn list_strategies(
     headers: HeaderMap,
     query: Result<Query<AuditQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let strategies = state
@@ -1508,7 +1767,7 @@ async fn get_strategy(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_strategy_candidate(&id)
@@ -1524,7 +1783,7 @@ async fn list_ai_cycles(
     headers: HeaderMap,
     query: Result<Query<AiCycleListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let records = state
@@ -1541,7 +1800,7 @@ async fn get_ai_cycle(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_decision_cycle(&id)
@@ -1714,7 +1973,7 @@ async fn get_benchmarks(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     static CACHE: OnceLock<Value> = OnceLock::new();
     // Benchmark reports are deterministic locks; compute them once per process.
     // The first build runs several BSM simulations, so keep it off the async
@@ -1742,7 +2001,7 @@ async fn get_industrial_standards(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     static CACHE: OnceLock<Value> = OnceLock::new();
     if let Some(value) = CACHE.get() {
         return Ok(Json(value.clone()));
@@ -1764,7 +2023,7 @@ async fn get_sample_dataset(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(json!({
         "name": "示例数据（合成，非真实水厂）",
         "csv": synthetic_sample_csv(),
@@ -1776,7 +2035,7 @@ async fn get_public_dataset(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     Ok(Json(json!({
         "name": "UCI 城市污水处理厂真实公开数据（30 天连续日均值）",
         "csv": public_case_csv(),
@@ -1811,7 +2070,7 @@ async fn import_dataset(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: CsvImportRequest = parse_request_json(&body, "dataset import request")?;
     let name = request.name.trim().to_owned();
@@ -1893,7 +2152,7 @@ async fn list_datasets(
     headers: HeaderMap,
     query: Result<Query<AiCycleListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let records = state.store.list_datasets(limit).map_err(to_api_error)?;
@@ -1907,7 +2166,7 @@ async fn get_dataset(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_dataset(&id)
@@ -1927,7 +2186,7 @@ async fn create_calibration(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: CalibrationRequest = parse_request_json(&body, "calibration request")?;
     validate_calibration_request(&request)?;
@@ -1988,7 +2247,7 @@ async fn auto_calibration(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: AutoCalibrationRequest = parse_request_json(&body, "auto calibration request")?;
     let threshold = request.threshold_pct.unwrap_or(15.0);
@@ -2097,7 +2356,7 @@ async fn list_calibrations(
     headers: HeaderMap,
     query: Result<Query<AiCycleListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let records = state
@@ -2116,7 +2375,7 @@ async fn get_calibration(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_calibration_job(&id)
@@ -2135,7 +2394,7 @@ async fn cancel_calibration(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     match state
         .store
@@ -2197,7 +2456,7 @@ async fn create_estimation_run(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: EstimationRequest = parse_request_json(&body, "state estimation request")?;
     let output = estimation::run_estimation(&request).map_err(ApiError::invalid_request)?;
@@ -2275,7 +2534,7 @@ async fn list_estimation_runs(
     headers: HeaderMap,
     query: Result<Query<AiCycleListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     let limit = bounded_limit(query.limit, 100)?;
     let records = state
@@ -2295,7 +2554,7 @@ async fn get_estimation_run(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_estimation_run(&id)
@@ -2401,7 +2660,7 @@ async fn validate_topology(
     body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Viewer)?;
+    let auth = state.authorize_authenticated(&headers, Role::Viewer)?;
     state.security.check_rate(&auth.rate_subject)?;
     let topology: PlantTopology = parse_request_json(&body, "topology")?;
     let compiled = CompiledPlant::compile(&topology).map_err(topology_error)?;
@@ -2435,7 +2694,7 @@ async fn create_experiment(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: ExperimentRequest = parse_request_json(&body, "experiment request")?;
     request.validate().map_err(ApiError::invalid_request)?;
@@ -2502,7 +2761,7 @@ async fn list_experiments(
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     if let Some(status) = query.status.as_deref() {
         if !matches!(
@@ -2536,7 +2795,7 @@ async fn get_experiment(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -2550,7 +2809,7 @@ async fn cancel_experiment(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     match state.store.cancel(&id).map_err(to_api_error)? {
         CancelOutcome::NotFound => Err(ApiError::not_found(format!(
@@ -2581,7 +2840,7 @@ async fn stream_experiment(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     if state.store.get(&id).map_err(to_api_error)?.is_none() {
         return Err(ApiError::not_found(format!(
             "experiment {id} does not exist"
@@ -2624,7 +2883,7 @@ async fn get_samples_csv(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -2684,7 +2943,7 @@ async fn get_period_csv(
     id: String,
     daily: bool,
 ) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -2724,7 +2983,7 @@ async fn get_report_markdown(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get(&id)
@@ -2807,7 +3066,7 @@ fn ensure_succeeded(record: &ExperimentRecord) -> Result<(), ApiError> {
 }
 
 async fn metrics(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let uptime = state.started.elapsed().as_secs();
     let text = prometheus_text(&state.store, env!("CARGO_PKG_VERSION"), uptime);
     let mut response = (StatusCode::OK, text).into_response();
@@ -2824,7 +3083,7 @@ async fn create_study(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     check_json_content_type(&headers)?;
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let request: StudyRequest = parse_request_json(&body, "study request")?;
     let idempotency = parse_idempotency_key(&headers)?;
@@ -2882,7 +3141,7 @@ async fn list_studies(
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let query = parse_query(query)?;
     if let Some(status) = query.status.as_deref() {
         if !matches!(
@@ -2918,7 +3177,7 @@ async fn get_study(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_study(&id)
@@ -2933,7 +3192,7 @@ async fn cancel_study(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let auth = state.security.authorize(&headers, Role::Operator)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
     state.security.check_rate(&auth.rate_subject)?;
     let record = state
         .store
@@ -2967,7 +3226,7 @@ async fn get_study_report(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    state.security.authorize(&headers, Role::Viewer)?;
+    state.authorize(&headers, Role::Viewer)?;
     let record = state
         .store
         .get_study(&id)
@@ -3278,8 +3537,9 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-pub(crate) const AUTH_READ_PATHS: [&str; 42] = [
+pub(crate) const AUTH_READ_PATHS: [&str; 43] = [
     "/api/metrics",
+    "/api/v1/auth/me",
     "/api/v1/assets",
     "/api/v1/assets/{id}",
     "/api/v1/maintenance/orders",
@@ -5689,6 +5949,10 @@ mod tests {
             "function refreshRole(",
             "function openTokenDialog(",
             "function applyTokenFromDialog(",
+            "function openAccountDialog(",
+            "async function submitAccountAuth(",
+            "const SESSION_TOKEN_KEY = \"aquapilot-session-token\";",
+            "游客只读模式：可以浏览只读内容",
             "function hasRole(",
             "function applyRoleGates(",
             "function streamNote(",
@@ -7915,5 +8179,263 @@ mod tests {
             .expect("openapi response");
         let openapi = body_json(openapi).await;
         assert!(openapi["paths"]["/api/v1/ai/models"]["get"].is_object());
+    }
+    async fn account_call(
+        router: &Router,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if body.is_some() {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+        }
+        if method == "POST" {
+            builder = builder.header(
+                "Idempotency-Key",
+                format!("account-test-{}", uri.replace('/', "-")),
+            );
+        }
+        if let Some(token) = token {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let request = builder
+            .body(match body {
+                Some(value) => Body::from(serde_json::to_vec(&value).expect("json")),
+                None => Body::empty(),
+            })
+            .expect("account request");
+        let response = router
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("account response");
+        let status = response.status();
+        let payload = if response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.contains("json"))
+            .unwrap_or(false)
+        {
+            body_json(response).await
+        } else {
+            Value::Null
+        };
+        (status, payload)
+    }
+
+    #[tokio::test]
+    async fn accounts_register_login_guest_read_and_write_boundary() {
+        let security = Security::with_accounts(&[], 10_000, true, true);
+        let router = build_router_with(Store::in_memory(8).expect("store"), security, None);
+
+        let (status, probe) = account_call(&router, "GET", "/api/auth-required", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(probe["required"], true);
+        assert_eq!(probe["role"], "guest");
+        assert_eq!(probe["accounts_enabled"], true);
+        assert_eq!(probe["registration_enabled"], true);
+        assert_eq!(probe["guest_read"], true);
+        assert!(probe["user"].is_null());
+
+        let (status, payload) =
+            account_call(&router, "GET", "/api/v1/experiments", None, None).await;
+        assert_eq!(status, StatusCode::OK, "guest GET must work: {payload}");
+        let (status, _) = account_call(
+            &router,
+            "POST",
+            "/api/v1/experiments",
+            None,
+            Some(minimal_body("guest-must-not-run")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = account_call(
+            &router,
+            "POST",
+            "/api/v1/ai/explain",
+            None,
+            Some(json!({"experiment_id": "00000000-0000-0000-0000-000000000000"})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "guest must not call AI explain"
+        );
+
+        let (status, invalid) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/register",
+            None,
+            Some(json!({"username": "a b", "email": "not-an-email", "password": "short"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(invalid["errors"].as_array().expect("errors").len(), 3);
+
+        let (status, registered) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/register",
+            None,
+            Some(json!({"username": "demo_user", "email": "Demo@Example.com", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{registered}");
+        assert_eq!(registered["user"]["username"], "demo_user");
+        assert_eq!(registered["user"]["email"], "demo@example.com");
+        assert_eq!(registered["user"]["role"], "operator");
+        assert!(!registered.to_string().contains("argon2"));
+        assert!(!registered.to_string().contains("password123"));
+        let token = registered["token"]
+            .as_str()
+            .expect("session token")
+            .to_owned();
+        assert!(token.starts_with("aqs_"));
+
+        let (status, duplicate_username) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/register",
+            None,
+            Some(json!({"username": "DEMO_USER", "email": "other@example.com", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(duplicate_username["code"], "USERNAME_TAKEN");
+        let (status, duplicate_email) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/register",
+            None,
+            Some(json!({"username": "another_user", "email": "DEMO@example.com", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(duplicate_email["code"], "EMAIL_TAKEN");
+
+        let (status, probe) =
+            account_call(&router, "GET", "/api/auth-required", Some(&token), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(probe["role"], "operator");
+        assert_eq!(probe["user"]["username"], "demo_user");
+        let (status, me) =
+            account_call(&router, "GET", "/api/v1/auth/me", Some(&token), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(me["role"], "operator");
+        assert_eq!(me["user"]["email"], "demo@example.com");
+        let (status, created) = account_call(
+            &router,
+            "POST",
+            "/api/v1/experiments",
+            Some(&token),
+            Some(minimal_body("account-user-run")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{created}");
+        let (status, _) = account_call(
+            &router,
+            "POST",
+            "/api/v1/ai/explain",
+            Some(&token),
+            Some(json!({"experiment_id": "00000000-0000-0000-0000-000000000000"})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::NOT_FOUND,
+            "signed-in operator may call AI explain"
+        );
+
+        let (status, bad_login) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(json!({"identifier": "demo@example.com", "password": "wrong-password"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(bad_login["code"], "INVALID_CREDENTIALS");
+        let (status, logged_in) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/login",
+            None,
+            Some(json!({"identifier": "DEMO_USER", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{logged_in}");
+        let second_token = logged_in["token"]
+            .as_str()
+            .expect("second token")
+            .to_owned();
+        assert_ne!(second_token, token);
+        let (status, logged_out) = account_call(
+            &router,
+            "POST",
+            "/api/v1/auth/logout",
+            Some(&second_token),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(logged_out["revoked"], true);
+        let (_, probe) = account_call(
+            &router,
+            "GET",
+            "/api/auth-required",
+            Some(&second_token),
+            None,
+        )
+        .await;
+        assert_eq!(probe["role"], "guest");
+        assert!(probe["user"].is_null());
+        let (status, _) =
+            account_call(&router, "GET", "/api/v1/experiments", Some(&token), None).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "logout must not revoke other sessions"
+        );
+
+        let (status, openapi) = account_call(&router, "GET", "/api/openapi.json", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        for path in [
+            "/api/v1/auth/register",
+            "/api/v1/auth/login",
+            "/api/v1/auth/me",
+            "/api/v1/auth/logout",
+        ] {
+            assert!(openapi["paths"][path].is_object(), "OpenAPI missing {path}");
+        }
+        assert_eq!(
+            openapi["paths"]["/api/v1/auth/register"]["post"]["security"],
+            json!([])
+        );
+        assert_eq!(
+            openapi["paths"]["/api/v1/auth/login"]["post"]["security"],
+            json!([])
+        );
+
+        let closed = build_router_with(
+            Store::in_memory(2).expect("store"),
+            Security::with_accounts(&[], 10_000, true, false),
+            None,
+        );
+        let (status, disabled) = account_call(
+            &closed,
+            "POST",
+            "/api/v1/auth/register",
+            None,
+            Some(json!({"username": "closed_user", "email": "closed@example.com", "password": "password123"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(disabled["code"], "REGISTRATION_DISABLED");
     }
 }

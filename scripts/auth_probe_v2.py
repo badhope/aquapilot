@@ -12,6 +12,7 @@ from _harness import DEFAULT_RELEASE_BIN, http_json, start_service, stop_service
 
 READ_PATHS = [
     "/api/metrics",
+    "/api/v1/auth/me",
     "/api/v1/assets",
     "/api/v1/assets/{id}",
     "/api/v1/maintenance/orders",
@@ -140,7 +141,7 @@ def main() -> int:
         }
         result["passed"] = bool(
             health.get("version") == args.expected_version
-            and len(READ_PATHS) == 42
+            and len(READ_PATHS) == 43
             and not openapi_missing_reads
             and not unauth_exceptions
             and not viewer_exceptions

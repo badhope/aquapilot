@@ -53,6 +53,11 @@
     busy: false,
     authRequired: null,
     role: null,
+    accountsEnabled: false,
+    registrationEnabled: false,
+    guestRead: false,
+    user: null,
+    accountBusy: false,
     studyBusy: false,
     studyCancelling: false,
     aiCycles: [],
@@ -273,8 +278,19 @@
     setTimeout(() => node.remove(), type === "error" ? 7000 : 4200);
   }
 
+  const SESSION_TOKEN_KEY = "aquapilot-session-token";
+  function readSessionToken() {
+    try { return localStorage.getItem(SESSION_TOKEN_KEY) || ""; } catch (_) { return ""; }
+  }
+  function writeSessionToken(token) {
+    try {
+      if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
+      else localStorage.removeItem(SESSION_TOKEN_KEY);
+    } catch (_) { /* storage disabled: keep the in-memory/session fallback */ }
+  }
+
   function authHeaders(extra = {}) {
-    const token = sessionStorage.getItem("aquapilot-token") || "";
+    const token = sessionStorage.getItem("aquapilot-token") || readSessionToken() || "";
     return { ...extra, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   }
 
@@ -333,7 +349,7 @@
     return body;
   }
 
-  const ROLE_RANK = {viewer: 1, operator: 2, admin: 3};
+  const ROLE_RANK = {guest: 1, viewer: 1, operator: 2, admin: 3};
 
   function hasRole(required) {
     // 鉴权没开（或探针还没返回）时按本地管理员处理；探针明确 required=true 才按角色收口。
@@ -343,8 +359,23 @@
 
   function applyRoleGates() {
     const canOperate = hasRole("operator");
-    const roleLabel = state.role || "未填写";
+    const roleLabel = state.role === "guest" ? "游客" : (state.role || "未填写");
     const tokenBtn = $("#set-token");
+    const accountBtn = $("#account-btn");
+    if (accountBtn && tokenBtn) {
+      const useAccounts = state.accountsEnabled === true;
+      accountBtn.classList.toggle("hidden", !useAccounts);
+      tokenBtn.classList.toggle("hidden", useAccounts);
+      if (useAccounts) {
+        if (state.user) {
+          accountBtn.textContent = `账号 · ${state.user.username}`;
+          accountBtn.title = `已登录：${state.user.username}（${state.user.email || "无邮箱"}）；点击查看账号或退出`;
+        } else {
+          accountBtn.textContent = "登录 / 注册";
+          accountBtn.title = state.authRequired === true ? "登录或注册后即可运行实验与使用全部功能" : "登录或注册账号";
+        }
+      }
+    }
     if (tokenBtn) {
       tokenBtn.textContent = state.role ? `Token · ${state.role}` : "Token";
       tokenBtn.title = state.authRequired === true
@@ -441,7 +472,7 @@
     state.busy = value;
     const canOperate = hasRole("operator");
     $("#launch").disabled = value || !canOperate;
-    $("#launch-state").textContent = value ? "SUBMITTING" : (canOperate ? "READY" : "需 OPERATOR");
+    $("#launch-state").textContent = value ? "SUBMITTING" : (canOperate ? "READY" : (state.role === "guest" ? "登录后可用" : "需 OPERATOR"));
   }
 
   function renderPresets() {
@@ -2109,7 +2140,18 @@
   function showAuthBanner() { $("#auth-banner").classList.remove("hidden"); }
   function hideAuthBanner() { $("#auth-banner").classList.add("hidden"); }
   function noteUnauthorized() {
-    // 401 说明当前令牌无效或权限不够：立刻按只读收口已经渲染的按钮，不用等刷新页面。
+    // 401: an account session expired/invalid, or a guest tried an action that
+    // needs an account. Re-probe instead of freezing the whole read-only UI.
+    if (state.accountsEnabled) {
+      writeSessionToken("");
+      if (state.role === "guest") {
+        toast("请先登录或注册后再操作。", "warn");
+        return;
+      }
+      refreshRole({announce: true});
+      return;
+    }
+    // 鉴权仅使用静态 Token 时：立刻按只读收口已经渲染的按钮。
     showAuthBanner();
     if (state.authRequired !== true || state.role !== null) {
       state.authRequired = true;
@@ -2122,6 +2164,8 @@
     const dialog = $("#auth-dialog");
     const input = $("#auth-token-input");
     if (!dialog || !input) return;
+    const accountDialog = $("#account-dialog");
+    if (accountDialog?.open && typeof accountDialog.close === "function") accountDialog.close();
     input.value = sessionStorage.getItem("aquapilot-token") || "";
     if (typeof dialog.showModal === "function") dialog.showModal();
     else dialog.setAttribute("open", "");
@@ -2132,12 +2176,147 @@
   function applyTokenFromDialog(clear) {
     const input = $("#auth-token-input");
     const token = clear ? "" : String(input?.value || "").trim();
-    if (token) sessionStorage.setItem("aquapilot-token", token);
-    else sessionStorage.removeItem("aquapilot-token");
+    if (token) {
+      sessionStorage.setItem("aquapilot-token", token);
+      writeSessionToken("");
+    } else {
+      sessionStorage.removeItem("aquapilot-token");
+      writeSessionToken("");
+    }
     const dialog = $("#auth-dialog");
     if (dialog && typeof dialog.close === "function") dialog.close();
     toast(token ? "Bearer Token 已保存到本会话，正在重新加载…" : "Bearer Token 已清除，正在重新加载…");
     setTimeout(() => location.reload(), 350);
+  }
+
+  /* ---------- local account login / register ---------- */
+  function clearAccountError() {
+    const el = $("#account-error");
+    if (el) el.textContent = "";
+  }
+
+  function setAccountTab(tab) {
+    if (tab === "register" && !state.registrationEnabled) tab = "login";
+    const register = tab === "register";
+    $("#account-login-form")?.classList.toggle("hidden", register);
+    $("#account-register-form")?.classList.toggle("hidden", !register);
+    const loginTab = $("#account-tab-login");
+    const regTab = $("#account-tab-register");
+    if (loginTab) {
+      loginTab.classList.toggle("active", !register);
+      loginTab.setAttribute("aria-selected", String(!register));
+    }
+    if (regTab) {
+      regTab.classList.toggle("active", register);
+      regTab.setAttribute("aria-selected", String(register));
+    }
+    clearAccountError();
+    setTimeout(() => $(register ? "#register-username" : "#login-identifier")?.focus(), 20);
+  }
+
+  function openAccountDialog(tab = "login") {
+    const dialog = $("#account-dialog");
+    if (!dialog) return;
+    const signedIn = Boolean(state.user && readSessionToken());
+    const signedBox = $("#account-signed-in");
+    const forms = $("#account-forms");
+    const sub = $("#account-sub");
+    if (signedBox) signedBox.classList.toggle("hidden", !signedIn);
+    if (forms) forms.classList.toggle("hidden", signedIn);
+    if (sub) sub.classList.toggle("hidden", signedIn);
+    const title = $("#account-title");
+    if (title) title.textContent = signedIn ? "我的账号" : "登录 / 注册";
+    clearAccountError();
+    if (signedIn) {
+      if ($("#account-username")) $("#account-username").textContent = state.user.username;
+      if ($("#account-email")) $("#account-email").textContent = state.user.email || "";
+      setTimeout(() => $("#account-logout")?.focus(), 20);
+    } else {
+      const regTab = $("#account-tab-register");
+      if (regTab) regTab.classList.toggle("hidden", !state.registrationEnabled);
+      setAccountTab(tab === "register" && state.registrationEnabled ? "register" : "login");
+    }
+    if (dialog.open !== true) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+  }
+
+  function closeAccountDialog() {
+    const dialog = $("#account-dialog");
+    if (dialog?.open && typeof dialog.close === "function") dialog.close();
+    else dialog?.removeAttribute("open");
+  }
+
+  async function submitAccountAuth(mode) {
+    if (state.accountBusy) return;
+    clearAccountError();
+    let payload;
+    let submit;
+    if (mode === "login") {
+      const identifier = String($("#login-identifier")?.value || "").trim();
+      const password = String($("#login-password")?.value || "");
+      if (!identifier || !password) { clearAccountError(); $("#account-error").textContent = "请输入账号名/邮箱和密码。"; return; }
+      payload = { identifier, password };
+      submit = $("#login-submit");
+    } else {
+      if (!state.registrationEnabled) { $("#account-error").textContent = "当前站点暂未开放注册。"; return; }
+      const username = String($("#register-username")?.value || "").trim();
+      const email = String($("#register-email")?.value || "").trim();
+      const password = String($("#register-password")?.value || "");
+      if (username.length < 3 || username.length > 32 || /\s/.test(username)) { $("#account-error").textContent = "账号名需为 3–32 个字符且不含空格。"; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#account-error").textContent = "请输入有效的邮箱地址。"; return; }
+      if (password.length < 8 || password.length > 128) { $("#account-error").textContent = "密码需为 8–128 个字符。"; return; }
+      payload = { username, email, password };
+      submit = $("#register-submit");
+    }
+    state.accountBusy = true;
+    if (submit) submit.disabled = true;
+    try {
+      const response = await fetch(`/api/v1/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (_) { data = null; }
+      if (!response.ok) {
+        let message = data?.detail || data?.title || `请求失败（HTTP ${response.status}）`;
+        if (Array.isArray(data?.errors) && data.errors.length) message = data.errors.map((e) => e.detail || e.field).join("；");
+        if (data?.code === "INVALID_CREDENTIALS") message = data.detail || "账号名/邮箱或密码不正确";
+        throw new Error(message);
+      }
+      if (!data || typeof data.token !== "string" || !data.token) throw new Error("服务端未返回登录令牌。");
+      writeSessionToken(data.token);
+      try { sessionStorage.removeItem("aquapilot-token"); } catch (_) {}
+      closeAccountDialog();
+      toast(mode === "register" ? "注册成功，已自动登录，正在进入工作台…" : "登录成功，正在进入工作台…");
+      setTimeout(() => location.reload(), 300);
+    } catch (error) {
+      if ($("#account-error")) $("#account-error").textContent = `操作失败：${error.message}`;
+    } finally {
+      state.accountBusy = false;
+      if (submit) submit.disabled = false;
+    }
+  }
+
+  async function logoutAccount() {
+    if (state.accountBusy) return;
+    state.accountBusy = true;
+    const button = $("#account-logout");
+    if (button) button.disabled = true;
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST", headers: authHeaders() }).catch(() => null);
+    } finally {
+      writeSessionToken("");
+      try { sessionStorage.removeItem("aquapilot-token"); } catch (_) {}
+      state.accountBusy = false;
+      if (button) button.disabled = false;
+      closeAccountDialog();
+      toast("已退出登录，当前为游客只读模式。");
+      setTimeout(() => location.reload(), 250);
+    }
   }
 
   let roleProbeBusy = false;
@@ -2153,15 +2332,31 @@
       const previousRequired = state.authRequired;
       const previousRole = state.role;
       state.authRequired = info.required === true;
+      state.accountsEnabled = info.accounts_enabled === true;
+      state.registrationEnabled = info.registration_enabled === true;
+      state.guestRead = info.guest_read === true;
+      state.user = info.user || null;
       state.role = info.role || (state.authRequired ? null : "admin");
       const changed = previousRequired !== state.authRequired || previousRole !== state.role;
-      if (state.authRequired && !state.role) showAuthBanner();
-      else hideAuthBanner();
+      const bannerText = $("#auth-banner-text");
+      const bannerBtn = $("#auth-banner-btn");
+      if (state.authRequired && !state.role) {
+        if (bannerText) bannerText.textContent = "服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。";
+        if (bannerBtn) bannerBtn.textContent = "填写 Token";
+        showAuthBanner();
+      } else if (state.role === "guest") {
+        if (bannerText) bannerText.textContent = "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。";
+        if (bannerBtn) bannerBtn.textContent = "登录 / 注册";
+        showAuthBanner();
+      } else {
+        hideAuthBanner();
+      }
       applyRoleGates();
       if (changed && roleProbeSeen) {
         state.industrial.auditForbidden = false;
         if (options.announce) {
           if (!state.authRequired) toast("服务端已关闭鉴权，写操作恢复可用。");
+          else if (state.role === "guest") toast("当前为游客只读模式；登录或注册后即可使用全部功能。", "warn");
           else if (!state.role) toast("令牌已失效或没有有效角色：已切到只读并禁用写操作；点右上角「Token」重新填写。", "warn");
           else toast(`权限已更新：${previousRole || "未填写"} → ${state.role}，按钮可用状态已同步。`);
         }
@@ -3329,12 +3524,24 @@
       switchTab(next.dataset.tab, {keepHash: false, keepScroll: false});
       next.focus();
     });
-    $("#set-token").addEventListener("click", openTokenDialog);
-    $("#auth-banner-btn").addEventListener("click", openTokenDialog);
+    $("#set-token").addEventListener("click", () => { if (state.accountsEnabled) openAccountDialog(); else openTokenDialog(); });
+    $("#account-btn")?.addEventListener("click", () => openAccountDialog());
+    $("#auth-banner-btn").addEventListener("click", () => { if (state.accountsEnabled) openAccountDialog(); else openTokenDialog(); });
     $("#auth-token-save").addEventListener("click", () => applyTokenFromDialog(false));
     $("#auth-token-clear").addEventListener("click", () => applyTokenFromDialog(true));
     $("#auth-token-cancel").addEventListener("click", () => { $("#auth-dialog")?.close(); });
     $("#auth-token-input").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); applyTokenFromDialog(false); } });
+    $("#account-close")?.addEventListener("click", closeAccountDialog);
+    $("#account-done")?.addEventListener("click", closeAccountDialog);
+    $("#account-tab-login")?.addEventListener("click", () => setAccountTab("login"));
+    $("#account-tab-register")?.addEventListener("click", () => setAccountTab("register"));
+    $("#account-login-form")?.addEventListener("submit", (event) => { event.preventDefault(); submitAccountAuth("login"); });
+    $("#account-register-form")?.addEventListener("submit", (event) => { event.preventDefault(); submitAccountAuth("register"); });
+    $("#account-logout")?.addEventListener("click", logoutAccount);
+    $("#account-token-link")?.addEventListener("click", () => { closeAccountDialog(); openTokenDialog(); });
+    ["#login-identifier", "#login-password", "#register-username", "#register-email", "#register-password"].forEach((selector) => {
+      $(selector)?.addEventListener("input", clearAccountError);
+    });
     window.addEventListener("focus", () => refreshRole({announce: true}));
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshRole({announce: true}); });
     window.addEventListener("hashchange", () => {

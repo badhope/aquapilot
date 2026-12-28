@@ -1,7 +1,9 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.26（2026-12-28，全页签深度巡检 / JSON 配置守卫 / 空配置防崩溃 / 状态估计工况校验）**：
-> - 前端健壮性与可访问性：`configShapeIssue(model, config)` 按模型校验高级 JSON 编辑与导入（`asm2d` 必须为含 `reactors` 的 plant 对象、`asm2d-parallel` 需 `trains`、`asm2d-adm1-loop` 需 `plant.reactors`、`asm1` 需 `units`），失败不再污染模型/配置状态；空 `reactors` / `units` 时拓扑与工艺链参数面板显示空态而非无限递归；自定义工况清空同步刷新预览并关联 label；结果趋势/拓扑名/工业网关输入补读屏名称，趋势图 SVG 使用中文指标名；状态估计按工况设置最短时长（nh4_drift ≥ 480、cod_offline ≥ 360、compound ≥ 600 分钟）并在前端拦截，不再发送必然 422 的请求；HTTP/OpenAPI 69 paths / 31 POST / 42 read 与错误契约不变，`/api/metrics` 版本为 `0.2.26`。
-> - 说明见 `docs/V2-v0.2.26.md`。
+> **当前版本 v0.2.27（2026-12-28，本地账号注册/登录 + 游客只读）**：
+> - 新增本地账号体系（`AQUAPILOT_ACCOUNTS=1` 开启；`AQUAPILOT_GUEST_READ=1` 允许匿名只读游客；`AQUAPILOT_REGISTRATION_ENABLED=false` 可关闭注册；默认不设这些变量时完全保持旧 Token-only 行为）：`POST /api/v1/auth/register`（`{username,email,password}`；账号名 3–32 字符且仅中文/字母/数字/`_`/`-`/`.`，邮箱格式校验并转小写、唯一，密码 8–128 字符；Argon2id PHC 存库；不发邮箱验证码；201 返回 `{token,expires_at,user}`，冲突 409 `USERNAME_TAKEN`/`EMAIL_TAKEN`，字段错误 422 `errors[]`）、`POST /api/v1/auth/login`（`{identifier,password}`，账号名或邮箱、大小写不敏感；成功 200 `{token,expires_at,user}`，失败统一 401 `INVALID_CREDENTIALS`）、`GET /api/v1/auth/me`（需登录，返回 `{role,subject,user}`）、`POST /api/v1/auth/logout`（只撤销当前会话，返回 `{ok,revoked}`）。会话 Token 形如 `aqs_...`，有效期 30 天，数据库只存 SHA-256；注册用户角色固定 `operator`；静态 `AQUAPILOT_TOKENS` 仍有效且优先匹配。
+> - `/api/auth-required` 现在返回 `{required, role: viewer|operator|admin|guest|null, accounts_enabled, registration_enabled, guest_read, user}`。游客可访问所有鉴权 GET 读路径（`/api/v1/industrial/audit` 仍需 admin），但所有写操作与 3 个只读 POST（`/api/v1/ai/explain`、`/api/v1/ai/plan/preview`、`/api/v1/topologies/validate`）返回 401，登录账号或静态 operator Token 才可调用。
+> - OpenAPI **73 paths / 34 POST / 43 read**（新增 register/login/me/logout；register/login 显式 `security: []`）；`/api/metrics` 版本 `0.2.27`；错误契约继续 RFC 9457。
+> - 说明与证据见 `docs/V2-v0.2.27.md`。
 >
 > **v0.2.25（2026-12-28，批量研究并发修复 / 拓扑库收口 / 表单可访问性）**：
 > - 前端一致性修复：批量研究详情增加 `studySeq` 请求序号与 `await loadStudy`，旧详情响应不再覆盖新研究（报告下载始终对应选中研究）；本机拓扑库默认命名 `ASM1 单池 · 自定义`、载入/删除按钮补 aria-label、载入后清理旧实验监控残留并失效在途详情；参数面板控件通过 `label for` / `id` 建立真实关联（8/8）；HTTP/OpenAPI 69 paths / 31 POST / 42 read 与错误契约不变，`/api/metrics` 版本为 `0.2.25`。

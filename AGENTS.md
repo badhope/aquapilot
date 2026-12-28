@@ -64,7 +64,7 @@ cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo audit                            # accepted upstream exceptions: rust-v2/.cargo/audit.toml + SECURITY.md
-cargo test --locked --workspace         # 285 tests in v0.2.26
+cargo test --locked --workspace         # 289 tests in v0.2.27
 cargo build --locked --release -p aquapilot-cli
 ```
 
@@ -74,6 +74,8 @@ V2 acceptance harnesses (Python, from repo root):
 python3 scripts/coverage_v2.py --summary /tmp/coverage.json
 python3 scripts/journeys_v2.py --summary /tmp/journeys.json
 python3 scripts/soak_v2.py --duration 60 --summary /tmp/soak-smoke.json
+python3 scripts/auth_probe_v2.py --out /tmp/auth-probe.json
+python3 scripts/accounts_probe_v2.py --out /tmp/accounts-probe.json
 python3 scripts/rollback_drill.py --out /tmp/rollback-drill.json
 python3 scripts/cutover_gate_v3.py --api http://127.0.0.1:5320 --out /tmp/gate.json
 ```
@@ -118,4 +120,4 @@ and run CI's `build.py --check`. The generated file has three `<script>` blocks
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.26.md`
+- Latest release evidence: `docs/V2-v0.2.27.md`

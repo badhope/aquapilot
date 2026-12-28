@@ -17,6 +17,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 libc = "0.2"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
+argon2 = "0.5"
 hex = "0.4"
 tracing = "0.1"
 futures-util = "0.3"
