@@ -35,6 +35,12 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 - Default bind is loopback and auth is off. **Before exposing beyond localhost**,
   enable `AQUAPILOT_TOKENS` (or `AQUAPILOT_API_TOKEN`), terminate TLS at a reverse
   proxy, and keep the SQLite file/backups on restricted storage.
+- HTTP delivery (v0.2.28): responses negotiate gzip (console + JSON APIs;
+  SSE stays identity-encoded) via `tower-http`, and the embedded console sends
+  `ETag` + `Cache-Control: public, max-age=0, must-revalidate` so repeat visits
+  revalidate with `304` and an empty body. No env flag is required. If your
+  reverse proxy already compresses upstream, leave it enabled or disable one
+  layer — double compression is avoided by the `Content-Encoding` check.
 - Local accounts + guest read-only (v0.2.27): add `AQUAPILOT_ACCOUNTS=1` and
   `AQUAPILOT_GUEST_READ=1` to serve `/api/v1/auth/register`, `/login`, `/me` and
   `/logout`. Registration takes username + email + password (no email code),
@@ -65,11 +71,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.27 .
+docker build -t aquapilot:v0.2.28 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.27
+  aquapilot:v0.2.28
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

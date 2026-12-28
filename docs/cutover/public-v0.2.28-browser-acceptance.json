@@ -1,0 +1,36 @@
+{
+ "guestBanner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+ "guestLaunchDisabled": true,
+ "health": {
+  "auth": {
+   "enabled": true,
+   "mode": "bearer+rbac"
+  },
+  "ok": true,
+  "persistence": "sqlite",
+  "queue": {
+   "active": 0,
+   "capacity": 32,
+   "error": null
+  },
+  "sqlite_synchronous": "normal",
+  "status": "ok",
+  "uptime_seconds": 205.421283439,
+  "version": "0.2.28",
+  "watchdog": {
+   "checked_at": 1798467470,
+   "fresh": true,
+   "healthy": true,
+   "oldest_running_seconds": null,
+   "stale_after_seconds": 300
+  }
+ },
+ "loggedBtn": "账号 · live_98460294",
+ "statuses": [
+  "已完成"
+ ],
+ "loggedOutBtn": "登录 / 注册",
+ "consoleErrors": [],
+ "bad": [],
+ "passed": true
+}

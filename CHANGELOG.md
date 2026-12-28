@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.28] — 2026-12-28
+
+### HTTP gzip compression and console ETag/304 revalidation
+
+- **gzip via standard middleware**: added `tower-http = "0.6"` with only the `compression-gzip` feature and mounted `CompressionLayer::new().gzip(true)` outermost in `build_router_with` (after `security_headers`). HTML console, JSON API and OpenAPI responses are gzip-compressed when the client sends `Accept-Encoding: gzip`; `tower-http`'s default predicate skips SSE (`text/event-stream`), images, gRPC and bodies under 32 bytes, and adds `Vary: accept-encoding`. SSE keeps streaming identity-encoded. Brotli was evaluated and dropped (1,319,238 B vs gzip 1,330,606 B, ~0.5% saving for ~4 MB more release binary).
+- **Console ETag / 304**: `index` now reads request headers, computes a strong ETag from the embedded HTML (`SHA-256` first 16 bytes hex, `"659b005139f5bf696d62e60aa65cc914"`) cached in a `OnceLock`, and serves `Cache-Control: public, max-age=0, must-revalidate` + `ETag`. A matching `If-None-Match` returns `304 Not Modified` with an empty body; mismatches still get `200`.
+- **Tests/deps**: new API test `web_console_compression_etag_and_revalidation` (gzip header, `Vary`, compressed smaller than raw, gzip round-trip equals HTML, ETag present, 304 empty body, wrong ETag 200); existing SSE test now sends `Accept-Encoding: gzip` and asserts no `Content-Encoding`. Added dev-dependency `flate2 = "1"` for test decompression.
+- **Version/docs**: `0.2.28` in `Cargo.toml`, `Cargo.lock`, `CITATION.cff`, `metrics.rs`, `scripts/cutover_gate_v3.py`, `scripts/rollback_drill.py`; new `scripts/http_compression_probe_v2.py`; READMEs, `docs/V2-API.md`, `docs/V2-UI.md`, `docs/DEPLOYMENT.md`, `SECURITY.md`, `docs/V2-AI-AUTOMATION-PLAN.md`, `AGENTS.md`, `scripts/README.md`, CI workflows updated. Front-end `web/src/*` and `web/index.html` unchanged (2,670,127 bytes); HTTP/OpenAPI contract unchanged (**73 paths / 34 POST / 43 read**).
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **290 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 227 / worker 1); `web/build.py --check` PASS; `cargo audit` exit 0 (5 documented MQTT `rustls-webpki` exceptions + 2 allowed unmaintained warnings).
+- llvm-cov: lines **84.35%** (44,752/53,053), functions **77.73%** (2,450/3,152), regions **84.49%** (38,507/45,578).
+- Release binary: `30,645,680` bytes, mtime `2026-12-28 21:53:43.989420000 +0800`, sha256 `53b4bbbcb95a3ec5fe39721c3f36ae54f31a36f7629b956644693136eaf1979b`, health `0.2.28`.
+- Compression probe PASS: console raw 2,670,127 → gzip 1,330,606 B (**-50.17%**, decoded bytes identical, `vary: accept-encoding`), ETag present, `If-None-Match` → 304 / 0 B / `public, max-age=0, must-revalidate`; OpenAPI 62,256 → 10,835 B gzip.
+- Doctor 4 pass / 1 warn (DB 23 tables, integrity ok); gateway doctor pass; auth probe, accounts probe and local-model E2E (`qwen2.5:7b`, experiment `fd7613b2-2858-4080-871f-a27e50f34ac3`) all PASS.
+- Rollback drill PASS (experiment `252115ce-9228-4828-8040-5a49a577c140`, backup 299,008 B, restored succeeded); coverage 11/11 (14.958 s); journeys 5/5 (2.090 s); smoke 60.025 s 30/30 succeeded (0 request/health failures, RSS 16,384 KiB, FD 14).
+- Accelerated-equivalent soak PASS: 63.744 s, 24/24 batches, 369/360 cycles, 33/33 runs succeeded, 0 failures, 24/24 estimations, four fault domains 3/3 each, 3 restarts, RSS 30,992 KiB, FD 14, `completed_24h=false`; auto-gate developer 5/5 PASS (bsm2_full_plant / bod5_model_evidence / thirty_day_cod_ss_tp / soak_24h / rollback_drill), site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors, 0 overflow; `v2-ui-v0.2.28-{desktop,mobile}-default-rules.png`); accounts browser audit PASS (register auto-login, run 10 min ASM2d `已完成`, logout, wrong-password error, email login, mobile dialog 390 px; 0 console/bad HTTP errors).
+- Public deploy on PC Place `sparrow-k5s` verified: health `0.2.28`; gzip headers + ETag; full `curl --compressed` download 1,330,606 B in 110.67 s (≈12.0 KB/s) with decoded sha256 matching local `web/index.html`; `If-None-Match` → 304 / 0 B / 1.23 s; public browser login → run 10 min ASM2d `gzip版本公网验收` → `已完成` → logout passed with 0 console/HTTP errors (`public-v0.2.28-browser-acceptance.json`); old `.prev` and `pre-v0.2.27.sqlite` cleaned, `pre-v0.2.28.sqlite` (315,392 B, 600) retained.
+- Durability bench (final binary): normal p50 0.524 ms / p95 0.735 ms / read 1272.9 RPS; full p50 2.390 ms (4.56×) / read 1442.8 RPS; extra p50 2.187 ms (4.17×) / read 1234.1 RPS; 0 errors (host-dependent).
+
 ## [0.2.27] — 2026-12-28
 
 ### Local accounts (register/login/logout) and guest read-only browsing

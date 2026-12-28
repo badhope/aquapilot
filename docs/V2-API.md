@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.27（2026-12-28，本地账号注册/登录 + 游客只读）**：
+> **当前版本 v0.2.28（2026-12-28，HTTP gzip 压缩 + 控制台 ETag 缓存）**：
+> - 全站响应接入 `tower-http` gzip 压缩层：客户端发送 `Accept-Encoding: gzip` 时，内嵌控制台（`text/html`）与 JSON API 返回 `Content-Encoding: gzip` 与 `Vary: accept-encoding`；实测控制台 2,670,127 → 1,330,606 字节（-50.17%，解压后与原文完全一致），`/api/openapi.json` 62,256 → 10,835 字节。SSE（`text/event-stream`）、图片、gRPC 与 <32 字节响应不压缩，SSE 保持逐条增量推送。
+> - 控制台 `GET /` 增加强 `ETag: "659b005139f5bf696d62e60aa65cc914..."`（SHA-256 前 16 字节）与 `Cache-Control: public, max-age=0, must-revalidate`；携带匹配 `If-None-Match` 返回 `304 Not Modified`、空响应体并保留 ETag/Cache-Control，不再重传 2.67 MB HTML；SSE 测试同时断言携带 `Accept-Encoding: gzip` 时无 `Content-Encoding`。
+> - 无需新增环境变量；接口路径、鉴权/RBAC、OpenAPI 73 paths / 34 POST / 43 read 与 RFC 9457 错误契约不变；`/api/metrics` 版本 `0.2.28`。说明与证据见 `docs/V2-v0.2.28.md`。
+>
+> **v0.2.27（2026-12-28，本地账号注册/登录 + 游客只读）**：
 > - 新增本地账号体系（`AQUAPILOT_ACCOUNTS=1` 开启；`AQUAPILOT_GUEST_READ=1` 允许匿名只读游客；`AQUAPILOT_REGISTRATION_ENABLED=false` 可关闭注册；默认不设这些变量时完全保持旧 Token-only 行为）：`POST /api/v1/auth/register`（`{username,email,password}`；账号名 3–32 字符且仅中文/字母/数字/`_`/`-`/`.`，邮箱格式校验并转小写、唯一，密码 8–128 字符；Argon2id PHC 存库；不发邮箱验证码；201 返回 `{token,expires_at,user}`，冲突 409 `USERNAME_TAKEN`/`EMAIL_TAKEN`，字段错误 422 `errors[]`）、`POST /api/v1/auth/login`（`{identifier,password}`，账号名或邮箱、大小写不敏感；成功 200 `{token,expires_at,user}`，失败统一 401 `INVALID_CREDENTIALS`）、`GET /api/v1/auth/me`（需登录，返回 `{role,subject,user}`）、`POST /api/v1/auth/logout`（只撤销当前会话，返回 `{ok,revoked}`）。会话 Token 形如 `aqs_...`，有效期 30 天，数据库只存 SHA-256；注册用户角色固定 `operator`；静态 `AQUAPILOT_TOKENS` 仍有效且优先匹配。
 > - `/api/auth-required` 现在返回 `{required, role: viewer|operator|admin|guest|null, accounts_enabled, registration_enabled, guest_read, user}`。游客可访问所有鉴权 GET 读路径（`/api/v1/industrial/audit` 仍需 admin），但所有写操作与 3 个只读 POST（`/api/v1/ai/explain`、`/api/v1/ai/plan/preview`、`/api/v1/topologies/validate`）返回 401，登录账号或静态 operator Token 才可调用。
 > - OpenAPI **73 paths / 34 POST / 43 read**（新增 register/login/me/logout；register/login 显式 `security: []`）；`/api/metrics` 版本 `0.2.27`；错误契约继续 RFC 9457。

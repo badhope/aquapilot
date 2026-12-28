@@ -19,6 +19,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use tower_http::compression::CompressionLayer;
 use uuid::Uuid;
 
 use crate::accounts::{self, LoginRequest, RegisterRequest, SESSION_TTL_SECONDS};
@@ -289,6 +290,10 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         // Outermost response mapper: security headers also cover 404/405/413
         // problem responses synthesized above.
         .layer(middleware::map_response(security_headers))
+        // Gzip negotiates via Accept-Encoding; tower-http's default predicate
+        // skips SSE (`text/event-stream`), images, gRPC and bodies smaller
+        // than 32 bytes, and adds `Vary: accept-encoding`.
+        .layer(CompressionLayer::new().gzip(true))
         .with_state(state)
 }
 
@@ -2568,10 +2573,39 @@ async fn get_estimation_run(
     Ok(Json(estimation_run_view(&record, true)))
 }
 
-async fn index() -> Response {
+fn index_etag() -> &'static str {
+    static ETAG: OnceLock<String> = OnceLock::new();
+    ETAG.get_or_init(|| {
+        let digest = Sha256::digest(include_bytes!("../web/index.html"));
+        format!("\"{}\"", hex::encode(&digest[..16]))
+    })
+}
+
+fn index_cache_headers(headers: &mut HeaderMap) {
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=0, must-revalidate"),
+    );
+    headers.insert(header::ETAG, HeaderValue::from_static(index_etag()));
+}
+
+async fn index(request_headers: HeaderMap) -> Response {
+    // The console is a single release-stamped HTML file. `If-None-Match`
+    // turns repeat visits into a cheap 304 revalidation while first visits
+    // get gzip from CompressionLayer (~2.67 MB -> ~1.33 MB; the rest is
+    // already-compressed inline WebP textures).
+    let not_modified = request_headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|raw| raw.split(',').any(|part| part.trim() == index_etag()));
+    if not_modified {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        index_cache_headers(response.headers_mut());
+        return response;
+    }
     let mut response = Html(include_str!("../web/index.html")).into_response();
     let headers = response.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    index_cache_headers(headers);
     // Single-file console: scripts/styles are inline by design, so CSP allows
     // inline code but forbids external script/style/frame/object origins.
     headers.insert(
@@ -4940,6 +4974,101 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn web_console_compression_etag_and_revalidation() {
+        use std::io::Read as _;
+
+        let store = Store::in_memory(2).expect("store");
+        let router = build_router(store);
+
+        let gz = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .expect("gzip request"),
+            )
+            .await
+            .expect("gzip response");
+        assert_eq!(gz.status(), StatusCode::OK);
+        assert_eq!(gz.headers().get(header::CONTENT_ENCODING).unwrap(), "gzip");
+        assert_eq!(
+            gz.headers().get(header::CACHE_CONTROL).unwrap(),
+            "public, max-age=0, must-revalidate"
+        );
+        assert!(gz
+            .headers()
+            .get(header::VARY)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.contains("accept-encoding")));
+        let etag = gz
+            .headers()
+            .get(header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .expect("etag header")
+            .to_owned();
+        assert!(etag.starts_with('"') && etag.ends_with('"'));
+        let gz_body = gz
+            .into_body()
+            .collect()
+            .await
+            .expect("gzip body")
+            .to_bytes();
+        assert_eq!(&gz_body[..2], &[0x1f, 0x8b]);
+        let mut decoder = flate2::read::GzDecoder::new(&gz_body[..]);
+        let mut decoded = String::new();
+        decoder.read_to_string(&mut decoded).expect("gunzip");
+        assert!(decoded.contains("工艺编排台"));
+        assert!(decoded.contains("aquapilot-session-token"));
+
+        let not_modified = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .header(header::IF_NONE_MATCH, &etag)
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .expect("conditional request"),
+            )
+            .await
+            .expect("conditional response");
+        assert_eq!(not_modified.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(
+            not_modified.headers().get(header::ETAG).unwrap(),
+            etag.as_str()
+        );
+        assert_eq!(
+            not_modified.headers().get(header::CACHE_CONTROL).unwrap(),
+            "public, max-age=0, must-revalidate"
+        );
+        assert!(not_modified
+            .headers()
+            .get(header::CONTENT_ENCODING)
+            .is_none());
+        let body = not_modified
+            .into_body()
+            .collect()
+            .await
+            .expect("304 body")
+            .to_bytes();
+        assert!(body.is_empty());
+
+        let stale = router
+            .oneshot(
+                Request::builder()
+                    .uri("/")
+                    .header(header::IF_NONE_MATCH, "\"stale\"")
+                    .body(Body::empty())
+                    .expect("stale etag request"),
+            )
+            .await
+            .expect("stale etag response");
+        assert_eq!(stale.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
     async fn openapi_and_health_are_stable() {
         let store = Store::in_memory(2).expect("store");
         let router = build_router(store);
@@ -5491,6 +5620,7 @@ mod tests {
                 Request::builder()
                     .uri(format!("/api/v1/experiments/{exp_id}/events"))
                     .header(header::AUTHORIZATION, "Bearer view")
+                    .header(header::ACCEPT_ENCODING, "gzip")
                     .body(Body::empty())
                     .expect("sse"),
             )
@@ -5503,6 +5633,10 @@ mod tests {
             .and_then(|value| value.to_str().ok())
             .unwrap_or("")
             .starts_with("text/event-stream"));
+        assert!(
+            sse.headers().get(header::CONTENT_ENCODING).is_none(),
+            "SSE streams must stay identity-encoded for incremental delivery"
+        );
 
         // The write audit stays admin-only: a viewer token is 403, not 200.
         let audit = router

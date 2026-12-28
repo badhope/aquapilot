@@ -143,6 +143,7 @@ jobs:
         run: |
           python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/auth-probe.json
           python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/accounts-probe.json
+          python3 scripts/http_compression_probe_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/http-compression-probe.json
           python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2 --out /tmp/local-model-e2e.json
 
       - name: Smoke model fixtures

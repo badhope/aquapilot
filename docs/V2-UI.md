@@ -1,5 +1,7 @@
 # V2 可视化编排台
 
+> **v0.2.28 页面压缩与缓存（2026-12-28，patch）**：界面与交互不变（默认模式 1600×950 / 390×844 双端 8/8 页签无溢出、0 console/pageerror；账号模式注册/登录/运行/退出/移动端弹窗复验通过）。传输层接入 gzip：`Accept-Encoding: gzip` 下首页 2,670,127 → 1,330,606 字节（-50.17%），OpenAPI 62,256 → 10,835 字节；首页返回 `ETag` + `Cache-Control: public, max-age=0, must-revalidate`，再次访问携带 `If-None-Match` 返回 `304` 空响应，省掉 2.67 MB 整页重传；SSE 保持不压缩。证据：`docs/cutover/http-compression-probe-v0.2.28.json`、`ui-acceptance-v0.2.28.json`、`ui-accounts-audit-v0.2.28.json`，截图 `docs/screenshots/v2-ui-v0.2.28-{desktop,mobile}-default-rules.png`、`v2-ui-v0.2.28-{desktop-guest,desktop-register,mobile-account-dialog}.png`。详见 `docs/V2-v0.2.28.md`。
+
 > **v0.2.27 本地账号与游客只读（2026-12-28，patch）**：账号开启时右上角出现「登录 / 注册」（已登录显示「账号 · 用户名」）替代原 Token 按钮；未登录游客看到顶部横幅「游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。」，可浏览全部只读页签与数据，但启动实验等写操作禁用并显示「登录后可用」。账号弹窗含登录/注册两个页签：注册填写账号名、邮箱、密码（提示「邮箱暂不发送验证码，填写即可注册并开始使用。」），校验失败中文化；注册成功自动登录并刷新进入工作台，刷新/重开页面保持登录；已登录弹窗可退出登录。底部「使用访问令牌（管理员 / 运维）」切换到原 Token 弹窗；不开启账号时界面完全保持旧 Token 行为。账号模式证据：`docs/cutover/ui-accounts-audit-v0.2.27.json`（桌面游客只读、注册自动登录、运行 10 min ASM2d 实验成功、退出后回到游客、错误密码中文提示、邮箱登录、390×844 弹窗无溢出，0 console/pageerror），截图 `docs/screenshots/v2-ui-v0.2.27-{desktop-guest,desktop-register,mobile-account-dialog}.png`；默认模式 `ui-acceptance-v0.2.27.json` 双端 8/8 页签通过。
 
 > **截图留存策略（2026-12-28）**：公开仓 `docs/screenshots/` 只保留当前版本验收截图 2 张与 11 张宣传概念图；全部 233 张历史截图/宣传候选已归档到本地宣传素材库（不随 Git 上传），下文历史图片引用以文字标注归档文件名。新生成截图默认被 `.gitignore` 忽略，仅人工挑选后 force-add。详见 `docs/screenshots/README.md`。

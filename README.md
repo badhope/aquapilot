@@ -2,12 +2,13 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.27 release evidence](docs/V2-v0.2.27.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.28 release evidence](docs/V2-v0.2.28.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.27 release evidence](docs/V2-v0.2.27.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.28 release evidence](docs/V2-v0.2.28.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
+- **Gzip + ETag delivery (v0.2.28).** The 2.67 MB single-file console now negotiates `Accept-Encoding: gzip` through `tower-http` (`Content-Encoding: gzip`, `Vary: accept-encoding`, 2,670,127 → 1,330,606 bytes, -50.2%; the rest is inline WebP already compressed) and revalidates with `ETag`/`If-None-Match` (`304`, empty body, `Cache-Control: public, max-age=0, must-revalidate`). JSON APIs compress too (`/api/openapi.json` 62,256 → 10,835 bytes) while SSE (`text/event-stream`) stays identity-encoded for incremental streaming. No env var or UI change; the release binary is 30,645,680 bytes.
 - **Local accounts + guest read-only (v0.2.27).** Set `AQUAPILOT_ACCOUNTS=1` to enable username + email + password registration (no email verification code), login/logout and `/api/v1/auth/me`; passwords use Argon2id and 30-day `aqs_...` sessions store only SHA-256. Set `AQUAPILOT_GUEST_READ=1` so anonymous visitors can browse every GET read as read-only `guest` while writes and AI compute endpoints stay locked until login. New accounts get `operator` role; static `AQUAPILOT_TOKENS` still work for admin/ops, and the default (env unset) stays token-only as before.
 - **AI operates the whole loop; humans set goals, boundaries and exceptions.** Every cycle runs observe → estimate → forecast → plan → verify → execute → audit → review. The six-milestone task plan (`aquapilot.task-plan/1`) is deterministic, can be previewed without side effects, and records replanning/safety events when the EKF guard, guardrails, or candidate feasibility change the plan.
 - **Deterministic kernel underneath.** ASM1, ASM2d, ADM1, Takács clarifiers, sludge line, BSM1/BSM2 steady-state benchmarks, EKF state estimation, and Clarabel-backed MPC compute every number. The LLM only selects among already-verified candidates and explains; it never changes targets, limits, or controller outputs.
@@ -43,7 +44,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.27 release (local account registration/login/logout with Argon2id + persistent 30-day sessions, guest read-only browsing for anonymous visitors, role-gated account dialog and guest banner, new `/api/v1/auth/{register,login,me,logout}` routes with OpenAPI 73 paths / 34 POST / 43 read, plus re-verified probes, 289 tests, coverage, UI acceptance and browser account audit) plus release binary hash, see [`docs/V2-v0.2.27.md`](docs/V2-v0.2.27.md). Previous release: [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md).
+For the v0.2.28 release (gzip response compression via `tower-http` for HTML and JSON, SSE kept identity-encoded, ETag + `If-None-Match` 304 revalidation for the embedded console, live compression probe, 290 tests, refreshed probes, coverage, UI/account browser audits and public deployment verification) plus release binary hash, see [`docs/V2-v0.2.28.md`](docs/V2-v0.2.28.md). Previous release: [`docs/V2-v0.2.27.md`](docs/V2-v0.2.27.md).
 
 ## Repository layout
 
@@ -60,12 +61,13 @@ For the v0.2.27 release (local account registration/login/logout with Argon2id +
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 289 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 290 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |
 | `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Auth/RBAC, 43 read paths, OpenAPI and legacy-route contract probe |
 | `python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Account registration/login/logout, guest read-only boundary and registration-disabled contract probe |
+| `python3 scripts/http_compression_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | Live gzip negotiation, ETag 304 revalidation and compressed JSON/OpenAPI probe |
 | `BASE=... node scripts/ui_accounts_audit_v2.js` | Browser guest read-only, register auto-login, run experiment, logout/login flow (accounts-mode service) |
 | `python3 scripts/local_model_e2e_v2.py --bin rust-v2/target/release/aquapilot-v2` | Local OpenAI-compatible model protocol E2E (mock server) |
 | `python3 scripts/soak_v2.py --duration 60` | Service soak smoke (not 24 h acceptance) |

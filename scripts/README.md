@@ -19,6 +19,7 @@ self-contained.
 | `cutover_gate_v3.py` | Machine-evaluated Cutover gate from JSON evidence; production remains NO-GO until site gates pass |
 | `auth_probe_v2.py` | RBAC/OpenAPI/legacy-route contract probe against a release binary (Viewer/Operator/Admin, 43 read paths) |
 | `accounts_probe_v2.py` | Local account register/login/logout/me probe, guest read-only boundary, OpenAPI security and registration-disabled contract |
+| `http_compression_probe_v2.py` | Live release probe: gzip console negotiation/size/roundtrip, ETag 304 revalidation, compressed OpenAPI JSON |
 | `ui_accounts_audit_v2.js` | Browser account audit against an accounts-mode service (`AQUAPILOT_ACCOUNTS=1 AQUAPILOT_GUEST_READ=1`): guest banner, register auto-login, run, logout, login, mobile dialog fit |
 | `local_model_e2e_v2.py` | Loopback mock OpenAI-compatible server: URL normalization, no-key local model, `/models` auto-discovery, chat payload, explain flow |
 | `sqlite_durability_bench.py` | Loopback HTTP write p50/p95 + 8-thread read throughput for `AQUAPILOT_SQLITE_SYNCHRONOUS=normal|full|extra`; evidence generator (host-dependent numbers) |

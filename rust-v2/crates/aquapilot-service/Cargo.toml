@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 axum = "0.8"
+tower-http = { version = "0.6", features = ["compression-gzip"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 libc = "0.2"
@@ -37,3 +38,4 @@ subtle = "2"
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+flate2 = "1"
