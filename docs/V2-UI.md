@@ -1,7 +1,9 @@
 # V2 可视化编排台
 
-> **截图留存策略（2026-12-28）**：公开仓 `docs/screenshots/` 只保留当前版本验收截图 2 张与 9 张宣传概念图；全部 233 张历史截图/宣传候选已归档到本地宣传素材库（不随 Git 上传），下文历史图片引用以文字标注归档文件名。新生成截图默认被 `.gitignore` 忽略，仅人工挑选后 force-add。详见 `docs/screenshots/README.md`。
+> **截图留存策略（2026-12-28）**：公开仓 `docs/screenshots/` 只保留当前版本验收截图 2 张与 11 张宣传概念图；全部 233 张历史截图/宣传候选已归档到本地宣传素材库（不随 Git 上传），下文历史图片引用以文字标注归档文件名。新生成截图默认被 `.gitignore` 忽略，仅人工挑选后 force-add。详见 `docs/screenshots/README.md`。
 
+> **v0.2.24 流程细节打磨（2026-12-28，patch）**：工艺编排参数编辑只做局部刷新（`refreshFlowAfterEdit`），失焦不再重建 `#flow` / `#inspector` 吞掉下一次点击；EKF 运行完成立即渲染详情；运行表单新增中文校验（时长/采样/步长/泥线天数/步数预算）；数据集不可用在列表显示「有效 N/8 行」、详情黄色说明、标定下拉标注并提交前本地拦截，标定建议中文化；结果页新增「载入该实验配置」；取消提示中文化。自定义 `http` 证据 `docs/cutover/ui-interactions-v0.2.24.json`、`ui-a11y-v0.2.24.json`、`ui-roles-v0.2.24.json` 与双端截图 `docs/screenshots/v2-ui-v0.2.24-{desktop,mobile}-default-rules.png`。详见 `docs/V2-v0.2.24.md`。
+>
 > **v0.2.20 控制台源码化（2026-12-27，patch）**：2,616,162-byte 单文件控制台拆为 `web/src/{index.template.html,app.css,app.js,vendor-three.js,scene3d.js}`，新增 `web/build.py` 确定性内联生成 `web/index.html`（首拆产物与 v0.2.19 逐字节一致）；CI 新增 `web/build.py --check`，`CONTRIBUTING.md`/`AGENTS.md` 已更新。界面显示与交互无变化（274 静态 ID 唯一、3 段 inline JS `node --check` PASS）；release 双端 8/8 页签无溢出、0 console error，截图 `docs/screenshots/v2-ui-v0.2.20-{desktop,mobile}-default-rules.png`，证据 `docs/cutover/ui-acceptance-v0.2.20.json`；详见 `docs/V2-v0.2.20.md`。
 >
 > **v0.2.19 工业级交付收口（2026-12-27，patch）**：

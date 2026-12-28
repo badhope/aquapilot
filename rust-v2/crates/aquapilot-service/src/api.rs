@@ -5710,6 +5710,10 @@ mod tests {
             "function renderAiDetail(",
             "function aiStepSummary(",
             "function updateAiStartLabel(",
+            "function runFormIssue(",
+            "function datasetUnusableReason(",
+            "function calRecommendationZh(",
+            "function adoptExperimentConfig(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }

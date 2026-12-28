@@ -273,9 +273,10 @@
 | v0.2.22 | doctor 网关/OPC UA 配置结构校验：`gateway::validate_config`、`opcua::validate_config`、Modbus/MQTT/OPC UA 离线 schema 校验，医生报告 `schema_valid`/`adapters` | v0.2.21 | 已完成（2026-12-28；284 tests，llvm-cov lines 84.17%，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.21 | 运维可诊断性与存储加固：`doctor` 离线体检、备份 `integrity_check`、SQLite `busy_timeout=5s`、`/api/health` 暴露 `sqlite_synchronous`、持久性基准脚本 | v0.2.20 | 已完成（2026-12-27；281 tests，llvm-cov lines 84.15%，Gate developer 5/5 PASS、生产 NO-GO） |
 | v0.2.23 | 细节打磨/体验优化/多角色 bug 修复：ASM1 不伪造 TP + BOD 建议、告警中文化全展示、自由拓扑/ADM1/泥线 3D 真实单元、WebGL 按页签懒构建、benchmark cache `spawn_blocking`、顶栏/移动端/键盘可访问性/角色边界、JSON 弹窗 Esc+焦点陷阱 | v0.2.22 | 已完成（2026-12-28；285 tests，llvm-cov lines 84.19%，Gate developer 5/5 PASS、生产 NO-GO；UI 双端 8/8 无溢出 0 error，roles/a11y/polish 巡检通过） |
-| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.1 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
+| v0.2.24 | 流程细节打磨：工艺编排局部刷新不吞点击/不丢焦点、EKF 详情自动展示、运行表单中文校验、不可用数据集原因说明与提交前拦截、标定建议中文化、结果页载入实验配置、取消提示中文化 | v0.2.23 | 已完成（2026-12-28；285 tests，llvm-cov lines 84.19%，UI interactions/a11y/roles/acceptance 全通过，Gate developer 5/5 PASS、生产 NO-GO） |
+| v0.3.0 | 24 h 无人值守 soak + 故障注入 + Cutover 复评（原 0.0.50） | v0.2.24 | 工具就绪待跑真实 24 h wall-clock（smoke 与加速等效证据已备；真实 `soak-24h-summary.json` 未生成） |
 
-执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.23 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
+执行顺序：**0.0.41 → … → 0.0.47 → v0.1.0 → v0.2.0 → v0.2.1 → v0.2.2 → v0.3.0**；每版独立提交、独立验收，不合并跳版。自 v0.1.0 起版本号使用语义化 vMAJOR.MINOR.PATCH（用户 2026-12-26 明确要求停用 0.0.x）。v0.1.0、v0.2.0、v0.2.1、v0.2.2、v0.2.3、v0.2.4–v0.2.24 已完成（v0.2.8 已闭合 BSM2 全厂稳态 + 加速等效 24h，开发者门 5/5 PASS）；v0.3.0 唯一剩余开发者待办为**真实 24 h wall-clock soak 与自动 Gate 复评**（不加速、不累计，可选 BSM2 609 天动态长周期）；同厂 BOD5 实验室校验/物理 PLC-DCS 现场联调/正式认证属使用方/第三方现场门（`PENDING_SITE_DATA`），生产 Cutover 仍 NO-GO。
 
 ## 7. 最终完成定义（Definition of Done）
 

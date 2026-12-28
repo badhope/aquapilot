@@ -1,0 +1,81 @@
+{
+  "generated_at": "2026-12-28T06:37:16.740Z",
+  "roles": {
+    "none": {
+      "tokenBtn": "Token",
+      "bannerHidden": false,
+      "bannerText": "服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。\n填写 Token",
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "需要 Bearer Token点右上角「Token」或顶部横幅里的「填写 Token」",
+      "errors": [],
+      "badResponses": []
+    },
+    "invalid": {
+      "tokenBtn": "Token",
+      "bannerHidden": false,
+      "bannerText": "服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。\n填写 Token",
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "需要 Bearer Token点右上角「Token」或顶部横幅里的「填写 Token」",
+      "errors": [],
+      "badResponses": []
+    },
+    "viewer": {
+      "tokenBtn": "Token · viewer",
+      "bannerHidden": true,
+      "bannerText": "\n  服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。\n  填写 Token\n",
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    },
+    "operator": {
+      "tokenBtn": "Token · operator",
+      "bannerHidden": true,
+      "bannerText": "\n  服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。\n  填写 Token\n",
+      "presets": 9,
+      "launchDisabled": false,
+      "aiStartDisabled": false,
+      "estRunDisabled": false,
+      "calCreateDisabled": false,
+      "dsImportDisabled": false,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    },
+    "admin": {
+      "tokenBtn": "Token · admin",
+      "bannerHidden": true,
+      "bannerText": "\n  服务已启用访问令牌（Bearer Token），当前会话还没有填写有效 Token；数据读取与操作已锁定，填写后恢复。\n  填写 Token\n",
+      "presets": 9,
+      "launchDisabled": false,
+      "aiStartDisabled": false,
+      "estRunDisabled": false,
+      "calCreateDisabled": false,
+      "dsImportDisabled": false,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    }
+  },
+  "passed": true
+}

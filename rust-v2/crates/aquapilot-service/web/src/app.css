@@ -1807,3 +1807,7 @@ textarea.control{height:auto;min-height:130px;padding:12px 13px;resize:vertical;
 .toast,.ai-answer,.alarm-item,.bench-note,.problem-text{overflow-wrap:anywhere;word-break:break-word}
 .exp-name{font-size:14.5px;font-weight:650;color:var(--ink);margin-top:2px;line-height:1.4;overflow-wrap:anywhere}
 .exp-id{margin-top:2px}
+
+
+/* ---------- v0.2.24 flow polish ---------- */
+.field-hint.is-warn{color:var(--amber);font-weight:600}

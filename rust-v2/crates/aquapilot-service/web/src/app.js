@@ -783,10 +783,14 @@
     $("#duration-label").textContent = days ? "模拟时长（天）" : "模拟时长（分钟）";
     $("#duration").value = days ? fmt(state.durationMin / 1440, 2) : state.durationMin;
     $("#duration").step = days ? "0.1" : "1";
+    $("#duration").min = days ? "0.01" : "1";
+    $("#duration").max = days ? "365" : "525600";
     $("#duration-hint").textContent = durationHint();
     $("#dt-label").textContent = days ? "泥线步长（天）" : "步长（分钟）";
     $("#dt").value = days ? state.sludgeDtDays : state.dtMin;
     $("#dt").step = "any";
+    $("#dt").min = days ? "0.000001" : "0.000001";
+    $("#dt").max = days ? "" : "1";
     $("#sample-every").value = state.sampleEveryMin;
     $("#sludge-days-wrap").classList.toggle("hidden", state.model !== "asm2d-adm1-loop");
     $("#sludge-days").value = state.sludgeDays;
@@ -1149,7 +1153,7 @@
         const labelY = (from.y + to.y) / 2 + (recycle ? 102 : 12);
         return `<path class="topo-edge ${recycle ? "recycle" : ""}" d="${d}" marker-end="url(#${recycle ? "topo-arrow-recycle" : "topo-arrow"})" style="${edge.id === selectedEdge ? "stroke-width:2.4" : ""}"/>
           <path class="topo-edge-hit" data-edge-id="${esc(edge.id)}" d="${d}"/>
-          <text class="topo-edge-label ${recycle ? "recycle" : ""}" x="${labelX}" y="${labelY}" text-anchor="middle">${fmt(edge.flow_m3_h, 0)}${recycle ? " · " + esc(edge.recycle.toUpperCase()) : ""}</text>`;
+          <text class="topo-edge-label ${recycle ? "recycle" : ""}" data-edge-id="${esc(edge.id)}" x="${labelX}" y="${labelY}" text-anchor="middle">${fmt(edge.flow_m3_h, 0)}${recycle ? " · " + esc(edge.recycle.toUpperCase()) : ""}</text>`;
       }).join("")}
     </svg>`;
     const nodes = topology.units.map((unit) => {
@@ -1503,6 +1507,64 @@
     return `<div class="field ${span}"><label>${esc(label)}</label><select class="control" data-bind="${esc(bind)}">${entries.map(([key, text]) => `<option value="${esc(key)}" ${String(value) === String(key) ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
   }
 
+  // Update only the affected flow node after an inline parameter edit. Rebuilding
+  // #flow on every blur destroyed the node/toolbar button the user was about to
+  // click, so the first click was silently swallowed.
+  function refreshFlowAfterEdit(bind) {
+    if (isTopologyModel(state.model)) {
+      if (bind === "unit.name" || bind.startsWith("unit.")) {
+        const unit = topologySelectedUnit();
+        if (!unit) return;
+        const node = document.querySelector(`.topo-unit[data-unit-id="${CSS.escape(unit.id)}"]`);
+        if (!node) return;
+        const strong = node.querySelector("strong");
+        if (strong) strong.textContent = unit.name || unit.id;
+        const small = node.querySelector("small");
+        if (small) small.textContent = topologyNodeSummary(unit);
+      } else if (bind === "edge.flow_m3_h") {
+        const edge = getTopology()?.connections.find((item) => item.id === state.selected.id);
+        const label = document.querySelector(`.topo-edge-label[data-edge-id="${CSS.escape(state.selected.id || "")}"]`);
+        if (edge && label) label.textContent = `${fmt(edge.flow_m3_h, 0)}${edge.recycle === "ras" || edge.recycle === "internal" ? ` · ${edge.recycle.toUpperCase()}` : ""}`;
+      }
+      return;
+    }
+    if (!isVisualModel(state.model)) return;
+    const plant = getPlant();
+    if (!plant) return;
+    if (bind.startsWith("reactor.")) {
+      const index = state.selected.index;
+      const reactor = plant.reactors?.[index];
+      const node = document.querySelector(`.reactor-node[data-reactor-index="${index}"]`);
+      if (!reactor || !node) return;
+      const h = node.querySelector("h3");
+      if (h) h.textContent = reactor.name || reactor.id || `反应器 ${index + 1}`;
+      const meta = node.querySelector(".n-meta");
+      if (meta) meta.textContent = `${fmt(reactor.volume_m3, 0)} m³ · ${fmt(reactor.temperature_c, 1)}°C`;
+      const foot = node.querySelector(".n-foot");
+      if (foot) foot.innerHTML = `<span>KLa ${fmt(reactor.kla_h, 0)}</span><span>DO ${fmt(reactor.do_setpoint, 1)}</span>`;
+      const maxVol = Math.max(1, ...(plant.reactors || []).map((item) => num(item.volume_m3, 0)));
+      const track = node.querySelector(".vol-track i");
+      if (track) track.style.width = `${Math.max(6, Math.round(num(reactor.volume_m3, 0) / maxVol * 100))}%`;
+    } else if (bind.startsWith("influent.")) {
+      const feed = plant.influent || {};
+      const small = document.querySelector('.terminal[data-select="influent"] small');
+      if (small) small.innerHTML = `${fmt(feed.flow_m3_h, 0)} m³/h<br><span class="faint">NH₄ ${fmt(feed.state?.snh4)}</span>`;
+    } else if (bind.startsWith("clarifier.")) {
+      const clarifier = plant.clarifier;
+      const node = document.querySelector('.clarifier-node[data-select="clarifier"]');
+      if (!clarifier || !node) return;
+      const h = node.querySelector("h3");
+      if (h) h.textContent = clarifier.name || "二沉池";
+      const metrics = node.querySelector(".c-metrics");
+      if (metrics) metrics.innerHTML = `<span>A ${fmt(clarifier.area_m2, 0)} m²</span><span>WAS ${fmt(clarifier.was_flow_m3_h, 0)}</span>`;
+      const ras = node.querySelector(".ras");
+      if (ras) ras.textContent = `RAS ${fmt(clarifier.ras_flow_m3_h, 0)}`;
+    } else if (bind.startsWith("effluent.")) {
+      const small = document.querySelector(".terminal.out small");
+      if (small) small.innerHTML = `${fmt(plant.effluent?.flow_m3_h ?? plant.influent?.flow_m3_h, 0)} m³/h<br><span class="faint">${plant.tertiary ? "三级过滤后" : "二沉池后"}</span>`;
+    }
+  }
+
   function renderInspector() {
     const inspector = $("#inspector");
     if (isTopologyModel(state.model)) { renderTopologyInspector(); return; }
@@ -1810,9 +1872,50 @@
     };
   }
 
+  function runFormIssue() {
+    const days = isDaysModel(state.model);
+    const durationEl = $("#duration");
+    const sampleEl = $("#sample-every");
+    const dtEl = $("#dt");
+    const sludgeEl = $("#sludge-days");
+    const durationRaw = String(durationEl?.value ?? "").trim();
+    const durationValue = Number(durationRaw);
+    if (!durationRaw || !Number.isFinite(durationValue) || durationValue <= 0 || (!days && !Number.isInteger(durationValue))) {
+      return {el: durationEl, message: days ? "模拟时长需为大于 0 的天数。" : "模拟时长需为大于 0 的整数分钟。"};
+    }
+    if (days && durationValue > 365) return {el: durationEl, message: "模拟时长不能超过 365 天。"};
+    if (!days && durationValue > 525600) return {el: durationEl, message: "模拟时长不能超过 525600 分钟（365 天）。"};
+    const durationMin = days ? durationValue * 1440 : durationValue;
+    const sampleRaw = String(sampleEl?.value ?? "").trim();
+    const sampleValue = Number(sampleRaw);
+    if (!sampleRaw || !Number.isFinite(sampleValue) || sampleValue <= 0 || !Number.isInteger(sampleValue)) {
+      return {el: sampleEl, message: "采样间隔需为大于 0 的整数分钟。"};
+    }
+    const dtRaw = String(dtEl?.value ?? "").trim();
+    const dtValue = Number(dtRaw);
+    if (!dtRaw || !Number.isFinite(dtValue) || dtValue <= 0) return {el: dtEl, message: days ? "泥线步长需为大于 0 的天数。" : "仿真步长需为大于 0 的分钟数。"};
+    if (!days && dtValue > 1) return {el: dtEl, message: "仿真步长不能超过 1 分钟。"};
+    const steps = days ? Math.max(state.sludgeDays, durationValue) / dtValue : durationMin / dtValue;
+    if (Number.isFinite(steps) && steps > 5000000) return {el: dtEl, message: "积分步数过多（超过 500 万步），请增大步长或缩短模拟时长。"};
+    if (!$("#sludge-days-wrap")?.classList.contains("hidden")) {
+      const sludgeRaw = String(sludgeEl?.value ?? "").trim();
+      const sludgeValue = Number(sludgeRaw);
+      if (!sludgeRaw || !Number.isFinite(sludgeValue) || sludgeValue < 1 || sludgeValue > 3650 || !Number.isInteger(sludgeValue)) {
+        return {el: sludgeEl, message: "泥线天数需为 1–3650 的整数天。"};
+      }
+    }
+    return null;
+  }
+
   async function launch() {
     if (state.busy) return;
     if (!validate()) { toast("配置有断链，先修正再提交。", "error"); return; }
+    const issue = runFormIssue();
+    if (issue) {
+      toast(issue.message, "warn");
+      issue.el?.focus?.();
+      return;
+    }
     setBusy(true);
     try {
       const body = requestBody();
@@ -2222,6 +2325,8 @@
     $("#cancel-exp").title = canOperate ? "" : `当前角色 ${state.role || "未填写"} 只读，取消实验需要 operator`;
     $("#ai-explain").disabled = status !== "succeeded";
     $("#refresh-exp").disabled = !exp;
+    const adoptBtn = $("#adopt-exp-config");
+    if (adoptBtn) adoptBtn.disabled = !(exp?.spec?.config && exp?.spec?.model);
     const result = exp?.result;
     const effluent = effluentOf(result);
     const viewedModel = exp?.model || state.model;
@@ -2899,6 +3004,40 @@
     renderTelemetry();
   }
 
+  function adoptExperimentConfig() {
+    const exp = state.exp;
+    const spec = exp?.spec;
+    if (!spec || !spec.config || !spec.model) { toast("当前实验没有保存可载入的配置。", "warn"); return; }
+    const model = spec.model;
+    const known = ["asm2d", "asm2d-parallel", "asm2d-adm1-loop", "asm1", "adm1", "sludge-line"];
+    if (!known.includes(model)) { toast(`暂不支持载入模型 ${model} 的配置。`, "warn"); return; }
+    state.presetId = null;
+    state.model = model;
+    state.config = clone(spec.config);
+    state.train = 0;
+    state.selected = isVisualModel(model)
+      ? {type: "reactor", index: 0}
+      : isTopologyModel(model)
+        ? {type: "unit", id: state.config?.units?.[0]?.id || ""}
+        : {type: "influent"};
+    state.durationMin = Math.max(1, num(spec.duration_min, state.durationMin));
+    state.dtMin = num(spec.dt_min, 1);
+    state.sampleEveryMin = Math.max(1, num(spec.sample_every_min, state.sampleEveryMin));
+    state.sludgeDays = Math.max(1, num(spec.sludge_days, state.sludgeDays));
+    state.sludgeDtDays = num(spec.sludge_dt_days, state.sludgeDtDays);
+    state.name = `${exp.name || "实验"} · 复跑`;
+    state.topologyHistory = [];
+    state.topologyFuture = [];
+    validate();
+    renderPresets();
+    renderRun();
+    renderScenarios();
+    renderFlow();
+    renderInspector();
+    switchTab("run");
+    toast("已载入该实验的模型与工艺配置，可修改后再次启动。");
+  }
+
   function setModel(model) {
     if (model === state.model) return;
     if (isParallelModel(model) || isParallelModel(state.model)) {
@@ -3090,11 +3229,12 @@
         }
         state.exp = {...(state.exp || {}), ...payload};
         renderTelemetry();
-        toast(`已请求取消：${payload.status}`);
+        toast(`已请求取消（${statusLabel(payload.status)}）`);
         if (!state.source) watch(state.activeId);
       } catch (error) { toast(`取消失败：${error.message}`, "error"); }
     });
     $("#refresh-exp").addEventListener("click", () => { if (state.activeId) loadDetail(state.activeId, true); });
+    $("#adopt-exp-config").addEventListener("click", adoptExperimentConfig);
     $("#chart-metric").addEventListener("change", (event) => { state.chartMetric = event.target.value; renderChart(); });
     document.querySelector(".flow-scroll")?.addEventListener("scroll", updateFlowScrollHint, {passive: true});
     window.addEventListener("resize", updateFlowScrollHint);
@@ -3182,19 +3322,35 @@
     $("#inspector").addEventListener("input", (event) => {
       const target = event.target.closest("[data-bind]");
       if (!target) return;
+      const bind = target.dataset.bind;
       const value = target.type === "number" ? num(target.value, 0) : target.value;
-      setPath(target.dataset.bind, value);
-      if (target.dataset.bind === "reactor.name" || target.dataset.bind === "unit.name") renderFlow();
-      if (target.dataset.bind.startsWith("pac.") || target.dataset.bind.startsWith("tertiary.")) renderStageChips();
+      setPath(bind, value);
+      if (bind === "reactor.name" || bind === "unit.name" || isTopologyModel(state.model)) refreshFlowAfterEdit(bind);
+      if (bind.startsWith("pac.") || bind.startsWith("tertiary.")) renderStageChips();
       validate();
     });
     $("#inspector").addEventListener("change", (event) => {
       const target = event.target.closest("[data-bind]");
       if (!target) return;
+      const bind = target.dataset.bind;
       const value = target.type === "number" ? num(target.value, 0) : target.value;
-      if (isTopologyModel(state.model) && ["unit.type", "edge.recycle"].includes(target.dataset.bind)) pushTopologyHistory();
-      setPath(target.dataset.bind, value);
-      validate(); renderFlow(); renderInspector();
+      if (isTopologyModel(state.model) && ["unit.type", "edge.recycle"].includes(bind)) pushTopologyHistory();
+      setPath(bind, value);
+      validate();
+      const structuralFlow = bind === "unit.type" || bind === "edge.recycle" || bind === "reactor.kind" || bind === "clarifier.layers" || bind.startsWith("recycle.");
+      if (structuralFlow) renderFlow();
+      else refreshFlowAfterEdit(bind);
+      // Only rebuild the inspector when the edited field changes its shape.
+      // Rebuilding on every blur (e.g. after renaming a pond) used to destroy
+      // the next input mid-click, forcing users to click twice.
+      const rebuildInspector = bind === "unit.type" || bind === "reactor.kind";
+      if (rebuildInspector) {
+        renderInspector();
+      } else if (bind === "unit.name" || bind === "reactor.name") {
+        const heading = $("#inspector .inspector-head h2");
+        if (heading) heading.textContent = String(target.value || "");
+      }
+      if (bind.startsWith("pac.") || bind.startsWith("tertiary.")) renderStageChips();
     });
     $("#inspector").addEventListener("click", (event) => {
       const action = event.target.closest("[data-action]")?.dataset.action;
@@ -4713,6 +4869,7 @@
       state.estRunId = created.id;
       state.estDetail = created;
       state.estChartKey = null;
+      renderEstimationDetail();
       const s = created.summary || {};
       toast(s.auto_execution_allowed ? `状态估计完成：数据质量 ${fmt(s.data_quality_score, 1)}，可信` : `状态估计完成：${s.fault_count ?? 0} 个故障，已降级并禁止自动执行`, s.auto_execution_allowed ? "info" : "warn");
       await loadEstimationRuns();
@@ -4872,6 +5029,27 @@
     }
   }
 
+  function datasetUnusableReason(dataset) {
+    const qc = dataset?.qc || {};
+    if (qc.usable === true) return "";
+    const reasons = [];
+    const validRows = Number(qc.rows_valid ?? dataset?.row_count ?? 0);
+    if (validRows < 8) reasons.push(`有效行数不足（${validRows}/8 行）`);
+    const score = Number(qc.score);
+    if (Number.isFinite(score) && score < 50) reasons.push(`质量分低于 50（${fmt(score, 1)} 分）`);
+    return reasons.length ? reasons.join("；") : "质量检查未通过";
+  }
+
+  function renderCalDatasetNote() {
+    const select = $("#cal-dataset");
+    const note = $("#cal-dataset-note");
+    if (!select || !note) return;
+    const dataset = (state.datasets || []).find((item) => item.id === select.value);
+    const reason = dataset ? datasetUnusableReason(dataset) : "";
+    note.textContent = reason ? `暂不可用于标定：${reason}；请补足并重新导入。` : "";
+    note.classList.toggle("is-warn", Boolean(reason));
+  }
+
   function renderDatasetList() {
     const list = $("#ds-list");
     const items = state.datasets || [];
@@ -4881,10 +5059,12 @@
       list.innerHTML = items.map((item) => {
         const qc = item.qc || {};
         const usable = qc.usable === true;
-        return `<button class="queue-item ${item.id === state.datasetId ? "active" : ""}" type="button" data-dataset="${esc(item.id)}">
+        const reason = datasetUnusableReason(item);
+        const validRows = Number(qc.rows_valid ?? item.row_count ?? 0);
+        return `<button class="queue-item ${item.id === state.datasetId ? "active" : ""}" type="button" data-dataset="${esc(item.id)}" title="${usable ? "" : esc(reason)}">
           <span class="q-name" title="${esc(item.name)}">${esc(item.name)}</span>
           <span class="ai-badge ${usable ? "good" : "warn"}">${usable ? "可用" : "暂不可用"} · ${fmt(qc.score, 0)} 分</span>
-          <span class="q-time">${(item.row_count || 0)} 行</span>
+          <span class="q-time">${usable ? `${(item.row_count || 0)} 行` : `有效 ${validRows}/8 行`}</span>
         </button>`;
       }).join("");
     }
@@ -4892,10 +5072,14 @@
     if (select) {
       const previous = state.datasetId || select.value;
       select.innerHTML = items.length
-        ? items.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}（${item.row_count} 行）</option>`).join("")
+        ? items.map((item) => {
+          const usable = item.qc?.usable === true;
+          return `<option value="${esc(item.id)}">${esc(item.name)}（${item.row_count} 行${usable ? "" : " · 暂不可用于标定"}）</option>`;
+        }).join("")
         : `<option value="">先导入数据集</option>`;
       if (previous && items.some((item) => item.id === previous)) select.value = previous;
     }
+    renderCalDatasetNote();
   }
 
   function renderDatasetDetail() {
@@ -4930,6 +5114,7 @@
         </div>
       </div>
       <div class="issue-chips">${issueChips}</div>
+      ${qc.usable === true ? "" : `<p class="bench-missing"><b>暂不可用于标定：</b>${esc(datasetUnusableReason(detail))}。标定至少需要 8 行有效数据且质量分不低于 50；请补足观测后重新导入。</p>`}
       <div class="bench-items">${metricRows}</div>
       ${cols ? `<div><div class="block-title" style="margin:4px 0 6px">列映射与单位统一</div><div class="issue-chips">${cols}</div></div>` : ""}
       ${preview ? `<details><summary class="hint" style="margin:0;cursor:pointer">查看规范化 CSV 前 5 行</summary><pre>${esc(preview)}</pre></details>` : ""}
@@ -5020,6 +5205,20 @@
     }
   }
 
+  function calRecommendationZh(text) {
+    const raw = String(text || "").trim();
+    if (!raw) return "";
+    const partial = raw.match(/^(\d+)\/(\d+) selected parameters identifiable; review weak\/at-bound parameters and add informative observations; candidate is not auto-applied$/);
+    if (partial) return `${partial[1]}/${partial[2]} 个所选参数可辨识；其余参数偏弱或贴边。请复核这些参数并补充更有信息量的观测，候选参数不会自动应用。`;
+    if (raw === "candidate fit converged with all selected parameters identifiable; requires manual approval and regression gate before any production parameter change") {
+      return "候选参数拟合已收敛，且所选参数均可辨识；仍需人工审批与回归门通过后，才能变更生产参数。";
+    }
+    if (raw === "candidate passed residual fit but has strongly correlated parameters; review correlation pairs and add excitation/observations before approval") {
+      return "候选参数残差拟合通过，但存在强相关参数；请先复核相关参数对，并补充激励/观测后再审批。";
+    }
+    return raw;
+  }
+
   function renderCalList() {
     const list = $("#cal-list");
     const jobs = state.calJobs || [];
@@ -5075,7 +5274,7 @@
       </div>
       <div class="bench-items">${paramRows}</div>
       <div class="ai-goal"><b>强相关参数对（|r|≥0.95）：</b>${esc(pairsText)}</div>
-      <div class="ai-goal"><b>AI 建议：</b>${esc(result.recommendation || "—")}</div>
+      <div class="ai-goal"><b>AI 建议：</b>${esc(calRecommendationZh(result.recommendation) || "—")}</div>
       <div class="ai-badge warn">auto_applied=${esc(result.auto_applied)} · requires_approval=${esc(result.requires_approval)} · production_parameters_changed=${esc(result.production_parameters_changed)}</div>
       ${residualRows ? `<details><summary class="hint" style="margin:0;cursor:pointer">查看前 ${Math.min(8, residuals.length)} 条归一残差</summary><div class="bench-items">${residualRows}</div></details>` : ""}
       <details><summary class="hint" style="margin:0;cursor:pointer">查看完整 JSON（FIM、相关矩阵、后验）</summary><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;padding:10px;max-height:280px;overflow:auto">${esc(JSON.stringify(result, null, 2))}</pre></details>
@@ -5147,6 +5346,9 @@
     if (state.calBusy) return;
     const datasetId = $("#cal-dataset")?.value || state.datasetId || "";
     if (!datasetId) { toast("请先导入并选择一个可用数据集", "warn"); return; }
+    const dataset = (state.datasets || []).find((item) => item.id === datasetId);
+    const unusableReason = dataset ? datasetUnusableReason(dataset) : "";
+    if (unusableReason) { toast(`该数据集暂不可用于标定：${unusableReason}`, "warn"); return; }
     const name = ($("#cal-name")?.value || "").trim();
     state.calBusy = true;
     applyRoleGates();
@@ -5557,6 +5759,7 @@
     $("#ds-public").addEventListener("click", fillPublicDataset);
     $("#ds-sample").addEventListener("click", fillSampleDataset);
     $("#ds-import").addEventListener("click", importDataset);
+    $("#cal-dataset")?.addEventListener("change", () => renderCalDatasetNote());
     $("#ds-list").addEventListener("click", (event) => {
       const item = event.target.closest("[data-dataset]");
       if (item) selectDataset(item.dataset.dataset);

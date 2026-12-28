@@ -169,6 +169,7 @@
           <div class="monitor-actions">
             <button class="btn" id="cancel-exp" disabled>取消实验</button>
             <button class="btn ghost" id="refresh-exp" disabled>刷新</button>
+            <button class="btn ghost" id="adopt-exp-config" disabled title="把当前实验的模型与工艺配置载入「运行实验 / 工艺编排」，便于修改后再次启动">载入该实验配置</button>
           </div>
 
           <h3 class="block-title">出水指标（mg/L）</h3>
@@ -535,7 +536,7 @@
       <div class="card-step"><h3>3 · AI 自动标定</h3></div>
       <div class="cal-banner"><b>护栏：</b>AI 可在仿真偏差超阈值时自动发起标定，也可由你直接排队；结果只写回标定报告（含残差、FIM、后验与参数相关性），<b>不会自动改生产参数</b>，需人工审批与回归门。</div>
       <div class="form-row" style="margin-top:16px">
-        <div class="field"><label for="cal-dataset">使用数据集</label><select id="cal-dataset" class="control"></select></div>
+        <div class="field"><label for="cal-dataset">使用数据集</label><select id="cal-dataset" class="control"></select><span class="field-hint" id="cal-dataset-note"></span></div>
         <div class="field"><label for="cal-threshold">自动触发阈值（偏差 %）</label><input id="cal-threshold" class="control" type="number" value="15" min="0" max="1000" step="1"></div>
       </div>
       <div class="form-row">

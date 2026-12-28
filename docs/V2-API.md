@@ -1,5 +1,9 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.23（2026-12-28，细节打磨 / 体验优化 / 多角色缺陷修复）**：
+> **当前版本 v0.2.24（2026-12-28，流程细节打磨 / 表单校验 / 数据可用性反馈）**：
+> - 前端流程修复：工艺编排失焦只更新受影响节点（不再重建流程吞掉下一次点击）、EKF 结果详情自动展示、运行表单中文校验并拒绝 0/非法值、不可用数据集在列表/详情/下拉/提交前明确说明并本地拦截、标定建议中文化、结果页新增「载入该实验配置」、取消提示中文化；HTTP/OpenAPI 69 paths / 31 POST / 42 read 与错误契约不变，`/api/metrics` 版本为 `0.2.24`。
+> - 说明见 `docs/V2-v0.2.24.md`。
+>
+> **v0.2.23（2026-12-28，细节打磨 / 体验优化 / 多角色缺陷修复）**：
 > - 控制台与 3D 数字孪生细节修复：告警中文化、`EFFLUENT_BOD_HIGH` 的 BOD 建议修复、ASM1 不再伪造 TP、自由拓扑/ADM1/泥线 3D 只画真实存在的单元、WebGL 场景按页签懒构建、顶栏单行/移动端双列预设/横向滚动提示/长文折行、JSON 弹窗 Escape+焦点陷阱+焦点恢复、skip link/ARIA Tabs/触控目标/对比度/reduced-motion。
 > - 鉴权边界：无 Token 或无效 Token 时先加载公开预设并明确只读锁定，受保护请求本地拒绝，不刷 401；角色门控（viewer/operator/admin）实测通过。
 > - 后端响应性：`GET /api/v1/benchmarks` 与 `GET /api/v1/industrial/standards` 首次缓存计算移入 `spawn_blocking`，不阻塞 async worker；HTTP 路径、OpenAPI 69 paths / 31 POST / 42 read 与错误契约不变，`/api/metrics` 版本为 `0.2.23`。

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.24] — 2026-12-28
+
+### Flow polish: edits keep focus, validation talks back, dataset usability explained
+
+- **Topology editing no longer swallows clicks or loses edits**: inspector `change` (blur) used to rebuild all of `#flow` and `#inspector`; entering name then clicking volume, or volume then clicking "+ 好氧池" destroyed the target mid-click. Added `refreshFlowAfterEdit(bind)` to update only the affected reactor/topology node, edge label or terminal readout; full rebuild remains only for structural changes (`unit.type`, `edge.recycle`, `reactor.kind`, `clarifier.layers`, `recycle.*`). Verified ASM1 aerobic rename → volume 52000 retained + focus stays → add 4 nodes → undo 3 → redo 4 → save local topology, 0 dialogs, server validate "4 节点 · 3 连接 · 服务端已编译".
+- **EKF result detail renders immediately**: `runEstimation()` now calls `renderEstimationDetail()` right after storing the created run (previously `loadEstimationRuns()` skipped rendering because `state.estDetail.id === state.estRunId`, leaving the detail pane blank until the row was clicked again). Verified list badge plus detail (`状态估计可信`, data quality 100.0/100, confidence 高 88%, hidden-state max error 11.68%).
+- **Run form client validation**: new `runFormIssue()` rejects blank/zero/negative/non-integer duration, invalid sampling interval, non-positive or >1 min step, bad sludge-line days and >5,000,000 integration steps with Chinese toasts and focus on the offending input; `renderRun()` sets dynamic min/max (525600 min / 365 days). Sampling interval larger than a short duration remains allowed (30 min ASM1 run with default 60 min sampling still works). Verified `duration=0` stays on Run tab with "模拟时长需为大于 0 的整数分钟。" and does not enqueue.
+- **Dataset usability & calibration feedback**: `datasetUnusableReason()` / `renderCalDatasetNote()` show why a dataset is unusable (valid rows < 8, score < 50) in list, detail amber banner, dropdown suffix "暂不可用于标定" and inline note; `submitCalibration()` blocks locally with a Chinese toast instead of sending a doomed 422; `calRecommendationZh()` localizes all three calibration recommendation templates. Verified 5-row dataset blocked with 0 bad HTTP responses, then 12-row dataset calibrated end-to-end and showed Chinese advice "0/4 个所选参数可辨识…候选参数不会自动应用。".
+- **Load experiment config from results**: new `#adopt-exp-config` "载入该实验配置" button (enabled when detail `spec.config`/`spec.model` exists) restores model, plant/topology config, duration, dt, sampling, sludge parameters and a "· 复跑" name, switches to Run tab. Verified after reload: monitor recovers experiment, button loads ASM1 duration 30 and preserves edited volume (including 43210 m³ probe); 390 px results page no overflow (button right 342.8 px).
+- **Small UX polish**: cancel toast localized to "已请求取消（取消中）"; `.field-hint.is-warn`; static console assertions for the four new functions. All changes are front-end only; HTTP/OpenAPI 69 paths / 31 POST / 42 read and `/api/metrics` version `0.2.24` unchanged.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **285 passed, 0 failed**.
+- `web/build.py --check` PASS (2,649,584 bytes synchronized); `node --check` PASS; `cargo audit` exit 0 (same 5 documented MQTT `rustls-webpki` exceptions + 2 informational warnings).
+- llvm-cov: lines **84.19%** (37,503/44,548), functions **77.19%** (2,379/3,082), regions **84.11%** (43,601/51,841).
+- Release binary: `27,674,672` bytes, mtime `2026-12-28 14:21:49 +0800`, sha256 `ab287b58e74579049657dc30eb0286fde67f092467dc4005d757acbc63308d83`, health `0.2.24`.
+- Doctor `doctor-v0.2.24.json` (ok=true, status=warn; 4 pass / 1 warn local auth; DB integrity ok, 21 tables) and `doctor-v0.2.24-gateway.json` (valid Modbus config, gateway pass schema_valid=true); auth probe passed (69 paths / 31 POST / 42 read; viewer 403, anonymous 401); local-model E2E passed (`qwen2.5:7b`, 0 Authorization headers, stream=false, max_tokens=512).
+- Rollback drill PASS (experiment `d1d0945f-dd51-4153-b769-f60c3c420d04`, backup 262,144 B, restored same ID succeeded); coverage 11/11 (12.898 s); journeys 5/5 (2.081 s); smoke 5/5 10.041 s (0 request failures, RSS 12,544 KiB).
+- Accelerated-equivalent soak PASS: 63.372 s, 24/24 batches, 369/360 cycles, 33/33 runs succeeded, 0 failures, four fault domains 3/3 each, 3 restarts, max RSS 28,292 KiB, max FD 14, `completed_24h=false`; auto-gate developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS desktop 1600×950 + mobile 390×844 (8/8 tabs no overflow, 0 errors; `docs/screenshots/v2-ui-v0.2.24-{desktop,mobile}-default-rules.png`); `ui-interactions-v0.2.24.json` passed (8 groups, 0 console errors, 0 4xx/5xx); `ui-a11y-v0.2.24.json` passed (26 visible controls, 0 unnamed, 0 <24 px; modal Tab 8/8 + Esc focus restore); `ui-roles-v0.2.24.json` passed (none/invalid/viewer/operator/admin, 0 errors/4xx).
+- Durability bench (final binary): normal write p50 0.635 ms / read 1356.2 RPS; full 3.948 ms (6.22×) / 1237.6 RPS; extra 3.967 ms (6.25×) / 1329.4 RPS; 0 errors (host-dependent).
+
 ## [0.2.23] — 2026-12-28
 
 ### Detail polish, UX hardening and multi-role bug fixes
