@@ -5716,6 +5716,10 @@ mod tests {
             "function adoptExperimentConfig(",
             "if (seq !== state.studySeq) return;",
             "function bindControlId(",
+            "function configShapeIssue(",
+            "const EST_SCENARIO_MIN_DURATION",
+            "event.target.value = \"\";",
+            "updateCustomPreview();",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }

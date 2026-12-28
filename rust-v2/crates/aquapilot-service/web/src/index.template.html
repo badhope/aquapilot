@@ -178,7 +178,7 @@
           <div class="scorecard" id="scorecard"><div class="score-label">出水评分</div><div class="score-meta">等待实验</div></div>
           <div class="ai-panel"><button class="btn" id="ai-explain" disabled>AI 解读</button><span class="faint" id="ai-provider">local-evidence · rules-v1</span><button class="btn ghost" id="ai-probe-model" type="button">探测模型</button><span class="faint" id="ai-models-status">未探测模型端点</span><div class="ai-answer hidden" id="ai-answer"></div></div>
 
-          <div class="chart-head" style="margin-top:24px"><strong>出水趋势</strong><select id="chart-metric"><option value="cod">COD</option><option value="nh4">NH4-N</option><option value="tn">TN</option><option value="tp">TP</option><option value="ss">SS</option><option value="po4">PO4-P</option></select></div>
+          <div class="chart-head" style="margin-top:24px"><strong>出水趋势</strong><select id="chart-metric" aria-label="出水趋势指标"><option value="cod">COD</option><option value="nh4">NH4-N</option><option value="tn">TN</option><option value="tp">TP</option><option value="ss">SS</option><option value="po4">PO4-P</option></select></div>
           <div class="chart-wrap" id="chart-wrap"><div class="chart-empty">实验成功后显示采样序列</div></div>
 
           <h3 class="block-title">三本账</h3>
@@ -256,7 +256,7 @@
       <section class="card">
         <div class="card-step"><h3>我的拓扑</h3><span class="card-note" id="topo-lib-count">LOCAL</span></div>
         <div class="topo-save-row">
-          <input id="topo-name" class="control" placeholder="给当前拓扑起个名字" autocomplete="off">
+          <input id="topo-name" class="control" placeholder="给当前拓扑起个名字" autocomplete="off" aria-label="本机拓扑名称">
           <button class="btn" id="topo-save" title="保存当前 ASM1 拓扑到本机">保存</button>
         </div>
         <div id="topo-library" class="topo-library"><div class="empty">还没有保存的拓扑</div></div>
@@ -459,7 +459,7 @@
         <div class="field"><label for="est-name">运行名称</label><input id="est-name" class="control" maxlength="120" value="EKF 状态估计 · 正常工况"></div>
       </div>
       <div class="form-row">
-        <div class="field"><label for="est-duration">仿真时长（分钟）</label><input id="est-duration" class="control mono" type="number" min="300" max="4320" step="60" value="1440"></div>
+        <div class="field"><label for="est-duration">仿真时长（分钟）</label><input id="est-duration" class="control mono" type="number" min="300" max="4320" step="60" value="1440"><span class="field-hint" id="est-duration-hint">当前工况最短 300 分钟</span></div>
         <div class="field"><label for="est-sample">采样间隔（分钟）</label><input id="est-sample" class="control mono" type="number" min="5" max="120" step="5" value="15"></div>
       </div>
       <div class="btn-row" style="margin-top:14px">
@@ -635,9 +635,9 @@
         <h3>写入设定点</h3>
         <p class="hint" style="margin-top:6px">选择可写点位，填新值和原因。原因会随写入一起写进审计链，方便追溯。</p>
         <div class="gw-write">
-          <select id="gw-point" title="可写设定点"></select>
-          <input id="gw-value" type="number" step="any" placeholder="值" title="写入值">
-          <input id="gw-reason" class="gw-reason" placeholder="写入原因（进入审计链）" maxlength="120">
+          <select id="gw-point" title="可写设定点" aria-label="可写设定点"></select>
+          <input id="gw-value" type="number" step="any" placeholder="值" title="写入值" aria-label="写入值">
+          <input id="gw-reason" class="gw-reason" placeholder="写入原因（进入审计链）" maxlength="120" aria-label="写入原因（进入审计链）">
           <button class="btn primary" id="gw-write">写入设定点</button>
         </div>
         <div class="audit-line" id="audit-line">尚未写入；审计链存在 SQLite。</div>

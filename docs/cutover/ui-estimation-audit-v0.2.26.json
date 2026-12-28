@@ -1,0 +1,13 @@
+{
+ "compoundMinDurationHint": "ok · 600 / 该工况最短 600 分钟（故障窗口需完整落在仿真时长内）",
+ "compoundShortDurationBlockedClient": "ok · 当前工况仿真时长需为 600–4320 分钟（故障窗口不会超出仿真时长）。",
+ "detailLen": 102559,
+ "detailHead": "深度巡检-复合故障EKFest-21daf242511c4d52a95b6b55129b98c4 · EKF-ASM1-CSTR · 复合故障（DO 卡死 + NH4 漂移 + COD 掉线） 已降级 · 禁止自动执行 仅仿真 · 不写现场 seed 20261225 数据质量32.0/100 估计置信度高81% 自动执行（仿真）已阻止降级 · 保持当前控制 隐藏状态最大误差18.44%阈值内 传感器故障3严重 3 后验不确定度19.100%95% 区间 降级策略：检测到严重传感器异常（cod、do、nh4_n）；",
+ "estDetailHasCompound": "ok",
+ "estDetailNotEmpty": "ok · 102559",
+ "estListShowsRun": "ok · 深度巡检-复合故障EKF 已降级 · 禁止执行 3 故障 · 32 分",
+ "estChart": "nh4_n->cod",
+ "estChartSwitchNoErr": "ok",
+ "estRunButtonEnabled": "ok",
+ "errs": []
+}

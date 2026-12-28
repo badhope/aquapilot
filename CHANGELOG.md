@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.26] — 2026-12-28
+
+### Deep all-tab audit: JSON config guards, empty-config recursion fixes and EKF scenario validation
+
+- **JSON editor/import/export**: added model-specific `configShapeIssue(model, config)` validation (ASM2d plant object with `reactors`, parallel `trains`, ADM1-loop `plant.reactors`, ASM1 `units`) so `{plant:...}` wrappers are rejected for ASM2d with a clear Chinese message instead of a `Cannot read properties of undefined` crash. `importJson` now validates before mutating state, resets preset/train/history, selects reactor/unit/influent for the active model and refreshes presets/run/scenarios/flow/inspector; `#import-file` resets its value so the same file can be re-imported; `exportJson` appends the anchor to DOM and delays `revokeObjectURL`.
+- **Empty-config recursion fix**: `renderTopologyInspector()` and `renderInspector()` no longer recurse forever when `topology.units` or `plant.reactors` is empty; they render explicit empty states instead of overflowing the call stack.
+- **Custom scenario polish**: `#cs-clear` now refreshes `#cs-preview`; all four custom inputs get real `label for` associations (`labels.length === 1` each).
+- **All-tab accessibility**: added labels for results `#chart-metric`, topology `#topo-name`, industrial `#gw-point` / `#gw-value` / `#gw-reason`; chart SVG aria-label now uses the selected metric’s display name plus Chinese (e.g. `NH4-N 出水趋势`). Expanded-details scan across all 8 tabs: 175 visible controls, 0 unnamed, 0 unlabeled fields, 0 <24 px targets.
+- **State estimation scenario minimums**: UI now mirrors backend fault windows (`nh4_drift ≥ 480`, `cod_offline ≥ 360`, `compound ≥ 600`; default 300 min) with dynamic `min`, inline hint and pre-submit Chinese validation instead of sending a request that returns 422 `faults[...].end_min out_of_range`; run 600-min compound EKF confirms degradation/no auto execution, data quality 32.0/100, confidence 81%, 3 severe sensors.
+- **Verification regressions**: results page chart/HLM/AI explain and 1-cycle AI conductor completed; ADM1 1-day and ASM2d-parallel 2-train 10-min runs completed; industrial ESD/gateway/audit/work-order/spare-parts audit passed; responsive 320–1280 px all 8 tabs no page overflow; UI acceptance desktop/mobile 8/8 tabs.
+- Front-end only; HTTP/OpenAPI 69 paths / 31 POST / 42 read and `/api/metrics` version `0.2.26` unchanged.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **285 passed, 0 failed**.
+- `web/build.py --check` PASS (2,655,372 bytes synchronized); `node --check` PASS; `cargo audit` exit 0 (same 5 documented MQTT `rustls-webpki` exceptions + 2 informational warnings).
+- llvm-cov: lines **84.19%** (37,509/44,554), functions **77.19%** (2,379/3,082), regions **84.11%** (43,607/51,847).
+- Release binary: `27,681,584` bytes, mtime `2026-12-28 16:26:32 +0800`, sha256 `de1bdc4c45e96bb6ea6ab2e8b6bc4636e5ad37f247fc4debe2cf684dc5cc2c17`, health `0.2.26`.
+- Doctor 4 pass / 1 warn (local auth disabled), DB integrity ok 21 tables; gateway doctor pass; auth probe passed (69/31/42, viewer 403, anon 401); local-model E2E passed (`qwen2.5:7b`, no Authorization, explain degraded=false).
+- Rollback drill PASS (experiment `71df6afe-afb4-4f1c-b34e-35c633a9b65b`, backup 262,144 B); coverage 11/11 (12.628 s); journeys 5/5 (2.058 s); smoke 10/10 10.019 s; accelerated-equivalent soak PASS 60.555 s / 24 batches / 369 cycles / 33/33 runs / four faults 3/3 each / 3 restarts / RSS 25,324 KiB / FD 14 / `completed_24h=false`; auto-gate developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors; `docs/screenshots/v2-ui-v0.2.26-{desktop,mobile}-default-rules.png`); deep/estimation/results-ai/models/industrial/a11y/responsive evidence all passed with 0 console errors.
+- Durability bench: normal p50 0.534 ms / 1754.0 RPS; full 1.259 ms (2.36×) / 1913.9 RPS; extra 1.237 ms (2.32×) / 1793.1 RPS; 0 errors.
+
 ## [0.2.25] — 2026-12-28
 
 ### Batch-study race fix, topology library polish and real form labels

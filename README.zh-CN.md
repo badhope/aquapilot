@@ -2,9 +2,9 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.25 发布证据](docs/V2-v0.2.25.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.26 发布证据](docs/V2-v0.2.26.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.25 发布证据](docs/V2-v0.2.25.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.26 发布证据](docs/V2-v0.2.26.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.25 研究详情并发修复（取消旧研究后新建研究，下载研究报告不再串到旧研究）、拓扑库收口（默认可读命名、载入/删除读屏标签、载入后清理旧实验监控残留）、参数面板 `<label for>` 真实关联，以及 Token 弹窗、下载、响应式与上一版流程修复的完整回归及 release 二进制哈希见 [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md)。上一版见 [`docs/V2-v0.2.24.md`](docs/V2-v0.2.24.md)。
+v0.2.26 全页签深度巡检：高级 JSON 按模型校验配置形状且失败不污染状态（`asm2d` 不再误收 `{plant:...}` 包装）、空 `reactors` / `units` 拓扑与工艺链参数面板不再无限递归、自定义工况清空预览与 label 关联、8 页签补齐读屏标签与趋势图中文描述、状态估计按工况拦截过短时长（nh4_drift 480 / cod_offline 360 / compound 600 分钟）并完成复合故障降级复验；同时复核结果 AI 解读、AI 1 周期闭环、ADM1/多系列运行、工业 ESD/网关/工单、320–1280 px 响应式与完整 release 证据，见 [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md)。上一版见 [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md)。
 
 ## 仓库结构
 

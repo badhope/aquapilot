@@ -1,0 +1,53 @@
+{
+ "out": {
+  "run": {
+   "visibleControls": 21,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "results": {
+   "visibleControls": 6,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "topology": {
+   "visibleControls": 35,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "studies": {
+   "visibleControls": 28,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "ai": {
+   "visibleControls": 22,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "est": {
+   "visibleControls": 6,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "bench": {
+   "visibleControls": 10,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  },
+  "industrial": {
+   "visibleControls": 47,
+   "unnamed": [],
+   "unlabeledFields": [],
+   "small": []
+  }
+ },
+ "errs": []
+}

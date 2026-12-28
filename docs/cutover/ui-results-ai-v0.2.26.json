@@ -1,0 +1,48 @@
+{
+ "status": [
+  "已完成",
+  "已完成"
+ ],
+ "chartOptions": [
+  {
+   "v": "cod",
+   "t": "COD",
+   "dis": false
+  },
+  {
+   "v": "nh4",
+   "t": "NH4-N",
+   "dis": false
+  },
+  {
+   "v": "tn",
+   "t": "TN",
+   "dis": false
+  },
+  {
+   "v": "tp",
+   "t": "TP",
+   "dis": false
+  },
+  {
+   "v": "ss",
+   "t": "SS",
+   "dis": false
+  },
+  {
+   "v": "po4",
+   "t": "PO4-P",
+   "dis": false
+  }
+ ],
+ "chartMetricChange": "ok · NH4-N 出水趋势",
+ "aiAnswer": "评分 D，0/7 项达标；最大三本账残差 1060.99%。\n未提供的字段：ph、mlss；这些指标不参与评分，也不能从现有结果推断。\n共 8 条告警：\n- EFFLUENT_COD_HIGH：COD 77.126 exceeds 50.0 mg/L\n  可能原因：进水 COD 负荷或流量超过当前池容/曝气能力\n  建",
+ "aiProvider": "local-evidence · rules-v1 · audit #1",
+ "aiExplainRenders": "ok · 评分 D，0/7 项达标；最大三本账残差 1060.99%。\n未提供的字段：ph",
+ "aiStartToast": [
+  "AI 闭环已启动：1 个周期 · MPC 联动 · 跟随现场策略"
+ ],
+ "aiCyclesText": "深度巡检-AI闭环 1/1 已完成",
+ "aiCycleCompleted": "ok · 深度巡检-AI闭环 1/1 已完成",
+ "errs": []
+}

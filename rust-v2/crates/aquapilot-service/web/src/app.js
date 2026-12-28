@@ -691,10 +691,10 @@
     return `<div class="custom-scenario">
           <div class="cs-head"><b>自定义工况</b><span>${topology ? "叠加当前画布" : "叠加当前工艺链"}</span></div>
           <div class="cs-grid">
-            <div class="cs-field"><label>流量倍率 ×（0.2–5）</label><input id="cs-flow" type="number" min="0.2" max="5" step="0.1" placeholder="留空跳过"></div>
-            <div class="cs-field"><label>好氧 DO mg/L（0–10）</label><input id="cs-do" type="number" min="0" max="10" step="0.1" placeholder="留空跳过"></div>
-            <div class="cs-field"><label>好氧 KLa 1/h（0–600）</label><input id="cs-kla" type="number" min="0" max="600" step="1" placeholder="留空跳过"></div>
-            <div class="cs-field"><label>${topology ? "进水/池温" : "反应器温度"} °C（1–40）</label><input id="cs-temp" type="number" min="1" max="40" step="1" placeholder="留空跳过"></div>
+            <div class="cs-field"><label for="cs-flow">流量倍率 ×（0.2–5）</label><input id="cs-flow" type="number" min="0.2" max="5" step="0.1" placeholder="留空跳过"></div>
+            <div class="cs-field"><label for="cs-do">好氧 DO mg/L（0–10）</label><input id="cs-do" type="number" min="0" max="10" step="0.1" placeholder="留空跳过"></div>
+            <div class="cs-field"><label for="cs-kla">好氧 KLa 1/h（0–600）</label><input id="cs-kla" type="number" min="0" max="600" step="1" placeholder="留空跳过"></div>
+            <div class="cs-field"><label for="cs-temp">${topology ? "进水/池温" : "反应器温度"} °C（1–40）</label><input id="cs-temp" type="number" min="1" max="40" step="1" placeholder="留空跳过"></div>
           </div>
           <div class="cs-actions">
             <button class="btn primary" id="cs-apply">应用自定义</button>
@@ -730,6 +730,7 @@
     updateCustomPreview();
     $("#cs-clear").addEventListener("click", () => {
       ["#cs-flow", "#cs-do", "#cs-kla", "#cs-temp"].forEach((selector) => { $(selector).value = ""; });
+      updateCustomPreview();
     });
     if (mode !== "topology") {
       $("#cs-undo").addEventListener("click", undoTopology);
@@ -1196,7 +1197,8 @@
     }
     if (state.selected.type === "edge") {
       const edge = topology.connections.find((item) => item.id === state.selected.id);
-      if (!edge) { state.selected = {type: "unit", id: topology.units[0]?.id}; return renderTopologyInspector(); }
+      if (!edge && Array.isArray(topology.units) && topology.units.length) { state.selected = {type: "unit", id: topology.units[0].id}; return renderTopologyInspector(); }
+      if (!edge) { inspector.innerHTML = `<div class="inspector-empty">当前连接不存在，且拓扑没有可编辑节点。</div>`; return; }
       inspector.innerHTML = `
         <div class="inspector-head"><div><h2>连接 ${esc(edge.id)}</h2><div class="sub">${esc(edge.from)} → ${esc(edge.to)}</div></div><span class="tag">EDGE</span></div>
         <div class="inspector-grid">
@@ -1208,7 +1210,8 @@
       return;
     }
     const unit = topologySelectedUnit();
-    if (!unit) { state.selected = {type: "unit", id: topology.units[0]?.id}; return renderTopologyInspector(); }
+    if (!unit && Array.isArray(topology.units) && topology.units.length) { state.selected = {type: "unit", id: topology.units[0].id}; return renderTopologyInspector(); }
+    if (!unit) { inspector.innerHTML = `<div class="inspector-empty">当前拓扑没有节点；用画布工具栏新增反应器，或从左侧选择 ASM1 预设恢复。</div>`; return; }
     const type = topologyType(unit);
     const initial = unit.initial || {};
     const water = unit.water || {};
@@ -1596,8 +1599,12 @@
     const selected = state.selected;
     const trainPrefix = isParallelModel(state.model) ? `${trainLabel()} · ` : "";
     if (selected.type === "reactor") {
-      const reactor = plant.reactors[selected.index];
-      if (!reactor) { state.selected = {type: "reactor", index: 0}; return renderInspector(); }
+      const reactor = Array.isArray(plant.reactors) ? plant.reactors[selected.index] : null;
+      if (!reactor && Array.isArray(plant.reactors) && plant.reactors.length) { state.selected = {type: "reactor", index: 0}; return renderInspector(); }
+      if (!reactor) {
+        inspector.innerHTML = `<div class="inspector-head"><div><h2>工艺链没有反应器</h2><div class="sub">至少需要一个反应器</div></div><span class="tag">EMPTY</span></div><div class="inspector-empty">当前配置没有反应器；请从左侧选择预设恢复，或用「+ 反应器」新增后编辑。</div>`;
+        return;
+      }
       inspector.innerHTML = `
         <div class="inspector-head"><div><h2>${esc(reactor.name || reactor.id)}</h2><div class="sub">${trainPrefix}反应器 ${selected.index + 1} / ${plant.reactors.length} · ${esc(reactor.id)}</div></div><span class="tag">${esc(reactor.kind)}</span></div>
         <div class="inspector-grid">
@@ -2419,7 +2426,8 @@
       const value = maxY - t * (maxY - minY);
       return `<line x1="${left}" y1="${y}" x2="${w - right}" y2="${y}" stroke="#e7ede4"/><text x="${left - 6}" y="${y + 3}" text-anchor="end" font-size="9" fill="#96a29b" font-family="monospace">${fmt(value, 1)}</text>`;
     }).join("");
-    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(state.chartMetric)} trend">
+    const metricLabel = ($("#chart-metric option:checked")?.textContent || state.chartMetric).trim();
+    wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(metricLabel)} 出水趋势">
       <defs><linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14b8a6" stop-opacity=".18"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></linearGradient></defs>
       ${grid}<path d="${area}" fill="url(#areaGrad)"/><path d="${path}" fill="none" stroke="#0f766e" stroke-width="1.6"/>
       <circle cx="${sx(points[points.length - 1].x).toFixed(1)}" cy="${sy(points[points.length - 1].y).toFixed(1)}" r="3" fill="#0f766e"/>
@@ -3100,11 +3108,20 @@
     jsonReturnFocus = null;
   }
 
+  function configShapeIssue(model, config) {
+    if (!config || typeof config !== "object" || Array.isArray(config)) return "config 必须是 JSON 对象";
+    if (model === "asm2d" && !Array.isArray(config.reactors)) return "ASM2d 整厂配置必须是 plant 对象（含 reactors 数组），不需要 {plant:...} 包装";
+    if (model === "asm2d-parallel" && !Array.isArray(config.trains)) return "ASM2d 多系列配置需要 {trains:[...]}";
+    if (model === "asm2d-adm1-loop" && (!config.plant || !Array.isArray(config.plant.reactors))) return "ASM2d+ADM1 闭环配置需要 {plant:{reactors:[...]}}";
+    if (model === "asm1" && !Array.isArray(config.units)) return "ASM1 拓扑配置需要 {units:[...], connections:[...]}";
+    return null;
+  }
+
   function applyJson() {
     try {
       const value = JSON.parse($("#json-text").value);
-      if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("config 必须是 JSON 对象");
-      if (isVisualModel(state.model) && !value.plant && !Array.isArray(value.reactors)) throw new Error("可视化模型需要 {plant:{...}} 或 {reactors:[...]}");
+      const issue = configShapeIssue(state.model, value);
+      if (issue) throw new Error(issue);
       state.topologyHistory = [];
       state.topologyFuture = [];
       state.config = value;
@@ -3129,8 +3146,10 @@
     const a = document.createElement("a");
     a.href = url;
     a.download = `aquapilot-${state.model}-${Date.now()}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
 
   function importJson(file) {
@@ -3138,10 +3157,28 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        if (parsed.config) { state.config = parsed.config; if (parsed.model) state.model = parsed.model; }
-        else state.config = parsed;
-        state.selected = isVisualModel(state.model) ? {type: "reactor", index: 0} : {type: "influent"};
-        validate(); renderRun(); renderFlow(); renderInspector();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("配置文件必须是 JSON 对象");
+        let model = state.model;
+        let config = parsed.config !== undefined ? parsed.config : parsed;
+        if (parsed.config !== undefined && parsed.model !== undefined) {
+          const known = ["asm2d", "asm2d-parallel", "asm2d-adm1-loop", "asm1", "adm1", "sludge-line"];
+          if (!known.includes(parsed.model)) throw new Error(`不支持的模型：${parsed.model}`);
+          model = parsed.model;
+        }
+        const issue = configShapeIssue(model, config);
+        if (issue) throw new Error(issue);
+        state.presetId = null;
+        state.model = model;
+        state.config = config;
+        state.train = 0;
+        state.selected = isVisualModel(model)
+          ? {type: "reactor", index: 0}
+          : isTopologyModel(model)
+            ? {type: "unit", id: config.units?.[0]?.id || ""}
+            : {type: "influent"};
+        state.topologyHistory = [];
+        state.topologyFuture = [];
+        validate(); renderPresets(); renderRun(); renderScenarios(); renderFlow(); renderInspector(); updateTopologyHistoryButtons();
         toast("配置已导入。");
       } catch (error) { toast(`导入失败：${error.message}`, "error"); }
     };
@@ -3233,7 +3270,12 @@
     });
     $("#export-json").addEventListener("click", exportJson);
     $("#import-btn").addEventListener("click", () => $("#import-file").click());
-    $("#import-file").addEventListener("change", (event) => { if (event.target.files[0]) importJson(event.target.files[0]); });
+    $("#import-file").addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (file) importJson(file);
+      // Reset so selecting the same file again still fires change.
+      event.target.value = "";
+    });
     $("#cancel-exp").addEventListener("click", async () => {
       if (!state.activeId) return;
       try {
@@ -4614,11 +4656,26 @@
   const EST_SENSOR_FOR_KEY = {cod: "cod", bod: "bod", ss: "ss", nh4_n: "nh4_n", no3_n: "no3_n", do: "do"};
   const EST_CHART_LABELS = {nh4_n: "NH4-N", do: "DO", cod: "COD", ss: "SS", no3_n: "NO3-N", bod: "BOD5"};
 
+  // The backend derives default fault windows from the scenario name; shorter
+  // runs would be rejected by 422 validation before the EKF ever runs.
+  // cod_offline starts at 300 min and compound's offline fault starts at 540 min;
+  // the backend requires end_min > start_min, so those need a strictly longer run (next 60-min step).
+  const EST_SCENARIO_MIN_DURATION = {clean: 300, do_stuck: 300, nh4_drift: 480, cod_offline: 360, ss_out_of_range: 300, cod_bias: 300, compound: 600};
+  function estScenarioMinDuration(scenario) { return EST_SCENARIO_MIN_DURATION[scenario] || 300; }
+
   function updateEstScenarioUI() {
     const select = $("#est-scenario");
     const desc = $("#est-scenario-desc");
     if (!select) return;
     if (desc) desc.textContent = EST_SCENARIO_DESC[select.value] || "—";
+    const minDur = estScenarioMinDuration(select.value);
+    const duration = $("#est-duration");
+    const hint = $("#est-duration-hint");
+    if (duration) duration.min = String(minDur);
+    if (hint) {
+      hint.textContent = minDur > 300 ? `该工况最短 ${minDur} 分钟（故障窗口需完整落在仿真时长内）` : "当前工况最短 300 分钟";
+      hint.classList.remove("is-warn");
+    }
     const name = $("#est-name");
     if (name && (!name.value.trim() || /^EKF 状态估计 · /.test(name.value))) {
       name.value = `EKF 状态估计 · ${select.selectedOptions?.[0]?.textContent || select.value}`;
@@ -4873,8 +4930,24 @@
     if (state.estBusy) return;
     const name = ($("#est-name")?.value || "").trim() || "EKF 状态估计";
     const scenario = $("#est-scenario")?.value || "clean";
-    const duration = Math.max(300, Math.min(4320, Math.round(num($("#est-duration")?.value, 1440))));
-    const sample = Math.max(5, Math.min(120, Math.round(num($("#est-sample")?.value, 15))));
+    const minDur = estScenarioMinDuration(scenario);
+    const durationRaw = num($("#est-duration")?.value, NaN);
+    const duration = Math.round(durationRaw);
+    const durationHint = $("#est-duration-hint");
+    if (!Number.isFinite(durationRaw) || duration < minDur || duration > 4320) {
+      if (durationHint) { durationHint.textContent = `当前工况仿真时长需为 ${minDur}–4320 分钟`; durationHint.classList.add("is-warn"); }
+      toast(`当前工况仿真时长需为 ${minDur}–4320 分钟（故障窗口不会超出仿真时长）。`, "warn");
+      $("#est-duration")?.focus();
+      return;
+    }
+    const sampleRaw = num($("#est-sample")?.value, NaN);
+    const sample = Math.round(sampleRaw);
+    if (!Number.isFinite(sampleRaw) || sample < 5 || sample > 120) {
+      toast("采样间隔需为 5–120 分钟。", "warn");
+      $("#est-sample")?.focus();
+      return;
+    }
+    if (durationHint) { durationHint.classList.remove("is-warn"); durationHint.textContent = minDur > 300 ? `该工况最短 ${minDur} 分钟（故障窗口需完整落在仿真时长内）` : "当前工况最短 300 分钟"; }
     state.estBusy = true;
     applyRoleGates();
     try {

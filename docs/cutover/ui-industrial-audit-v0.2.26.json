@@ -1,0 +1,163 @@
+{
+  "steps": {
+    "initial": {
+      "policy": "simulation",
+      "stateNote": "当前：仿真内（不写现场） · 独立心跳看门狗待命 · 更新 —",
+      "estopDisabled": false,
+      "clearDisabled": true,
+      "adapters": "opcua · 3 modbus · 5 mqtt · 3",
+      "pointOptions": [
+        [
+          "influent.flow",
+          "进水流量 · m³/h"
+        ],
+        [
+          "aerobic.do",
+          "好氧 DO 设定 · mg/L"
+        ],
+        [
+          "anoxic.recirc",
+          "内回流比 · ratio"
+        ],
+        [
+          "aerobic.kla",
+          "好氧 KLa · 1/h"
+        ],
+        [
+          "clarifier.ras",
+          "RAS 流量 · m³/h"
+        ],
+        [
+          "clarifier.was",
+          "WAS 流量 · m³/h"
+        ],
+        [
+          "pac.dose",
+          "PAC 剂量 · mg/L"
+        ],
+        [
+          "reactor.temperature",
+          "反应器温度 · °C"
+        ]
+      ],
+      "value": "1000",
+      "placeholder": "200–3000",
+      "assetSummary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0",
+      "assetCount": 5,
+      "firstAsset": "好氧曝气风机（DO 回路） 运行中 鼓风机 · 点位 aerobic.do · 健康 100.0%（良好） · 设计寿命 40000h 保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 0 可用率 100.0% · 故障 0 次 · MTTR — · MTBF — 上报故障 开始检修 ESD 跳闸 转备机",
+      "spareSummary": "备件库存 4 种 · 低库存 1",
+      "orderSummary": "维护工单 0 条（最近 8 条 · 可新建 / 开始 / 取消 / 完成）"
+    },
+    "fieldPolicyAndEstop": {
+      "saved": {
+        "toast": "现场策略已保存：auto_with_guardrails（审计 #1）",
+        "note": "当前：安全包络内自动写 · 独立心跳看门狗待命 · 更新 12/28/2026, 4:35:11 PM · action=set_policy; previous_policy=simulation previous_emergency_stop=false actor=local-dev; operator_reason=UI 保存现场策略"
+      },
+      "stop": {
+        "toast": "现场急停已触发（审计 #2）",
+        "tag": "急停中 · 禁止自动写",
+        "note": "当前：安全包络内自动写 · 急停中 · 独立心跳看门狗待命 · 更新 12/28/2026, 4:35:13 PM · action=emergency_stop; previous_policy=auto_with_guardrails previous_emergency_stop=false actor=local-dev; operator_reas",
+        "estopDisabled": true,
+        "clearDisabled": false
+      },
+      "clear": {
+        "toast": "现场急停已解除（审计 #3）",
+        "tag": "模拟网关 · 未接现场",
+        "note": "当前：安全包络内自动写 · 独立心跳看门狗待命 · 更新 12/28/2026, 4:35:14 PM · action=clear_emergency_stop; previous_policy=auto_with_guardrails previous_emergency_stop=true actor=local-dev; operator",
+        "estopDisabled": false,
+        "clearDisabled": true
+      },
+      "back": {
+        "toast": "现场策略已保存：simulation（审计 #4）",
+        "policy": "simulation"
+      }
+    },
+    "gatewayWrite": {
+      "meta": {
+        "point": "influent.flow",
+        "placeholder": "200–3000",
+        "current": "1000"
+      },
+      "val": "1600.00",
+      "wrote": {
+        "toast": "已写入 influent.flow = 1600.000，审计 #6",
+        "auditLine": "#6 influent.flow 1000.000 → 1600.000 · ebe0dbe9188b3a5b…"
+      },
+      "empty": {
+        "toast": "选择设定点并填写有限数值。"
+      }
+    },
+    "seedSpareAndReload": {
+      "seeded": {
+        "status": 201,
+        "text": "{\"audit_action\":\"spare.registered\",\"audit_seq\":7,\"initial_movement\":{\"actor\":\"local-dev\",\"at\":1798446923,\"balance_after\":2.0,\"delta\":2.0,\"id\":1,\"order_id\":null,\"part_id\":\"sp-3109eaad3afc\",\"reason\":\"初始"
+      },
+      "box": {
+        "summary": "备件库存 5 种 · 低库存 1",
+        "items": ""
+      }
+    },
+    "assetActionFaultReset": {
+      "id": "blower-aerobic",
+      "armed": "再点确认",
+      "afterFault": {
+        "armed": "再点确认",
+        "toast": "设备已更新：好氧曝气风机（DO 回路） → 故障锁存（审计 #8）",
+        "item": "好氧曝气风机（DO 回路） 故障锁存 人工上报故障 鼓风机 · 点位 aerobic.do · 健康 90.0%（良好） · 设计寿命 40000h 保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 0 可用率 100.0% · 故障 1 次 · MTTR — · MTBF 0.01h 故障复位 开始检修 ESD 跳闸",
+        "actions": "reset_fault,start_maintenance,trip_esd"
+      },
+      "afterReset": {
+        "armed": "再点确认",
+        "toast": "设备已更新：好氧曝气风机（DO 回路） → 运行中（审计 #9）",
+        "item": "好氧曝气风机（DO 回路） 运行中 鼓风机 · 点位 aerobic.do · 健康 90.0%（良好） · 设计寿命 40000h 保养：运行 0.0h / 周期 500h（剩 500.0h） · 日历 90.0 天后到期（每 90 天） · 工单 0 可用率 95.7% · 故障 1 次 · MTTR 0.00h · MTBF 0.01h 上报故障 开始检修 ESD 跳闸 转备机",
+        "actions": "report_fault,start_maintenance,trip_esd,set_standby"
+      }
+    },
+    "workOrderCompleteOnOpen": {
+      "createToast": "工单已创建：巡检开放工单直达完成（高 · 计划 12.0h，审计 #10）",
+      "state0": "巡检开放工单直达完成 · 好氧曝气风机（DO 回路） · 待处理 开始维修 取消工单 完成工单 高 负责人 张工 计划 12.0h 截止 12/29 04:35 人工创建 · — mo-9d540fdb1593467294cecb0af0038989",
+      "beforeClick": "完成工单",
+      "armed": "再点确认",
+      "toast": "工单已完成：巡检开放工单直达完成（审计 #11）",
+      "state1": "巡检开放工单直达完成 · 好氧曝气风机（DO 回路） · 已完成 高 负责人 张工 计划 12.0h 截止 12/29 04:35 人工创建 · UI 完成工单 mo-9d540fdb1593467294cecb0af0038989"
+    },
+    "workOrderStartComplete": {
+      "afterStart": {
+        "armed": "再点确认",
+        "toast": "工单已开始：巡检开始再完成（负责人 张工，审计 #13）",
+        "text": "巡检开始再完成 · 好氧曝气风机（DO 回路） · 处理中 完成工单 高 负责人 张工 计划 6.0h 截止 12/28 22:35 已开始 人工创建 · — mo-16cac601854b43cd952131ae6968524d"
+      },
+      "armedDone": "再点确认",
+      "toast": "工单已完成：巡检开始再完成；资产已恢复运行（审计 #14）",
+      "afterDone": "巡检开始再完成 · 好氧曝气风机（DO 回路） · 已完成 高 负责人 张工 计划 6.0h 截止 12/28 22:35 人工创建 · UI 完成工单 mo-16cac601854b43cd952131ae6968524d"
+    },
+    "workOrderCancel": {
+      "hasCancel": true,
+      "armed": "再点确认",
+      "toast": "工单已取消：巡检取消工单（审计 #16）",
+      "after": "巡检取消工单 · 好氧曝气风机（DO 回路） · 已取消 高 负责人 张工 计划 8.0h 截止 12/29 00:35 人工创建 · — mo-06b13b20ec244033a100417ce4b1cda1"
+    },
+    "spareAdjust": {
+      "before": "巡检轴承 2.0 / 最低 1.0 件 BRG-001 · 库位 A-01 入库 +1 领用 -1 深沟球轴承 6205 6.0 / 最低 2.0 件 SKF-6205 · 库位 A-01 入库 +1 领用 -1 加药泵软管 2.0 / 最低 1.0 根 DT-8 · 库位 B-03 · 专用 PAC 加药泵 入库 +",
+      "armed": "再点确认",
+      "toast": "备件已更新：巡检轴承 +1 → 3.0 件（审计 #17）",
+      "after": "巡检轴承 3.0 / 最低 1.0 件 BRG-001 · 库位 A-01 入库 +1 领用 -1 深沟球轴承 6205 6.0 / 最低 2.0 件 SKF-6205 · 库位 A-01 入库 +1 领用 -1 加药泵软管 2.0 / 最低 1.0 根 DT-8 · 库位 B-03 · 专用 PAC 加药泵 入库 +"
+    },
+    "plantEsd": {
+      "tripped": {
+        "armed": "再点确认",
+        "toast": "全厂 ESD 已触发：5 台设备进入安全位（审计 #23）",
+        "note": "ESD 锁存 5/5 台 · 复归后恢复触发前状态",
+        "summary": "5 台 · 运行 0 · 备机 0 · 锁定 5 · 保养到期 0 · 工单 0"
+      },
+      "restored": {
+        "armed": "再点确认",
+        "toast": "全厂 ESD 已复归：5 台设备恢复触发前状态（审计 #29）",
+        "note": "全厂安全位待命 · 5 台设备",
+        "summary": "5 台 · 运行 5 · 备机 0 · 锁定 0 · 保养到期 0 · 工单 0"
+      }
+    }
+  },
+  "errors": [],
+  "badResponses": []
+}

@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.25 release evidence](docs/V2-v0.2.25.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.26 release evidence](docs/V2-v0.2.26.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.25 release evidence](docs/V2-v0.2.25.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.26 release evidence](docs/V2-v0.2.26.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -42,7 +42,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.25 release (stale batch-study detail race fixed so reports always download the selected study, readable default name + accessible load/delete + stale-monitor cleanup for the local topology library, real `<label for>` association for all inspector controls, and re-verified auth/token, download, responsive and prior-flow regressions) plus evidence and release binary hash, see [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md). Previous release: [`docs/V2-v0.2.24.md`](docs/V2-v0.2.24.md).
+For the v0.2.26 release (model-specific JSON config validation and state-safe import/export, empty-config recursion guards for topology and plant inspectors, custom-scenario preview/label polish, all-tab accessibility labels and localized chart description, EKF scenario-aware minimum durations and client validation, plus re-verified results/AI conductor, ADM1/parallel runs, industrial ESD/gateway flows, responsive 320–1280 px and full evidence) plus release binary hash, see [`docs/V2-v0.2.26.md`](docs/V2-v0.2.26.md). Previous release: [`docs/V2-v0.2.25.md`](docs/V2-v0.2.25.md).
 
 ## Repository layout
 

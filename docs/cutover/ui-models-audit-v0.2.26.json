@@ -1,0 +1,19 @@
+{
+ "adm1DurationLabel": "模拟时长（天）",
+ "adm1Duration": "10.00",
+ "adm1Sample": "360",
+ "adm1Switched": "ok · 模拟时长（天） 10.00",
+ "adm1Status": [
+  "已完成",
+  "已完成"
+ ],
+ "adm1RunSucceeded": "ok · [\"已完成\",\"已完成\"]",
+ "parallelTrains": 2,
+ "parallelTrainTabsRendered": "ok · 2",
+ "parallelStatus": [
+  "已完成",
+  "已完成"
+ ],
+ "parallelRunSucceeded": "ok · [\"已完成\",\"已完成\"]",
+ "errs": []
+}

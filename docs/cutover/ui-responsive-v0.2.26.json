@@ -1,0 +1,366 @@
+{
+ "widths": {
+  "320": {
+   "tabs": {
+    "run": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 320,
+     "scroll": 320,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    }
+   }
+  },
+  "390": {
+   "tabs": {
+    "run": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 390,
+     "scroll": 390,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    }
+   }
+  },
+  "540": {
+   "tabs": {
+    "run": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 540,
+     "scroll": 540,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    }
+   }
+  },
+  "768": {
+   "tabs": {
+    "run": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 768,
+     "scroll": 768,
+     "noOverflow": true,
+     "topbarHeight": 142,
+     "offControlsCount": 0
+    }
+   }
+  },
+  "1024": {
+   "tabs": {
+    "run": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 111,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 111,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 1024,
+     "scroll": 1024,
+     "noOverflow": true,
+     "topbarHeight": 112,
+     "offControlsCount": 0
+    }
+   }
+  },
+  "1280": {
+   "tabs": {
+    "run": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "results": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "topology": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "studies": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "ai": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "est": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "bench": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    },
+    "industrial": {
+     "inner": 1280,
+     "scroll": 1280,
+     "noOverflow": true,
+     "topbarHeight": 70,
+     "offControlsCount": 0
+    }
+   }
+  }
+ },
+ "passed": true,
+ "errors": []
+}
