@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.25] — 2026-12-28
+
+### Batch-study race fix, topology library polish and real form labels
+
+- **Stale study detail race**: `loadStudy()` had no request sequencing and `refreshStudies()` fired `loadStudy(state.studyId, true)` without awaiting; after cancelling one study and creating another, the old detail response could overwrite the new study, so "下载研究报告" downloaded the previous cancelled study's report. Added `state.studySeq` guard (`if (seq !== state.studySeq) return;`), awaited `loadStudy` in `refreshStudies()` and bumped the sequence on "收起". Verified: cancelling a 365-day A2O+ADM1-loop study then running a 1-day ASM1 study downloads `study-<new-id>-report.md` (679 B) starting `# Study: 报告下载巡检` (`hasName=true`).
+- **Topology library polish**: blank-name save now defaults to a readable preset label (`ASM1 单池 · 自定义`) instead of internal `single-aerobic`; load/delete buttons get descriptive `aria-label`s; `loadSavedTopology()` calls `renderTelemetry()` so the previous experiment monitor no longer lingers after loading a saved topology (`— / 未开始 / 尚未提交实验`); `loadPreset()` and `loadSavedTopology()` increment `state.detailSeq` so in-flight old experiment detail responses are discarded. Verified save → load restores 40000 m³ → delete clears localStorage; 4-node/3-connection save validated by server.
+- **Real label association for inspector fields**: new `bindControlId(bind)` generates stable ids (`field-unit-name`, `field-unit-volume_m3`, …) and `field()` / `selectField()` emit `<label for=…>` + control `id`; verified all 8 aerobic-pool controls report `element.labels.length > 0`. Full a11y audit remains 26 visible controls / 0 unnamed / 0 <24 px targets; JSON dialog Tab 8/8 trapped + Esc focus restore.
+- **Regression coverage**: v0.2.24 flow fixes re-verified (zero-duration rejection, ASM1 30 min result 5 Chinese alarms, reload + adopt config, topology name→volume 52000 focus retention, add 4/undo 3/redo 4, EKF detail 1,852 chars, 5-row unusable dataset block, 390 px results no overflow); token dialog real auth save `viewer` → clear; UCI dataset import + auto calibration completed; experiment CSV/report downloads (407 B / 5,102 B); responsive 320–1280 px no page overflow, topbar height 142/112/70 px at 768/1024/1280.
+- Front-end only; HTTP/OpenAPI 69 paths / 31 POST / 42 read and `/api/metrics` version `0.2.25` unchanged.
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **285 passed, 0 failed** (added console assertions for `studySeq` and `bindControlId`).
+- `web/build.py --check` PASS (2,650,439 bytes synchronized); `node --check` PASS; `cargo audit` exit 0 (same 5 documented MQTT `rustls-webpki` exceptions + 2 informational warnings).
+- llvm-cov: lines **84.19%** (37,509/44,554), functions **77.19%** (2,379/3,082), regions **84.11%** (43,607/51,847).
+- Release binary: `27,674,928` bytes, mtime `2026-12-28 15:19:05 +0800`, sha256 `cc431fbaa240eea91d39aed72e8ef8555ccf50c5ca489a8fd47488b60552ef55`, health `0.2.25`.
+- Doctor `doctor-v0.2.25.json` (ok=true, status=warn; 4 pass / 1 warn local auth; DB integrity ok, 21 tables) and `doctor-v0.2.25-gateway.json` (gateway pass schema_valid=true); auth probe passed (69 paths / 31 POST / 42 read; viewer 403, anonymous 401); local-model E2E passed (`qwen2.5:7b`, 0 Authorization headers, stream=false, max_tokens=512).
+- Rollback drill PASS (experiment `c3f71b19-48a8-4c2b-b93d-b8cd5bcc5839`, backup 262,144 B, restored succeeded); coverage 11/11 (13.664 s); journeys 5/5 (2.080 s); smoke 5/5 10.030 s (0 request failures, RSS 12,672 KiB).
+- Accelerated-equivalent soak PASS: 59.049 s, 24/24 batches, 369/360 cycles, 33/33 runs succeeded, 0 failures, four fault domains 3/3 each, 3 restarts, max RSS 28,408 KiB, max FD 15, `completed_24h=false`; auto-gate developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS desktop 1600×950 + mobile 390×844 (8/8 tabs no overflow, 0 errors; `docs/screenshots/v2-ui-v0.2.25-{desktop,mobile}-default-rules.png`); `ui-polish`, `ui-regression`, `ui-topology-polish`, `ui-auth-dialog`, `ui-responsive` all passed with 0 console errors / 0 4xx/5xx; `ui-a11y` and `ui-roles` passed.
+- Durability bench (final binary): normal write p50 0.547 ms / read 1317.8 RPS; full 2.974 ms (5.44×) / 1392.7 RPS; extra 2.950 ms (5.39×) / 1374.5 RPS; 0 errors (host-dependent).
+
 ## [0.2.24] — 2026-12-28
 
 ### Flow polish: edits keep focus, validation talks back, dataset usability explained

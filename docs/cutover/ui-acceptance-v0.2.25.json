@@ -1,0 +1,131 @@
+{
+  "base": "http://127.0.0.1:52219",
+  "expectLocal": false,
+  "desktop": {
+    "tabs": {
+      "run": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "results": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "topology": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "studies": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "ai": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "est": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "bench": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      },
+      "industrial": {
+        "innerWidth": 1600,
+        "scrollWidth": 1600,
+        "bodyScrollWidth": 1600,
+        "noOverflow": true
+      }
+    },
+    "errors": [],
+    "aiTabLabel": {
+      "text": "local-evidence · rules-v1 · 本地规则",
+      "title": "未配置模型端点：使用确定性本地规则解释；可选设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型（Ollama / LM Studio / llama.cpp / vLLM），失败时自动回退本地规则并标记 degraded。\n回退：local-evidence on error/timeout (degraded=true)"
+    },
+    "probe": {
+      "provider": "local-evidence · rules-v1 · 本地规则",
+      "status": "未配置模型端点（当前本地规则）",
+      "statusTitle": "未配置模型端点；当前使用本地确定性规则。设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型。",
+      "noOverflow": true
+    }
+  },
+  "mobile": {
+    "tabs": {
+      "run": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "results": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "topology": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "studies": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "ai": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "est": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "bench": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      },
+      "industrial": {
+        "innerWidth": 390,
+        "scrollWidth": 390,
+        "bodyScrollWidth": 390,
+        "noOverflow": true
+      }
+    },
+    "errors": [],
+    "aiTabLabel": {
+      "text": "local-evidence · rules-v1 · 本地规则",
+      "title": "未配置模型端点：使用确定性本地规则解释；可选设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型（Ollama / LM Studio / llama.cpp / vLLM），失败时自动回退本地规则并标记 degraded。\n回退：local-evidence on error/timeout (degraded=true)"
+    },
+    "probe": {
+      "provider": "local-evidence · rules-v1 · 本地规则",
+      "status": "未配置模型端点（当前本地规则）",
+      "statusTitle": "未配置模型端点；当前使用本地确定性规则。设置 AQUAPILOT_LOCAL_MODEL_URL 接入本地模型。",
+      "noOverflow": true
+    }
+  },
+  "passed": true
+}

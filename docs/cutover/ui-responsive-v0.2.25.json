@@ -1,0 +1,177 @@
+{
+  "authDialog": {},
+  "widths": {
+    "320": {
+      "run": {
+        "inner": 320,
+        "doc": 320,
+        "body": 320,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 320,
+        "doc": 320,
+        "body": 320,
+        "topH": 142,
+        "adoptRight": 166,
+        "over": []
+      },
+      "topology": {
+        "inner": 320,
+        "doc": 320,
+        "body": 320,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": [
+          "BUTTON#:254..332",
+          "BUTTON#:340..418",
+          "BUTTON#:426..504"
+        ]
+      }
+    },
+    "390": {
+      "run": {
+        "inner": 390,
+        "doc": 390,
+        "body": 390,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 390,
+        "doc": 390,
+        "body": 390,
+        "topH": 142,
+        "adoptRight": 343,
+        "over": []
+      },
+      "topology": {
+        "inner": 390,
+        "doc": 390,
+        "body": 390,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": [
+          "BUTTON#:340..418",
+          "BUTTON#:426..504",
+          "BUTTON#:512..577"
+        ]
+      }
+    },
+    "540": {
+      "run": {
+        "inner": 540,
+        "doc": 540,
+        "body": 540,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 540,
+        "doc": 540,
+        "body": 540,
+        "topH": 142,
+        "adoptRight": 343,
+        "over": []
+      },
+      "topology": {
+        "inner": 540,
+        "doc": 540,
+        "body": 540,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": [
+          "BUTTON#:512..577",
+          "BUTTON#topo-relayout:585..665",
+          "BUTTON#topo-undo:673..741"
+        ]
+      }
+    },
+    "768": {
+      "run": {
+        "inner": 768,
+        "doc": 768,
+        "body": 768,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 768,
+        "doc": 768,
+        "body": 768,
+        "topH": 142,
+        "adoptRight": 343,
+        "over": []
+      },
+      "topology": {
+        "inner": 768,
+        "doc": 768,
+        "body": 768,
+        "topH": 142,
+        "adoptRight": 0,
+        "over": [
+          "BUTTON#topo-redo:749..817"
+        ]
+      }
+    },
+    "1024": {
+      "run": {
+        "inner": 1024,
+        "doc": 1024,
+        "body": 1024,
+        "topH": 112,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 1024,
+        "doc": 1024,
+        "body": 1024,
+        "topH": 112,
+        "adoptRight": 358,
+        "over": []
+      },
+      "topology": {
+        "inner": 1024,
+        "doc": 1024,
+        "body": 1024,
+        "topH": 112,
+        "adoptRight": 0,
+        "over": []
+      }
+    },
+    "1280": {
+      "run": {
+        "inner": 1280,
+        "doc": 1280,
+        "body": 1280,
+        "topH": 70,
+        "adoptRight": 0,
+        "over": []
+      },
+      "results": {
+        "inner": 1280,
+        "doc": 1280,
+        "body": 1280,
+        "topH": 70,
+        "adoptRight": 366,
+        "over": []
+      },
+      "topology": {
+        "inner": 1280,
+        "doc": 1280,
+        "body": 1280,
+        "topH": 70,
+        "adoptRight": 0,
+        "over": []
+      }
+    }
+  },
+  "widthErrors": [],
+  "widthBad": []
+}

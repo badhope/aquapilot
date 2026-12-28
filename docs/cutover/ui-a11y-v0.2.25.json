@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-12-28T07:31:52.966Z",
+  "passed": true,
+  "audit": {
+    "interactiveCount": 26,
+    "unnamedCount": 0,
+    "unnamed": [],
+    "smallCount": 0,
+    "small": []
+  },
+  "tabState": {
+    "active": "results",
+    "selected": "results",
+    "tabindexes": [
+      -1,
+      0,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ]
+  },
+  "modal": {
+    "open": {
+      "hidden": false,
+      "focusInside": true,
+      "role": "dialog",
+      "ariaModal": "true"
+    },
+    "tabInside": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "closed": {
+      "hidden": true,
+      "focusRestored": "open-json"
+    }
+  },
+  "errors": []
+}

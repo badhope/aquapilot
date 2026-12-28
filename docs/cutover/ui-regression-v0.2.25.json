@@ -1,0 +1,74 @@
+{
+  "passed": true,
+  "steps": {
+    "runValidationAndResultAdopt": {
+      "invalid": {
+        "tab": "run",
+        "toast": "模拟时长需为大于 0 的整数分钟。"
+      },
+      "result": {
+        "name": "回归巡检-ASM1",
+        "status": "已完成",
+        "alarms": 5,
+        "model": "ASM1 自由拓扑"
+      },
+      "reloaded": {
+        "name": "回归巡检-ASM1",
+        "status": "已完成",
+        "adoptDisabled": false
+      },
+      "adopted": {
+        "tab": "run",
+        "model": "asm1",
+        "duration": "30",
+        "volume": 36000,
+        "name": "回归巡检-ASM1 · 复跑"
+      }
+    },
+    "topologyEditing": {
+      "edit": {
+        "volume": "52000",
+        "configVolume": 52000,
+        "flowHasName": true,
+        "flowHasVolume": true,
+        "activeBind": "unit.volume_m3",
+        "labelsAssociated": 8,
+        "fields": 8
+      },
+      "before": 3,
+      "added": 4,
+      "undone": 3,
+      "redone": 4,
+      "saved": {
+        "toast": "已保存到本机：回归保存拓扑（4 节点 / 3 连接）",
+        "lib": "回归保存拓扑 4 节点 · 3 连接 · 2026-12-28 ×",
+        "validation": "4 节点 · 3 连接 · 服务端已编译"
+      },
+      "deleted": {
+        "stored": 0,
+        "lib": "还没有保存的拓扑"
+      }
+    },
+    "estimationDetail": {
+      "list": "EKF 状态估计 · 正常工况（对照） 可信 · 可仿真执行 0 故障 · 100 分",
+      "detailLen": 1852,
+      "head": "EKF 状态估计 · 正常工况（对照）\nest-717bdf5c33454dc29c565c8f86322748 · EKF-ASM1-CSTR · 正常工况（对照）\n状态估计可信\n仅仿真 · 不写现场\nseed 20261225\n数据质量"
+    },
+    "datasetUsabilityGuard": {
+      "list": "回归短数据 暂不可用 · 100 分 有效 5/8 行",
+      "note": "暂不可用于标定：有效行数不足（5/8 行）。标定至少需要 8 行有效数据且质量分不低于 50；请补足观测后重新导入。",
+      "calNote": "暂不可用于标定：有效行数不足（5/8 行）；请补足并重新导入。",
+      "option": "回归短数据（5 行 · 暂不可用于标定）",
+      "blockedToast": "该数据集暂不可用于标定：有效行数不足（5/8 行）",
+      "calList": "还没有标定任务。选好数据集后，让 AI 检查偏差自动触发，或直接排队标定。"
+    },
+    "mobileResults": {
+      "inner": 390,
+      "doc": 390,
+      "btnRight": 343,
+      "btnVisible": true
+    }
+  },
+  "errors": [],
+  "badResponses": []
+}

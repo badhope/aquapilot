@@ -1,0 +1,30 @@
+{
+  "authDialog": {
+    "initial": {
+      "btn": "Token",
+      "banner": false,
+      "presets": 9
+    },
+    "dialog": {
+      "open": true,
+      "focus": "auth-token-input"
+    },
+    "afterSave": {
+      "btn": "Token · viewer",
+      "banner": true,
+      "presets": 9,
+      "launchDisabled": true,
+      "stored": "viewer-token"
+    },
+    "afterClear": {
+      "btn": "Token",
+      "banner": false,
+      "presets": 9,
+      "launchDisabled": true,
+      "stored": null
+    },
+    "errors": [],
+    "badResponses": []
+  },
+  "widths": {}
+}

@@ -1,0 +1,109 @@
+{
+  "passed": true,
+  "steps": {
+    "topologyLibrary": {
+      "saved": {
+        "count": "1 saved",
+        "lib": "巡检保存拓扑 3 节点 · 2 连接 · 2026-12-28 ×",
+        "stored": [
+          [
+            "巡检保存拓扑",
+            40000
+          ]
+        ]
+      },
+      "loaded": {
+        "model": "asm1",
+        "volume": 40000,
+        "name": "巡检保存拓扑 · ui-20261228-1527",
+        "toast": "已载入本机拓扑：巡检保存拓扑"
+      },
+      "deleted": {
+        "lib": "还没有保存的拓扑",
+        "count": "LOCAL",
+        "stored": 0,
+        "toast": "已删除：巡检保存拓扑"
+      }
+    },
+    "studyCancelAndReport": {
+      "created": {
+        "list": "运行中 取消研究巡检 5%",
+        "detail": "取消研究巡检 运行中 1 子实验 完成 0 失败 0 进度 5% 未设优化目标：按综合评分看；加目标后会给出排名与 Pareto 前沿。 loop-do · n=1 取消研究 下载研究报告 收起",
+        "cancelVisible": true
+      },
+      "cancel": {
+        "armed": "再点一次确认取消",
+        "status": "已取消",
+        "list": "已取消 取消研究巡检 5%",
+        "toast": "已请求取消研究：0 个立即取消、1 个运行中等待停下、0 个已经结束。"
+      },
+      "fastDetail": "报告下载巡检 已完成 1 子实验 完成 1 失败 0 进度 100% 未设优化目标：按综合评分看；加目标后会给出排名与 Pareto 前沿。 do-2.0 · n=1 · 分 20.0 · COD 1911.7 下载研究报告 收起",
+      "report": {
+        "suggested": "study-d716d271-2b7b-4e5d-a68f-ba59bf2722e1-report.md",
+        "bytes": 679,
+        "hasName": true,
+        "head": "# Study: 报告下载巡检\n\n- ID: `d716d271-2b7b-4e5d-a68f-ba59bf2722e1`\n- Status: **succee"
+      }
+    },
+    "publicDatasetAndAutoCalibration": {
+      "filled": {
+        "name": "UCI 城市污水处理厂真实公开数据（30 天连续日均值）",
+        "csvLen": 1014,
+        "head": "time_d,source_date,flow_m3_d,cod,bod,ss,ph\n0,D-6/11/90,44364,83,20,17,7.8\n1,D-7/"
+      },
+      "imported": {
+        "list": "UCI 城市污水处理厂真实公开数据（30 天连续日均值） 可用 · 100 分 30 行",
+        "detail": "UCI 城市污水处理厂真实公开数据（30 天连续日均值） ds-f01b087554ef488da49c38a22fd57b5c · 30 行 · 解析器 aquapilot-dq-1 可用于标定 质量分 100.0 / 100 30 行原始 0 行跳过 0 个重复时间 未发现质量问题 BOD5 均值 15.40 mg/L 范围 7.00–33.00 缺失 0 30 有效 COD 均值 83.87",
+        "calNote": "",
+        "toast": "已导入 30 行，质量分 100.0"
+      },
+      "autoAfter": {
+        "toast": "偏差 348.01% 超过阈值，已自动排队标定（仅仿真候选）",
+        "list": "自动触发标定 · UCI 城市污水处理厂真实公开数据（30 天连续日均值） 运行中 ds-f01b087554ef488da49c38a22fd57b5c",
+        "detail": "自动触发标定 · UCI 城市污水处理厂真实公开数据（30 天连续日均值） cal-fe29da4244954ed8b0710ce074000d40 · 数据集 ds-f01b087554ef488da49c38a22fd57b5c 运行中 仅仿真候选 不会自动应用 需人工审批 取消标定 标定任务运行中，正在计算雅可比与参数后验…。"
+      },
+      "autoFinal": {
+        "list": "自动触发标定 · UCI 城市污水处理厂真实公开数据（30 天连续日均值） 已完成 ds-f01b087554ef488da49c38a22fd57b5c",
+        "detail": "自动触发标定 · UCI 城市污水处理厂真实公开数据（30 天连续日均值） cal-fe29da4244954ed8b0710ce074000d40 · 数据集 ds-f01b087554ef488da49c38a22fd57b5c 已完成 仅仿真候选 不会自动应用 需人工审批 目标函数 17535.6036 → 17525.8452下降 0.1% 残差点数 90归一 RMSE 19.735 FIM 秩 / 条件数 3 / 4cond 10428677032.9 可辨识参数 0 / 4相对标准差 ≤ 25% mu_"
+      }
+    },
+    "experimentDownloads": {
+      "status": "已完成",
+      "links": [
+        [
+          "采样 CSV",
+          "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-samples.csv"
+        ],
+        [
+          "日汇总",
+          "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-daily.csv"
+        ],
+        [
+          "周汇总",
+          "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-weekly.csv"
+        ],
+        [
+          "下载报告",
+          "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-report.md"
+        ]
+      ],
+      "samples": {
+        "suggested": "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-samples.csv",
+        "bytes": 407,
+        "lines": 4,
+        "head": [
+          "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+          "1,1000,3498.6628210872163,697.9909442204302,2623.7348037613856,37.74987865890084,402.4776789814815,0,,,,6.897389055994541,,,,,"
+        ]
+      },
+      "report": {
+        "suggested": "experiment-e828ff49-af62-4120-a96c-da7a4a7018d5-report.md",
+        "bytes": 5102,
+        "hasName": true,
+        "head": "# Experiment `e828ff49-af62-4120-a96c-da7a4a7018d5` — 下载巡检\n\n- Model: `asm1`\n- St"
+      }
+    }
+  },
+  "errors": [],
+  "badResponses": []
+}

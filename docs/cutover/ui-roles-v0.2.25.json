@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-28T07:31:55.707Z",
+  "roles": {
+    "none": {
+      "tokenBtn": "Token",
+      "bannerHidden": false,
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "需要 Bearer Token点右上角「Token」或顶部横幅里的「填写 Token」",
+      "errors": [],
+      "badResponses": []
+    },
+    "invalid": {
+      "tokenBtn": "Token",
+      "bannerHidden": false,
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "需要 Bearer Token点右上角「Token」或顶部横幅里的「填写 Token」",
+      "errors": [],
+      "badResponses": []
+    },
+    "viewer": {
+      "tokenBtn": "Token · viewer",
+      "bannerHidden": true,
+      "presets": 9,
+      "launchDisabled": true,
+      "aiStartDisabled": true,
+      "estRunDisabled": true,
+      "calCreateDisabled": true,
+      "dsImportDisabled": true,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    },
+    "operator": {
+      "tokenBtn": "Token · operator",
+      "bannerHidden": true,
+      "presets": 9,
+      "launchDisabled": false,
+      "aiStartDisabled": false,
+      "estRunDisabled": false,
+      "calCreateDisabled": false,
+      "dsImportDisabled": false,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    },
+    "admin": {
+      "tokenBtn": "Token · admin",
+      "bannerHidden": true,
+      "presets": 9,
+      "launchDisabled": false,
+      "aiStartDisabled": false,
+      "estRunDisabled": false,
+      "calCreateDisabled": false,
+      "dsImportDisabled": false,
+      "topoSaveDisabled": true,
+      "queueText": "还没有实验去“运行实验”点一下“启动实验”",
+      "errors": [],
+      "badResponses": []
+    }
+  },
+  "passed": true
+}

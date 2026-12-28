@@ -1,0 +1,29 @@
+{
+  "before": {
+    "name": "旧实验残留检查",
+    "status": "已完成"
+  },
+  "labels": {
+    "count": 8,
+    "named": 8,
+    "ids": [
+      "field-unit-name",
+      "field-unit-type",
+      "field-unit-volume_m3",
+      "field-unit-initial-cod"
+    ]
+  },
+  "saved": {
+    "toast": "已保存到本机：ASM1 单池 · 自定义（3 节点 / 2 连接）",
+    "lib": "ASM1 单池 · 自定义 3 节点 · 2 连接 · 2026-12-28 ×",
+    "loadLabel": "载入本机拓扑：ASM1 单池 · 自定义",
+    "delLabel": "删除本机拓扑：ASM1 单池 · 自定义"
+  },
+  "after": {
+    "name": "—",
+    "status": "未开始",
+    "id": "尚未提交实验",
+    "adoptDisabled": true
+  },
+  "errs": []
+}

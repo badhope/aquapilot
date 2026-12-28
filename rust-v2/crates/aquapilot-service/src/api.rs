@@ -5714,6 +5714,8 @@ mod tests {
             "function datasetUnusableReason(",
             "function calRecommendationZh(",
             "function adoptExperimentConfig(",
+            "if (seq !== state.studySeq) return;",
+            "function bindControlId(",
         ] {
             assert!(html.contains(needle), "web console missing {needle}");
         }

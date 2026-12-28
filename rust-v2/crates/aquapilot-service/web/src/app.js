@@ -43,6 +43,7 @@
     autoLoadTried: false,
     booted: false,
     studyId: null,
+    studySeq: 0,
     tab: "run",
     detailSeq: 0,
     exp: null,
@@ -477,11 +478,11 @@
     }
     box.innerHTML = state.topologies.map((item) => `
       <div class="topo-lib-item">
-        <button class="topo-lib-load" data-topo-load="${esc(item.id)}" title="载入 ${esc(item.name)}">
+        <button class="topo-lib-load" data-topo-load="${esc(item.id)}" title="载入 ${esc(item.name)}" aria-label="载入本机拓扑：${esc(item.name)}">
           <strong>${esc(item.name)}</strong>
           <span>${item.units || 0} 节点 · ${item.connections || 0} 连接 · ${esc(String(item.savedAt || "").slice(0, 10))}</span>
         </button>
-        <button class="topo-lib-del" data-topo-del="${esc(item.id)}" title="删除 ${esc(item.name)}">×</button>
+        <button class="topo-lib-del" data-topo-del="${esc(item.id)}" title="删除 ${esc(item.name)}" aria-label="删除本机拓扑：${esc(item.name)}">×</button>
       </div>`).join("");
   }
 
@@ -490,7 +491,8 @@
     if (!topology) { toast("只有 ASM1 自由拓扑可以保存；先切换到一个 ASM1 预设。", "warn"); return; }
     const localErrors = topologyLocalErrors(topology);
     if (localErrors.length) { toast(`拓扑还不能保存：${localErrors[0]}`, "error"); return; }
-    const name = ($("#topo-name").value || "").trim() || topology.name || `拓扑-${nowName()}`;
+    const presetLabel = state.presets.find((item) => item.id === state.presetId)?.label;
+    const name = ($("#topo-name").value || "").trim() || (presetLabel ? `${presetLabel} · 自定义` : topology.name) || `拓扑-${nowName()}`;
     try {
       const result = await api("/api/v1/topologies/validate", {method: "POST", body: JSON.stringify({...topology, name})});
       topology.name = name;
@@ -526,6 +528,7 @@
     state.samples = [];
     state.topologyHistory = [];
     state.topologyFuture = [];
+    state.detailSeq += 1;
     if (state.source) { state.source.close(); state.source = null; }
     validate();
     renderPresets();
@@ -533,6 +536,7 @@
     renderScenarios();
     renderFlow();
     renderInspector();
+    renderTelemetry();
     toast(`已载入本机拓扑：${item.name}`);
   }
 
@@ -1498,13 +1502,19 @@
     toast("已加入连接；服务端会检查节点流量平衡。");
   }
 
+  function bindControlId(bind) {
+    return `field-${String(bind || "").replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  }
+
   function field(label, bind, value, options = {}) {
     const { type = "number", step = "any", min = "", max = "", span = "" } = options;
-    return `<div class="field ${span}"><label>${esc(label)}</label><input class="control ${type === "number" ? "mono" : ""}" data-bind="${esc(bind)}" type="${type}" value="${esc(value)}" ${step ? `step="${step}"` : ""} ${min ? `min="${min}"` : ""} ${max ? `max="${max}"` : ""}></div>`;
+    const id = bindControlId(bind);
+    return `<div class="field ${span}"><label for="${id}">${esc(label)}</label><input id="${id}" class="control ${type === "number" ? "mono" : ""}" data-bind="${esc(bind)}" type="${type}" value="${esc(value)}" ${step ? `step="${step}"` : ""} ${min ? `min="${min}"` : ""} ${max ? `max="${max}"` : ""}></div>`;
   }
 
   function selectField(label, bind, value, entries, span = "") {
-    return `<div class="field ${span}"><label>${esc(label)}</label><select class="control" data-bind="${esc(bind)}">${entries.map(([key, text]) => `<option value="${esc(key)}" ${String(value) === String(key) ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
+    const id = bindControlId(bind);
+    return `<div class="field ${span}"><label for="${id}">${esc(label)}</label><select id="${id}" class="control" data-bind="${esc(bind)}">${entries.map(([key, text]) => `<option value="${esc(key)}" ${String(value) === String(key) ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></div>`;
   }
 
   // Update only the affected flow node after an inline parameter edit. Rebuilding
@@ -2477,7 +2487,7 @@
         </div>`;
       }).join("");
       $$("#study-list .queue-item").forEach((node) => node.addEventListener("click", () => loadStudy(node.dataset.study)));
-      if (state.studyId && state.tab === "studies") loadStudy(state.studyId, true);
+      if (state.studyId && state.tab === "studies") await loadStudy(state.studyId, true);
     } catch (error) {
       const needToken = error.problem && error.problem.status === 401;
       const offline = !error.problem;
@@ -2571,8 +2581,12 @@
   }
 
   async function loadStudy(id, quiet = false) {
+    const seq = ++state.studySeq;
     try {
       const data = await api(`/api/v1/studies/${encodeURIComponent(id)}`);
+      // Ignore stale responses: e.g. refreshStudies() started loading the
+      // previously selected study, then the user created/selected another one.
+      if (seq !== state.studySeq) return;
       state.studyDetail = data;
       state.studyDetailId = data.id;
       const aggregate = data.aggregate || {};
@@ -2615,6 +2629,7 @@
       state.studyId = id;
       $$("#study-list .queue-item").forEach((node) => node.classList.toggle("active", node.dataset.study === id));
       $("#study-close")?.addEventListener("click", () => {
+        state.studySeq += 1;
         $("#study-detail").classList.add("hidden");
         $("#study-empty")?.classList.remove("hidden");
         state.studyId = null;
@@ -2622,7 +2637,7 @@
       });
       applyRoleGates();
     } catch (error) {
-      if (!quiet) toast(`研究详情失败：${error.message}`, "error");
+      if (seq === state.studySeq && !quiet) toast(`研究详情失败：${error.message}`, "error");
     }
   }
 
@@ -2994,6 +3009,7 @@
     state.samples = [];
     state.topologyHistory = [];
     state.topologyFuture = [];
+    state.detailSeq += 1;
     if (state.source) { state.source.close(); state.source = null; }
     validate();
     renderPresets();
