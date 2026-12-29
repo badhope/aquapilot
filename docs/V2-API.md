@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.32（2026-12-29，生态与稳健性补强 IV：ChaCha12 噪声 / 流式 LLM JSON / MIME / d3-dsv）**：
+> **当前版本 v0.2.33（2026-12-29，亮色工业主题 / Cytoscape.js 知识图谱 / 分级子导航 / 快捷工具）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.33`；前端控制台 3,216,537 B（新增离线 Cytoscape.js 3.33.1 知识图谱、亮色主题、分级子导航与快捷工具；gzip 1,499,139 B，ETag `"0e92cd2755104f026337a6cbb50037c4"`）。
+> - **图谱数据仍走既有接口**：`GET /api/v1/knowledge?limit=40` 与 `GET /api/v1/strategies?limit=8`（只读、遵循既有角色/游客只读边界），无新增/删除路由、环境变量或请求/响应字段。
+> - 说明与证据见 `docs/V2-v0.2.33.md`。
+>
+> **v0.2.32（2026-12-29，生态与稳健性补强 IV：ChaCha12 噪声 / 流式 LLM JSON / MIME / d3-dsv）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.32`；前端控制台 2,673,530 B（离线 d3-dsv 3.0.1 内联，CSV 解析更稳健，布局与交互不变）。
 > - **内部与前端替换**：状态估计噪声改用 `rand` ChaCha12 + `rand_distr` Normal；LLM 选择 JSON 改用 `serde_json` 流式提取；Content-Type 校验改用 `mime` 解析器；控制台 `samples.csv` 改用 `d3.csvParse`。无新增/删除路由、环境变量或请求/响应字段。
 > - 说明与证据见 `docs/V2-v0.2.32.md`。

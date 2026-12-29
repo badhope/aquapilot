@@ -452,9 +452,9 @@
       canvas.className = "t3d-gl";
       canvas.setAttribute("aria-hidden", "true");
       const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-      renderer.setClearColor(0x020910, 1);
+      renderer.setClearColor(0xe7f1f4, 1);
       renderer.toneMapping = T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.0;
+      renderer.toneMappingExposure = 1.08;
       renderer.outputColorSpace = T.SRGBColorSpace;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -462,21 +462,21 @@
       renderer.shadowMap.needsUpdate = true;
       GL.renderer = renderer;
 
-      // Procedural studio environment: cool overhead softbox, blue/cyan rim strips, warm accent.
+      // Procedural daylight studio environment: bright overhead softbox, cool/white rim strips, soft warm accent.
       const es = new T.Scene();
-      es.background = new T.Color(0x02080d);
+      es.background = new T.Color(0xdde9ee);
       const addPanel = (hex, power, w, h, x, y, z) => {
         const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(power), side: T.DoubleSide }));
         m.position.set(x, y, z);
         m.lookAt(0, 1, 0);
         es.add(m);
       };
-      addPanel(0xa9dcff, 3.2, 10, 9, 0.5, 10, 1);
-      addPanel(0x2b86ff, 2.2, 2.4, 13, -11, 3.5, -1);
-      addPanel(0x42f4e7, 1.9, 1.3, 10, -6, 4.5, 9);
-      addPanel(0xff9a3d, 1.5, 1.1, 7, 10, 3.2, 2);
-      addPanel(0x255e7e, 1.0, 16, 8, 0, 1.5, -11);
-      addPanel(0x0c2836, 0.8, 20, 10, 0, -4.5, 0);
+      addPanel(0xffffff, 2.3, 12, 10, 0.5, 10, 1);
+      addPanel(0xbfe0ff, 1.35, 3.2, 13, -11, 3.5, -1);
+      addPanel(0xd9f5f1, 1.15, 1.8, 10, -6, 4.5, 9);
+      addPanel(0xffe2bd, 0.95, 1.4, 7, 10, 3.2, 2);
+      addPanel(0xb8d4de, 0.85, 18, 9, 0, 1.5, -11);
+      addPanel(0xcbdde3, 0.7, 22, 10, 0, -4.5, 0);
       const pmrem = new T.PMREMGenerator(renderer);
       GL.env = pmrem.fromScene(es, 0.03).texture;
       pmrem.dispose();
@@ -498,25 +498,25 @@
       const floorNormal = tex("concrete_n", 18, 18, { srgb: false });
       const nScale = (v) => new T.Vector2(v, v);
       const M = {
-        dark: std(0x7c96a0, 0.9, 0.36, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.42) }),
-        dark2: std(0x91a9b3, 0.86, 0.4, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.4) }),
-        steel: std(0xffffff, 1.0, 0.24, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.5) }),
-        steelDark: std(0x8ea4ad, 0.95, 0.32, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.46) }),
-        chrome: std(0xf2fbff, 1.0, 0.1, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.28) }),
-        copper: std(0xc48a4a, 0.95, 0.24, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.45) }),
-        concrete: std(0xb4cdd2, 0.25, 0.82, { map: concreteMap, bumpMap: concreteMapFine, bumpScale: 0.03, normalMap: concreteNormal, normalScale: nScale(0.9) }),
-        rubber: std(0x45575d, 0.2, 0.72, { map: concreteMapFine, normalMap: concreteNormalFine, normalScale: nScale(0.5) }),
-        floor: std(0x7fa3ac, 0.78, 0.22, { envMapIntensity: 1.55, map: floorConcrete, roughnessMap: noise, normalMap: floorNormal, normalScale: nScale(0.55) }),
-        floorTile: std(0x6c8d97, 0.8, 0.28, { envMapIntensity: 1.25, map: concreteMap, bumpMap: concreteMapFine, bumpScale: 0.02, normalMap: concreteNormal, normalScale: nScale(0.8) }),
-        glass: new T.MeshPhysicalMaterial({ color: 0x9fe7ff, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.075, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.0, clearcoat: 1, clearcoatRoughness: 0.04 }),
-        glassRim: new T.MeshPhysicalMaterial({ color: 0xbff6ff, metalness: 0, roughness: 0.02, transparent: true, opacity: 0.13, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.05 }),
-        waterVol: new T.MeshPhysicalMaterial({ color: 0x0c4254, metalness: 0.05, roughness: 0.16, transparent: true, opacity: 0.34, depthWrite: false, envMapIntensity: 1.0 }),
-        waterAmber: new T.MeshPhysicalMaterial({ color: 0x5e3715, metalness: 0.05, roughness: 0.2, transparent: true, opacity: 0.38, depthWrite: false, envMapIntensity: 0.9 }),
-        waterBlue: new T.MeshPhysicalMaterial({ color: 0x0d304a, metalness: 0.05, roughness: 0.18, transparent: true, opacity: 0.36, depthWrite: false, envMapIntensity: 1.0 }),
+        dark: std(0xa9bfc8, 0.72, 0.42, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.38) }),
+        dark2: std(0xc0d1d7, 0.68, 0.44, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.36) }),
+        steel: std(0xffffff, 0.92, 0.26, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.45) }),
+        steelDark: std(0xa4bac3, 0.82, 0.36, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.42) }),
+        chrome: std(0xf8feff, 0.95, 0.12, { map: steelMap, normalMap: steelNormal, normalScale: nScale(0.26) }),
+        copper: std(0xcf9760, 0.86, 0.28, { map: steelMapFine, normalMap: steelNormalFine, normalScale: nScale(0.4) }),
+        concrete: std(0xdce8eb, 0.16, 0.82, { map: concreteMap, bumpMap: concreteMapFine, bumpScale: 0.025, normalMap: concreteNormal, normalScale: nScale(0.85) }),
+        rubber: std(0x7c9098, 0.18, 0.7, { map: concreteMapFine, normalMap: concreteNormalFine, normalScale: nScale(0.45) }),
+        floor: std(0xc0d3d9, 0.55, 0.28, { envMapIntensity: 1.25, map: floorConcrete, roughnessMap: noise, normalMap: floorNormal, normalScale: nScale(0.45) }),
+        floorTile: std(0xb4c9d0, 0.58, 0.32, { envMapIntensity: 1.1, map: concreteMap, bumpMap: concreteMapFine, bumpScale: 0.018, normalMap: concreteNormal, normalScale: nScale(0.65) }),
+        glass: new T.MeshPhysicalMaterial({ color: 0x93d9ef, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.05, clearcoat: 1, clearcoatRoughness: 0.05 }),
+        glassRim: new T.MeshPhysicalMaterial({ color: 0xc6eff8, metalness: 0, roughness: 0.04, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide, envMapIntensity: 1.1 }),
+        waterVol: new T.MeshPhysicalMaterial({ color: 0x3d8fa8, metalness: 0.04, roughness: 0.18, transparent: true, opacity: 0.42, depthWrite: false, envMapIntensity: 1.0 }),
+        waterAmber: new T.MeshPhysicalMaterial({ color: 0xa87843, metalness: 0.04, roughness: 0.22, transparent: true, opacity: 0.44, depthWrite: false, envMapIntensity: 0.9 }),
+        waterBlue: new T.MeshPhysicalMaterial({ color: 0x4a8dbd, metalness: 0.04, roughness: 0.2, transparent: true, opacity: 0.42, depthWrite: false, envMapIntensity: 1.0 }),
         emit: {
-          cyan: em(0x4ff7ed, 1.45), blue: em(0x4fa9ff, 1.35), amber: em(0xffa940, 1.45), coral: em(0xff5c5c, 1.55),
-          green: em(0x62f0ad, 1.25), white: em(0xd9f5ff, 1.15), dimCyan: em(0x1aa5aa, 0.85), dimBlue: em(0x1a4d86, 0.85), orange: em(0xff7a2a, 1.4),
-          softCyan: em(0x35d9dc, 0.92), tubeCyan: em(0x2aaeb2, 0.5), tubeAmber: em(0xbc762e, 0.5), tubeBlue: em(0x2f6fb4, 0.5),
+          cyan: em(0x18b9ae, 1.25), blue: em(0x2f7fe0, 1.2), amber: em(0xd98a22, 1.25), coral: em(0xd94b4b, 1.3),
+          green: em(0x24a86f, 1.15), white: em(0xf6fcff, 1.05), dimCyan: em(0x4b98a2, 0.95), dimBlue: em(0x4a78a8, 0.9), orange: em(0xd9782c, 1.2),
+          softCyan: em(0x1ba8aa, 0.95), tubeCyan: em(0x4f9aa0, 0.65), tubeAmber: em(0xb07f3f, 0.65), tubeBlue: em(0x4d7fb0, 0.65),
         },
       };
       GL.mats = M;
@@ -553,7 +553,7 @@
     return m;
   }
   function addGlow(parent, hex, x, y, z, size = 3, opacity = 0.7, power = 1.4) {
-    const hs = size * 0.56, ho = opacity * 0.42, hp = power * 0.66;
+    const hs = size * 0.56, ho = opacity * 0.28, hp = power * 0.62;
     const mat = new T.SpriteMaterial({ map: glowTex(), color: new T.Color(hex).multiplyScalar(hp), transparent: true, opacity: ho, depthWrite: false, blending: T.AdditiveBlending });
     const s = new T.Sprite(mat);
     s.position.set(x, y, z);
@@ -773,7 +773,7 @@
     const h = topY - botY;
     const geo = new T.CylinderGeometry(rTop, rBot, h, 28, 1, true);
     const mat = new T.ShaderMaterial({
-      uniforms: { uColor: { value: new T.Color(hex) }, uOpacity: { value: opacity * 0.3 } },
+      uniforms: { uColor: { value: new T.Color(hex) }, uOpacity: { value: opacity * 0.16 } },
       transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; void main(){ float a = pow(1.0 - vUv.y, 1.7) * uOpacity; a *= smoothstep(0.0,0.25,vUv.x)*smoothstep(1.0,0.75,vUv.x); gl_FragColor = vec4(uColor, a); }`,
@@ -830,7 +830,7 @@
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-    const mat = new T.PointsMaterial({ map: glowTex(), color: new T.Color(hex), size, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true });
+    const mat = new T.PointsMaterial({ map: glowTex(), color: new T.Color(hex), size, transparent: true, opacity: opacity * 0.75, depthWrite: false, blending: T.NormalBlending, sizeAttenuation: true });
     const pts = new T.Points(geo, mat);
     pts.userData.dust = { count, pos: pos.slice(), ph: Math.random() * TAU };
     parent.add(pts);
@@ -1065,10 +1065,10 @@
     floor.position.y = -0.22;
     floor.receiveShadow = true;
     g.add(floor);
-    const grid = new T.GridHelper(90, 90, 0x1d6b7c, 0x0b2631);
+    const grid = new T.GridHelper(90, 90, 0x9ab8c4, 0xcfdfe5);
     grid.position.y = -0.212;
     grid.material.transparent = true;
-    grid.material.opacity = variant === "topology" ? 0.42 : 0.28;
+    grid.material.opacity = variant === "topology" ? 0.4 : 0.28;
     g.add(grid);
     const arena = new T.Group();
     g.add(arena);
@@ -1459,8 +1459,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x020910);
-    scene.fog = new T.FogExp2(topology ? 0x020a11 : 0x020910, topology ? 0.021 : 0.017);
+    scene.background = new T.Color(0xe7f1f4);
+    scene.fog = new T.FogExp2(topology ? 0xe9f2f5 : 0xe7f1f4, topology ? 0.012 : 0.010);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 140);
     const S = {
@@ -1472,27 +1472,27 @@
       hoverPick: null, dragging: false, visible: true, dynSig: "", t: 0, camInit: false,
     };
     // lights
-    scene.add(new T.AmbientLight(0x5a9db5, 0.36));
-    const hemi = new T.HemisphereLight(0x8ed6ff, 0x041018, 0.42);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    const hemi = new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25);
     scene.add(hemi);
-    const key = new T.DirectionalLight(0xc8ecff, 1.65);
+    const key = new T.DirectionalLight(0xffffff, 2.55);
     key.position.set(7, 15, 9);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.left = -12; key.shadow.camera.right = 12; key.shadow.camera.top = 12; key.shadow.camera.bottom = -12;
     key.shadow.camera.near = 1; key.shadow.camera.far = 45; key.shadow.bias = -0.0008;
     scene.add(key);
-    const rim = new T.DirectionalLight(0x3f8bff, 1.05);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55);
     rim.position.set(-10, 7, -9);
     scene.add(rim);
-    const warm = new T.PointLight(0xffa24c, 16, 18, 2);
+    const warm = new T.PointLight(0xffb066, 7, 18, 2);
     warm.position.set(-4, 2.8, 4.5);
     scene.add(warm);
-    const aqua = new T.PointLight(0x43f2ff, 20, 16, 2);
+    const aqua = new T.PointLight(0x66cdd8, 6, 16, 2);
     aqua.position.set(2.2, 2.4, 1.6);
     scene.add(aqua);
     if (topology) {
-      const cool = new T.PointLight(0x4fb8ff, 32, 24, 2);
+      const cool = new T.PointLight(0x8fc4ff, 9, 24, 2);
       cool.position.set(0, 5.5, -4.5);
       scene.add(cool);
     }
@@ -1767,8 +1767,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02070b);
-    scene.fog = new T.FogExp2(0x02070b, 0.022);
+    scene.background = new T.Color(0xe7f0f3);
+    scene.fog = new T.FogExp2(0xe7f0f3, 0.011);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 100);
     const S = {
@@ -1778,12 +1778,12 @@
       hoverPick: null, dragging: false, visible: true, t: 0, selected: 0, stages: [], statuses: {}, stageAnchors: [],
     };
     // lights
-    scene.add(new T.AmbientLight(0x3f8fa8, 0.36));
-    scene.add(new T.HemisphereLight(0x84d8ff, 0x041018, 0.42));
-    const key = new T.DirectionalLight(0xc7ecff, 1.55);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25));
+    const key = new T.DirectionalLight(0xffffff, 2.55);
     key.position.set(5, 10, 8);
     scene.add(key);
-    const rim = new T.DirectionalLight(0x3d86ff, 1.0);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55);
     rim.position.set(-8, 5, -7);
     scene.add(rim);
     // background ring chamber
@@ -1848,7 +1848,7 @@
     scene.add(orbWire);
     S.orbWire = orbWire;
     addGlow(scene, 0x39eef2, 0, 2.12, 0, 2.3, 0.14, 0.9);
-    const coreLight = new T.PointLight(0x45f4ff, 8, 12, 2);
+    const coreLight = new T.PointLight(0x66cdd8, 4, 12, 2);
     coreLight.position.set(0, 2.12, 0);
     scene.add(coreLight);
     S.coreLight = coreLight;
@@ -2015,8 +2015,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02090e);
-    scene.fog = new T.FogExp2(0x02090e, 0.026);
+    scene.background = new T.Color(0xe8f1f4);
+    scene.fog = new T.FogExp2(0xe8f1f4, 0.011);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 80);
     const S = {
@@ -2025,10 +2025,10 @@
       opts: { shiftX: 0.08, autoRotate: 0.04, mobileTarget: [0.1, 1.55, 0], mobileRadius: 8.8 },
       hoverPick: null, dragging: false, visible: true, t: 0, bars: [],
     };
-    scene.add(new T.AmbientLight(0x3f8fa8, 0.38));
-    scene.add(new T.HemisphereLight(0x84d8ff, 0x041018, 0.44));
-    const key = new T.DirectionalLight(0xc9edff, 1.55); key.position.set(5, 9, 7); scene.add(key);
-    const rim = new T.DirectionalLight(0x3c88ff, 1.0); rim.position.set(-7, 5, -6); scene.add(rim);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.3));
+    const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(5, 9, 7); scene.add(key);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-7, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.15, glow: 0x50f3ff });
     // glass containment
     const shell = new T.Mesh(new T.CylinderGeometry(1.62, 1.62, 2.85, 64, 1, true), M.glassRim);
@@ -2126,8 +2126,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02080c);
-    scene.fog = new T.FogExp2(0x02080c, 0.028);
+    scene.background = new T.Color(0xe8f1f4);
+    scene.fog = new T.FogExp2(0xe8f1f4, 0.012);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 80);
     const S = {
@@ -2136,10 +2136,10 @@
       opts: { shiftX: 0.085, autoRotate: 0.035, mobileTarget: [0.1, 1.25, 0], mobileRadius: 10.8 },
       hoverPick: null, dragging: false, visible: true, t: 0, nodes: [],
     };
-    scene.add(new T.AmbientLight(0x3e8ea8, 0.36));
-    scene.add(new T.HemisphereLight(0x82d6ff, 0x041018, 0.42));
-    const key = new T.DirectionalLight(0xc8edff, 1.55); key.position.set(4, 10, 8); scene.add(key);
-    const rim = new T.DirectionalLight(0x3c86ff, 1.0); rim.position.set(-8, 5, -6); scene.add(rim);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25));
+    const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(4, 10, 8); scene.add(key);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-8, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.5, glow: 0x49efff });
     // outer sensor deck ring
     const deckRing = torusMesh(3.05, 0.045, M.steel, 96, TAU, 0, 0.11, 0); scene.add(deckRing);
@@ -2158,7 +2158,7 @@
     const inner = sphereMesh(0.38, new T.MeshBasicMaterial({ color: new T.Color(0x52d9d4).multiplyScalar(0.8) }), 24);
     crystalGrp.add(inner);
     addGlow(crystalGrp, 0x4cf5ff, 0, 0, 0, 4.0, 0.55, 1.5);
-    const coreLight = new T.PointLight(0x45f4ff, 10, 12, 2); coreLight.position.set(0, 2.15, 0); scene.add(coreLight);
+    const coreLight = new T.PointLight(0x66cdd8, 5, 12, 2); coreLight.position.set(0, 2.15, 0); scene.add(coreLight);
     S.crystal = { grp: crystalGrp, octa, edges, edgeMat, inner, coreLight, crystalMat };
     // rings around crystal
     S.rings = [0.95, -0.65, 1.35].map((yaw, i) => {
@@ -2267,8 +2267,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02080c);
-    scene.fog = new T.FogExp2(0x02080c, 0.026);
+    scene.background = new T.Color(0xe8f1f4);
+    scene.fog = new T.FogExp2(0xe8f1f4, 0.011);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 80);
     const S = {
@@ -2277,10 +2277,10 @@
       opts: { shiftX: 0.085, autoRotate: 0.03, mobileTarget: [0.1, 1.2, 0], mobileRadius: 8.4 },
       hoverPick: null, dragging: false, visible: true, t: 0, slots: [], sig: "", bars: [],
     };
-    scene.add(new T.AmbientLight(0x3e8ea8, 0.36));
-    scene.add(new T.HemisphereLight(0x82d6ff, 0x041018, 0.42));
-    const key = new T.DirectionalLight(0xc9edff, 1.55); key.position.set(5, 10, 8); scene.add(key);
-    const rim = new T.DirectionalLight(0x3c86ff, 1.0); rim.position.set(-8, 5, -6); scene.add(rim);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25));
+    const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(5, 10, 8); scene.add(key);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-8, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.8, glow: 0x4cf0ff });
     // 5 pillar fixtures
     const maxH = 2.15;
@@ -2364,8 +2364,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02080c);
-    scene.fog = new T.FogExp2(0x02080c, 0.026);
+    scene.background = new T.Color(0xe8f1f4);
+    scene.fog = new T.FogExp2(0xe8f1f4, 0.011);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 80);
     const S = {
@@ -2374,10 +2374,10 @@
       opts: { shiftX: 0.085, autoRotate: 0.05, mobileTarget: [0.1, 1.2, 0], mobileRadius: 9.2 },
       hoverPick: null, dragging: false, visible: true, t: 0, sig: "", points: [], axisLabels: [], emptyEl: null,
     };
-    scene.add(new T.AmbientLight(0x3e8ea8, 0.36));
-    scene.add(new T.HemisphereLight(0x82d6ff, 0x041018, 0.42));
-    const key = new T.DirectionalLight(0xc9edff, 1.55); key.position.set(5, 10, 8); scene.add(key);
-    const rim = new T.DirectionalLight(0x3c86ff, 1.0); rim.position.set(-8, 5, -6); scene.add(rim);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25));
+    const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(5, 10, 8); scene.add(key);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-8, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.55, glow: 0x49efff });
     // floor grid inside scatter chamber
     const gridGroup = new T.Group();
@@ -2520,8 +2520,8 @@
     const { slot, overlay } = makeOverlay(strip);
     oldCanvas.classList.add("t3d-replaced");
     const scene = new T.Scene();
-    scene.background = new T.Color(0x02080c);
-    scene.fog = new T.FogExp2(0x02080c, 0.026);
+    scene.background = new T.Color(0xe8f1f4);
+    scene.fog = new T.FogExp2(0xe8f1f4, 0.011);
     scene.environment = GL.env;
     const camera = new T.PerspectiveCamera(33, 16 / 9, 0.1, 80);
     const S = {
@@ -2530,10 +2530,10 @@
       opts: { shiftX: 0.085, autoRotate: 0.03, mobileTarget: [0.1, 1.2, 0], mobileRadius: 9.0 },
       hoverPick: null, dragging: false, visible: true, t: 0, nodes: [], flows: [],
     };
-    scene.add(new T.AmbientLight(0x3e8ea8, 0.36));
-    scene.add(new T.HemisphereLight(0x82d6ff, 0x041018, 0.42));
-    const key = new T.DirectionalLight(0xc9edff, 1.55); key.position.set(5, 10, 8); scene.add(key);
-    const rim = new T.DirectionalLight(0x3c86ff, 1.0); rim.position.set(-8, 5, -6); scene.add(rim);
+    scene.add(new T.AmbientLight(0xffffff, 0.88));
+    scene.add(new T.HemisphereLight(0xf8fdff, 0xd6e4e9, 1.25));
+    const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(5, 10, 8); scene.add(key);
+    const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-8, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.2, glow: 0x4cf0ff });
     // safety envelope ring
     const envMat = new T.MeshBasicMaterial({ color: new T.Color(0x3cced8).multiplyScalar(0.85), transparent: true, opacity: 0.55 });
@@ -2555,7 +2555,7 @@
     const inner = new T.Mesh(new T.OctahedronGeometry(0.38, 0), coreMat);
     coreGrp.add(inner);
     addGlow(coreGrp, 0x4ff3ff, 0, 0, 0, 2.2, 0.25, 1.0);
-    const coreLight = new T.PointLight(0x45f4ff, 9, 10, 2); coreLight.position.set(0, 1.55, 0); scene.add(coreLight);
+    const coreLight = new T.PointLight(0x66cdd8, 4, 10, 2); coreLight.position.set(0, 1.55, 0); scene.add(coreLight);
     S.core = { grp: coreGrp, cube, edges, inner, coreMat, coreLight };
     S.rings = [1, -1].map((dir, i) => {
       const spin = new T.Group();
@@ -2787,11 +2787,8 @@
     try {
       const S = buildSceneById(id);
       if (!S) return null;
-      if (TEX_DATA.backdrop) {
-        if (!BG_TEX) BG_TEX = tex("backdrop", 1, 1, { equirect: true });
-        S.scene.background = BG_TEX;
-        S.scene.backgroundIntensity = S.id === "hero" || S.id === "topo" ? 0.55 : 0.32;
-      }
+      // v0.2.33 daylight theme: 3D scenes use the bright studio background/fog set at build time
+      // instead of the old night panorama equirect texture. No BG_TEX override here.
       ui.scenes[id] = S;
       SCENE_LIST.push(S);
       window.__aquapilot3d = { scenes: ui.scenes, GL, list: SCENE_LIST, physics: PHYS };
@@ -2808,7 +2805,7 @@
     try {
       GL_STATE.composer = new POST.EffectComposer(renderer);
       GL_STATE.pass = new POST.RenderPass(new T.Scene(), new T.PerspectiveCamera());
-      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.3, 0.45, 1.0);
+      GL_STATE.bloom = new POST.UnrealBloomPass(new T.Vector2(1280, 720), 0.16, 0.36, 0.92);
       GL_STATE.composer.addPass(GL_STATE.pass);
       GL_STATE.composer.addPass(GL_STATE.bloom);
       GL_STATE.composer.addPass(new POST.OutputPass());
@@ -2919,6 +2916,9 @@
   function initBackground() {
     const cv = document.getElementById("abyss-bg");
     if (!cv) return;
+    // v0.2.33 默认亮色工业主题：夜景背景与拖尾粒子已停用，保留函数入口避免其它调用链断裂。
+    cv.style.display = "none";
+    return;
     if (TEX_DATA.backdrop && !cv.style.backgroundImage) {
       cv.style.backgroundImage = `url(${TEX_DATA.backdrop})`;
       cv.style.backgroundSize = "cover";

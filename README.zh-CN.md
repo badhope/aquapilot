@@ -2,12 +2,13 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.32 发布证据](docs/V2-v0.2.32.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.33 发布证据](docs/V2-v0.2.33.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.32 发布证据](docs/V2-v0.2.32.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.33 发布证据](docs/V2-v0.2.33.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
+- **亮色工业界面、工艺知识图谱与分级导航（v0.2.33）。** 默认主题改为亮色工业工作台：浅钢灰画布、白色卡片、深石板文字、青绿/蓝/琥珀点缀，3D 场景同步日间化（明亮演播室光照、更浅的 PBR 材质、克制的 bloom、停用夜景全景）。离线内联 `Cytoscape.js 3.33.1` 工艺知识图谱把当前工艺链、曝气/PAC 控制、出水 KPI、AI 八阶段闭环与真实知识/策略条目连成可缩放、可点击的工程图，支持节点详情、筛选、搜索、快速定位、导出 PNG 与自动排布。AI、工业、基准三个页签改为分级子导航（共 10 个子分区），AI 高级运行参数收进 `<details>` 折叠块；新增 `Ctrl/⌘+K` 快捷命令面板、复制实验摘要/ID、紧凑模式、回到顶部，以及移动端图谱快速定位。299 项测试；控制台 3,216,537 字节（gzip 1,499,139）；release 二进制 31,928,248 字节（+3.53%）。
 - **生态与稳健性补强 IV（v0.2.32）。** 又替换 4 处手写实现：传感器噪声仿真从手写 LCG + Box-Muller 换成 `rand` ChaCha12（`StdRng::seed_from_u64`）+ `rand_distr::Normal`；LLM 选择 JSON 改用 `serde_json` 流式提取，不再截首尾花括号；JSON Content-Type 校验改用 `mime` 解析器；控制台 `samples.csv` 改用离线内联 `d3-dsv` 解析，不再按逗号/换行硬切。299 项测试；控制台 2,673,530 字节（gzip 1,332,655）；release 二进制 30,838,328 字节（+0.05%）。
 - **生态替换 III（v0.2.31）。** 又有 4 组手写基础实现换成成熟开源库：研究配置 Patch 改用 `json-patch` 的 RFC 7396 `merge`（删除本地递归 `merge_patch`）；Argon2 盐改用 `SaltString::generate(OsRng)`，会话令牌改用 `rand_core` 的 32 字节系统随机数（256 位熵）；CLI MCP 幂等键改用 `uuid` 标准 UUIDv4；MPC 稠密矩阵转 CSC 交给 Clarabel 自带 `CscMatrix::from`，不再手写 `colptr/rowval/nzval` 循环。298 项测试；release 二进制 30,823,992 字节（+0.24%）。
 - **深度审计与安全收口（v0.2.30）。** 逐模块复查后修复 6 个真实边界问题：CSV 导入改用 `csv` 原生注释/空行处理，不再按行预切分破坏 RFC 4180 引号内换行；MQTT 通配符匹配按规范补齐 `a/#` 匹配父级 `a` 与 `$SYS` 保护；实验 worker 在取消检查回调里每 5 秒刷新运行心跳，长时单步模型（ADM1、泥线、耦合闭环）不再被看门狗误报卡死；人工确认回滚改用确认时实时点位值并拒绝重复点位目标；工单合并重复备件行后重新校验 100 万总量上限；备份临时文件改用 UUID 避免同秒并发冲突。同时把最后两处 `unsafe libc`（实例锁 `flock`、原子重命名 `renameat2`）替换为 `rustix` 安全 API 并移除直接 `libc` 依赖。298 项测试；release 二进制 30,749,104 字节（+0.11%）。
@@ -20,7 +21,7 @@
 - **硬安全边界。** 现场策略（`simulation`、`read_only`、`dry_run`、`auto_with_guardrails`、`manual_confirm`）、五点映射、联锁、单周期限速、两阶段哈希审计链、自动回滚、持久化急停、独立 dead-man 看门狗。
 - **工业接口。** OPC UA（安全通道/订阅/显式写）、Modbus TCP、MQTT（TLS/mTLS + 证书固定）；默认模拟网关，配置真实网关后才接触现场点表。
 - **资产与运维。** 设备五态状态机（运行/待机/故障锁存/检修/ESD 锁存）、故障码与健康度、维修工单；N+1 备机自动切换与释放、备件库存/工单原子扣减、可用率/MTBF/MTTR；ESD 精确复归触发前状态并支持全厂 ESD、设计寿命磨损、运行小时/日历双触发预防性维护、工单开始/取消/优先级/负责人/逾期；故障/检修时同点位健康备机可接管，ESD 始终阻断，所有动作可审计。
-- **3D 数字孪生。** Three.js r160 WebGL2/PBR 场景（离线内联进单文件 HTML、6 张离线 WebP 贴图：钢材/混凝土/水面反照率 + 2 张 1024² 法线贴图 + 工业夜景全景），真实绑定工艺状态；9 种材质接入法线贴图，水面顶点波动随流量变化、双 UV 细节贴图、824 气泡浮力扰动、二沉池污泥絮体沉降、指针弹簧视差与夜景雾气层；可点击池体进入参数编辑、点击 AI 阶段查看决策链。
+- **3D 数字孪生与工艺知识图谱。** Three.js r160 WebGL2/PBR 场景（离线内联、6 张离线 WebP 贴图：钢材/混凝土/水面反照率 + 2 张 1024² 法线贴图），真实绑定工艺状态，采用日间工业配色：明亮演播室光照、更浅的金属/混凝土/水体材质、克制 bloom、水面顶点波动随流量变化、824 气泡浮力扰动、二沉池污泥絮体沉降与指针弹簧视差；可点击池体进入参数编辑、点击 AI 阶段查看决策链。离线 Cytoscape.js 图谱把当前工艺链、控制与 KPI、AI 八阶段、知识条目和策略候选连在一起。
 - **单二进制 + SQLite。** `aquapilot-v2` 同时提供 API、SSE、内嵌控制台、队列 worker、看门狗与网关轮询；实验、批量研究、AI 决策链、审计与网关状态全部落 SQLite，支持一致性备份。
 
 ## 快速开始
@@ -48,14 +49,14 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.32 生态与稳健性补强 IV：状态估计噪声改用 `rand` ChaCha12 + `rand_distr` 标准正态，LLM 选择 JSON 改用 `serde_json` 流式提取，Content-Type 判断改用 `mime`，控制台 CSV 解析改用离线 `d3-dsv`。完成 299 项测试、fmt/clippy/audit、覆盖探测与桌面/移动/账号/公网浏览器复验；控制台 2,673,530 字节，release 二进制 30,838,328 字节，见 [`docs/V2-v0.2.32.md`](docs/V2-v0.2.32.md)。上一版见 [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md)。
+v0.2.33 亮色工业界面、Cytoscape.js 工艺知识图谱、分级子导航与快捷工具：完成 299 项测试、fmt/clippy/audit、覆盖探测与桌面/移动/账号/公网浏览器复验；控制台 3,216,537 字节（gzip 1,499,139），release 二进制 31,928,248 字节，见 [`docs/V2-v0.2.33.md`](docs/V2-v0.2.33.md)。上一版见 [`docs/V2-v0.2.32.md`](docs/V2-v0.2.32.md)。
 
 ## 仓库结构
 
 | 路径 | 用途 |
 | --- | --- |
 | `rust-v2/` | 当前 Rust workspace：`aquapilot-domain`、`aquapilot-model`、`aquapilot-engine`、`aquapilot-service`、`aquapilot-cli` |
-| `rust-v2/crates/aquapilot-service/web/` | 内嵌控制台：改 `src/` 后运行 `python3 web/build.py` 生成单文件 `index.html`（应用 CSS/JS + 离线 Three.js vendor） |
+| `rust-v2/crates/aquapilot-service/web/` | 内嵌控制台：改 `src/` 后运行 `python3 web/build.py` 生成单文件 `index.html`（应用 CSS/JS + 离线 Three.js / Cytoscape.js vendor） |
 | `rust-v2/fixtures/` | 官方/BSM 基准与 UCI 公开数据切片、BSM2 参考表 |
 | `scripts/*.py` | V2 验收脚本（soak、覆盖矩阵、角色旅程、回滚、协议 E2E、看板渲染） |
 | `docs/` | V2 API/UI/标准/发布证据；旧文档仅作历史留存 |

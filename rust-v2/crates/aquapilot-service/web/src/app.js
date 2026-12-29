@@ -45,6 +45,20 @@
     studyId: null,
     studySeq: 0,
     tab: "run",
+    aiSub: "graph",
+    indSub: "safety",
+    benchSub: "bench",
+    compact: false,
+    graphFilter: "all",
+    graphCy: null,
+    graphDetails: {},
+    graphActions: [],
+    graphKnowledge: [],
+    graphStrategies: [],
+    graphFetchedAt: 0,
+    graphFetchError: "",
+    graphSeq: 0,
+    graphNotes: { knowledge: 0, strategies: 0 },
     detailSeq: 0,
     exp: null,
     samples: [],
@@ -233,6 +247,55 @@
 
   const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "est", "bench", "industrial"];
   const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", est: "状态估计", bench: "基准标定", industrial: "工业网关"};
+  const AI_SUBS = ["graph", "plan", "lab", "replay"];
+  const IND_SUBS = ["safety", "assets", "gateway"];
+  const BENCH_SUBS = ["bench", "data", "calib"];
+
+  function switchAiSub(name, options = {}) {
+    if (!AI_SUBS.includes(name)) name = "graph";
+    state.aiSub = name;
+    $$("[data-ai-sub]").forEach((button) => {
+      const on = button.dataset.aiSub === name;
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $$("[data-ai-group]").forEach((group) => group.classList.toggle("hidden", group.dataset.aiGroup !== name));
+    if (name === "graph") {
+      requestAnimationFrame(() => loadKnowledgeGraph({ force: false }));
+    } else if (name === "replay" && state.booted) {
+      loadAiCycles({ quiet: false });
+    } else if (name === "lab" && state.booted) {
+      loadKnowledge();
+    } else if (name === "plan" && state.booted && !state.aiPlanPreview) {
+      loadAiPlanPreview({ quiet: true });
+    }
+    if (!options.keepScroll) {
+      const nav = $("[data-tab-panel='ai'] .subnav");
+      nav?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function switchIndSub(name) {
+    if (!IND_SUBS.includes(name)) name = "safety";
+    state.indSub = name;
+    $$("[data-ind-sub]").forEach((button) => {
+      const on = button.dataset.indSub === name;
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $$("[data-ind-group]").forEach((group) => group.classList.toggle("hidden", group.dataset.indGroup !== name));
+  }
+
+  function switchBenchSub(name) {
+    if (!BENCH_SUBS.includes(name)) name = "bench";
+    state.benchSub = name;
+    $$("[data-bench-sub]").forEach((button) => {
+      const on = button.dataset.benchSub === name;
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $$("[data-bench-group]").forEach((group) => group.classList.toggle("hidden", group.dataset.benchGroup !== name));
+  }
 
   function switchTab(name, options = {}) {
     if (!TAB_NAMES.includes(name)) name = "run";
@@ -252,9 +315,17 @@
     if (name === "industrial" && state.booted) loadIndustrial();
     if (name === "topology") updateFlowScrollHint();
     if (name === "studies" && state.booted) renderStudyBase();
-    if (name === "ai" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }
+    if (name === "ai" && state.booted) {
+      switchAiSub(state.aiSub, { keepScroll: true });
+      loadAiCycles();
+      loadAiPlanPreview();
+    }
+    if (name === "industrial" && state.booted) switchIndSub(state.indSub);
     if (name === "est" && state.booted) loadEstimationTab({quiet: true});
-    if (name === "bench" && state.booted) loadBenchTab({quiet: true});
+    if (name === "bench") {
+      switchBenchSub(state.benchSub);
+      if (state.booted) loadBenchTab({quiet: true});
+    }
   }
 
   function markQueueActive(id) {
@@ -2540,6 +2611,10 @@
     $("#refresh-exp").disabled = !exp;
     const adoptBtn = $("#adopt-exp-config");
     if (adoptBtn) adoptBtn.disabled = !(exp?.spec?.config && exp?.spec?.model);
+    const copyIdBtn = $("#copy-exp-id");
+    if (copyIdBtn) copyIdBtn.disabled = !exp;
+    const copySummaryBtn = $("#copy-exp-summary");
+    if (copySummaryBtn) copySummaryBtn.disabled = !exp;
     const result = exp?.result;
     const effluent = effluentOf(result);
     const viewedModel = exp?.model || state.model;
@@ -3751,6 +3826,8 @@
       state.assets = assetPayload;
       state.assetOrders = orderPayload.items || [];
       state.spareParts = sparePayload;
+      const gwMeta = $("#ind-sub-meta-gateway");
+      if (gwMeta) gwMeta.textContent = adapters.real === true ? "真实适配器" : (adapters.all_connected === true ? "模拟·已连接" : "模拟网关");
       renderIndustrial();
       renderFieldState();
       renderFieldPending();
@@ -3776,6 +3853,8 @@
     if (!s) return;
     const tag = $("#field-safety-tag");
     if (tag) tag.textContent = s.emergency_stop ? "急停中 · 禁止自动写" : (s.gateway?.simulated ? "模拟网关 · 未接现场" : "真实网关配置");
+    const safetyMeta = $("#ind-sub-meta-safety");
+    if (safetyMeta) safetyMeta.textContent = s.emergency_stop ? "急停" : (s.policy === "auto_with_guardrails" ? "自动写" : s.policy === "simulation" ? "仿真内" : (s.policy || "仿真"));
     const select = $("#field-policy");
     if (select && document.activeElement !== select) select.value = s.policy || "simulation";
     const gw = $("#field-gateway-note");
@@ -3863,6 +3942,8 @@
     }
     const items = Array.isArray(data.items) ? data.items : [];
     const s = data.summary || {};
+    const assetsMeta = $("#ind-sub-meta-assets");
+    if (assetsMeta) assetsMeta.textContent = `${s.total ?? items.length} 台`;
     const overdue = Number(s.overdue_orders) || 0;
     if (summary) summary.textContent = `${s.total ?? items.length} 台 · 运行 ${s.running ?? 0} · 备机 ${s.standby_backups ?? 0} · 锁定 ${s.blocked ?? 0} · 保养到期 ${s.maintenance_due ?? 0} · 工单 ${s.open_orders ?? 0}${overdue > 0 ? ` · 逾期 ${overdue}` : ""}`;
     if (stats) {
@@ -4505,6 +4586,7 @@
       const total = Math.max(1, Number(data.cycles_completed) || 0);
       if (state.aiViewCycle == null || state.aiFollowLatest || state.aiViewCycle > total) state.aiViewCycle = total;
       renderAiDetail();
+      if (state.tab === "ai" && state.aiSub === "graph" && state.graphCy) renderKnowledgeGraph();
       if (data.status === "running") {
         if (state.tab === "ai") state.aiPollTimer = setTimeout(() => loadAiDetail(id), 2200);
       } else {
@@ -4803,6 +4885,11 @@
     if (!body) return;
     if (!options.force && state.aiDetail?.summary?.task_plan) {
       renderAiPlan(state.aiDetail.summary.task_plan, "cycle");
+      return;
+    }
+    if (!hasRole("operator")) {
+      // POST /api/v1/ai/plan/preview is operator-only; guests/read-only roles must not fire a 401 POST.
+      body.innerHTML = `<div class="empty">任务计划预检需要 operator 角色<small>登录 / 切换为可操作账号后自动加载；游客只读可先查看知识图谱与闭环回放。</small></div>`;
       return;
     }
     const seq = ++state.aiPlanSeq;
@@ -5267,6 +5354,11 @@
       return;
     }
     if (tag) tag.textContent = `CI 锁定 · v${payload.version || "—"}`;
+    const benchMeta = $("#bench-sub-meta-bench");
+    if (benchMeta) {
+      const okCount = payload.benchmarks.filter((item) => item.status === "pass").length;
+      benchMeta.textContent = `${okCount}/${payload.benchmarks.length} 通过`;
+    }
     root.innerHTML = payload.benchmarks.map((report) => {
       const status = report.status || "partial";
       const alignLabel = report.reference_aligned === true ? "Table 6 已对齐" : report.reference_aligned === false ? "存在未通过项" : "无官方参考输出（仅锁定基线）";
@@ -5434,6 +5526,8 @@
     try {
       const payload = await api("/api/v1/datasets?limit=50");
       state.datasets = Array.isArray(payload.items) ? payload.items : [];
+      const dataMeta = $("#bench-sub-meta-data");
+      if (dataMeta) dataMeta.textContent = `${state.datasets.length} 个数据集`;
       if (state.datasetId && !state.datasets.some((item) => item.id === state.datasetId)) state.datasetId = null;
       if (!state.datasetId && state.datasets.length) state.datasetId = state.datasets[0].id;
       renderDatasetList();
@@ -5519,6 +5613,8 @@
   function renderCalList() {
     const list = $("#cal-list");
     const jobs = state.calJobs || [];
+    const calMeta = $("#bench-sub-meta-calib");
+    if (calMeta) calMeta.textContent = jobs.length ? `${jobs.length} 个任务` : "暂无任务";
     if (!jobs.length) {
       list.innerHTML = `<div class="hint" style="margin:0">还没有标定任务。选好数据集后，让 AI 检查偏差自动触发，或直接排队标定。</div>`;
       return;
@@ -5860,7 +5956,9 @@
   async function loadKnowledge() {
     try {
       const data = await api("/api/v1/knowledge?limit=6");
-      renderKnowledge(data.entries || []);
+      state.knowledgeEntries = Array.isArray(data.entries) ? data.entries : [];
+      renderKnowledge(state.knowledgeEntries);
+      if (state.tab === "ai" && state.aiSub === "graph") loadKnowledgeGraph({ force: true });
     } catch (error) {
       toast(`加载知识库失败：${error.message}`, "error");
     }
@@ -5941,8 +6039,1160 @@
     }
   }
 
+
+  // ===================== 通用小工具：复制 / 紧凑 / 回到顶部 / 命令面板 =====================
+  async function copyToClipboard(text, okMessage = "已复制到剪贴板") {
+    const value = String(text || "");
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const ok = document.execCommand("copy");
+        area.remove();
+        if (!ok) throw new Error("copy rejected");
+      }
+      toast(okMessage);
+      return true;
+    } catch (_) {
+      toast("复制失败，请手动选择文本复制", "error");
+      return false;
+    }
+  }
+
+  function experimentSummaryText() {
+    const exp = state.exp;
+    if (!exp) return "";
+    const result = exp.result || {};
+    const effluent = result.effluent || result.asm2d?.effluent || {};
+    const pick = (value, digits = 2) => (value === null || value === undefined || !Number.isFinite(Number(value)) ? "—" : fmt(Number(value), digits));
+    const lines = [
+      "AquaPilot 实验摘要",
+      `实验: ${exp.name || "未命名"} (${exp.id || state.activeId || "—"})`,
+      `状态: ${statusLabel(exp.status)} · 模型: ${exp.model || state.model || "—"}`,
+      `时长: ${pick((Number(exp.spec?.duration_min ?? exp.duration_min ?? 0)) / 60, 1)} h · 进度: ${pick(exp.progress_pct ?? (Number.isFinite(Number(exp.progress)) ? Number(exp.progress) * 100 : null), 1)}%`,
+      `出水: COD ${pick(effluent.cod, 1)} / NH4-N ${pick(effluent.nh4_n, 2)} / TN ${pick(effluent.tn, 2)} / TP ${pick(effluent.tp, 2)} / SS ${pick(effluent.ss, 1)} mg/L`,
+      `页面: ${TAB_TITLES[state.tab] || state.tab} · 生成时间: ${new Date().toLocaleString()}`,
+    ];
+    if (state.aiDetail) {
+      lines.push(`AI 闭环: ${state.aiDetail.name || state.aiDetail.id || "—"} · ${Number(state.aiDetail.cycles_completed) || 0}/${Number(state.aiDetail.cycles_requested) || 0} 周期`);
+    }
+    return lines.join("\n");
+  }
+
+  async function copyExpSummary() {
+    if (!state.exp) { toast("当前没有可复制的实验", "warn"); return; }
+    await copyToClipboard(experimentSummaryText(), "实验摘要已复制");
+  }
+
+  async function copyExpId() {
+    const id = state.exp?.id || state.activeId;
+    if (!id) { toast("当前没有实验 ID", "warn"); return; }
+    await copyToClipboard(id, "实验 ID 已复制");
+  }
+
+  function applyCompact(on) {
+    state.compact = Boolean(on);
+    document.documentElement.classList.toggle("compact", state.compact);
+    try { localStorage.setItem("aquapilot-compact", state.compact ? "1" : "0"); } catch (_) {}
+  }
+
+  function toggleCompact() {
+    applyCompact(!state.compact);
+    toast(state.compact ? "已切换紧凑模式：间距收紧，信息密度更高" : "已恢复舒适模式");
+  }
+
+  async function refreshCurrentTab() {
+    const tab = state.tab;
+    if (tab === "results" && state.activeId) {
+      await loadDetail(state.activeId, true);
+    } else if (tab === "ai") {
+      if (state.aiSub === "graph") await loadKnowledgeGraph({ force: true });
+      else await Promise.all([loadAiCycles(), loadAiPlanPreview({ force: true })]);
+      if (state.aiSub === "lab") await loadKnowledge();
+    } else if (tab === "industrial") {
+      await loadIndustrial({ force: true });
+    } else if (tab === "bench") {
+      await loadBenchTab({ force: true });
+    } else if (tab === "est") {
+      await loadEstimationTab();
+    } else if (tab === "studies") {
+      refreshStudies();
+      renderStudyBase();
+    } else if (tab === "topology") {
+      renderFlow();
+      renderInspector();
+      renderStageChips();
+    } else if (tab === "run") {
+      refreshQueue();
+    }
+    if (state.aiSub === "graph" && tab === "ai") { /* 已在上面刷新 */ }
+    toast(`已刷新：${TAB_TITLES[tab] || tab}`);
+  }
+
+  function refreshPageForShortcut() {
+    refreshCurrentTab().catch(() => {});
+  }
+
+  function buildCommands() {
+    const cmds = [];
+    TAB_NAMES.forEach((tab, index) => {
+      cmds.push({
+        group: "页面",
+        label: TAB_TITLES[tab],
+        hint: `切换顶部页签 · 快捷键 ${index + 1}`,
+        keywords: `tab ${tab} ${TAB_TITLES[tab]}`,
+        run: () => switchTab(tab),
+      });
+    });
+    const aiLabels = { graph: "AI · 知识图谱", plan: "AI · 任务与启动", lab: "AI · 优化与自动实验", replay: "AI · 闭环回放" };
+    AI_SUBS.forEach((sub) => cmds.push({
+      group: "AI 闭环", label: aiLabels[sub], hint: "切换到 AI 分区", keywords: `ai ${sub} ${aiLabels[sub]}`,
+      run: () => { switchTab("ai"); switchAiSub(sub); },
+    }));
+    const indLabels = { safety: "工业 · 现场安全", assets: "工业 · 资产运维", gateway: "工业 · 网关与连接" };
+    IND_SUBS.forEach((sub) => cmds.push({
+      group: "工业网关", label: indLabels[sub], hint: "切换到工业分区", keywords: `industrial ${sub} ${indLabels[sub]}`,
+      run: () => { switchTab("industrial"); switchIndSub(sub); },
+    }));
+    const benchLabels = { bench: "基准 · 严格基准对照", data: "基准 · 导入数据并体检", calib: "基准 · AI 自动标定" };
+    BENCH_SUBS.forEach((sub) => cmds.push({
+      group: "基准标定", label: benchLabels[sub], hint: "切换到基准分区", keywords: `bench ${sub} ${benchLabels[sub]}`,
+      run: () => { switchTab("bench"); switchBenchSub(sub); },
+    }));
+    cmds.push(
+      { group: "工具", label: "刷新当前页", hint: "重新拉取当前页签的数据", keywords: "refresh reload 刷新", run: () => refreshPageForShortcut() },
+      { group: "工具", label: state.compact ? "切换舒适模式" : "切换紧凑模式", hint: "收紧间距，提高信息密度（记忆在本机）", keywords: "compact density 紧凑 密度", run: () => { toggleCompact(); } },
+      { group: "工具", label: "回到顶部", hint: "平滑滚动回页面顶部", keywords: "top scroll 顶部", run: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
+      { group: "工具", label: "复制当前实验摘要", hint: state.exp ? "复制当前实验状态与出水指标" : "当前没有实验（可在结果页运行后使用）", keywords: "copy summary 摘要 复制", run: () => { copyExpSummary(); } },
+      { group: "工具", label: "复制当前实验 ID", hint: state.exp ? "复制当前实验 ID" : "当前没有实验", keywords: "copy id 复制", run: () => { copyExpId(); } },
+      { group: "工具", label: "打开 API 文档", hint: "在新标签页查看 OpenAPI / Swagger", keywords: "api swagger openapi 文档", run: () => window.open("/api/docs", "_blank", "noopener") },
+      { group: "快捷入口", label: "新建实验", hint: "去运行实验页开始一次新实验", keywords: "new experiment 运行 新建", run: () => { switchTab("run"); $("#exp-name")?.focus(); } },
+      { group: "快捷入口", label: "导入数据集并体检", hint: "去基准标定的数据体检分区", keywords: "dataset csv import 数据", run: () => { switchTab("bench"); switchBenchSub("data"); requestAnimationFrame(() => $("#ds-csv")?.focus()); } },
+      { group: "快捷入口", label: "自动实验与策略回归", hint: "去 AI 的优化与自动实验分区", keywords: "autolab knowledge 自动 实验 知识", run: () => { switchTab("ai"); switchAiSub("lab"); } },
+      { group: "快捷入口", label: "启动新 AI 闭环", hint: "去 AI 的任务与启动分区", keywords: "ai launch 启动 闭环", run: () => { switchTab("ai"); switchAiSub("plan"); requestAnimationFrame(() => $("#ai-launch")?.scrollIntoView({ behavior: "smooth", block: "start" })); } },
+      { group: "快捷入口", label: "切换游客/账号面板", hint: "打开登录、注册或退出面板", keywords: "account login register 登录 注册", run: () => { const btn = $("#account-btn"); if (btn && !btn.classList.contains("hidden")) btn.click(); else if ($("#account-dialog")) openAccountDialog?.(); else toast("当前账号功能未启用"); } }
+    );
+    return cmds;
+  }
+
+  function renderCommandList() {
+    const list = $("#command-list");
+    const input = $("#command-input");
+    if (!list || !input) return;
+    const query = input.value.trim().toLowerCase();
+    const all = buildCommands();
+    const filtered = all.filter((item) => !query || `${item.label} ${item.hint || ""} ${item.keywords || ""} ${item.group}`.toLowerCase().includes(query));
+    state.commandResults = filtered;
+    if (state.commandActive >= filtered.length) state.commandActive = Math.max(0, filtered.length - 1);
+    if (!filtered.length) {
+      list.innerHTML = `<div class="command-empty">没有匹配的页面或动作，试试：图谱 / 标定 / 紧凑 / 摘要</div>`;
+      return;
+    }
+    let lastGroup = "";
+    const rows = [];
+    filtered.forEach((item, index) => {
+      if (item.group !== lastGroup) {
+        rows.push(`<div class="command-group">${esc(item.group)}</div>`);
+        lastGroup = item.group;
+      }
+      const active = index === state.commandActive;
+      rows.push(`<button class="command-item ${active ? "active" : ""}" type="button" role="option" aria-selected="${active ? "true" : "false"}" data-command-idx="${index}">
+        <span class="ci-main"><b>${esc(item.label)}</b><small>${esc(item.hint || "")}</small></span>
+        <span class="ci-enter">↵</span>
+      </button>`);
+    });
+    list.innerHTML = rows.join("");
+    list.querySelector(`[data-command-idx="${state.commandActive}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  function openCommandPalette(prefill = "") {
+    const dialog = $("#command-dialog");
+    const input = $("#command-input");
+    if (!dialog || !input) return;
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+    input.value = prefill || "";
+    state.commandActive = 0;
+    renderCommandList();
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  }
+
+  function closeCommandPalette() {
+    const dialog = $("#command-dialog");
+    if (!dialog) return;
+    if (typeof dialog.close === "function" && dialog.open) dialog.close();
+    else dialog.removeAttribute("open");
+  }
+
+  function executeCommand(index) {
+    const item = state.commandResults?.[Number(index)];
+    if (!item) return;
+    closeCommandPalette();
+    try { item.run(); } catch (error) { toast(`命令执行失败：${error.message || error}`, "error"); }
+  }
+
+  function bindGlobalTools() {
+    try { if (localStorage.getItem("aquapilot-compact") === "1") applyCompact(true); } catch (_) {}
+    $("#quick-open")?.addEventListener("click", () => openCommandPalette());
+    $("#command-dialog")?.addEventListener("click", (event) => { if (event.target === $("#command-dialog")) closeCommandPalette(); });
+    $("#command-input")?.addEventListener("input", () => { state.commandActive = 0; renderCommandList(); });
+    $("#command-input")?.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        const n = state.commandResults?.length || 0;
+        if (n) { state.commandActive = (state.commandActive + 1) % n; renderCommandList(); }
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        const n = state.commandResults?.length || 0;
+        if (n) { state.commandActive = (state.commandActive - 1 + n) % n; renderCommandList(); }
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        executeCommand(state.commandActive);
+      }
+    });
+    $("#command-list")?.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-command-idx]");
+      if (item) executeCommand(item.dataset.commandIdx);
+    });
+    $("#command-list")?.addEventListener("mousemove", (event) => {
+      const item = event.target.closest("[data-command-idx]");
+      if (!item) return;
+      const idx = Number(item.dataset.commandIdx);
+      if (idx !== state.commandActive) { state.commandActive = idx; renderCommandList(); }
+    });
+    document.addEventListener("keydown", (event) => {
+      const target = event.target;
+      const typing = target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || "") || target.isContentEditable);
+      if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === "k") {
+        event.preventDefault();
+        openCommandPalette();
+        return;
+      }
+      if (event.key === "Escape") {
+        const dialog = $("#command-dialog");
+        if (dialog && dialog.open) closeCommandPalette();
+        return;
+      }
+      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && /^[1-8]$/.test(event.key) && !document.querySelector("dialog[open]")) {
+        switchTab(TAB_NAMES[Number(event.key) - 1]);
+      }
+    });
+    const backTop = $("#back-to-top");
+    backTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    const updateBackTop = () => backTop?.classList.toggle("hidden", window.scrollY < 480);
+    window.addEventListener("scroll", updateBackTop, { passive: true });
+    updateBackTop();
+    $("#copy-exp-id")?.addEventListener("click", copyExpId);
+    $("#copy-exp-summary")?.addEventListener("click", copyExpSummary);
+    $$("[data-ai-sub]").forEach((button) => button.addEventListener("click", () => switchAiSub(button.dataset.aiSub)));
+    $$("[data-ind-sub]").forEach((button) => button.addEventListener("click", () => switchIndSub(button.dataset.indSub)));
+    $$("[data-bench-sub]").forEach((button) => button.addEventListener("click", () => switchBenchSub(button.dataset.benchSub)));
+    $$("[data-graph-filter]").forEach((button) => button.addEventListener("click", () => {
+      state.graphFilter = button.dataset.graphFilter || "all";
+      $$("[data-graph-filter]").forEach((b) => b.classList.toggle("active", b === button));
+      applyGraphView({ fit: true });
+    }));
+    $("#graph-search")?.addEventListener("input", () => applyGraphView({ fit: false }));
+    $("#graph-node-select")?.addEventListener("change", (event) => {
+      const id = event.target.value;
+      if (id) selectGraphNode(id, { focus: true });
+      else {
+        state.graphSelected = null;
+        state.graphCy?.elements().unselect();
+        renderGraphDetail(null);
+      }
+    });
+    $("#graph-fit")?.addEventListener("click", () => fitGraph(true));
+    $("#graph-layout")?.addEventListener("click", () => layoutKnowledgeGraph());
+    $("#graph-export")?.addEventListener("click", () => exportKnowledgeGraph());
+    $("#graph-refresh")?.addEventListener("click", () => loadKnowledgeGraph({ force: true }));
+    $("#graph-detail")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-graph-action]");
+      if (!button) return;
+      const action = state.graphActions?.[Number(button.dataset.graphAction)];
+      if (!action) return;
+      if (action.kind === "bridge") {
+        if (window.__aquapilotBridge?.select) window.__aquapilotBridge.select(action.value, { tab: action.tab || "topology", scroll: true });
+      } else if (action.kind === "tab") {
+        switchTab(action.value);
+      } else if (action.kind === "ai-sub") {
+        switchTab("ai");
+        switchAiSub(action.value);
+      } else if (action.kind === "ai-replay") {
+        switchTab("ai");
+        switchAiSub("replay");
+        if (action.value) { selectAiCycle(action.value).catch(() => {}); }
+      } else if (action.kind === "refresh-graph") {
+        loadKnowledgeGraph({ force: true });
+      }
+    });
+    // 子导航按钮与表单仍保留在 DOM 中；初始状态与 HTML 默认一致。
+    switchAiSub(state.aiSub, { keepScroll: true });
+    switchIndSub(state.indSub);
+    switchBenchSub(state.benchSub);
+  }
+
+  // ===================== 工艺知识图谱（Cytoscape.js 离线内联） =====================
+  const GRAPH_KIND_LABEL = {
+    process: "工艺单元", control: "控制与 KPI", ai: "AI 闭环", knowledge: "知识 / 策略",
+  };
+  const GRAPH_REACTOR_PRINCIPLE = {
+    anaerobic: "厌氧区：聚磷菌释磷并吸收挥发性脂肪酸，为后续好氧过量吸磷创造条件；同时承担部分水解酸化。",
+    anoxic: "缺氧区：反硝化菌以进水碳源将硝酸盐/亚硝酸盐还原为氮气，实现总氮去除；需平衡内回流与碳源。",
+    aerobic: "好氧区：硝化菌把氨氮氧化为硝酸盐，聚磷菌过量吸磷；曝气 KLa 决定溶解氧水平与曝气能耗。",
+  };
+  const GRAPH_AI_STAGES = [
+    ["observe", "01 感知", "读取在线仪表与工况，先确认真实数据是否可信。"],
+    ["estimate", "02 估计", "EKF 与软测量补齐不可测状态，识别传感器漂移/卡死。"],
+    ["forecast", "03 预测", "预测未来周期的出水与能耗，提前识别越界风险。"],
+    ["plan", "04 规划", "在安全包络内生成 KLa、回流与药耗候选方案。"],
+    ["verify", "05 护栏", "硬约束、联锁、限速与影子复核，拒绝越界动作。"],
+    ["execute", "06 执行", "仅仿真内运行，或按现场策略写入并预留回滚点。"],
+    ["audit", "07 审计", "逐条记录参数、依据、审批与写入结果，可回放。"],
+    ["review", "08 复盘", "对比结果与目标，沉淀可复用经验到复盘知识库。"],
+  ];
+
+  function graphMetric(value, unit = "", digits = 2) {
+    if (value === null || value === undefined || value === "") return "—";
+    const n = Number(value);
+    return Number.isFinite(n) ? `${fmt(n, digits)}${unit}` : "—";
+  }
+
+  function graphShort(text, max = 18) {
+    const s = String(text || "").replace(/\s+/g, " ").trim();
+    return s.length > max ? `${s.slice(0, max)}…` : s;
+  }
+
+  function graphPick(obj, keys) {
+    if (!obj || typeof obj !== "object") return undefined;
+    for (const key of keys) if (obj[key] !== undefined && obj[key] !== null) return obj[key];
+    return undefined;
+  }
+
+  function reactorKindLabel(kind) {
+    return ({ anaerobic: "厌氧池", anoxic: "缺氧池", aerobic: "好氧池", reactor: "反应池" })[kind] || "反应池";
+  }
+
+  function buildKnowledgeGraphModel() {
+    state.graphDetails = {};
+    const nodes = [];
+    const edges = [];
+    const nodeMap = new Map();
+    const edgeSet = new Set();
+    const plant = getPlant();
+    const topology = isTopologyModel(state.model) ? getTopology() : null;
+    const model = state.model || "asm2d";
+    const isSludgeModel = model === "adm1" || model === "sludge-line";
+    const exp = state.exp;
+    const eff = exp && exp.result ? effluentOf(exp.result) : {};
+    const hasEff = Boolean(exp && exp.result);
+
+    const addNode = (id, label, category, detail = {}, extra = {}) => {
+      if (!id || nodeMap.has(id)) return null;
+      const classes = [`cat-${category}`];
+      if (extra.hub) classes.push("hub");
+      if (extra.kpi) classes.push("kpi");
+      const node = {
+        data: {
+          id,
+          label: `${label}${extra.sub ? `\n${extra.sub}` : ""}`,
+          short: label,
+          sub: extra.sub || "",
+          category,
+          search: `${label} ${extra.sub || ""} ${detail.title || ""} ${detail.detail || ""}`.toLowerCase(),
+        },
+        classes: classes.join(" "),
+        position: { x: 0, y: 0 },
+      };
+      nodeMap.set(id, node);
+      nodes.push(node);
+      state.graphDetails[id] = {
+        id,
+        category,
+        title: detail.title || label,
+        subtitle: detail.subtitle || extra.sub || "",
+        detail: detail.detail || "",
+        live: detail.live || [],
+        note: detail.note || "",
+        actions: detail.actions || [],
+      };
+      return id;
+    };
+    const addEdge = (from, to, label = "", extra = {}) => {
+      if (!from || !to || from === to || !nodeMap.has(from) || !nodeMap.has(to)) return;
+      const key = `${from}->${to}`;
+      if (edgeSet.has(key)) return;
+      edgeSet.add(key);
+      edges.push({ data: { id: `e-${edges.length + 1}`, source: from, target: to, label }, classes: extra.classes || "" });
+    };
+    const updateNodeMeta = (id, label, sub) => {
+      const node = nodeMap.get(id);
+      if (!node) return;
+      node.data.label = `${label}${sub ? `\n${sub}` : ""}`;
+      node.data.short = label;
+      node.data.sub = sub || "";
+      node.data.search = `${label} ${sub || ""} ${state.graphDetails[id]?.detail || ""}`.toLowerCase();
+      const detail = state.graphDetails[id];
+      if (detail) detail.subtitle = detail.subtitle || sub || "";
+    };
+
+    let processIds = [];
+    let reactorNodes = [];
+    let anaerobicIds = [];
+    let anoxicIds = [];
+    let aerobicIds = [];
+    let clarifierId = null;
+    let influentId = null;
+    let effluentId = null;
+
+    // 1) 工艺链：优先使用当前 ASM 配置；ASM1 使用工艺拓扑；无配置时展示 A²O 参考原理链。
+    if (topology && Array.isArray(topology.units) && topology.units.length) {
+      const unitNode = new Map();
+      topology.units.forEach((unit, index) => {
+        const type = topologyType(unit);
+        if (type === "waste") return;
+        const id = `u-${unit.id}`;
+        unitNode.set(unit.id, id);
+        const label = unit.name || topologyTypeLabel(type) || `单元 ${index + 1}`;
+        const kindText = topologyTypeLabel(type);
+        const detail = {
+          title: label,
+          subtitle: `拓扑 · ${kindText}`,
+          detail: type === "reactor" || ["aerobic", "anoxic", "anaerobic"].includes(type)
+            ? (GRAPH_REACTOR_PRINCIPLE[type] || "反应池：按当前拓扑连接与池容参与生化反应。")
+            : type === "influent" ? "进水边界：提供流量与水质负荷，是整厂物料平衡的起点。"
+            : type === "clarifier" ? "二沉池：泥水重力分离，控制污泥回流 RAS 与剩余污泥排放，稳定出水 SS。"
+            : type === "effluent" ? "出水边界：最终排放/回用指标，按 GB18918 一级 A 等标准评估。"
+            : "按当前工艺拓扑参与水流与物料输运。",
+          live: [
+            ["拓扑类型", kindText],
+            ["单元 ID", unit.id || "—"],
+            ["池容", graphMetric(unit.volume_m3, " m³", 0)],
+            ["KLa / 设定", graphMetric(unit.kla_h, " h⁻¹", 0)],
+          ].filter((row) => row[1] !== "—" || row[0] === "拓扑类型" || row[0] === "单元 ID"),
+          actions: [{ label: "在工艺编排中定位", kind: "bridge", value: { type: "unit", id: unit.id }, tab: "topology" }],
+        };
+        addNode(id, label, "process", detail, { sub: kindText });
+        processIds.push(id);
+        if (type === "influent") influentId = id;
+        else if (type === "clarifier") clarifierId = id;
+        else if (type === "effluent") effluentId = id;
+        else if (["aerobic", "anoxic", "anaerobic", "reactor"].includes(type)) {
+          reactorNodes.push(id);
+          if (type === "anaerobic") anaerobicIds.push(id);
+          else if (type === "anoxic") anoxicIds.push(id);
+          else if (type === "aerobic") aerobicIds.push(id);
+          else aerobicIds.push(id);
+        }
+      });
+      (topology.connections || []).forEach((conn) => {
+        const from = unitNode.get(conn.from);
+        const to = unitNode.get(conn.to);
+        if (!from || !to) return;
+        addEdge(from, to, conn.recycle && conn.recycle !== "none" ? "回流" : "水流");
+      });
+      // 若拓扑没有显式边，则按 units 顺序补一条主水流链，避免图谱看起来断链。
+      if (!edges.length) {
+        for (let i = 0; i < processIds.length - 1; i += 1) addEdge(processIds[i], processIds[i + 1], "水流");
+      }
+    } else if (plant && Array.isArray(plant.reactors) && plant.reactors.length) {
+      const feed = plant.influent || {};
+      influentId = "influent";
+      addNode(influentId, "进水", "process", {
+        title: "进水边界",
+        subtitle: "厂区进水 · 流量/负荷入口",
+        detail: "进水边界提供流量与污染物负荷，是整厂物料平衡与出水达标评估的起点。",
+        live: [
+          ["进水流量", graphMetric(feed.flow_m3_h, " m³/h", 0)],
+          ["COD", graphMetric(graphPick(feed, ["cod", "cod_mg_l"]), " mg/L", 1)],
+          ["NH4-N", graphMetric(graphPick(feed, ["nh4_n", "nh4_n_mg_l", "nh4"]), " mg/L", 1)],
+          ["TN", graphMetric(graphPick(feed, ["tn", "tn_mg_l"]), " mg/L", 1)],
+        ],
+        actions: [{ label: "定位进水单元", kind: "bridge", value: { type: "influent" }, tab: "topology" }],
+      }, { sub: `Q ${graphMetric(feed.flow_m3_h, " m³/h", 0)}` });
+      processIds.push(influentId);
+
+      plant.reactors.forEach((reactor, index) => {
+        const id = `r-${index}`;
+        const kind = reactor.kind || reactor.type || "reactor";
+        const kindText = reactorKindLabel(kind);
+        const label = reactor.name || `${kindText} ${index + 1}`;
+        const doValue = graphPick(reactor, ["do_setpoint", "do", "do_mg_l"]);
+        const klaValue = graphPick(reactor, ["kla_h", "kla"]);
+        addNode(id, label, "process", {
+          title: label,
+          subtitle: `${kindText} · ${graphMetric(reactor.volume_m3, " m³", 0)}`,
+          detail: GRAPH_REACTOR_PRINCIPLE[kind] || "反应池：按当前池型与曝气/回流设定参与生化反应。",
+          live: [
+            ["池型", kindText],
+            ["池容", graphMetric(reactor.volume_m3, " m³", 0)],
+            ["DO 设定", graphMetric(doValue, " mg/L", 1)],
+            ["KLa", graphMetric(klaValue, " h⁻¹", 0)],
+            ["温度", graphMetric(reactor.temperature_c, " °C", 1)],
+          ],
+          actions: [{ label: "在工艺编排中定位", kind: "bridge", value: { type: "reactor", index }, tab: "topology" }],
+        }, { sub: `${kindText} · DO ${graphMetric(doValue, "", 1)}` });
+        processIds.push(id);
+        reactorNodes.push(id);
+        if (kind === "anaerobic") anaerobicIds.push(id);
+        else if (kind === "anoxic") anoxicIds.push(id);
+        else if (kind === "aerobic") aerobicIds.push(id);
+        else aerobicIds.push(id);
+      });
+
+      for (let i = 0; i < processIds.length - 1; i += 1) addEdge(processIds[i], processIds[i + 1], "水流");
+      // 内回流（如配置了多级回流）
+      let lastProcessId = processIds[processIds.length - 1];
+      if (plant.clarifier) {
+        clarifierId = "clarifier";
+        const c = plant.clarifier || {};
+        addNode(clarifierId, "二沉池", "process", {
+          title: "二沉池",
+          subtitle: "泥水分离 · RAS / WAS",
+          detail: "二沉池通过重力沉降实现泥水分离；污泥回流（RAS）维持生化池污泥浓度，剩余污泥（WAS）排出系统。",
+          live: [
+            ["面积", graphMetric(c.area_m2, " m²", 0)],
+            ["池深", graphMetric(c.depth_m, " m", 1)],
+            ["RAS 流量", graphMetric(graphPick(c, ["ras_flow_m3_h", "ras_flow"]), " m³/h", 0)],
+            ["WAS 流量", graphMetric(graphPick(c, ["was_flow_m3_h", "was_flow"]), " m³/h", 2)],
+          ],
+          actions: [{ label: "定位二沉池", kind: "bridge", value: { type: "clarifier" }, tab: "topology" }],
+        }, { sub: "泥水分离" });
+        addEdge(lastProcessId, clarifierId, "水流");
+        processIds.push(clarifierId);
+        lastProcessId = clarifierId;
+        if (reactorNodes.length) addEdge(clarifierId, reactorNodes[0], "污泥回流");
+      }
+      if (plant.tertiary) {
+        addNode("tertiary", "三级过滤", "process", {
+          title: "三级过滤",
+          subtitle: "深度处理",
+          detail: "三级过滤进一步去除悬浮物与残余磷，保障最终出水 SS / TP 稳定达标。",
+          actions: [{ label: "定位出水边界", kind: "bridge", value: { type: "effluent" }, tab: "topology" }],
+        }, { sub: "深度处理" });
+        addEdge(lastProcessId, "tertiary", "水流");
+        lastProcessId = "tertiary";
+        processIds.push("tertiary");
+      }
+      effluentId = "effluent";
+      addNode(effluentId, "出水", "process", {
+        title: "最终出水",
+        subtitle: hasEff ? "当前实验已有出水结果" : "尚无运行结果",
+        detail: "出水边界汇总当前实验结果；未运行实验时只展示指标定义与标准限值，不展示伪造数值。",
+        live: [
+          ["COD", `${graphMetric(eff.cod, " mg/L", 1)} / 限值 50`],
+          ["NH4-N", `${graphMetric(eff.nh4_n, " mg/L", 2)} / 限值 5`],
+          ["TN", `${graphMetric(eff.tn, " mg/L", 2)} / 限值 15`],
+          ["TP", `${graphMetric(eff.tp, " mg/L", 2)} / 限值 0.5`],
+          ["SS", `${graphMetric(eff.ss, " mg/L", 1)} / 限值 10`],
+        ],
+        note: hasEff ? "模拟结果" : "等待运行实验",
+        actions: [{ label: hasEff ? "打开实验结果" : "去运行实验", kind: "tab", value: hasEff ? "results" : "run" }],
+      }, { sub: hasEff ? "当前实验结果" : "排放 / 回用边界" });
+      addEdge(lastProcessId, effluentId, "水流");
+      processIds.push(effluentId);
+
+      // ADM1 污泥线闭环节点
+      if (model === "asm2d-adm1-loop") {
+        addNode("digester", "ADM1 消化器", "process", {
+          title: "ADM1 厌氧消化器",
+          subtitle: "污泥线闭环",
+          detail: "厌氧消化将剩余污泥转化为沼气与稳定化泥质，消化液回流至水线补充碳源/氮磷；与 ASM2d 水线耦合形成全厂闭环。",
+          actions: [{ label: "查看当前模型配置", kind: "bridge", value: { type: "effluent" }, tab: "topology" }],
+        }, { sub: "污泥线闭环" });
+        addEdge(clarifierId || lastProcessId, "digester", "剩余污泥");
+        addEdge("digester", reactorNodes[0] || influentId, "消化液回流");
+        processIds.push("digester");
+      }
+      const internal = Array.isArray(plant.internal_recycles) ? plant.internal_recycles : [];
+      internal.forEach((loop) => {
+        const fromIndex = Number(loop.from ?? loop.from_reactor);
+        const toIndex = Number(loop.to ?? loop.to_reactor);
+        const from = nodeMap.has(`r-${fromIndex}`) ? `r-${fromIndex}` : null;
+        const to = nodeMap.has(`r-${toIndex}`) ? `r-${toIndex}` : null;
+        if (from && to) addEdge(from, to, "内回流");
+      });
+    } else if (isSludgeModel) {
+      const sludgeChain = model === "adm1"
+        ? [["influent", "进料", "进料边界"], ["adm1", "ADM1 消化器", "厌氧消化"], ["biogas", "沼气", "沼气产出"], ["outlet", "消化液", "出料边界"]]
+        : [["thickener", "浓缩池", "污泥浓缩"], ["digester", "ADM1 消化器", "厌氧消化"], ["dewater", "脱水机房", "机械脱水"], ["cake", "泥饼", "最终处置"]];
+      sludgeChain.forEach(([id, label, sub], idx) => {
+        addNode(id, label, "process", {
+          title: label,
+          subtitle: sub,
+          detail: "污泥线工艺单元：按当前污泥线模型配置参与物料与能量平衡计算。",
+          actions: [{ label: "在工艺编排中查看", kind: "bridge", value: { type: "influent" }, tab: "topology" }],
+        }, { sub });
+        processIds.push(id);
+        if (idx > 0) addEdge(sludgeChain[idx - 1][0], id, "泥流");
+      });
+      influentId = sludgeChain[0][0];
+      effluentId = sludgeChain[sludgeChain.length - 1][0];
+    } else {
+      // 无配置时：A²O 参考原理链（明确标注为参考预设，不冒充实时运行数据）
+      const fallback = [
+        ["influent", "进水", "参考边界", "进水边界：提供流量与污染物负荷。"],
+        ["r-0", "厌氧池", "厌氧释磷", GRAPH_REACTOR_PRINCIPLE.anaerobic],
+        ["r-1", "缺氧池", "反硝化脱氮", GRAPH_REACTOR_PRINCIPLE.anoxic],
+        ["r-2", "好氧池 1", "硝化 / 吸磷", GRAPH_REACTOR_PRINCIPLE.aerobic],
+        ["r-3", "好氧池 2", "硝化 / 吸磷", GRAPH_REACTOR_PRINCIPLE.aerobic],
+        ["r-4", "好氧池 3", "硝化 / 吸磷", GRAPH_REACTOR_PRINCIPLE.aerobic],
+        ["clarifier", "二沉池", "泥水分离", "二沉池：重力沉降分离泥水，控制 RAS 回流与剩余污泥排放。"],
+        ["effluent", "出水", "排放 / 回用", "出水边界：按标准限值评估 COD / NH4-N / TN / TP / SS。"],
+      ];
+      fallback.forEach(([id, label, sub, detail], idx) => {
+        addNode(id, label, "process", {
+          title: label, subtitle: `${sub} · 参考预设`, detail,
+          actions: [{ label: "载入预设并查看工艺", kind: "tab", value: "run" }],
+        }, { sub });
+        processIds.push(id);
+        if (idx > 0) addEdge(fallback[idx - 1][0], id, "水流");
+        if (id === "influent") influentId = id;
+        else if (id === "clarifier") clarifierId = id;
+        else if (id === "effluent") effluentId = id;
+        else if (id === "r-1") anoxicIds.push(id);
+        else if (id === "r-2" || id === "r-3" || id === "r-4") aerobicIds.push(id);
+        else if (id === "r-0") anaerobicIds.push(id);
+        if (id.startsWith("r-")) reactorNodes.push(id);
+      });
+      addEdge("clarifier", "r-0", "污泥回流");
+    }
+
+    // 2) 控制节点
+    const firstAerobicSel = (() => {
+      if (isTopologyModel(model) && aerobicIds.length) {
+        const raw = aerobicIds[0].replace(/^u-/, "");
+        return { type: "unit", id: raw };
+      }
+      const idx = reactorNodes.findIndex((id) => aerobicIds.includes(id));
+      return idx >= 0 ? { type: "reactor", index: idx } : null;
+    })();
+    if (aerobicIds.length) {
+      const reactorData = [];
+      if (Array.isArray(plant?.reactors)) {
+        plant.reactors.forEach((r, i) => {
+          if (aerobicIds.includes(`r-${i}`)) reactorData.push(r);
+        });
+      }
+      const avgKla = reactorData.length ? reactorData.reduce((sum, r) => sum + (Number(graphPick(r, ["kla_h", "kla"])) || 0), 0) / reactorData.length : null;
+      const avgDo = reactorData.length ? reactorData.reduce((sum, r) => sum + (Number(graphPick(r, ["do_setpoint", "do"])) || 0), 0) / reactorData.length : null;
+      addNode("ctl-aeration", "曝气 KLa", "control", {
+        title: "曝气控制（KLa）",
+        subtitle: `${aerobicIds.length} 个好氧单元`,
+        detail: "曝气是二级生化工艺最大的能耗项之一。提高 KLa 可提升 DO 与硝化速率，但过曝气会浪费能耗并可能影响反硝化碳源；AI 会在安全包络内寻优。",
+        live: [
+          ["好氧单元数", `${aerobicIds.length}`],
+          ["平均 KLa", graphMetric(avgKla, " h⁻¹", 0)],
+          ["平均 DO 设定", graphMetric(avgDo, " mg/L", 1)],
+        ],
+        actions: firstAerobicSel ? [{ label: "定位首个好氧池", kind: "bridge", value: firstAerobicSel, tab: "topology" }] : [],
+      }, { sub: `DO ${graphMetric(avgDo, "", 1)} · KLa ${graphMetric(avgKla, "", 0)}` });
+      aerobicIds.forEach((id) => addEdge("ctl-aeration", id, "供氧"));
+    }
+    const hasPac = model !== "adm1" && model !== "sludge-line" && model !== "asm1";
+    if (hasPac) {
+      const pacDose = graphPick(plant, ["pac_dose_mg_l", "pac"]) ?? graphPick(plant?.pac || {}, ["dose_mg_l", "dose"]);
+      addNode("ctl-pac", "PAC 投加", "control", {
+        title: "PAC 化学除磷",
+        subtitle: "药剂投加控制",
+        detail: "聚合氯化铝（PAC）通过化学沉淀去除残余磷；投加量需与生物除磷、出水 TP 限值及药耗成本平衡。",
+        live: [["当前投加量", graphMetric(pacDose, " mg/L", 2)]],
+        note: "投加量来自当前工艺配置；未配置时显示 —。",
+        actions: [{ label: "查看工艺参数", kind: "tab", value: "topology" }],
+      }, { sub: pacDose !== undefined ? `${graphMetric(pacDose, " mg/L", 2)}` : "除磷药剂" });
+      if (effluentId) addEdge("ctl-pac", effluentId, "化学除磷");
+    }
+
+    // 3) 出水 KPI 节点（真实结果 / 标准限值）
+    const kpiDefs = isSludgeModel
+      ? [
+          { id: "kpi-cod", label: "COD", key: "cod", limit: 50, unit: "mg/L", digits: 1, principle: "化学需氧量：衡量有机污染物总量，是出水达标的核心指标。" },
+          { id: "kpi-ss", label: "SS", key: "ss", limit: 10, unit: "mg/L", digits: 1, principle: "悬浮固体：反映泥水分离效果，二沉池与过滤单元直接相关。" },
+        ]
+      : [
+          { id: "kpi-cod", label: "COD", key: "cod", limit: 50, unit: "mg/L", digits: 1, principle: "化学需氧量：衡量有机污染物总量，是出水达标的核心指标。" },
+          { id: "kpi-nh4", label: "NH4-N", key: "nh4_n", limit: 5, unit: "mg/L", digits: 2, principle: "氨氮：好氧硝化效果的直接体现，受 DO、泥龄、温度与 KLa 影响。" },
+          { id: "kpi-tn", label: "TN", key: "tn", limit: 15, unit: "mg/L", digits: 2, principle: "总氮：缺氧反硝化与好氧硝化的综合结果，受内回流与碳源影响。" },
+          ...(model === "asm1" ? [] : [{ id: "kpi-tp", label: "TP", key: "tp", limit: 0.5, unit: "mg/L", digits: 2, principle: "总磷：生物除磷（厌氧释磷/好氧吸磷）与 PAC 化学除磷共同决定。" }]),
+          { id: "kpi-ss", label: "SS", key: "ss", limit: 10, unit: "mg/L", digits: 1, principle: "悬浮固体：二沉池泥水分离效果的直接指标，影响出水浊度。" },
+        ];
+    kpiDefs.forEach((def, idx) => {
+      const value = hasEff ? Number(eff[def.key]) : null;
+      const valid = value !== null && Number.isFinite(value);
+      const status = !hasEff ? "等待实验" : (valid ? (value <= def.limit ? "达标" : "超限") : "无结果");
+      addNode(def.id, def.label, "control", {
+        title: `${def.label} 出水指标`,
+        subtitle: `GB18918 一级 A · 限值 ${def.limit} ${def.unit}`,
+        detail: def.principle,
+        live: [
+          ["当前值", hasEff ? graphMetric(value, ` ${def.unit}`, def.digits) : "—"],
+          ["限值", `${def.limit} ${def.unit}`],
+          ["状态", status],
+        ],
+        note: hasEff ? "来自当前实验结果" : "未运行实验时仅展示指标定义与限值，不填伪造值。",
+        actions: [{ label: hasEff ? "打开实验结果" : "去运行实验", kind: "tab", value: hasEff ? "results" : "run" }],
+      }, { sub: `${hasEff ? graphMetric(value, "", def.digits) : "—"} / ${def.limit}`, kpi: true });
+      if (effluentId) addEdge(effluentId, def.id, "出水");
+    });
+
+    // 4) AI 八阶段闭环 + 复盘知识库
+    const aiDetail = state.aiDetail && state.aiDetail.id === state.aiCycleId ? state.aiDetail : null;
+    const latestCycleNo = Number(aiDetail?.cycles_completed) || 0;
+    const steps = Array.isArray(aiDetail?.steps) ? aiDetail.steps : [];
+    const stageStatus = {};
+    steps.forEach((step) => {
+      const key = step.stage || step.phase || step.name || "";
+      if (!key) return;
+      const cycle = Number(step.cycle_no ?? step.cycle ?? 0);
+      if (cycle && latestCycleNo && cycle !== latestCycleNo) return;
+      stageStatus[key] = step.status || step.decision || "已记录";
+    });
+    GRAPH_AI_STAGES.forEach(([key, label, duty], idx) => {
+      const id = `ai-${key}`;
+      const status = stageStatus[key] || "待运行";
+      addNode(id, label, "ai", {
+        title: label,
+        subtitle: "AI 闭环八阶段",
+        detail: duty,
+        live: [
+          ["当前状态", aiDetail ? status : "暂无运行记录"],
+          ["最近闭环", aiDetail ? (aiDetail.name || aiDetail.id || "—") : "尚未加载"],
+          ["周期", aiDetail ? `${latestCycleNo}/${Number(aiDetail.cycles_requested) || 0}` : "—"],
+        ],
+        note: "阶段状态来自最近一次 AI 闭环记录；无记录时不代表已执行。",
+        actions: [
+          { label: aiDetail ? "去闭环回放" : "去启动 AI 闭环", kind: aiDetail ? "ai-replay" : "ai-sub", value: aiDetail ? aiDetail.id : "plan" },
+        ],
+      }, { sub: aiDetail ? status : "待运行" });
+      if (idx > 0) addEdge(`ai-${GRAPH_AI_STAGES[idx - 1][0]}`, id, "");
+    });
+    if (effluentId) addEdge(effluentId, "ai-observe", "工况数据");
+
+    const entries = Array.isArray(state.graphKnowledge) ? state.graphKnowledge.slice(0, 7) : [];
+    const strategies = Array.isArray(state.graphStrategies) ? state.graphStrategies.filter((s) => s && (s.status === "accepted" || s.status === "proposed")).slice(0, 4) : [];
+    addNode("kb", "复盘知识库", "knowledge", {
+      title: "复盘知识库",
+      subtitle: `${entries.length} 条知识 · ${strategies.length} 条策略`,
+      detail: "自动实验与 AI 闭环复盘沉淀的可复用经验（参数组合、情景应对、标定结论等）；知识条目会按关键词关联到工艺单元、控制策略和出水 KPI。",
+      live: [
+        ["知识条目", `${entries.length}`],
+        ["策略候选", `${strategies.length}`],
+        ["来源", "自动实验 / AI 复盘 / 历史归集"],
+      ],
+      note: entries.length ? "点击下方知识节点查看摘要。" : "知识库暂无条目：去「优化与自动实验」运行或归集历史记录后，这里会自动出现可关联的知识。",
+      actions: [{ label: "去优化与自动实验", kind: "ai-sub", value: "lab" }, { label: "刷新图谱", kind: "refresh-graph" }],
+    }, { sub: `${entries.length} 知识 · ${strategies.length} 策略`, hub: true });
+    addEdge("ai-review", "kb", "沉淀");
+
+    const keywordTargets = [
+      { re: /曝气|kla|溶解氧|\bdo\b|风机/i, ids: ["ctl-aeration", ...aerobicIds].filter(Boolean) },
+      { re: /氨氮|nh4|硝化/i, ids: ["kpi-nh4", ...aerobicIds.slice(0, 1)].filter(Boolean) },
+      { re: /总氮|\btn\b|反硝化|缺氧/i, ids: ["kpi-tn", ...anoxicIds.slice(0, 1)].filter(Boolean) },
+      { re: /除磷|总磷|\btp\b|pac|药/i, ids: ["ctl-pac", "kpi-tp"].filter((id) => nodeMap.has(id)) },
+      { re: /回流|ras|二沉|沉降|污泥/i, ids: [clarifierId, "kpi-ss"].filter((id) => id && nodeMap.has(id)) },
+      { re: /cod|有机物|负荷/i, ids: ["kpi-cod"].filter((id) => nodeMap.has(id)) },
+    ];
+    entries.forEach((entry, idx) => {
+      const id = `k-${idx}`;
+      const title = String(entry.title || `知识条目 ${idx + 1}`);
+      const summary = String(entry.summary || entry.detail || "");
+      const kind = String(entry.kind || "knowledge");
+      const text = `${title} ${summary} ${String(entry.tags || "")}`;
+      addNode(id, graphShort(title, 16), "knowledge", {
+        title,
+        subtitle: `知识条目 · ${kind}`,
+        detail: summary || "该知识条目暂无摘要。",
+        live: [
+          ["类型", kind],
+          ["创建时间", entry.created_at ? new Date(Number(entry.created_at) * 1000).toLocaleString() : "—"],
+        ],
+        note: entry.id ? `条目 ID：${entry.id}` : "",
+        actions: [{ label: "去优化与自动实验", kind: "ai-sub", value: "lab" }],
+      });
+      addEdge("kb", id, "");
+      for (const rule of keywordTargets) {
+        if (rule.re.test(text) && rule.ids.length) {
+          addEdge(id, rule.ids[0], "关联");
+          break;
+        }
+      }
+    });
+    strategies.forEach((strategy, idx) => {
+      const id = `st-${idx}`;
+      const title = String(strategy.name || `策略候选 ${idx + 1}`);
+      const status = String(strategy.status || "—");
+      addNode(id, graphShort(`策略·${title}`, 16), "knowledge", {
+        title: `策略候选：${title}`,
+        subtitle: `状态：${status} · 仿真候选`,
+        detail: "自动实验产出的控制策略候选；需人工审批与回归门通过后才允许进入生产，绝不自动替换生产参数。",
+        live: [
+          ["状态", status],
+          ["来源运行", strategy.source_run_id || "—"],
+          ["仅仿真", strategy.simulation_only ? "是" : "—"],
+          ["现场写入", strategy.field_write ? "是" : "否"],
+        ],
+        actions: [{ label: "去优化与自动实验", kind: "ai-sub", value: "lab" }],
+      });
+      addEdge("kb", id, "");
+    });
+
+    // 5) 确定性坐标布局：工艺链横排，控制在上，KPI 在右，AI 在下，知识库最下方。
+    const processCount = processIds.length || 1;
+    processIds.forEach((id, idx) => {
+      const node = nodeMap.get(id);
+      if (node) node.position = { x: idx * 120, y: 0 };
+    });
+    let maxProcessX = (processCount - 1) * 120;
+    if (nodeMap.has("ctl-aeration")) {
+      const targets = aerobicIds.map((id) => nodeMap.get(id)).filter(Boolean);
+      const avgX = targets.length ? targets.reduce((sum, n) => sum + n.position.x, 0) / targets.length : 0;
+      nodeMap.get("ctl-aeration").position = { x: avgX, y: -128 };
+    }
+    if (nodeMap.has("ctl-pac")) {
+      const anchor = effluentId && nodeMap.has(effluentId) ? nodeMap.get(effluentId) : nodeMap.get(processIds[processIds.length - 1]);
+      nodeMap.get("ctl-pac").position = { x: (anchor?.position.x || maxProcessX) + 16, y: 128 };
+    }
+    const kpiNodes = kpiDefs.filter((def) => nodeMap.has(def.id));
+    kpiNodes.forEach((def, idx) => {
+      nodeMap.get(def.id).position = { x: maxProcessX + 138, y: -116 + idx * 60 };
+    });
+    // AI 八阶段排在工艺链下方
+    GRAPH_AI_STAGES.forEach(([key], idx) => {
+      const node = nodeMap.get(`ai-${key}`);
+      if (node) node.position = { x: idx * 98, y: 224 };
+    });
+    const aiEndX = (GRAPH_AI_STAGES.length - 1) * 98;
+    const kbNode = nodeMap.get("kb");
+    if (kbNode) kbNode.position = { x: Math.max(maxProcessX, aiEndX) + 130, y: 224 };
+    // 知识条目与策略候选排在最下方（每行 4 条，保证文字可读）
+    const rowY = 326;
+    entries.forEach((_, idx) => {
+      const node = nodeMap.get(`k-${idx}`);
+      if (node) node.position = { x: (idx % 4) * 118, y: rowY + Math.floor(idx / 4) * 60 };
+    });
+    const strategyY = rowY + Math.ceil(entries.length / 4) * 60 + (entries.length ? 16 : 0);
+    strategies.forEach((_, idx) => {
+      const node = nodeMap.get(`st-${idx}`);
+      if (node) node.position = { x: (idx % 4) * 118, y: strategyY + Math.floor(idx / 4) * 60 };
+    });
+
+    return { nodes, edges, entries, strategies, processCount };
+  }
+
+  function graphStatusText(exp) {
+    if (!exp) return "";
+    return statusLabel(exp.status);
+  }
+
+  function ensureGraphStyle() {
+    return [
+      {
+        selector: "node",
+        style: {
+          "shape": "round-rectangle",
+          "width": 104,
+          "height": 40,
+          "background-color": "#ffffff",
+          "border-width": 2,
+          "border-color": "#9bb3bd",
+          "label": "data(label)",
+          "font-family": "IBM Plex Sans, Noto Sans SC, PingFang SC, sans-serif",
+          "font-size": 12.5,
+          "font-weight": 600,
+          "color": "#14323d",
+          "text-wrap": "wrap",
+          "text-max-width": 94,
+          "text-valign": "center",
+          "text-halign": "center",
+          "line-height": 1.22,
+          "text-overflow-wrap": "anywhere",
+        },
+      },
+      { selector: "node.cat-process", style: { "background-color": "#e7f7f3", "border-color": "#0f766e", "color": "#0f3f3b" } },
+      { selector: "node.cat-control", style: { "background-color": "#e8f2ff", "border-color": "#2563eb", "color": "#16376b" } },
+      { selector: "node.cat-control.kpi", style: { "width": 80, "height": 40, "background-color": "#fff7e6", "border-color": "#c5720b", "color": "#5c3b08", "text-max-width": 72 } },
+      { selector: "node.cat-ai", style: { "width": 84, "height": 38, "background-color": "#f1ecff", "border-color": "#7c5cd6", "color": "#3e2b79", "font-size": 11.5, "text-max-width": 74 } },
+      { selector: "node.cat-knowledge", style: { "height": 36, "background-color": "#eef7ea", "border-color": "#3f8a4c", "color": "#244c2d", "font-size": 11.5, "text-max-width": 92 } },
+      { selector: "node.hub", style: { "width": 118, "height": 46, "background-color": "#0f766e", "border-color": "#0a5a55", "color": "#ffffff", "font-size": 12.5, "font-weight": 700, "text-max-width": 104 } },
+      {
+        selector: "edge",
+        style: {
+          "curve-style": "bezier",
+          "line-color": "#7f9fad",
+          "target-arrow-color": "#638898",
+          "target-arrow-shape": "triangle",
+          "arrow-scale": 0.85,
+          "width": 1.8,
+          "label": "data(label)",
+          "font-size": 9.5,
+          "font-family": "IBM Plex Sans, Noto Sans SC, PingFang SC, sans-serif",
+          "color": "#3d5b67",
+          "text-rotation": "none",
+          "text-background-color": "#ffffff",
+          "text-background-opacity": 0.9,
+          "text-background-padding": 2,
+          "text-margin-y": -5,
+        },
+      },
+      { selector: "node.dimmed", style: { "opacity": 0.14 } },
+      { selector: "edge.dimmed", style: { "opacity": 0.08 } },
+      { selector: "node.hit", style: { "border-width": 4, "border-color": "#d97706" } },
+      { selector: "node:selected", style: { "border-width": 4, "border-color": "#d97706" } },
+      { selector: "node:active", style: { "overlay-opacity": 0.08 } },
+    ];
+  }
+
+  function graphElementPayload(model) {
+    return [
+      ...model.nodes.map((node) => ({ group: "nodes", data: node.data, classes: node.classes, position: node.position })),
+      ...model.edges.map((edge) => ({ group: "edges", data: edge.data, classes: edge.classes })),
+    ];
+  }
+
+  function renderKnowledgeGraph() {
+    const container = $("#knowledge-graph");
+    if (!container || !window.cytoscape) return;
+    const model = buildKnowledgeGraphModel();
+    state.graphData = model;
+    const payload = graphElementPayload(model);
+    if (!state.graphCy) {
+      state.graphCy = window.cytoscape({
+        container,
+        elements: payload,
+        style: ensureGraphStyle(),
+        layout: { name: "preset", fit: true, padding: 32 },
+        minZoom: 0.16,
+        maxZoom: 2.4,
+        pixelRatio: "auto",
+      });
+      state.graphCy.on("tap", "node", (event) => {
+        const id = event.target.id();
+        selectGraphNode(id);
+      });
+      state.graphCy.on("tap", (event) => {
+        if (event.target === state.graphCy) {
+          state.graphCy.elements().unselect();
+          renderGraphDetail(null);
+        }
+      });
+      if (window.ResizeObserver) {
+        state.graphResizeObserver?.disconnect?.();
+        state.graphResizeObserver = new ResizeObserver(() => {
+          if (state.graphCy && state.tab === "ai" && state.aiSub === "graph") {
+            state.graphCy.resize();
+          }
+        });
+        state.graphResizeObserver.observe(container);
+      }
+    } else {
+      state.graphCy.elements().remove();
+      state.graphCy.add(payload);
+      state.graphCy.layout({ name: "preset", fit: true, padding: 32 }).run();
+    }
+    state.graphCy.resize();
+    applyGraphView({ fit: true });
+    const stats = $("#graph-stats");
+    if (stats) {
+      const knowledgeCount = model.entries.length + model.strategies.length;
+      stats.innerHTML = `<span><b>${model.nodes.length}</b> 节点</span><span><b>${model.edges.length}</b> 关系</span><span><b>${knowledgeCount}</b> 知识/策略</span>`;
+    }
+    const meta = $("#ai-sub-meta-graph");
+    if (meta) meta.textContent = `${model.nodes.length} 节点 · ${model.entries.length} 知识`;
+    const nodeSelect = $("#graph-node-select");
+    if (nodeSelect) {
+      const groups = [
+        ["工艺单元", "process"],
+        ["控制与 KPI", "control"],
+        ["AI 闭环", "ai"],
+        ["知识与策略", "knowledge"],
+      ];
+      nodeSelect.innerHTML = `<option value="">快速定位节点…</option>` + groups.map(([label, cat]) => {
+        const opts = model.nodes.filter((n) => n.data.category === cat).map((n) => `<option value="${esc(n.data.id)}">${esc(n.data.short || n.data.label)}</option>`).join("");
+        return opts ? `<optgroup label="${label}">${opts}</optgroup>` : "";
+      }).join("");
+      nodeSelect.value = state.graphSelected && state.graphDetails[state.graphSelected] ? state.graphSelected : "";
+    }
+    const note = $("#graph-note");
+    if (note) {
+      const modelLabel = { "asm2d": "ASM2d 整厂", "asm2d-parallel": "ASM2d 多系列", "asm2d-adm1-loop": "ASM2d + ADM1 闭环", "asm1": "ASM1 拓扑", "adm1": "ADM1 污泥线", "sludge-line": "污泥线" }[state.model] || state.model || "当前模型";
+      const err = state.graphFetchError ? ` · ${state.graphFetchError}` : "";
+      const mobileHint = window.matchMedia && window.matchMedia("(max-width: 640px)").matches ? "移动端可先用「快速定位节点」或双指放大；" : "";
+      state.graphBaseNote = `数据源：${modelLabel} 当前配置 + 真实接口（知识库 / 策略候选）${err}；${mobileHint}点击节点查看职责、当前值与可执行动作。`;
+      note.textContent = state.graphBaseNote;
+    }
+    // 若之前选中节点仍存在则重新选中
+    if (state.graphSelected && state.graphDetails[state.graphSelected] && state.graphCy.getElementById(state.graphSelected).length) {
+      selectGraphNode(state.graphSelected);
+    }
+  }
+
+  function applyGraphView(options = {}) {
+    const cy = state.graphCy;
+    if (!cy) return;
+    const filter = state.graphFilter || "all";
+    const query = String($("#graph-search")?.value || "").trim().toLowerCase();
+    let matched = 0;
+    cy.batch(() => {
+      cy.nodes().forEach((node) => {
+        const cat = node.data("category");
+        const catOk = filter === "all" || cat === filter || (filter === "knowledge" && cat === "knowledge");
+        const text = String(node.data("search") || node.data("label") || "").toLowerCase();
+        const queryOk = !query || text.includes(query);
+        const visible = catOk && queryOk;
+        node.toggleClass("dimmed", !visible);
+        node.toggleClass("hit", Boolean(query) && queryOk);
+        if (visible) matched += 1;
+      });
+      cy.edges().forEach((edge) => {
+        edge.toggleClass("dimmed", edge.source().hasClass("dimmed") || edge.target().hasClass("dimmed"));
+      });
+    });
+    const note = $("#graph-note");
+    if (note) {
+      const base = state.graphBaseNote || note.textContent;
+      note.textContent = query ? `${base}；搜索“${query}”匹配 ${matched} 个节点。` : base;
+    }
+    if (options.fit) {
+      const visible = cy.nodes().not(".dimmed");
+      if (visible.length) cy.fit(visible, 36);
+      else cy.fit(cy.elements(), 36);
+    }
+  }
+
+  function fitGraph(animate = true) {
+    const cy = state.graphCy;
+    if (!cy) return;
+    const visible = cy.nodes().not(".dimmed");
+    if (visible.length) cy.animate({ fit: { eles: visible, padding: 36 } }, { duration: animate ? 240 : 0 });
+    else cy.animate({ fit: { eles: cy.elements(), padding: 36 } }, { duration: animate ? 240 : 0 });
+  }
+
+  function layoutKnowledgeGraph() {
+    const cy = state.graphCy;
+    if (!cy) return;
+    cy.layout({
+      name: "cose",
+      animate: true,
+      animationDuration: 520,
+      fit: true,
+      padding: 36,
+      randomize: true,
+      nodeRepulsion: () => 7200,
+      idealEdgeLength: () => 118,
+      edgeElasticity: () => 78,
+      gravity: 0.35,
+    }).run();
+    toast("图谱已重新自动排布");
+  }
+
+  function exportKnowledgeGraph() {
+    const cy = state.graphCy;
+    if (!cy) { toast("图谱尚未加载", "warn"); return; }
+    try {
+      const uri = cy.png({ full: true, scale: 2, bg: "#ffffff" });
+      const link = document.createElement("a");
+      link.href = uri;
+      link.download = `aquapilot-knowledge-graph-${new Date().toISOString().slice(0, 10)}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast("图谱 PNG 已导出");
+    } catch (error) {
+      toast(`导出失败：${error.message || error}`, "error");
+    }
+  }
+
+  function selectGraphNode(id, options = {}) {
+    const cy = state.graphCy;
+    if (!cy) return;
+    const node = cy.getElementById(id);
+    if (!node || !node.length) return;
+    state.graphSelected = id;
+    cy.elements().unselect();
+    node.select();
+    const nodeSelect = $("#graph-node-select");
+    if (nodeSelect) nodeSelect.value = id;
+    if (options.focus || cy.zoom() < 0.55) {
+      cy.animate({ center: { eles: node }, zoom: Math.max(0.78, Math.min(1.0, cy.zoom() < 0.55 ? 0.82 : cy.zoom())) }, { duration: 300 });
+    }
+    renderGraphDetail(state.graphDetails[id]);
+  }
+
+  function renderGraphDetail(detail) {
+    const el = $("#graph-detail");
+    if (!el) return;
+    if (!detail) {
+      state.graphActions = [];
+      el.innerHTML = `<div class="graph-detail-empty"><strong>点击图中任意节点</strong><p>查看节点职责、当前工况值、上下游关系，以及可执行动作（如在工艺编排中定位、切换 AI 分区或回放闭环）。</p><p class="hint">图谱为当前配置与真实接口数据的可视化；无运行记录时只展示工艺原理与 AI 闭环结构，不伪造实时结果。</p></div>`;
+      return;
+    }
+    const catLabel = GRAPH_KIND_LABEL[detail.category] || detail.category;
+    const liveRows = (detail.live || []).map(([k, v]) => `<div class="gd-row"><span>${esc(k)}</span><b class="mono">${esc(String(v ?? "—"))}</b></div>`).join("");
+    state.graphActions = Array.isArray(detail.actions) ? detail.actions : [];
+    el.innerHTML = `
+      <div class="gd-head"><span class="gd-badge cat-${esc(detail.category || "process")}">${esc(catLabel)}</span><span class="gd-id mono">${esc(detail.id || "")}</span></div>
+      <h4>${esc(detail.title || "节点")}</h4>
+      ${detail.subtitle ? `<div class="gd-sub">${esc(detail.subtitle)}</div>` : ""}
+      <p class="gd-desc">${esc(detail.detail || "暂无说明")}</p>
+      ${liveRows ? `<div class="gd-rows">${liveRows}</div>` : ""}
+      ${detail.note ? `<p class="gd-note">${esc(detail.note)}</p>` : ""}
+      <div class="gd-actions">${state.graphActions.map((a, i) => `<button class="btn ghost mini" type="button" data-graph-action="${i}">${esc(a.label)}</button>`).join("")}</div>`;
+  }
+
+  async function loadKnowledgeGraph(options = {}) {
+    if (state.tab !== "ai" && !options.force) return;
+    if (!window.cytoscape) {
+      const note = $("#graph-note");
+      if (note) note.textContent = "图谱库（Cytoscape.js）未加载，当前环境可继续使用其余功能。";
+      return;
+    }
+    const now = Date.now();
+    const stale = now - (state.graphFetchedAt || 0) > 15000;
+    const seq = ++state.graphSeq;
+    if (options.force || stale || !state.graphFetchedAt) {
+      const [knowledgeResult, strategyResult] = await Promise.allSettled([
+        api("/api/v1/knowledge?limit=40"),
+        api("/api/v1/strategies?limit=8"),
+      ]);
+      if (seq !== state.graphSeq) return;
+      let authBlocked = false;
+      if (knowledgeResult.status === "fulfilled") {
+        state.graphKnowledge = Array.isArray(knowledgeResult.value?.entries) ? knowledgeResult.value.entries : [];
+      } else {
+        const status = knowledgeResult.reason?.problem?.status;
+        if (status === 401 || status === 403) authBlocked = true;
+        state.graphKnowledge = Array.isArray(state.graphKnowledge) ? state.graphKnowledge : [];
+      }
+      if (strategyResult.status === "fulfilled") {
+        state.graphStrategies = Array.isArray(strategyResult.value?.strategies) ? strategyResult.value.strategies : [];
+      } else {
+        state.graphStrategies = Array.isArray(state.graphStrategies) ? state.graphStrategies : [];
+      }
+      state.graphFetchError = authBlocked ? "登录后可读取知识库与策略候选（工艺与 AI 结构仍可查看）" : "";
+      state.graphFetchedAt = now;
+    }
+    if (state.tab !== "ai" || state.aiSub !== "graph") return;
+    const container = $("#knowledge-graph");
+    if (container && !container.offsetWidth) {
+      requestAnimationFrame(() => { if (state.tab === "ai" && state.aiSub === "graph") { renderKnowledgeGraph(); state.graphCy?.resize(); } });
+      return;
+    }
+    renderKnowledgeGraph();
+  }
+
   async function init() {
     bindEvents();
+    bindGlobalTools();
     await checkAuth();
     if (hasRole("viewer")) loadAiStatus();
     state.topologies = readTopologyLibrary();
@@ -6083,9 +7333,13 @@
     await loadPresets();
     switchTab(initialTab, {keepHash: true, keepScroll: true});
     state.booted = true;
-    if (state.tab === "industrial") loadIndustrial();
+    if (state.tab === "industrial") { switchIndSub(state.indSub); loadIndustrial(); }
     if (state.tab === "studies") renderStudyBase();
-    if (state.tab === "ai") { loadAiCycles(); loadAiPlanPreview({force: true}); }
+    if (state.tab === "ai") {
+      switchAiSub(state.aiSub, { keepScroll: true });
+      loadAiCycles();
+      loadAiPlanPreview({force: true});
+    }
     if (state.tab === "est") loadEstimationTab();
     if (state.tab === "bench") loadBenchTab();
     pollHealth();

@@ -30,7 +30,7 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
     headless: true,
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'],
   });
-  const report = { base: BASE, expectLocal: EXPECT_LOCAL, desktop: { tabs: {}, errors: [] }, mobile: { tabs: {}, errors: [] }, passed: false };
+  const report = { base: BASE, expectLocal: EXPECT_LOCAL, desktop: { tabs: {}, errors: [], features: {} }, mobile: { tabs: {}, errors: [], features: {} }, passed: false };
   try {
     for (const mode of ['desktop', 'mobile']) {
       const context = await browser.newContext(
@@ -63,6 +63,124 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
         text: document.querySelector('#ai-loop-provider')?.textContent?.trim() || '',
         title: document.querySelector('#ai-loop-provider')?.title || '',
       }));
+
+      // v0.2.33: light-theme sub-navigation, Cytoscape graph, command palette, compact mode, quick tools.
+      const f = report[mode].features;
+      const noDocumentOverflow = () => page.evaluate(() =>
+        document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
+      await page.evaluate(() => document.querySelector('[data-tab="ai"]')?.click());
+      await page.waitForTimeout(500);
+      await page.waitForFunction(() => !!(window.__aquapilotBridge && window.__aquapilotBridge.state && window.__aquapilotBridge.state.graphCy), { timeout: 15000 });
+      await page.waitForTimeout(250);
+      f.graphLoaded = await page.evaluate(() => {
+        const cy = window.__aquapilotBridge.state.graphCy;
+        return Boolean(cy) && cy.nodes().length >= 20 && cy.edges().length >= 20 && document.querySelectorAll('#knowledge-graph canvas').length >= 1;
+      });
+      f.lightTheme = await page.evaluate(() => {
+        const cs = getComputedStyle(document.body);
+        const m = cs.backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!m) return false;
+        const sum = Number(m[1]) + Number(m[2]) + Number(m[3]);
+        const card = getComputedStyle(document.querySelector('.card')).backgroundColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        const cardSum = card ? Number(card[1]) + Number(card[2]) + Number(card[3]) : 0;
+        return sum > 600 && cardSum > 700;
+      });
+      f.subnavs = { ai: {}, ind: {}, bench: {} };
+      for (const sub of ['plan', 'lab', 'replay', 'graph']) {
+        await page.evaluate((x) => document.querySelector(`[data-ai-sub="${x}"]`)?.click(), sub);
+        await page.waitForTimeout(220);
+        f.subnavs.ai[sub] = await page.evaluate((x) => {
+          const active = document.querySelector('[data-ai-sub].active')?.dataset.aiSub === x;
+          const groups = [...document.querySelectorAll('[data-ai-group]:not(.hidden)')].map((g) => g.dataset.aiGroup);
+          return active && groups.length === 1 && groups[0] === x;
+        }, sub) && await noDocumentOverflow();
+      }
+      await page.evaluate(() => document.querySelector('[data-ai-sub="graph"]')?.click());
+      await page.waitForTimeout(250);
+      f.graphInteractions = await page.evaluate(() => {
+        const cy = window.__aquapilotBridge.state.graphCy;
+        const before = cy.nodes('.dimmed').length;
+        document.querySelector('[data-graph-filter="ai"]')?.click();
+        const dimmedAi = cy.nodes('.dimmed').length;
+        document.querySelector('[data-graph-filter="all"]')?.click();
+        const search = document.querySelector('#graph-search');
+        if (search) { search.value = '曝气'; search.dispatchEvent(new Event('input', { bubbles: true })); }
+        const dimmedSearch = cy.nodes('.dimmed').length;
+        if (search) { search.value = ''; search.dispatchEvent(new Event('input', { bubbles: true })); }
+        const select = document.querySelector('#graph-node-select');
+        const opts = select ? select.querySelectorAll('option').length : 0;
+        const node = cy.nodes().filter((n) => n.id() === 'ctl-aeration')[0] || cy.nodes()[0];
+        node.emit('tap');
+        const detailText = document.querySelector('#graph-detail')?.textContent || '';
+        return before === 0 && dimmedAi > 0 && dimmedSearch > 0 && opts >= 20 && detailText.includes('曝气') && detailText.includes('好氧');
+      });
+      await page.evaluate(() => document.querySelector('[data-tab="industrial"]')?.click());
+      await page.waitForTimeout(600);
+      for (const sub of ['safety', 'assets', 'gateway']) {
+        await page.evaluate((x) => document.querySelector(`[data-ind-sub="${x}"]`)?.click(), sub);
+        await page.waitForTimeout(220);
+        f.subnavs.ind[sub] = await page.evaluate((x) => {
+          const active = document.querySelector('[data-ind-sub].active')?.dataset.indSub === x;
+          const groups = [...document.querySelectorAll('[data-ind-group]:not(.hidden)')].map((g) => g.dataset.indGroup);
+          return active && groups.length === 1 && groups[0] === x;
+        }, sub) && await noDocumentOverflow();
+      }
+      await page.evaluate(() => document.querySelector('[data-tab="bench"]')?.click());
+      await page.waitForTimeout(500);
+      for (const sub of ['bench', 'data', 'calib']) {
+        await page.evaluate((x) => document.querySelector(`[data-bench-sub="${x}"]`)?.click(), sub);
+        await page.waitForTimeout(220);
+        f.subnavs.bench[sub] = await page.evaluate((x) => {
+          const active = document.querySelector('[data-bench-sub].active')?.dataset.benchSub === x;
+          const groups = [...document.querySelectorAll('[data-bench-group]:not(.hidden)')].map((g) => g.dataset.benchGroup);
+          return active && groups.length === 1 && groups[0] === x;
+        }, sub) && await noDocumentOverflow();
+      }
+      // Command palette + compact mode round-trip
+      await page.evaluate(() => document.querySelector('#quick-open')?.click());
+      await page.waitForTimeout(200);
+      const paletteOpen = await page.evaluate(() => document.querySelector('#command-dialog')?.open === true);
+      await page.fill('#command-input', '紧凑模式');
+      await page.waitForTimeout(150);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(250);
+      const compactOn = await page.evaluate(() => document.documentElement.classList.contains('compact') && localStorage.getItem('aquapilot-compact') === '1');
+      const paletteClosed = await page.evaluate(() => document.querySelector('#command-dialog')?.open === false);
+      await page.evaluate(() => document.querySelector('#quick-open')?.click());
+      await page.waitForTimeout(200);
+      await page.fill('#command-input', '舒适模式');
+      await page.waitForTimeout(150);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+      const compactOff = await page.evaluate(() => !document.documentElement.classList.contains('compact'));
+      f.commandPalette = paletteOpen && compactOn && paletteClosed && compactOff && await noDocumentOverflow();
+      // Advanced AI fields folded by default, inputs still present when expanded.
+      await page.evaluate(() => document.querySelector('[data-tab="ai"]')?.click());
+      await page.waitForTimeout(300);
+      await page.evaluate(() => document.querySelector('[data-ai-sub="plan"]')?.click());
+      await page.waitForTimeout(220);
+      f.advancedFold = await page.evaluate(() => {
+        const box = document.querySelector('.advanced-box');
+        const closedByDefault = box && !box.open;
+        if (box) box.querySelector('summary')?.click();
+        const opened = box && box.open;
+        const inputsPresent = ['ai-aeration-cap', 'ai-faults', 'ai-scenario', 'ai-mpc', 'ai-field-policy', 'ai-field-fault'].every((id) => !!document.getElementById(id));
+        if (box) box.querySelector('summary')?.click();
+        return Boolean(closedByDefault && opened && inputsPresent);
+      });
+      // Copy summary control exists and is disabled without an experiment in this anonymous pass.
+      f.quickTools = await page.evaluate(() =>
+        Boolean(document.querySelector('#copy-exp-summary') && document.querySelector('#copy-exp-id') && document.querySelector('#back-to-top') && document.querySelector('#graph-export') && document.querySelector('#graph-layout')));
+      if (SCREENSHOT_DIR) {
+        fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+        if (mode === 'desktop') {
+          await page.evaluate(() => document.querySelector('[data-tab="ai"]')?.click());
+          await page.waitForTimeout(800);
+          await page.evaluate(() => document.querySelector('#knowledge-graph-card')?.scrollIntoView({ block: 'start' }));
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'ui-acceptance-desktop-graph.png') });
+        }
+      }
       await page.evaluate(() => document.querySelector('[data-tab="results"]')?.click());
       await page.waitForTimeout(700);
       const probe = page.locator('#ai-probe-model');
@@ -89,13 +207,17 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
       await context.close();
     }
     const modes = ['desktop', 'mobile'];
-    report.passed = modes.every((mode) =>
-      report[mode].errors.length === 0 &&
-      Object.values(report[mode].tabs).every((t) => t.noOverflow) &&
-      report[mode].probe.noOverflow &&
-      (EXPECT_LOCAL
-        ? report[mode].probe.provider.includes('本地模型') && report[mode].probe.status.includes('本地模型可达')
-        : report[mode].probe.provider.includes('本地规则') && report[mode].probe.status.includes('未配置模型端点（当前本地规则）')));
+    report.passed = modes.every((mode) => {
+      const f = report[mode].features;
+      const featuresOk = f.graphLoaded && f.lightTheme && f.graphInteractions && f.commandPalette && f.advancedFold && f.quickTools
+        && ['ai', 'ind', 'bench'].every((group) => Object.values(f.subnavs[group]).every(Boolean));
+      return report[mode].errors.length === 0 &&
+        Object.values(report[mode].tabs).every((t) => t.noOverflow) &&
+        report[mode].probe.noOverflow && featuresOk &&
+        (EXPECT_LOCAL
+          ? report[mode].probe.provider.includes('本地模型') && report[mode].probe.status.includes('本地模型可达')
+          : report[mode].probe.provider.includes('本地规则') && report[mode].probe.status.includes('未配置模型端点（当前本地规则）'));
+    });
   } finally {
     await browser.close();
   }
@@ -103,6 +225,6 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
     fs.mkdirSync(path.dirname(REPORT), { recursive: true });
     fs.writeFileSync(REPORT, JSON.stringify(report, null, 2) + '\n');
   }
-  console.log(JSON.stringify({ passed: report.passed, desktop: { errors: report.desktop.errors, probe: report.desktop.probe }, mobile: { errors: report.mobile.errors, probe: report.mobile.probe } }, null, 2));
+  console.log(JSON.stringify({ passed: report.passed, desktop: { errors: report.desktop.errors, probe: report.desktop.probe, features: report.desktop.features }, mobile: { errors: report.mobile.errors, probe: report.mobile.probe, features: report.mobile.features } }, null, 2));
   process.exit(report.passed ? 0 : 1);
 })().catch((error) => { console.error(error); process.exit(1); });

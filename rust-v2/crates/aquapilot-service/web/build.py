@@ -18,6 +18,7 @@ DEFAULT_OUTPUT = HERE / "index.html"
 PARTS = [
     ("/*__AQUAPILOT_APP_CSS__*/", "app.css"),
     ("/*__AQUAPILOT_VENDOR_D3_DSV_JS__*/", "vendor-d3-dsv.js"),
+    ("/*__AQUAPILOT_VENDOR_CYTOSCAPE_JS__*/", "vendor-cytoscape.js"),
     ("/*__AQUAPILOT_APP_JS__*/", "app.js"),
     ("/*__AQUAPILOT_VENDOR_THREE_JS__*/", "vendor-three.js"),
     ("/*__AQUAPILOT_SCENE3D_JS__*/", "scene3d.js"),

@@ -1,0 +1,53 @@
+{
+  "base": "https://5173-sparrow-k5s.on.pc.place/",
+  "started_at": "2026-12-29T03:04:24.533Z",
+  "checks": {
+    "guestReadOnly": {
+      "banner": true,
+      "launchDisabled": true,
+      "accountBtn": "登录 / 注册",
+      "version": "v0.2.33",
+      "lightBody": true
+    },
+    "guestGraph": {
+      "nodes": 32,
+      "edges": 36,
+      "knowledgeEntries": 7,
+      "subnav": "graph"
+    },
+    "commandPalette": true,
+    "login": {
+      "btn": "账号 · live_98460294",
+      "bannerHidden": true,
+      "launchEnabled": true
+    },
+    "experiment": {
+      "status": "已完成",
+      "id": "22856b58-3082-4ca6-acc8-560c59621aaa",
+      "copySumDisabled": false,
+      "copyIdDisabled": false
+    },
+    "backfill": "历史归集完成：扫描实验 14 / 决策链 1，新增 1 条，已存在跳过 14 条（审计 #26）。",
+    "graphAfterExperiment": {
+      "nodes": 32,
+      "edges": 35,
+      "knowledgeEntries": 7,
+      "kpiSubs": [
+        "77.1 / 50",
+        "17.46 / 5",
+        "23.63 / 15",
+        "3.36 / 0.5",
+        "43.3 / 10"
+      ]
+    },
+    "logout": {
+      "btn": "登录 / 注册",
+      "banner": true,
+      "launchDisabled": true
+    }
+  },
+  "errors": [],
+  "bad_http": [],
+  "passed": true,
+  "finished_at": "2026-12-29T03:05:24.874Z"
+}

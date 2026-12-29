@@ -34,6 +34,7 @@
     <div class="status-chip"><span class="mono" id="svc-version">v—</span></div>
   </div>
   <span class="top-link mono" id="crumb-model" title="当前模型">ASM2d · 整厂</span>
+  <button class="top-link quick-link" id="quick-open" type="button" title="快捷命令面板（Ctrl/⌘ + K）"><span class="mono">⌘K</span> 快捷</button>
   <button class="top-link hidden" id="account-btn" type="button" title="登录或注册账号">登录 / 注册</button>
   <button class="top-link" id="set-token" title="服务端启用鉴权时，设置 Bearer Token">Token</button>
   <button class="top-link" id="open-api">API 文档 ↗</button>
@@ -86,6 +87,18 @@
     <button class="link-btn account-token-link" id="account-token-link" type="button">使用访问令牌（管理员 / 运维）</button>
   </div>
 </dialog>
+
+<dialog class="command-dialog" id="command-dialog" aria-label="快捷命令与环境工具">
+  <div class="command-head">
+    <span class="command-kicker">QUICK COMMAND</span>
+    <input id="command-input" class="control" autocomplete="off" spellcheck="false" placeholder="输入页面、功能或动作，例如：图谱 / 工业 / 刷新 / 紧凑 / 复制摘要" aria-label="搜索快捷命令">
+    <kbd>Esc</kbd>
+  </div>
+  <div class="command-list" id="command-list" role="listbox" aria-label="快捷命令列表"></div>
+  <div class="command-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 执行</span><span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> 唤起</span><span>不记名只读浏览同样可用</span></div>
+</dialog>
+
+<button class="back-top hidden" id="back-to-top" type="button" aria-label="回到顶部" title="回到顶部">↑</button>
 
 <main class="workspace" id="main-workspace" tabindex="-1">
 
@@ -202,6 +215,8 @@
           <div class="monitor-actions">
             <button class="btn" id="cancel-exp" disabled>取消实验</button>
             <button class="btn ghost" id="refresh-exp" disabled>刷新</button>
+            <button class="btn ghost" id="copy-exp-id" disabled title="复制当前实验 ID">复制 ID</button>
+            <button class="btn ghost" id="copy-exp-summary" disabled title="复制当前实验的指标与状态摘要">复制摘要</button>
             <button class="btn ghost" id="adopt-exp-config" disabled title="把当前实验的模型与工艺配置载入「运行实验 / 工艺编排」，便于修改后再次启动">载入该实验配置</button>
           </div>
 
@@ -385,6 +400,54 @@
       <span class="holo-hint">拖动旋转 · 点击阶段</span>
     </section>
 
+    <nav class="subnav" role="tablist" aria-label="AI 闭环分区">
+      <button class="subnav-btn active" type="button" role="tab" aria-selected="true" data-ai-sub="graph">知识图谱 <span class="subnav-meta" id="ai-sub-meta-graph">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ai-sub="plan">任务与启动</button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ai-sub="lab">优化与自动实验</button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ai-sub="replay">闭环回放</button>
+    </nav>
+
+    <section class="card knowledge-card" data-ai-group="graph" id="knowledge-graph-card">
+      <div class="card-step graph-head">
+        <div>
+          <h3>工艺知识图谱</h3>
+          <span class="card-note">Cytoscape.js · 工艺单元 / 控制策略 / AI 八阶段 / 复盘知识库</span>
+        </div>
+        <div class="graph-stats" id="graph-stats"><span>节点 —</span><span>关系 —</span><span>知识 —</span></div>
+      </div>
+      <p class="hint" style="margin-top:0">把当前工艺链、出水 KPI、AI 决策闭环和知识库条目连成一张可缩放、可点击的工程图谱；点击节点查看说明、实时值和可跳转动作。</p>
+      <div class="graph-toolbar">
+        <div class="graph-search-box"><input id="graph-search" class="control" autocomplete="off" placeholder="搜索节点：曝气 / TN / 复盘 / 好氧池…" aria-label="搜索图谱节点"></div>
+        <select id="graph-node-select" class="control graph-node-select" aria-label="快速定位图谱节点">
+          <option value="">快速定位节点…</option>
+        </select>
+        <div class="graph-filters" role="group" aria-label="图谱筛选">
+          <button class="chip-btn active" type="button" data-graph-filter="all">全景</button>
+          <button class="chip-btn" type="button" data-graph-filter="process">工艺</button>
+          <button class="chip-btn" type="button" data-graph-filter="control">控制与 KPI</button>
+          <button class="chip-btn" type="button" data-graph-filter="ai">AI 闭环</button>
+          <button class="chip-btn" type="button" data-graph-filter="knowledge">知识库</button>
+        </div>
+        <div class="graph-actions">
+          <button class="btn ghost" type="button" id="graph-fit" title="缩放并居中整张图谱">适应画布</button>
+          <button class="btn ghost" type="button" id="graph-layout" title="重新自动排布节点">自动排布</button>
+          <button class="btn ghost" type="button" id="graph-export" title="导出当前图谱 PNG">导出 PNG</button>
+          <button class="btn ghost" type="button" id="graph-refresh" title="刷新图谱与知识库">刷新</button>
+        </div>
+      </div>
+      <div class="graph-layout">
+        <div class="graph-canvas-wrap">
+          <div id="knowledge-graph" class="knowledge-graph" role="img" aria-label="AquaPilot 工艺知识图谱"></div>
+          <div class="graph-legend" aria-hidden="true"><span><i class="gl-dot dot-process"></i>工艺单元</span><span><i class="gl-dot dot-control"></i>控制与 KPI</span><span><i class="gl-dot dot-ai"></i>AI 阶段</span><span><i class="gl-dot dot-knowledge"></i>知识 / 策略</span></div>
+        </div>
+        <aside class="graph-detail" id="graph-detail" aria-live="polite">
+          <div class="graph-detail-empty"><strong>点击图中任意节点</strong><p>查看节点职责、当前工况值、上下游关系，以及可执行动作（如在工艺编排中定位、切换 AI 分区或回放闭环）。</p><p class="hint">图谱为当前配置与真实接口数据的可视化；无运行记录时只展示工艺原理与 AI 闭环结构，不伪造实时结果。</p></div>
+        </aside>
+      </div>
+      <div class="graph-note hint" id="graph-note">正在加载工艺与知识图谱…</div>
+    </section>
+
+    <div class="subgroup hidden" data-ai-group="plan">
     <section class="card ai-plan-card" id="ai-plan-card">
       <div class="card-step">
         <div class="ai-plan-head"><h3>任务计划</h3><span class="ai-badge" id="ai-plan-state">预检计划</span><button class="btn ghost" type="button" id="ai-plan-refresh">按当前表单预览</button></div>
@@ -396,25 +459,32 @@
     <section class="card ai-launch" id="ai-launch">
       <div class="card-step"><h3>发起无人值守闭环</h3><span class="card-note" id="ai-loop-provider">—</span></div>
       <div class="ai-form-grid">
+        <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
+        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
         <div class="field"><label for="ai-cycles">周期数</label><input id="ai-cycles" class="control mono" type="number" min="1" max="96" value="24"></div>
         <div class="field"><label for="ai-cycle-min">每周期时长（分钟）</label><input id="ai-cycle-min" class="control mono" type="number" min="1" max="720" value="60"></div>
         <div class="field"><label for="ai-warmup-min">预热（分钟）</label><input id="ai-warmup-min" class="control mono" type="number" min="0" max="10080" value="1440"></div>
-        <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
-        <div class="field"><label for="ai-mode">模式</label><select id="ai-mode" class="control"><option value="auto">自动执行</option><option value="advise">只给建议</option><option value="explain">只做解释</option></select></div>
-        <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
-        <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
-        <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>
-        <div class="field"><label for="ai-name">名称</label><input id="ai-name" class="control" maxlength="96" value="GB18918 一级 A · 24 周期"></div>
-        <div class="field"><label for="ai-field-policy">现场写入策略（覆盖）</label><select id="ai-field-policy" class="control"><option value="">跟随现场策略（当前：仿真内）</option><option value="simulation">仅仿真（不写现场）</option><option value="read_only">只读检查</option><option value="dry_run">影子模式 dry-run</option><option value="auto_with_guardrails">安全包络内自动写</option><option value="manual_confirm">人工确认</option></select></div>
-        <div class="field"><label for="ai-field-fault">现场故障注入（验收）</label><select id="ai-field-fault" class="control"><option value="none">无</option><option value="comm_timeout_once">单次通信超时 → 回滚</option><option value="comm_timeout_persistent">持续通信超时 → 保持安全态</option><option value="interlock_open">设备联锁打开</option><option value="point_quality_bad">点位质量坏</option></select></div>
       </div>
+      <details class="advanced-box">
+        <summary>高级运行参数（曝气上限 / 故障注入 / 情景 / MPC / 现场写入策略）</summary>
+        <div class="ai-form-grid" style="margin-top:12px">
+          <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
+          <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
+          <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
+          <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>
+          <div class="field"><label for="ai-field-policy">现场写入策略（覆盖）</label><select id="ai-field-policy" class="control"><option value="">跟随现场策略（当前：仿真内）</option><option value="simulation">仅仿真（不写现场）</option><option value="read_only">只读检查</option><option value="dry_run">影子模式 dry-run</option><option value="auto_with_guardrails">安全包络内自动写</option><option value="manual_confirm">人工确认</option></select></div>
+          <div class="field"><label for="ai-field-fault">现场故障注入（验收）</label><select id="ai-field-fault" class="control"><option value="none">无</option><option value="comm_timeout_once">单次通信超时 → 回滚</option><option value="comm_timeout_persistent">持续通信超时 → 保持安全态</option><option value="interlock_open">设备联锁打开</option><option value="point_quality_bad">点位质量坏</option></select></div>
+        </div>
+      </details>
       <p class="hint">目标：GB18918 一级 A（COD≤50、SS≤10、NH4-N≤5、TN≤15、TP≤0.5）+ 曝气负荷上限。基准装置为 A2O + PAC + 三级过滤，带 ±8% 昼夜流量扰动；曝气负荷暂用 Σ(KLa×V) 作 0.0.41 代理指标。</p>
       <div class="ai-launch-actions">
         <button class="btn primary" id="ai-start" type="button">启动 24 周期闭环</button>
         <span class="hint" id="ai-start-note" style="margin:0">默认跟随现场策略（默认仿真，不写现场）；选安全包络内自动写才会经工业网关写设定点。无可行候选、EKF 低置信、越界、联锁/限速失败或通信异常时保持安全设定并回滚/告警。</span>
       </div>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-ai-group="lab">
     <section class="card" id="mpc-card">
       <div class="card-step"><h3>2 · 滚动 MPC 多目标优化</h3><span class="card-note" id="mpc-tag">24–72 h · Clarabel</span></div>
       <p class="hint" style="margin-top:0">把当前工况在线线性化后，用确定性 QP 同时权衡水质、曝气能耗、PAC 药耗和剩余污泥；带控制上下限、每步变化限幅和软出水约束。推荐首步先经全厂 ASM2d 仿真复核，未改善或求解失败时保持当前控制；仅仿真，不写现场。</p>
@@ -442,7 +512,9 @@
       <div class="hidden" id="autolab-result" style="margin-top:16px"></div>
       <div class="hidden" id="knowledge-list" style="margin-top:16px"></div>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-ai-group="replay">
     <div class="ai-grid">
       <section class="card">
         <div class="card-step"><h3>最近闭环</h3><span class="card-note" id="ai-cycle-tag">—</span></div>
@@ -454,6 +526,7 @@
         <p class="hint" id="ai-replay-empty" style="margin-top:0">从左侧选择一个闭环，逐周期查看 8 个阶段。</p>
         <div class="ai-detail hidden" id="ai-detail"></div>
       </section>
+    </div>
     </div>
   </section>
 
@@ -538,12 +611,21 @@
       <span class="holo-hint">拖动旋转 · 点击柱体</span>
     </section>
 
+    <nav class="subnav" role="tablist" aria-label="基准与标定分区">
+      <button class="subnav-btn active" type="button" role="tab" aria-selected="true" data-bench-sub="bench">基准对照 <span class="subnav-meta" id="bench-sub-meta-bench">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-bench-sub="data">数据体检 <span class="subnav-meta" id="bench-sub-meta-data">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-bench-sub="calib">自动标定 <span class="subnav-meta" id="bench-sub-meta-calib">—</span></button>
+    </nav>
+
+    <div class="subgroup" data-bench-group="bench">
     <section class="card">
       <div class="card-step"><h3>1 · 严格基准对照</h3><span class="card-note" id="bench-tag">加载中</span></div>
       <p class="hint" style="margin-top:0">BSM1 对照官方 Table 6（20% 门限，CI 锁定）；BSM2 当前只覆盖水线与曝气/泵送能耗，缺的泥线模块会明确列出，不冒充全厂对齐。<span class="faint">点击基准条目展开明细。</span></p>
       <div id="bench-list" class="bench-list"></div>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-bench-group="data">
     <section class="card">
       <div class="card-step"><h3>2 · 导入数据并体检</h3></div>
       <p class="hint" style="margin-top:0">上传水厂 CSV（时间 + 水质列）。系统会校验表头、统一单位、标注缺失/重复/离群/卡值/跳变，并给出可复现的质量报告；缺测不会被补成 0。</p>
@@ -564,7 +646,9 @@
       <div id="ds-list" class="queue-list"></div>
       <div id="ds-detail"></div>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-bench-group="calib">
     <section class="card">
       <div class="card-step"><h3>3 · AI 自动标定</h3></div>
       <div class="cal-banner"><b>护栏：</b>AI 可在仿真偏差超阈值时自动发起标定，也可由你直接排队；结果只写回标定报告（含残差、FIM、后验与参数相关性），<b>不会自动改生产参数</b>，需人工审批与回归门。</div>
@@ -584,6 +668,7 @@
       <div id="cal-list" class="queue-list"></div>
       <div id="cal-detail" class="ai-detail" style="margin-top:14px"></div>
     </section>
+    </div>
   </section>
 
   <!-- ====================== 工业网关 ====================== -->
@@ -605,6 +690,13 @@
       <span class="holo-hint">拖动旋转</span>
     </section>
 
+    <nav class="subnav" role="tablist" aria-label="工业网关分区">
+      <button class="subnav-btn active" type="button" role="tab" aria-selected="true" data-ind-sub="safety">现场安全 <span class="subnav-meta" id="ind-sub-meta-safety">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ind-sub="assets">资产运维 <span class="subnav-meta" id="ind-sub-meta-assets">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ind-sub="gateway">网关与连接 <span class="subnav-meta" id="ind-sub-meta-gateway">—</span></button>
+    </nav>
+
+    <div class="subgroup" data-ind-group="safety">
     <section class="card" id="field-safety-card">
       <div class="card-step"><h3>现场自动执行与急停</h3><span class="card-note" id="field-safety-tag">—</span></div>
       <p class="hint" style="margin-top:0">AI 候选须通过白名单、硬上下限、设备联锁、单周期限速、前置仿真与两阶段审计才会写入。默认仅仿真；未配置真实网关时使用模拟适配网关（未接现场）。</p>
@@ -628,7 +720,9 @@
       </div>
       <div class="hidden" id="field-pending" style="margin-top:12px"></div>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-ind-group="assets">
     <section class="card" id="asset-card">
       <div class="card-step"><h3>资产与运维</h3><span class="card-note" id="asset-summary">—</span></div>
       <p class="hint" style="margin-top:0">设备台账与现场控制点联动：故障/检修时同点位健康备机自动接管，主设备恢复后自动释放；ESD 始终阻断，复归时恢复触发前状态。运行小时按设计寿命磨损健康度，运行小时或日历到期自动建预防性工单；工单支持新建、开始、取消、优先级/负责人/逾期与原子扣减备件；所有操作写入事件时间线与审计链。</p>
@@ -653,7 +747,9 @@
         <div id="asset-orders" class="asset-orders"></div>
       </details>
     </section>
+    </div>
 
+    <div class="subgroup hidden" data-ind-group="gateway">
     <div class="gw-grid">
       <section class="card gw-card">
         <div class="monitor-top">
@@ -675,6 +771,7 @@
         </div>
         <div class="audit-line" id="audit-line">尚未写入；审计链存在 SQLite。</div>
       </section>
+    </div>
     </div>
   </section>
 
@@ -698,6 +795,7 @@
 
 
 <script>/*__AQUAPILOT_VENDOR_D3_DSV_JS__*/</script>
+<script>/*__AQUAPILOT_VENDOR_CYTOSCAPE_JS__*/</script>
 <script>/*__AQUAPILOT_APP_JS__*/</script>
 <script>/*__AQUAPILOT_VENDOR_THREE_JS__*/</script>
 <script>/*__AQUAPILOT_SCENE3D_JS__*/</script>

@@ -6205,12 +6205,12 @@ mod tests {
         assert!(html.contains("function aiStepStatusLabel("));
         // v0.2.10: switching to the AI tab must auto-load the latest cycle detail so the
         // live 3D orbit binds stage statuses without requiring a manual cycle click.
-        assert!(html.contains(
-            "if (name === \"ai\" && state.booted) { loadAiCycles(); loadAiPlanPreview(); }"
-        ));
-        assert!(html.contains(
-            "if (state.tab === \"ai\") { loadAiCycles(); loadAiPlanPreview({force: true}); }"
-        ));
+        assert!(html.contains("if (name === \"ai\" && state.booted) {"));
+        assert!(html.contains("switchAiSub(state.aiSub, { keepScroll: true });"));
+        assert!(html.contains("loadAiCycles();"));
+        assert!(html.contains("loadAiPlanPreview();"));
+        assert!(html.contains("if (state.tab === \"ai\") {"));
+        assert!(html.contains("loadAiPlanPreview({force: true});"));
         assert!(html.contains("aiStart.disabled = state.aiBusy === true || !canOperate;"));
         // v0.2.12: deterministic six-milestone task plan card + preview API.
         assert!(html.contains("id=\"ai-plan-card\""));
@@ -6220,6 +6220,26 @@ mod tests {
         assert!(html.contains("function loadAiPlanPreview("));
         assert!(html.contains("重规划 / 安全事件"));
         assert!(html.contains("默认跟随现场策略（默认仿真，不写现场）"));
+        // v0.2.33: daylight industrial theme, offline Cytoscape.js knowledge graph,
+        // tiered sub-navigation, foldable advanced AI parameters and quick tools.
+        assert!(html.contains("AQUAPILOT · DAYLIGHT INDUSTRIAL"));
+        assert!(html.contains("id=\"knowledge-graph\""));
+        assert!(html.contains("function renderKnowledgeGraph("));
+        assert!(html.contains("window.cytoscape("));
+        assert!(html.contains("Cytoscape.js 3.33.1") || html.contains("MIT"));
+        assert!(html.contains("data-ai-sub=\"graph\""));
+        assert!(html.contains("data-ai-sub=\"plan\""));
+        assert!(html.contains("data-ai-sub=\"lab\""));
+        assert!(html.contains("data-ai-sub=\"replay\""));
+        assert!(html.contains("data-ind-sub=\"safety\""));
+        assert!(html.contains("data-bench-sub=\"calib\""));
+        assert!(html.contains("class=\"advanced-box\""));
+        assert!(html.contains("id=\"command-dialog\""));
+        assert!(html.contains("id=\"graph-node-select\""));
+        assert!(html.contains("id=\"copy-exp-summary\""));
+        assert!(html.contains("id=\"back-to-top\""));
+        assert!(html.contains("aquapilot-compact"));
+        assert!(html.contains("#abyss-bg{display:none!important}"));
         assert!(
             !html.contains("window.prompt("),
             "token entry must use the inline dialog, not a blocking prompt"
@@ -6238,9 +6258,9 @@ mod tests {
         assert!(html.contains("data-cal-job="));
         assert!(html.contains("data-cal-cancel="));
         assert!(html.contains("不会自动替换生产参数"));
-        assert!(
-            html.contains("if (name === \"bench\" && state.booted) loadBenchTab({quiet: true});")
-        );
+        assert!(html.contains("if (name === \"bench\") {"));
+        assert!(html.contains("switchBenchSub(state.benchSub);"));
+        assert!(html.contains("if (state.booted) loadBenchTab({quiet: true});"));
         assert!(html.contains("if (state.tab === \"bench\") loadBenchTab();"));
         // 0.0.43: EKF state estimation tab, soft sensors, sensor fault health,
         // safe downgrade and bad-data AI-cycle verification.
