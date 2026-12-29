@@ -2677,3 +2677,21 @@ html.compact .page-head h2{letter-spacing:-.01em}
   .topbar{gap:8px}
 }
 .wf-graph{min-height:540px}
+
+/* ML device adaptive status */
+.ml-device-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:#f4fbfa}
+.ml-device-bar.ok{background:#f0fbf8;border-color:#b9e3da}
+.ml-device-bar.warn{background:#fff8ec;border-color:#f0d39b}
+.ml-device-main{display:flex;align-items:center;gap:10px;min-width:0}
+.ml-device-main > div{min-width:0}
+.ml-device-dot{width:10px;height:10px;border-radius:50%;background:#12a594;flex:none;box-shadow:0 0 0 4px rgba(18,165,148,.12)}
+.ml-device-bar.warn .ml-device-dot{background:#c6771a;box-shadow:0 0 0 4px rgba(198,119,26,.14)}
+.ml-device-main b{display:block;font-size:13px;color:#173b44}
+#ml-device-sub{display:block;font-size:11.5px;color:#627c86;margin-top:2px;word-break:break-word;line-height:1.45}
+.ml-run-tags{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start}
+.ml-note.ml-device-warn{border-color:#f0d39b;background:#fff8ec;color:#7a4b0a;margin-bottom:10px}
+.ml-note.ml-device-warn small{display:block;margin-top:4px;color:#8a6a37}
+.ml-device-not-applicable #ml-train-device-note{color:#8a6a37}
+@media (max-width:760px){
+  .ml-device-bar{flex-direction:column;align-items:flex-start;gap:6px}
+}

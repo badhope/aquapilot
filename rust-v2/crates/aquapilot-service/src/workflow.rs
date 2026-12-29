@@ -753,6 +753,9 @@ pub fn execute_workflow_run(store: &Store, run_id: &str) -> Result<(), String> {
                 if let Some(depth) = param_usize(&node_params, "max_depth") {
                     mp.max_depth = Some(depth);
                 }
+                if let Some(device) = param_str(&node_params, "device") {
+                    mp.device = Some(device);
+                }
                 if let Some(layers) = node_params.get("hidden_layers").and_then(Value::as_array) {
                     let parsed: Vec<usize> = layers
                         .iter()
@@ -791,6 +794,7 @@ pub fn execute_workflow_run(store: &Store, run_id: &str) -> Result<(), String> {
                     "status": trained.status,
                     "test_metrics": metrics.get("test").cloned().unwrap_or(Value::Null),
                     "val_metrics": metrics.get("val").cloned().unwrap_or(Value::Null),
+                    "device": metrics.get("device").cloned().unwrap_or(Value::Null),
                     "target": target.clone(),
                 }))
             }

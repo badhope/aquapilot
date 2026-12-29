@@ -152,6 +152,8 @@
     wfBusy: false,
     wfDirty: false,
     mlPredictRunId: null,
+    mlDevice: null,
+    mlDeviceBusy: false,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -7593,8 +7595,70 @@
     set("#ml-sub-meta-flow", `${wfs} 条`);
   }
 
+  function mlDeviceBackendLabel(backend) {
+    return backend === "cuda" ? "CUDA GPU" : backend === "metal" ? "Metal GPU" : "CPU";
+  }
+
+  function renderMlDevice() {
+    const bar = $("#ml-device-bar"), title = $("#ml-device-title"), sub = $("#ml-device-sub"), badge = $("#ml-device-badge");
+    const info = state.mlDevice;
+    if (!info) {
+      if (title) title.textContent = state.mlDeviceBusy ? "正在探测训练设备…" : "训练设备状态未知";
+      if (sub) sub.textContent = "读取 CPU 核心数与 GPU / CUDA / Metal 能力…";
+      if (badge) { badge.textContent = "探测中"; badge.className = "ml-badge"; }
+      mlUpdateTrainDeviceHint();
+      return;
+    }
+    const core = info.cpu_cores ?? "—";
+    if (info.gpu_available) {
+      bar?.classList.remove("warn"); bar?.classList.add("ok");
+      const label = info.auto_backend_label || mlDeviceBackendLabel(info.auto_backend);
+      if (title) title.textContent = `GPU 可用 · MLP 将使用 ${label} 加速`;
+      if (sub) sub.textContent = `${info.gpu_name || "GPU"} · CPU ${core} 核 · Ridge / 随机森林固定 CPU · 请求不可用时自动降级`;
+      if (badge) { badge.textContent = "GPU 可用"; badge.className = "ml-badge good"; }
+    } else {
+      bar?.classList.remove("ok"); bar?.classList.add("warn");
+      if (title) title.textContent = "GPU 不可用 · MLP 已自动降级为 CPU 训练";
+      if (sub) sub.textContent = `原因：${info.reason || info.message || "未检测到可用 GPU"} · CPU ${core} 核 · 训练结果会标注 CPU 降级`;
+      if (badge) { badge.textContent = "GPU 不可用 · 降级 CPU"; badge.className = "ml-badge warn"; }
+    }
+    mlUpdateTrainDeviceHint();
+  }
+
+  function mlUpdateTrainDeviceHint() {
+    const note = $("#ml-train-device-note");
+    if (!note) return;
+    const info = state.mlDevice;
+    const requested = $("#ml-train-device")?.value || "auto";
+    if (!info) { note.textContent = "加载设备能力…"; return; }
+    if (requested === "cpu") { note.textContent = "已选择仅 CPU：不会尝试 GPU，也不会标记降级。"; return; }
+    const label = mlDeviceBackendLabel(requested === "auto" ? info.auto_backend : requested);
+    if (info.gpu_available && (requested === "auto" || requested === info.auto_backend)) {
+      note.textContent = `当前设备 GPU 可用：MLP 将使用 ${label} 加速；Ridge / 随机森林固定 CPU。`;
+    } else if (info.gpu_available) {
+      note.textContent = `当前设备可用 ${info.auto_backend_label || mlDeviceBackendLabel(info.auto_backend)}，不支持请求的 ${requested.toUpperCase()}；训练将自动降级为 CPU 并在结果中标注。`;
+    } else {
+      const why = info.reason || "未检测到可用的 GPU 加速设备";
+      note.textContent = requested === "auto"
+        ? `当前设备无可用 GPU：${why}；MLP 训练将自动降级为 CPU，并在结果与报告中标注。`
+        : `请求 ${requested.toUpperCase()} 不可用：${why}；训练将自动降级为 CPU，并在结果与报告中标注。`;
+    }
+  }
+
+  async function loadMlDevice() {
+    state.mlDeviceBusy = true;
+    try {
+      const info = await api("/api/v1/ml/device");
+      state.mlDevice = info;
+      renderMlDevice();
+    } finally {
+      state.mlDeviceBusy = false;
+    }
+  }
+
   async function loadMlTab(options = {}) {
     await Promise.all([
+      loadMlDevice().catch(() => {}),
       loadMlDatasets({ quiet: options.quiet }).catch((error) => { if (!options.quiet) toast(error.message, "error"); }),
       loadMlRuns({ quiet: options.quiet }).catch(() => {}),
       loadWorkflows({ quiet: options.quiet }).catch(() => {}),
@@ -7881,7 +7945,7 @@
       return `<button class="queue-item ml-run-item ${r.id === state.mlRunId ? "active" : ""}" type="button" data-ml-run="${esc(r.id)}">
         <span class="q-top"><span class="q-name" title="${esc(r.name)}">${esc(r.name)}</span><span class="ai-badge ${r.status === "succeeded" ? "good" : r.status === "failed" ? "bad" : ""}">${esc(ML_STATUS_LABELS[r.status] || r.status)}</span></span>
         <span class="q-sub"><span>${esc(mlModelLabel(r.model_kind))}</span><span>${esc(r.target)}</span><span>${r.status === "succeeded" ? `RMSE ${fmt(test.rmse, 3)} · R² ${fmt(test.r2, 3)}` : running ? "训练中…" : esc(String(r.error || "").slice(0, 40))}</span></span>
-        ${r.stage === "champion" ? `<span class="ml-badge champ" style="align-self:flex-start">冠军 · ${esc(r.model_name)}</span>` : ""}
+        ${(r.stage === "champion" || r.metrics?.device || r.device) ? `<span class="ml-run-tags">${r.stage === "champion" ? `<span class="ml-badge champ">冠军 · ${esc(r.model_name)}</span>` : ""}${(() => { const dev = r.metrics?.device || r.device; if (!dev || !dev.backend_used) return ""; if (dev.degraded) return `<span class="ml-badge warn" title="${esc(dev.reason || "")}">CPU 降级</span>`; if (dev.backend_used !== "cpu") return `<span class="ml-badge good">${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))}</span>`; return ""; })()}</span>` : ""}
       </button>`;
     }).join("");
   }
@@ -7917,6 +7981,9 @@
     $("#ml-params-mlp")?.classList.toggle("hidden", kind !== "mlp");
     $("#ml-params-ridge")?.classList.toggle("hidden", kind !== "ridge");
     $("#ml-params-rf")?.classList.toggle("hidden", kind !== "random_forest");
+    const deviceField = $("#ml-train-device")?.closest(".field");
+    if (deviceField) deviceField.classList.toggle("ml-device-not-applicable", kind !== "mlp");
+    mlUpdateTrainDeviceHint();
   }
 
   function buildMlRunPayload() {
@@ -7942,6 +8009,7 @@
       if (depthRaw !== "") params.max_depth = Number(depthRaw);
       params.min_samples_leaf = 2;
     }
+    params.device = $("#ml-train-device")?.value || "auto";
     const split = {
       train: Number($("#ml-train-train").value), val: Number($("#ml-train-val").value), test: Number($("#ml-train-test").value),
       seed: Number($("#ml-train-seed").value) || 42, order: $("#ml-train-order").value || "chronological",
@@ -7958,6 +8026,11 @@
     };
   }
 
+  function paramsRequestedGpu(device) {
+    const value = String(device || "auto").toLowerCase();
+    return value !== "cpu";
+  }
+
   async function startMlTraining() {
     if (!hasRole("operator")) { toast("需要操作员账号才能启动训练", "warn"); return; }
     let body;
@@ -7967,6 +8040,9 @@
       const res = await api("/api/v1/ml/runs", {method: "POST", body: JSON.stringify(body)});
       const run = res.run || res;
       toast(`训练任务已提交：${run.name}`);
+      if (body.model_kind === "mlp" && paramsRequestedGpu(body.params.device) && state.mlDevice && !state.mlDevice.gpu_available) {
+        toast(`GPU 不可用，本任务将降级为 CPU 训练${state.mlDevice.reason ? "：" + state.mlDevice.reason : ""}`, "warn");
+      }
       state.mlRunId = run.id;
       await loadMlRuns();
       await selectMlRun(run.id);
@@ -8065,9 +8141,16 @@
     const actions = `<div class="ml-badges">${statusBadge}${stageBadge}
       ${r.status === "succeeded" ? `<button class="btn ghost" type="button" data-download="/api/v1/ml/runs/${esc(r.id)}/report.md" data-filename="ml-run-${esc(r.id)}.md">下载报告 MD</button>` : ""}
       ${canPromote ? `<button class="btn primary" type="button" data-ml-promote="${esc(r.id)}">晋级冠军</button>` : ""}</div>`;
+    const dev = m.device || r.device || null;
+    const deviceWarning = dev && dev.degraded
+      ? `<div class="ml-note ml-device-warn"><b>GPU 不可用，已降级为 CPU 训练：</b>${esc(dev.reason || "当前设备不支持 GPU 加速")}<small>请求设备：${esc(dev.requested || "auto")} · 实际后端：${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))} · CPU ${esc(dev.cpu_cores ?? "—")} 核</small></div>`
+      : "";
+    const deviceRow = dev
+      ? `<div><span>训练设备</span><span>请求 ${esc(dev.requested || "auto")} → 实际 ${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))}${dev.degraded ? " · 已降级 CPU" : ""}</span></div><div><span>设备说明</span><span>${esc(dev.message || "—")}</span></div>`
+      : "";
     const body = r.status === "failed" ? `<div class="ml-note" style="border-color:#f0c4c4;background:#fdf3f3;color:#8d2c2c"><b>训练失败：</b>${esc(r.error || "未知错误")}</div>`
       : r.status !== "succeeded" ? `<div class="ml-note">任务${esc(ML_STATUS_LABELS[r.status] || r.status)}，后台训练中；页面会自动刷新指标与曲线。</div>`
-      : `<div class="ml-metrics">${mlMetricCard("训练集", m.train)}${mlMetricCard("验证集", m.val)}${mlMetricCard("测试集", m.test)}</div>
+      : `${deviceWarning}<div class="ml-metrics">${mlMetricCard("训练集", m.train)}${mlMetricCard("验证集", m.val)}${mlMetricCard("测试集", m.test)}</div>
         <div class="ml-charts">
           <div class="ml-chart-box"><h5>训练曲线 <small>MSE · train / val</small></h5>${mlCurveSvg(r.curve)}</div>
           <div class="ml-chart-box"><h5>测试集预测 vs 实际 <small>前 ${Math.min(60, r.predictions?.total || 0)} 行</small></h5>${mlPredSvg(r.predictions)}</div>
@@ -8089,6 +8172,7 @@
             <div><span>超参数</span><span>${esc(JSON.stringify(params))}</span></div>
             <div><span>开始 / 完成</span><span>${esc(mlTime(r.started_at))} → ${esc(mlTime(r.finished_at))}</span></div>
             <div><span>操作者</span><span>${esc(r.actor || "—")}</span></div>
+            ${deviceRow}
             <div><span>测试 RMSE / R²</span><span>${fmt(test.rmse, 4)} / ${fmt(test.r2, 4)}</span></div>
           </div></div>
         </div>`;
@@ -8750,6 +8834,7 @@
     });
     on("#ml-train-target", "change", () => refreshFeaturesForTarget("#ml-train-target", "#ml-train-features"));
     on("#ml-train-model", "change", updateMlTrainParamsVisibility);
+    on("#ml-train-device", "change", mlUpdateTrainDeviceHint);
     on("#ml-train-all", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = true; }); });
     on("#ml-train-none", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = false; }); });
     on("#ml-train-model-name", "input", (event) => { event.target.dataset.touched = "1"; });

@@ -868,10 +868,10 @@
   <section class="tab-panel hidden" data-tab-panel="ml" role="tabpanel" aria-label="ML 实验室">
     <div class="page-head">
       <h2>ML 实验室</h2>
-      <p>把工艺数据真正训练成可用模型：数据集版本与质量统计、训练/验证/测试划分、Ridge 线性基线、MLP 神经网络与随机森林、指标/曲线/特征重要性、模型注册表，以及基于 DAG 的可视化流程编排。</p>
+      <p>把工艺数据真正训练成可用模型：数据集版本与质量统计、训练/验证/测试划分、Ridge 线性基线、MLP 神经网络（自动探测 CUDA / Metal GPU，设备不可用时自动降级 CPU 并明确提示）与随机森林、指标/曲线/特征重要性、模型注册表，以及基于 DAG 的可视化流程编排。</p>
       <details class="more" style="margin-top:12px">
         <summary>模型与训练边界说明</summary>
-        <p class="hint">MLP 使用 Hugging Face candle（纯 Rust CPU）真实训练；Ridge 与随机森林使用 smartcore；所有划分/指标/预测/产物均持久化在 SQLite，可复现、可审计。内置“合成厂”数据集明确标注为演示/测试用，不代表真实污水厂运行记录；UCI 公开集为真实 30 天日尺度小样本（仅 30 行，适合冒烟与基线）；来自实验的 samples.csv 为仿真结果。生产应用请导入现场历史数据并经数据体检后训练。</p>
+        <p class="hint">MLP 使用 Hugging Face candle 真实训练：设备探测优先使用可用 GPU（Linux/Windows 需以 `--features ml-cuda` 构建 CUDA 版，macOS 自动启用 Metal），没有可用 GPU 时自动降级为 CPU 并在界面与结果中提示原因；Ridge 与随机森林使用 smartcore（固定 CPU）；所有划分/指标/预测/产物均持久化在 SQLite，可复现、可审计。内置“合成厂”数据集明确标注为演示/测试用，不代表真实污水厂运行记录；UCI 公开集为真实 30 天日尺度小样本（仅 30 行，适合冒烟与基线）；来自实验的 samples.csv 为仿真结果。生产应用请导入现场历史数据并经数据体检后训练。</p>
       </details>
     </div>
 
@@ -882,6 +882,13 @@
         <div class="ml-kpi"><span>训练任务</span><b id="ml-kpi-runs">—</b><small>Ridge / MLP / 随机森林</small></div>
         <div class="ml-kpi"><span>冠军模型</span><b id="ml-kpi-champions">—</b><small>按 model_name 晋级</small></div>
         <div class="ml-kpi"><span>流程编排</span><b id="ml-kpi-workflows">—</b><small>DAG 校验 · 节点回放</small></div>
+      </div>
+      <div class="ml-device-bar" id="ml-device-bar" role="status" aria-live="polite">
+        <div class="ml-device-main">
+          <span class="ml-device-dot" id="ml-device-dot"></span>
+          <div><b id="ml-device-title">训练设备探测中…</b><span id="ml-device-sub">读取 CPU 核心数与 GPU 能力…</span></div>
+        </div>
+        <span class="ml-badge" id="ml-device-badge">—</span>
       </div>
     </section>
 
@@ -954,10 +961,20 @@
           <div class="form-row">
             <div class="field"><label for="ml-train-target">目标列</label><select id="ml-train-target" class="control"></select></div>
             <div class="field"><label for="ml-train-model">模型选择</label><select id="ml-train-model" class="control">
-              <option value="mlp">MLP 神经网络（candle · CPU · 非线性）</option>
+              <option value="mlp">MLP 神经网络（candle · 自动 GPU / CPU · 非线性）</option>
               <option value="ridge">Ridge 岭回归（线性基线 · smartcore）</option>
               <option value="random_forest">随机森林（smartcore · 36 棵树）</option>
             </select></div>
+          </div>
+          <div class="field">
+            <label for="ml-train-device">训练设备策略（MLP 支持 GPU 加速，不可用自动降级 CPU）</label>
+            <select id="ml-train-device" class="control">
+              <option value="auto">自动：优先 GPU，不可用自动降级 CPU</option>
+              <option value="cpu">仅 CPU</option>
+              <option value="cuda">CUDA GPU（不可用则降级 CPU）</option>
+              <option value="metal">Metal GPU（不可用则降级 CPU）</option>
+            </select>
+            <span class="hint" id="ml-train-device-note" style="margin:4px 0 0;display:block">加载设备能力…</span>
           </div>
           <div class="ml-feature-head"><span>特征列（输入，不可包含目标列）</span><button class="link-btn" id="ml-train-all" type="button">全选</button><button class="link-btn" id="ml-train-none" type="button">清空</button></div>
           <div class="ml-checks" id="ml-train-features"><div class="hint">选择数据集后显示特征列</div></div>

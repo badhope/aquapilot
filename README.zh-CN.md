@@ -2,12 +2,13 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.37 发布证据](docs/V2-v0.2.37.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.38 发布证据](docs/V2-v0.2.38.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.37 发布证据](docs/V2-v0.2.37.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.38 发布证据](docs/V2-v0.2.38.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
+- **MLP 设备自适应 GPU 加速与 CPU 降级提示（v0.2.38）。** MLP 训练不再写死 CPU：新增 `GET /api/v1/ml/device` 探测 CPU 核心数、GPU 硬件（`nvidia-smi` / NVIDIA 驱动设备节点 / macOS Metal）、已编译加速特性、自动后端与降级原因；训练参数 `params.device` 支持 `auto`（默认）/ `cpu` / `cuda` / `metal`。Linux/Windows 以 `cargo build --release --features ml-cuda` 启用 CUDA（需要 NVIDIA CUDA Toolkit / nvcc 与驱动），macOS 自动启用 Metal；`auto` 优先可用 GPU，没有可用设备、未编译对应后端或初始化失败时自动降级 CPU，并在 `metrics.device`、运行详情、任务徽标、Markdown 报告与 toast 中明确告知「GPU 不可用 / 请求 CUDA 不可用」及原因；Ridge / 随机森林固定 CPU 且显式说明。ML 实验室总览新增训练设备状态条，训练表单新增设备策略下拉，详情显示「请求 cuda → 实际 CPU · 已降级 CPU」与 CPU 核数。OpenAPI 89 paths / 41 POST / 55 read；308 项测试；控制台 3,665,192 字节（gzip 1,640,260，ETag `"915b8a28baf6114e38ee918f9539cd6f"`）；release 二进制 38,184,656 字节。当前验收主机无 GPU/CUDA Toolkit，已实测设备探测、CPU 回退与提示闭环；CUDA/Metal 真实 GPU 运行需在对应硬件上复测。
 - **ML 实验室与可视化 DAG 流程编排（v0.2.37）。** 控制台新增第 9 个页签「ML 实验室」，补齐模型全生命周期：数据集版本与质量统计（合成污水厂示例 / UCI 公开 30 天样例 / 已有数据集 / 已完成实验 / CSV 上传；SHA-256 内容与划分 hash、逐列统计、预览与下载）、训练/验证/测试划分预览（按时间顺序或固定 seed 随机，默认 0.70/0.15/0.15，完整案例过滤）、三种模型训练与评估（`smartcore 0.10.1` Ridge 岭回归 + 随机森林，`candle-core/candle-nn 0.11.1` 纯 Rust CPU MLP 神经网络）、train/val/test MAE/RMSE/R²/MAPE%、MLP 损失曲线、置换特征重要性、测试样本表、Markdown 报告、基于模型 artifact 的在线推理、按 `model_name` 分组的模型注册表与 champion 幂等晋级；以及基于 Cytoscape.js 的可视化 DAG 编排器（7 种节点、3 个模板、节点/连线编辑与参数表单、连线模式、自动排布、无环校验、服务端拓扑序后台执行、逐节点输出持久化与失败终止、指标门禁 `max_rmse/min_r2`、默认特征排除目标列与其它 effluent 出水列避免泄漏）。OpenAPI 73 → 88 paths（+15）/ 54 read；306 项测试；900 行合成示例实测 MLP test R² 0.8258 / RMSE 0.5933（Ridge 0.7939、随机森林 0.7047；均为演示合成数据，不代表真实厂记录）。控制台 3,657,157 字节（gzip 1,637,422，ETag `"76c9b3baf01fee51cb01ea7a76e3d862"`）；release 二进制 38,038,736 字节。
 - **CSP 兼容的采样曲线解析（v0.2.36）。** `parseCsv()` 改用 `d3.csvParseRows()` + 显式表头映射，不再走 `d3.csvParse(text, row => ...)` 内部用 `new Function()` 生成行转换器的路径（被控制台严格 CSP `script-src 'self' 'unsafe-inline'` 拦截，导致「实验结果」趋势图弹出 `采样加载失败` 且曲线为空）；CSP 保持原样、未放宽 `unsafe-eval`。控制台 3,537,922 字节（公网 gzip 1,609,288，ETag `"403ef89aa34e9c709206c0c9b84e217d"`）；release 二进制 32,571,576 字节；299 项测试；本地与公网 `ui_csv_csp_v2.js` 均 5/5 PASS。89 秒 1080p 推广片见发布证据。
 - **真实刚体物理引擎（cannon-es 0.20.0）+ 电影化高级特效（v0.2.35）。** 3D 控制台首次接入离线物理引擎（`vendor-cannon.js` 124,242 B，MIT）：每个整厂场景 5 座反应池 + 二沉池内运行带重力、浮力、黏性阻尼、碰撞与越界重生的示踪浮球，数量随画质 低 12 → 高 18 → 极致 24；双击池体即可向该池投放一枚，面板「投放浮球 +3 / 脉冲扰动 / 重置浮球」可交互，脉冲会施加切向与向上冲量并触发水花扩散环、上抛液滴、相机微震与水体涌动（`uFlow`/搅拌器/气泡同步加速）。高/极致档（或手动勾选）启用电影化后期通道（轻微色散、对比度/饱和度、冷阴影暖高光、暗角、颗粒）、水体 Fresnel 反射 + 高光闪烁 + 焦散、动态体积光束与发光示踪球；通道顺序 Render → Bloom → SSAO/GTAO → Output → Cinematic → FXAA/SMAA；面板实时显示 `hero · 刚体 N/目标 · 池 6 · 碰撞 · 涟漪`，`AquaPhysics` 提供 `getState/drop/impulse/reset/simulate`。299 项测试；控制台 3,537,472 字节（gzip 1,609,146）；release 二进制 32,567,864 字节（+0.98%）。物理层属于 3D 可视化与交互，工艺数值仍由 Rust 内核计算。
@@ -53,7 +54,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.37 ML 实验室与可视化编排：新增第 9 页签「ML 实验室」——数据集/划分/训练与测试（Ridge、随机森林、纯 Rust CPU MLP）/注册表/推理 + Cytoscape DAG 编辑器（7 节点、3 模板、校验、后台拓扑执行、门禁、发布、审计）；OpenAPI 88 paths / 41 POST / 54 read（+15），306 项测试，fmt/clippy/audit/auth probe/本地与公网浏览器验收通过；公网 `sparrow-k5s` 已升级 v0.2.37 并保留 `pre-v0.2.37.sqlite` 备份，见 [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md)。上一版见 [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md)，更早见 [`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md)、[`docs/V2-v0.2.34.md`](docs/V2-v0.2.34.md)。
+v0.2.38 GPU 设备自适应：MLP 支持 CUDA（可选 `ml-cuda` feature）/ macOS Metal，自动探测设备并在不可用时降级 CPU，通过设备状态条、toast、任务徽标、详情警示框与报告明确告知原因；OpenAPI 89 paths / 41 POST / 55 read（+1），308 项测试，fmt/clippy/audit/auth probe/本地与公网浏览器验收通过；公网 `sparrow-k5s` 已升级 v0.2.38 并保留 `pre-v0.2.38.sqlite` 备份，见 [`docs/V2-v0.2.38.md`](docs/V2-v0.2.38.md)。上一版见 [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md)，更早见 [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md)、[`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md)。
 
 ## 仓库结构
 
@@ -74,7 +75,7 @@ v0.2.37 ML 实验室与可视化编排：新增第 9 页签「ML 实验室」—
 | `python3 scripts/coverage_v2.py` | 11 个代表性端到端服务/模型用例 |
 | `python3 scripts/journeys_v2.py` | 五条角色旅程（暴雨、风机故障、PAC what-if、周报、脏数据） |
 | `cargo audit` | 依赖安全审计门（上游例外见 `rust-v2/.cargo/audit.toml` 与 `SECURITY.md`） |
-| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 鉴权/RBAC、54 读路径、OpenAPI 与旧路由契约探测 |
+| `python3 scripts/auth_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 鉴权/RBAC、55 读路径、OpenAPI 与旧路由契约探测 |
 | `python3 scripts/accounts_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 注册/登录/退出、游客只读边界与关闭注册契约探测 |
 | `python3 scripts/http_compression_probe_v2.py --bin rust-v2/target/release/aquapilot-v2` | 线上 gzip 协商、ETag 304 重校验与 JSON/OpenAPI 压缩探测 |
 | `BASE=... node scripts/ui_accounts_audit_v2.js` | 账号模式浏览器验收：游客只读、注册自动登录、运行实验、退出/登录 |

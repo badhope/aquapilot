@@ -1,0 +1,49 @@
+{
+  "schema": "aquapilot.ui_ml_gpu.v2",
+  "version": "0.2.38",
+  "source": "local Playwright acceptance on 127.0.0.1:5205 (v0.2.38 release binary, host without NVIDIA GPU/CUDA toolkit)",
+  "console_errors": 0,
+  "page_errors": 0,
+  "device_probe": {
+    "gpu_available": false,
+    "auto_backend": "cpu",
+    "degraded": true,
+    "cpu_cores": 4,
+    "reason": "未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建）"
+  },
+  "ui": {
+    "device_title": "GPU 不可用 · MLP 已自动降级为 CPU 训练",
+    "device_badge": "GPU 不可用 · 降级 CPU",
+    "device_options": 4,
+    "device_note_auto": "当前设备无可用 GPU：未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建）；MLP 训练将自动降级为 CPU，并在结果与报告中标注。",
+    "device_note_cuda": "请求 CUDA 不可用：未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建）；训练将自动降级为 CPU，并在结果与报告中标注。"
+  },
+  "fallback_run": {
+    "name": "UI 验收 · CUDA 降级 CPU",
+    "requested": "cuda",
+    "backend_used": "cpu",
+    "degraded": true,
+    "detail_warning": true,
+    "detail_request_line": "请求 cuda → 实际 CPU · 已降级 CPU",
+    "run_list_badge": "CPU 降级",
+    "toast_warning": true,
+    "completed": true
+  },
+  "baseline_run": {
+    "name": "GPU 降级演示 · MLP",
+    "epochs": 120,
+    "layers": [
+      24,
+      12
+    ],
+    "requested": "cuda",
+    "backend_used": "cpu",
+    "degraded": true,
+    "test_r2": 0.825759,
+    "test_rmse": 0.593312
+  },
+  "mobile": {
+    "overflow_px": 0
+  },
+  "passed": true
+}

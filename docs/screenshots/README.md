@@ -2,6 +2,10 @@
 
 This repository tracks only a curated set of images:
 
+- `v2-ui-v0.2.38-data.png` — v0.2.38 ML lab overview with 训练设备状态条 showing CPU fallback warning「GPU 不可用 · MLP 已自动降级为 CPU 训练」.
+- `v2-ui-v0.2.38-gpu-fallback.png` — CUDA-requested MLP run degraded to CPU: device selector, warning toast, `CPU 降级` badge and detail warning「请求 cuda → 实际 CPU · 已降级 CPU」.
+- `v2-ui-v0.2.38-mobile-train.png` — mobile 390×844 ML train view with device policy selector (no horizontal overflow).
+- `aquapilot-sparrow-v0.2.38-public.png` — public PC Place deployment (v0.2.38) guest view showing the GPU-unavailable / CPU-fallback device bar.
 - `v2-ui-v0.2.37-data-split.png` — v0.2.37 ML lab: datasets & split (quality stats, preview, feature checks, 630/135/135 split preview).
 - `v2-ui-v0.2.37-train-mlp.png` — MLP champion training detail (metrics cards, loss curve, predicted vs actual, permutation importance, test rows).
 - `v2-ui-v0.2.37-registry.png` — model registry (champion cards, candidates, prediction panel).

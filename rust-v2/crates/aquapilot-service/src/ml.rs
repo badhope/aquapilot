@@ -9,7 +9,9 @@
 //! experiments are reproducible and auditable.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Arc, OnceLock};
 
 use candle_core::{DType, Device, Tensor, Var};
 use candle_nn::{AdamW, Linear, Module, Optimizer, ParamsAdamW};
@@ -37,6 +39,7 @@ pub const SOURCE_EXPERIMENT: &str = "experiment";
 pub const SOURCE_UPLOAD: &str = "upload";
 
 pub const MODELS: &[&str] = &["ridge", "mlp", "random_forest"];
+pub const DEVICE_OPTIONS: &[&str] = &["auto", "cpu", "cuda", "metal"];
 
 pub const SYNTHETIC_COLUMNS: &[&str] = &[
     "time_min",
@@ -67,6 +70,425 @@ pub struct ParsedTable {
     pub rows: Vec<Vec<f64>>,
 }
 
+// ---------------------------------------------------------------------------
+// Device capability probe and adaptive MLP backend selection
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+struct DeviceCaps {
+    backend: Option<&'static str>,
+    gpu_available: bool,
+    reason: Option<String>,
+    hardware: Value,
+    compiled_features: Vec<String>,
+    cpu_cores: usize,
+}
+
+struct ResolvedDevice {
+    device: Device,
+    info: Value,
+}
+
+fn detect_gpu_hardware() -> Value {
+    #[cfg(target_os = "macos")]
+    {
+        return json!({
+            "present": true,
+            "vendor": "apple",
+            "name": "Apple Metal GPU",
+            "memory_mb": Value::Null,
+            "probe": "macos-target",
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Ok(output) = Command::new("nvidia-smi")
+            .args([
+                "--query-gpu=name,memory.total",
+                "--format=csv,noheader,nounits",
+            ])
+            .output()
+        {
+            if output.status.success() {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Some(line) = text.lines().find(|line| !line.trim().is_empty()) {
+                    let mut parts = line.split(',');
+                    let name = parts.next().unwrap_or("NVIDIA GPU").trim().to_owned();
+                    let memory_mb = parts.next().and_then(|v| v.trim().parse::<f64>().ok());
+                    return json!({
+                        "present": true,
+                        "vendor": "nvidia",
+                        "name": name,
+                        "memory_mb": memory_mb,
+                        "probe": "nvidia-smi",
+                    });
+                }
+            }
+        }
+        if Path::new("/dev/nvidia0").exists() || Path::new("/proc/driver/nvidia/version").exists() {
+            return json!({
+                "present": true,
+                "vendor": "nvidia",
+                "name": "NVIDIA GPU (kernel driver detected; nvidia-smi unavailable)",
+                "memory_mb": Value::Null,
+                "probe": "driver",
+            });
+        }
+        json!({
+            "present": false,
+            "vendor": Value::Null,
+            "name": Value::Null,
+            "memory_mb": Value::Null,
+            "probe": "none",
+        })
+    }
+}
+
+#[allow(unused_mut, unused_assignments)]
+fn detect_device_caps() -> DeviceCaps {
+    let hardware = detect_gpu_hardware();
+    let cpu_cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+    let mut compiled_features: Vec<String> = Vec::new();
+    #[cfg(feature = "ml-cuda")]
+    compiled_features.push("cuda".to_owned());
+    #[cfg(target_os = "macos")]
+    compiled_features.push("metal".to_owned());
+
+    let hardware_present = hardware["present"].as_bool().unwrap_or(false);
+    let vendor = hardware["vendor"].as_str().unwrap_or("");
+    let gpu_name = hardware["name"].as_str().unwrap_or("GPU");
+    let mut backend: Option<&'static str> = None;
+    let mut gpu_available = false;
+    let mut reason: Option<String> = None;
+
+    #[cfg(feature = "ml-cuda")]
+    {
+        if hardware_present && vendor == "nvidia" {
+            match Device::new_cuda(0) {
+                Ok(_) => {
+                    backend = Some("cuda");
+                    gpu_available = true;
+                }
+                Err(error) => {
+                    reason = Some(format!("CUDA 初始化失败：{error}"));
+                }
+            }
+        } else {
+            reason = Some("未检测到 NVIDIA CUDA GPU".to_owned());
+        }
+    }
+    #[cfg(all(not(target_os = "macos"), not(feature = "ml-cuda")))]
+    {
+        if hardware_present && vendor == "nvidia" {
+            reason = Some(format!(
+                "检测到 NVIDIA GPU（{gpu_name}），但当前二进制未启用 CUDA 支持；请使用 `cargo build --release --features ml-cuda` 构建 GPU 版"
+            ));
+        } else {
+            reason = Some(
+                "未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建）".to_owned(),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        match Device::new_metal(0) {
+            Ok(_) => {
+                backend = Some("metal");
+                gpu_available = true;
+                reason = None;
+            }
+            Err(error) => {
+                reason = Some(format!("Metal 初始化失败：{error}"));
+                backend = None;
+                gpu_available = false;
+            }
+        }
+    }
+    if !gpu_available && reason.is_none() {
+        reason = Some("未检测到可用的 GPU 加速设备".to_owned());
+    }
+    DeviceCaps {
+        backend,
+        gpu_available,
+        reason,
+        hardware,
+        compiled_features,
+        cpu_cores,
+    }
+}
+
+fn device_caps() -> &'static DeviceCaps {
+    static CAPS: OnceLock<DeviceCaps> = OnceLock::new();
+    CAPS.get_or_init(detect_device_caps)
+}
+
+fn backend_label(backend: &str) -> &'static str {
+    match backend {
+        "cuda" => "CUDA GPU",
+        "metal" => "Metal GPU",
+        _ => "CPU",
+    }
+}
+
+fn device_message(caps: &DeviceCaps) -> String {
+    if caps.gpu_available {
+        let hw = caps.hardware["name"].as_str().unwrap_or("GPU");
+        format!(
+            "GPU 可用：MLP 将使用 {} 加速（{}）；Ridge / 随机森林固定由 smartcore 在 CPU 执行。",
+            backend_label(caps.backend.unwrap_or("cpu")),
+            hw
+        )
+    } else {
+        format!(
+            "GPU 不可用，MLP 训练将自动降级为 CPU：{}",
+            caps.reason
+                .as_deref()
+                .unwrap_or("未检测到可用的 GPU 加速设备")
+        )
+    }
+}
+
+fn create_accelerator_device(backend: &str) -> Result<Device, String> {
+    match backend {
+        "cuda" => {
+            #[cfg(feature = "ml-cuda")]
+            {
+                Device::new_cuda(0).map_err(|error| format!("CUDA 初始化失败：{error}"))
+            }
+            #[cfg(not(feature = "ml-cuda"))]
+            {
+                Err("当前二进制未启用 CUDA 支持".to_owned())
+            }
+        }
+        "metal" => {
+            #[cfg(target_os = "macos")]
+            {
+                Device::new_metal(0).map_err(|error| format!("Metal 初始化失败：{error}"))
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                Err("当前平台不支持 Metal".to_owned())
+            }
+        }
+        other => Err(format!("unsupported accelerator `{other}`")),
+    }
+}
+
+/// Public capability report used by `GET /api/v1/ml/device` and the console.
+pub fn device_info() -> Value {
+    let caps = device_caps();
+    let auto_backend = caps.backend.unwrap_or("cpu");
+    let hw_name = caps.hardware["name"].as_str();
+    json!({
+        "schema": "aquapilot.ml_device.v1",
+        "generated_at": now_seconds(),
+        "cpu_cores": caps.cpu_cores,
+        "hardware": caps.hardware,
+        "hardware_present": caps.hardware["present"].as_bool().unwrap_or(false),
+        "accelerator_compiled": !caps.compiled_features.is_empty(),
+        "compiled_features": caps.compiled_features,
+        "gpu_available": caps.gpu_available,
+        "auto_backend": auto_backend,
+        "auto_backend_label": backend_label(auto_backend),
+        "degraded": !caps.gpu_available,
+        "reason": caps.reason,
+        "message": device_message(caps),
+        "gpu_name": hw_name,
+        "requested_options": [
+            {"value": "auto", "label": "自动：优先 GPU，不可用自动降级 CPU"},
+            {"value": "cpu", "label": "仅 CPU"},
+            {"value": "cuda", "label": "CUDA GPU（不可用则降级 CPU）"},
+            {"value": "metal", "label": "Metal GPU（不可用则降级 CPU）"}
+        ],
+        "models": {
+            "mlp": {
+                "runtime": "candle 0.11.1",
+                "auto_backend": auto_backend,
+                "gpu_available": caps.gpu_available,
+                "degraded": !caps.gpu_available,
+                "reason": caps.reason
+            },
+            "ridge": {
+                "runtime": "smartcore 0.10.1",
+                "device": "cpu",
+                "note": "Ridge 岭回归固定由 smartcore 在 CPU 执行"
+            },
+            "random_forest": {
+                "runtime": "smartcore 0.10.1",
+                "device": "cpu",
+                "note": "随机森林固定由 smartcore 在 CPU 执行"
+            }
+        },
+        "fallback_policy": "请求 auto/GPU 但设备或构建不支持时自动降级为 CPU 训练，并在 metrics.device、报告和控制台明确提示不可用原因。"
+    })
+}
+
+fn resolve_ml_device(model_kind: &str, requested: Option<&str>) -> Result<ResolvedDevice, String> {
+    let requested = requested
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("auto")
+        .to_ascii_lowercase();
+    if !DEVICE_OPTIONS.contains(&requested.as_str()) {
+        return Err("device must be auto, cpu, cuda or metal".to_owned());
+    }
+    let caps = device_caps();
+    let base = |backend_used: &str,
+                degraded: bool,
+                reason: Option<String>,
+                applicable: bool,
+                message: String| {
+        json!({
+            "model_kind": model_kind,
+            "requested": requested,
+            "backend_used": backend_used,
+            "backend_label": backend_label(backend_used),
+            "gpu_available": caps.gpu_available,
+            "degraded": degraded,
+            "applicable": applicable,
+            "reason": reason,
+            "message": message,
+            "hardware": caps.hardware,
+            "compiled_features": caps.compiled_features,
+            "cpu_cores": caps.cpu_cores,
+        })
+    };
+    if model_kind != "mlp" {
+        let explicit_gpu = matches!(requested.as_str(), "cuda" | "metal");
+        let (degraded, reason, message) = if explicit_gpu {
+            (
+                true,
+                Some(format!(
+                    "{} 不支持 GPU 加速，固定由 smartcore 在 CPU 执行",
+                    if model_kind == "ridge" {
+                        "Ridge 岭回归"
+                    } else {
+                        "随机森林"
+                    }
+                )),
+                format!(
+                    "请求的 {} 不可用于该模型，已降级为 CPU 训练（Ridge / 随机森林固定使用 CPU）",
+                    requested.to_ascii_uppercase()
+                ),
+            )
+        } else if requested == "cpu" {
+            (false, None, "已按请求使用 CPU 训练".to_owned())
+        } else {
+            (
+                false,
+                if caps.gpu_available {
+                    None
+                } else {
+                    caps.reason.clone()
+                },
+                format!(
+                    "{} 固定由 smartcore 在 CPU 执行；MLP 当前{}",
+                    if model_kind == "ridge" {
+                        "Ridge 岭回归"
+                    } else {
+                        "随机森林"
+                    },
+                    if caps.gpu_available {
+                        "可使用 GPU 加速"
+                    } else {
+                        "无可用 GPU（自动降级 CPU）"
+                    }
+                ),
+            )
+        };
+        return Ok(ResolvedDevice {
+            device: Device::Cpu,
+            info: base("cpu", degraded, reason, false, message),
+        });
+    }
+
+    let mut backend_used = "cpu";
+    let mut degraded = false;
+    let mut reason: Option<String> = None;
+    let device = match requested.as_str() {
+        "cpu" => Device::Cpu,
+        "auto" => {
+            if caps.gpu_available {
+                let backend = caps.backend.unwrap_or("cpu");
+                match create_accelerator_device(backend) {
+                    Ok(device) => {
+                        backend_used = backend;
+                        device
+                    }
+                    Err(error) => {
+                        degraded = true;
+                        reason = Some(format!("GPU 初始化失败：{error}"));
+                        Device::Cpu
+                    }
+                }
+            } else {
+                degraded = true;
+                reason = caps
+                    .reason
+                    .clone()
+                    .or_else(|| Some("未检测到可用的 GPU 加速设备".to_owned()));
+                Device::Cpu
+            }
+        }
+        "cuda" | "metal" => {
+            let wanted = requested.as_str();
+            if caps.gpu_available && caps.backend == Some(wanted) {
+                match create_accelerator_device(wanted) {
+                    Ok(device) => {
+                        backend_used = wanted;
+                        device
+                    }
+                    Err(error) => {
+                        degraded = true;
+                        reason = Some(format!(
+                            "{} 初始化失败：{error}",
+                            wanted.to_ascii_uppercase()
+                        ));
+                        Device::Cpu
+                    }
+                }
+            } else {
+                degraded = true;
+                let detail =
+                    if caps.gpu_available && caps.backend.is_some() && caps.backend != Some(wanted)
+                    {
+                        format!(
+                            "当前设备/构建可用 {}，不支持请求的 {}；已自动降级为 CPU 训练",
+                            backend_label(caps.backend.unwrap_or("cpu")),
+                            wanted.to_ascii_uppercase()
+                        )
+                    } else {
+                        format!(
+                            "请求 {} 不可用：{}；已自动降级为 CPU 训练",
+                            wanted.to_ascii_uppercase(),
+                            caps.reason
+                                .as_deref()
+                                .unwrap_or("未检测到可用的 GPU 加速设备")
+                        )
+                    };
+                reason = Some(detail);
+                Device::Cpu
+            }
+        }
+        _ => return Err("device must be auto, cpu, cuda or metal".to_owned()),
+    };
+    let message = if degraded {
+        format!(
+            "GPU 不可用，已自动降级为 CPU 训练：{}",
+            reason.as_deref().unwrap_or("未检测到可用的 GPU 加速设备")
+        )
+    } else if backend_used == "cpu" {
+        "已按请求使用 CPU 训练".to_owned()
+    } else {
+        format!("MLP 使用 {} 加速训练", backend_label(backend_used))
+    };
+    Ok(ResolvedDevice {
+        device,
+        info: base(backend_used, degraded, reason, true, message),
+    })
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MlDatasetRequest {
@@ -146,6 +568,10 @@ pub struct ModelParams {
     pub max_depth: Option<usize>,
     #[serde(default)]
     pub min_samples_leaf: Option<usize>,
+    /// MLP training device policy: auto (default, GPU when usable else CPU),
+    /// cpu, cuda or metal. Unavailable GPU requests degrade to CPU and report why.
+    #[serde(default)]
+    pub device: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -966,6 +1392,16 @@ pub fn validate_run_request(
     if let Err(mut split_errors) = validate_split(&request.split) {
         errors.append(&mut split_errors);
     }
+    if let Some(device) = &request.params.device {
+        let normalized = device.trim().to_ascii_lowercase();
+        if normalized.is_empty() || !DEVICE_OPTIONS.contains(&normalized.as_str()) {
+            errors.push(FieldError {
+                field: "params.device".to_owned(),
+                code: "enum".to_owned(),
+                detail: "device must be auto, cpu, cuda or metal".to_owned(),
+            });
+        }
+    }
     match request.model_kind.as_str() {
         "ridge" => {
             if let Some(a) = request.params.alpha {
@@ -1054,6 +1490,8 @@ pub fn run_view(record: &MlRunRecord) -> Value {
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or(Value::Null)
     };
+    let metrics = parse(&record.metrics_json);
+    let device = metrics.get("device").cloned().unwrap_or(Value::Null);
     json!({
         "id": record.id,
         "name": record.name,
@@ -1065,7 +1503,8 @@ pub fn run_view(record: &MlRunRecord) -> Value {
         "features": parse(&Some(record.features_json.clone())),
         "split": parse(&Some(record.split_json.clone())),
         "params": parse(&Some(record.params_json.clone())),
-        "metrics": parse(&record.metrics_json),
+        "metrics": metrics,
+        "device": device,
         "curve": parse(&record.curve_json),
         "predictions": parse(&record.predictions_json),
         "importance": parse(&record.importance_json),
@@ -1512,6 +1951,7 @@ fn train_mlp(
     y_val: &[f64],
     params: &ModelParams,
     seed: u64,
+    dev: &Device,
 ) -> Result<(TrainedModel, Vec<Value>), String> {
     let hidden = params.hidden_layers.clone().unwrap_or_else(|| vec![24, 12]);
     let lr = params.learning_rate.unwrap_or(0.01);
@@ -1523,7 +1963,6 @@ fn train_mlp(
         .ok_or_else(|| "empty training matrix".to_owned())?;
     let (y_mean, y_std) = scalar_mean_std(y_train);
     let y_train_std: Vec<f64> = y_train.iter().map(|v| (v - y_mean) / y_std).collect();
-    let dev = Device::Cpu;
     let mut init_rng = StdRng::seed_from_u64(seed ^ 0x5EED_1234);
     let normal =
         rand_distr::Normal::new(0.0_f64, 1.0).map_err(|error| format!("normal init: {error}"))?;
@@ -1535,13 +1974,13 @@ fn train_mlp(
             .map(|v| *v as f32)
             .collect::<Vec<f32>>(),
         (x_train_std.len(), n_features),
-        &dev,
+        dev,
     )
     .map_err(|error| format!("tensor x_train failed: {error}"))?;
     let y_train_t = Tensor::from_vec(
         y_train_std.iter().map(|v| *v as f32).collect::<Vec<f32>>(),
         (y_train_std.len(), 1),
-        &dev,
+        dev,
     )
     .map_err(|error| format!("tensor y_train failed: {error}"))?;
     let x_val_t = Tensor::from_vec(
@@ -1551,7 +1990,7 @@ fn train_mlp(
             .map(|v| *v as f32)
             .collect::<Vec<f32>>(),
         (x_val_std.len(), n_features),
-        &dev,
+        dev,
     )
     .map_err(|error| format!("tensor x_val failed: {error}"))?;
     let y_val_t = Tensor::from_vec(
@@ -1560,7 +1999,7 @@ fn train_mlp(
             .map(|v| ((v - y_mean) / y_std) as f32)
             .collect::<Vec<f32>>(),
         (y_val.len(), 1),
-        &dev,
+        dev,
     )
     .map_err(|error| format!("tensor y_val failed: {error}"))?;
 
@@ -1577,9 +2016,9 @@ fn train_mlp(
             let v: f64 = normal.sample(&mut init_rng);
             weights.push((v * scale) as f32);
         }
-        let w_tensor = Tensor::from_vec(weights, (*h, prev), &dev)
+        let w_tensor = Tensor::from_vec(weights, (*h, prev), dev)
             .map_err(|error| format!("mlp layer {i} weight: {error}"))?;
-        let b_tensor = Tensor::zeros(*h, DType::F32, &dev)
+        let b_tensor = Tensor::zeros(*h, DType::F32, dev)
             .map_err(|error| format!("mlp layer {i} bias: {error}"))?;
         let w_var =
             Var::from_tensor(&w_tensor).map_err(|error| format!("mlp layer {i} var w: {error}"))?;
@@ -1839,6 +2278,20 @@ fn build_report(
         request.target,
         request.features.join(", ")
     ));
+    if let Some(dev) = metrics.get("device") {
+        let reason = dev["reason"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .map(|v| format!("（原因：{v}）"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "- 训练设备：请求 {} → 实际 {}，降级={}{}\n",
+            dev["requested"].as_str().unwrap_or("auto"),
+            dev["backend_used"].as_str().unwrap_or("cpu"),
+            dev["degraded"].as_bool().unwrap_or(false),
+            reason
+        ));
+    }
     out.push_str(&format!(
         "- 划分：train {:.0}% / val {:.0}% / test {:.0}%，order={}，seed={}\n",
         request.split.train * 100.0,
@@ -1962,6 +2415,8 @@ fn train_and_evaluate(
     let x_val_std = standardize_rows(&data.x_val_raw, &means, &stds);
     let x_test_std = standardize_rows(&data.x_test_raw, &means, &stds);
 
+    let resolved = resolve_ml_device(&request.model_kind, request.params.device.as_deref())?;
+    let device_info = resolved.info;
     let (trained, curve) = match request.model_kind.as_str() {
         "ridge" => (
             train_ridge(
@@ -1986,6 +2441,7 @@ fn train_and_evaluate(
             &data.y_val,
             &request.params,
             request.split.seed,
+            &resolved.device,
         )?,
         other => return Err(format!("unsupported model `{other}`")),
     };
@@ -2042,6 +2498,7 @@ fn train_and_evaluate(
         "scaler": {"mean": means, "std": stds},
         "artifact_version": 1,
         "trained_at": now_seconds(),
+        "device": device_info,
     });
     // Embed scaler + feature names in artifact for inference.
     let mut artifact = trained.artifact;
@@ -2051,6 +2508,14 @@ fn train_and_evaluate(
         obj.insert("scaler_mean".to_owned(), json!(means));
         obj.insert("scaler_std".to_owned(), json!(stds));
         obj.insert("model_kind".to_owned(), json!(request.model_kind));
+        obj.insert(
+            "trained_device".to_owned(),
+            metrics["device"]["backend_used"].clone(),
+        );
+        obj.insert(
+            "device_requested".to_owned(),
+            metrics["device"]["requested"].clone(),
+        );
     }
     let predictions = assemble_predictions(&data.y_test, &pred_test, &data.test_indices);
     let report_md = build_report(
@@ -2392,6 +2857,21 @@ mod tests {
             let metrics: Value =
                 serde_json::from_str(run.metrics_json.as_deref().unwrap()).unwrap();
             assert!(metrics["test"]["rmse"].as_f64().unwrap().is_finite());
+            assert!(
+                metrics["device"]["backend_used"].is_string(),
+                "{kind} device info missing"
+            );
+            if kind == "mlp" {
+                assert_eq!(metrics["device"]["requested"], "auto");
+                assert!(metrics["device"]["message"].is_string());
+                if !device_info()["gpu_available"].as_bool().unwrap() {
+                    assert_eq!(metrics["device"]["degraded"], true);
+                    assert!(!metrics["device"]["reason"]
+                        .as_str()
+                        .unwrap_or("")
+                        .is_empty());
+                }
+            }
             let mut row = HashMap::new();
             for (i, f) in features.iter().enumerate() {
                 row.insert(f.clone(), table.rows[0][i].max(0.0));
@@ -2400,5 +2880,62 @@ mod tests {
             assert_eq!(pred.len(), 1);
             assert!(pred[0].is_finite());
         }
+    }
+
+    #[test]
+    fn device_probe_and_adaptive_fallback_policy() {
+        let info = device_info();
+        assert_eq!(info["schema"], "aquapilot.ml_device.v1");
+        assert!(info["cpu_cores"].as_u64().unwrap() >= 1);
+        assert_eq!(info["requested_options"].as_array().unwrap().len(), 4);
+        assert!(info["message"].as_str().unwrap().contains("GPU"));
+        let gpu_available = info["gpu_available"].as_bool().unwrap();
+        if !gpu_available {
+            assert_eq!(info["degraded"], true);
+            assert_eq!(info["auto_backend"], "cpu");
+            assert!(!info["reason"].as_str().unwrap_or("").is_empty());
+            assert!(info["message"].as_str().unwrap().contains("降级"));
+        } else {
+            assert!(["cuda", "metal"].contains(&info["auto_backend"].as_str().unwrap()));
+        }
+
+        let auto = resolve_ml_device("mlp", None).unwrap();
+        assert_eq!(auto.info["model_kind"], "mlp");
+        assert_eq!(auto.info["requested"], "auto");
+        if gpu_available {
+            assert_ne!(auto.info["backend_used"], "cpu");
+            assert_eq!(auto.info["degraded"], false);
+        } else {
+            assert_eq!(auto.info["backend_used"], "cpu");
+            assert_eq!(auto.info["degraded"], true);
+            assert!(!auto.info["reason"].as_str().unwrap().is_empty());
+            assert!(auto.info["message"].as_str().unwrap().contains("降级"));
+        }
+
+        let cpu = resolve_ml_device("mlp", Some("cpu")).unwrap();
+        assert_eq!(cpu.info["backend_used"], "cpu");
+        assert_eq!(cpu.info["degraded"], false);
+        assert_eq!(cpu.info["requested"], "cpu");
+
+        let cuda = resolve_ml_device("mlp", Some("cuda")).unwrap();
+        if gpu_available && info["auto_backend"] == "cuda" {
+            assert_eq!(cuda.info["backend_used"], "cuda");
+            assert_eq!(cuda.info["degraded"], false);
+        } else {
+            assert_eq!(cuda.info["backend_used"], "cpu");
+            assert_eq!(cuda.info["degraded"], true);
+            assert!(!cuda.info["reason"].as_str().unwrap().is_empty());
+            assert!(cuda.info["message"].as_str().unwrap().contains("降级"));
+        }
+
+        let ridge = resolve_ml_device("ridge", None).unwrap();
+        assert_eq!(ridge.info["backend_used"], "cpu");
+        assert_eq!(ridge.info["applicable"], false);
+        assert_eq!(ridge.info["degraded"], false);
+        let ridge_gpu = resolve_ml_device("ridge", Some("cuda")).unwrap();
+        assert_eq!(ridge_gpu.info["degraded"], true);
+        assert!(ridge_gpu.info["reason"].as_str().unwrap().contains("CPU"));
+
+        assert!(resolve_ml_device("mlp", Some("tpu")).is_err());
     }
 }

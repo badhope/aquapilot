@@ -1,0 +1,22 @@
+{
+  "schema": "aquapilot.public_ml_device.v2",
+  "version": "0.2.38",
+  "url": "https://5173-sparrow-k5s.on.pc.place/",
+  "tabs": 9,
+  "tabs_all_visible_at_1600": true,
+  "guest_banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+  "device_title": "GPU 不可用 · MLP 已自动降级为 CPU 训练",
+  "device_badge": "GPU 不可用 · 降级 CPU",
+  "device_sub": "原因：未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建） · CPU 1 核 · 训练结果会标注 CPU 降级",
+  "device_note": "当前设备无可用 GPU：未检测到可用的 GPU 加速设备（需要 NVIDIA CUDA GPU；当前为纯 CPU 构建）；MLP 训练将自动降级为 CPU，并在结果与报告中标注。",
+  "device_options": 4,
+  "ml_kpi": [
+    "0",
+    "0/0",
+    "0",
+    "0"
+  ],
+  "console_errors": 0,
+  "bad_http": 0,
+  "passed": true
+}

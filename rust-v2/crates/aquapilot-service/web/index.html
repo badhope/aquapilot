@@ -2684,6 +2684,24 @@ html.compact .page-head h2{letter-spacing:-.01em}
   .topbar{gap:8px}
 }
 .wf-graph{min-height:540px}
+
+/* ML device adaptive status */
+.ml-device-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:#f4fbfa}
+.ml-device-bar.ok{background:#f0fbf8;border-color:#b9e3da}
+.ml-device-bar.warn{background:#fff8ec;border-color:#f0d39b}
+.ml-device-main{display:flex;align-items:center;gap:10px;min-width:0}
+.ml-device-main > div{min-width:0}
+.ml-device-dot{width:10px;height:10px;border-radius:50%;background:#12a594;flex:none;box-shadow:0 0 0 4px rgba(18,165,148,.12)}
+.ml-device-bar.warn .ml-device-dot{background:#c6771a;box-shadow:0 0 0 4px rgba(198,119,26,.14)}
+.ml-device-main b{display:block;font-size:13px;color:#173b44}
+#ml-device-sub{display:block;font-size:11.5px;color:#627c86;margin-top:2px;word-break:break-word;line-height:1.45}
+.ml-run-tags{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start}
+.ml-note.ml-device-warn{border-color:#f0d39b;background:#fff8ec;color:#7a4b0a;margin-bottom:10px}
+.ml-note.ml-device-warn small{display:block;margin-top:4px;color:#8a6a37}
+.ml-device-not-applicable #ml-train-device-note{color:#8a6a37}
+@media (max-width:760px){
+  .ml-device-bar{flex-direction:column;align-items:flex-start;gap:6px}
+}
 </style>
 </head>
 <body>
@@ -3547,10 +3565,10 @@ html.compact .page-head h2{letter-spacing:-.01em}
   <section class="tab-panel hidden" data-tab-panel="ml" role="tabpanel" aria-label="ML 实验室">
     <div class="page-head">
       <h2>ML 实验室</h2>
-      <p>把工艺数据真正训练成可用模型：数据集版本与质量统计、训练/验证/测试划分、Ridge 线性基线、MLP 神经网络与随机森林、指标/曲线/特征重要性、模型注册表，以及基于 DAG 的可视化流程编排。</p>
+      <p>把工艺数据真正训练成可用模型：数据集版本与质量统计、训练/验证/测试划分、Ridge 线性基线、MLP 神经网络（自动探测 CUDA / Metal GPU，设备不可用时自动降级 CPU 并明确提示）与随机森林、指标/曲线/特征重要性、模型注册表，以及基于 DAG 的可视化流程编排。</p>
       <details class="more" style="margin-top:12px">
         <summary>模型与训练边界说明</summary>
-        <p class="hint">MLP 使用 Hugging Face candle（纯 Rust CPU）真实训练；Ridge 与随机森林使用 smartcore；所有划分/指标/预测/产物均持久化在 SQLite，可复现、可审计。内置“合成厂”数据集明确标注为演示/测试用，不代表真实污水厂运行记录；UCI 公开集为真实 30 天日尺度小样本（仅 30 行，适合冒烟与基线）；来自实验的 samples.csv 为仿真结果。生产应用请导入现场历史数据并经数据体检后训练。</p>
+        <p class="hint">MLP 使用 Hugging Face candle 真实训练：设备探测优先使用可用 GPU（Linux/Windows 需以 `--features ml-cuda` 构建 CUDA 版，macOS 自动启用 Metal），没有可用 GPU 时自动降级为 CPU 并在界面与结果中提示原因；Ridge 与随机森林使用 smartcore（固定 CPU）；所有划分/指标/预测/产物均持久化在 SQLite，可复现、可审计。内置“合成厂”数据集明确标注为演示/测试用，不代表真实污水厂运行记录；UCI 公开集为真实 30 天日尺度小样本（仅 30 行，适合冒烟与基线）；来自实验的 samples.csv 为仿真结果。生产应用请导入现场历史数据并经数据体检后训练。</p>
       </details>
     </div>
 
@@ -3561,6 +3579,13 @@ html.compact .page-head h2{letter-spacing:-.01em}
         <div class="ml-kpi"><span>训练任务</span><b id="ml-kpi-runs">—</b><small>Ridge / MLP / 随机森林</small></div>
         <div class="ml-kpi"><span>冠军模型</span><b id="ml-kpi-champions">—</b><small>按 model_name 晋级</small></div>
         <div class="ml-kpi"><span>流程编排</span><b id="ml-kpi-workflows">—</b><small>DAG 校验 · 节点回放</small></div>
+      </div>
+      <div class="ml-device-bar" id="ml-device-bar" role="status" aria-live="polite">
+        <div class="ml-device-main">
+          <span class="ml-device-dot" id="ml-device-dot"></span>
+          <div><b id="ml-device-title">训练设备探测中…</b><span id="ml-device-sub">读取 CPU 核心数与 GPU 能力…</span></div>
+        </div>
+        <span class="ml-badge" id="ml-device-badge">—</span>
       </div>
     </section>
 
@@ -3633,10 +3658,20 @@ html.compact .page-head h2{letter-spacing:-.01em}
           <div class="form-row">
             <div class="field"><label for="ml-train-target">目标列</label><select id="ml-train-target" class="control"></select></div>
             <div class="field"><label for="ml-train-model">模型选择</label><select id="ml-train-model" class="control">
-              <option value="mlp">MLP 神经网络（candle · CPU · 非线性）</option>
+              <option value="mlp">MLP 神经网络（candle · 自动 GPU / CPU · 非线性）</option>
               <option value="ridge">Ridge 岭回归（线性基线 · smartcore）</option>
               <option value="random_forest">随机森林（smartcore · 36 棵树）</option>
             </select></div>
+          </div>
+          <div class="field">
+            <label for="ml-train-device">训练设备策略（MLP 支持 GPU 加速，不可用自动降级 CPU）</label>
+            <select id="ml-train-device" class="control">
+              <option value="auto">自动：优先 GPU，不可用自动降级 CPU</option>
+              <option value="cpu">仅 CPU</option>
+              <option value="cuda">CUDA GPU（不可用则降级 CPU）</option>
+              <option value="metal">Metal GPU（不可用则降级 CPU）</option>
+            </select>
+            <span class="hint" id="ml-train-device-note" style="margin:4px 0 0;display:block">加载设备能力…</span>
           </div>
           <div class="ml-feature-head"><span>特征列（输入，不可包含目标列）</span><button class="link-btn" id="ml-train-all" type="button">全选</button><button class="link-btn" id="ml-train-none" type="button">清空</button></div>
           <div class="ml-checks" id="ml-train-features"><div class="hint">选择数据集后显示特征列</div></div>
@@ -3957,6 +3992,8 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     wfBusy: false,
     wfDirty: false,
     mlPredictRunId: null,
+    mlDevice: null,
+    mlDeviceBusy: false,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -11398,8 +11435,70 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     set("#ml-sub-meta-flow", `${wfs} 条`);
   }
 
+  function mlDeviceBackendLabel(backend) {
+    return backend === "cuda" ? "CUDA GPU" : backend === "metal" ? "Metal GPU" : "CPU";
+  }
+
+  function renderMlDevice() {
+    const bar = $("#ml-device-bar"), title = $("#ml-device-title"), sub = $("#ml-device-sub"), badge = $("#ml-device-badge");
+    const info = state.mlDevice;
+    if (!info) {
+      if (title) title.textContent = state.mlDeviceBusy ? "正在探测训练设备…" : "训练设备状态未知";
+      if (sub) sub.textContent = "读取 CPU 核心数与 GPU / CUDA / Metal 能力…";
+      if (badge) { badge.textContent = "探测中"; badge.className = "ml-badge"; }
+      mlUpdateTrainDeviceHint();
+      return;
+    }
+    const core = info.cpu_cores ?? "—";
+    if (info.gpu_available) {
+      bar?.classList.remove("warn"); bar?.classList.add("ok");
+      const label = info.auto_backend_label || mlDeviceBackendLabel(info.auto_backend);
+      if (title) title.textContent = `GPU 可用 · MLP 将使用 ${label} 加速`;
+      if (sub) sub.textContent = `${info.gpu_name || "GPU"} · CPU ${core} 核 · Ridge / 随机森林固定 CPU · 请求不可用时自动降级`;
+      if (badge) { badge.textContent = "GPU 可用"; badge.className = "ml-badge good"; }
+    } else {
+      bar?.classList.remove("ok"); bar?.classList.add("warn");
+      if (title) title.textContent = "GPU 不可用 · MLP 已自动降级为 CPU 训练";
+      if (sub) sub.textContent = `原因：${info.reason || info.message || "未检测到可用 GPU"} · CPU ${core} 核 · 训练结果会标注 CPU 降级`;
+      if (badge) { badge.textContent = "GPU 不可用 · 降级 CPU"; badge.className = "ml-badge warn"; }
+    }
+    mlUpdateTrainDeviceHint();
+  }
+
+  function mlUpdateTrainDeviceHint() {
+    const note = $("#ml-train-device-note");
+    if (!note) return;
+    const info = state.mlDevice;
+    const requested = $("#ml-train-device")?.value || "auto";
+    if (!info) { note.textContent = "加载设备能力…"; return; }
+    if (requested === "cpu") { note.textContent = "已选择仅 CPU：不会尝试 GPU，也不会标记降级。"; return; }
+    const label = mlDeviceBackendLabel(requested === "auto" ? info.auto_backend : requested);
+    if (info.gpu_available && (requested === "auto" || requested === info.auto_backend)) {
+      note.textContent = `当前设备 GPU 可用：MLP 将使用 ${label} 加速；Ridge / 随机森林固定 CPU。`;
+    } else if (info.gpu_available) {
+      note.textContent = `当前设备可用 ${info.auto_backend_label || mlDeviceBackendLabel(info.auto_backend)}，不支持请求的 ${requested.toUpperCase()}；训练将自动降级为 CPU 并在结果中标注。`;
+    } else {
+      const why = info.reason || "未检测到可用的 GPU 加速设备";
+      note.textContent = requested === "auto"
+        ? `当前设备无可用 GPU：${why}；MLP 训练将自动降级为 CPU，并在结果与报告中标注。`
+        : `请求 ${requested.toUpperCase()} 不可用：${why}；训练将自动降级为 CPU，并在结果与报告中标注。`;
+    }
+  }
+
+  async function loadMlDevice() {
+    state.mlDeviceBusy = true;
+    try {
+      const info = await api("/api/v1/ml/device");
+      state.mlDevice = info;
+      renderMlDevice();
+    } finally {
+      state.mlDeviceBusy = false;
+    }
+  }
+
   async function loadMlTab(options = {}) {
     await Promise.all([
+      loadMlDevice().catch(() => {}),
       loadMlDatasets({ quiet: options.quiet }).catch((error) => { if (!options.quiet) toast(error.message, "error"); }),
       loadMlRuns({ quiet: options.quiet }).catch(() => {}),
       loadWorkflows({ quiet: options.quiet }).catch(() => {}),
@@ -11686,7 +11785,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
       return `<button class="queue-item ml-run-item ${r.id === state.mlRunId ? "active" : ""}" type="button" data-ml-run="${esc(r.id)}">
         <span class="q-top"><span class="q-name" title="${esc(r.name)}">${esc(r.name)}</span><span class="ai-badge ${r.status === "succeeded" ? "good" : r.status === "failed" ? "bad" : ""}">${esc(ML_STATUS_LABELS[r.status] || r.status)}</span></span>
         <span class="q-sub"><span>${esc(mlModelLabel(r.model_kind))}</span><span>${esc(r.target)}</span><span>${r.status === "succeeded" ? `RMSE ${fmt(test.rmse, 3)} · R² ${fmt(test.r2, 3)}` : running ? "训练中…" : esc(String(r.error || "").slice(0, 40))}</span></span>
-        ${r.stage === "champion" ? `<span class="ml-badge champ" style="align-self:flex-start">冠军 · ${esc(r.model_name)}</span>` : ""}
+        ${(r.stage === "champion" || r.metrics?.device || r.device) ? `<span class="ml-run-tags">${r.stage === "champion" ? `<span class="ml-badge champ">冠军 · ${esc(r.model_name)}</span>` : ""}${(() => { const dev = r.metrics?.device || r.device; if (!dev || !dev.backend_used) return ""; if (dev.degraded) return `<span class="ml-badge warn" title="${esc(dev.reason || "")}">CPU 降级</span>`; if (dev.backend_used !== "cpu") return `<span class="ml-badge good">${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))}</span>`; return ""; })()}</span>` : ""}
       </button>`;
     }).join("");
   }
@@ -11722,6 +11821,9 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     $("#ml-params-mlp")?.classList.toggle("hidden", kind !== "mlp");
     $("#ml-params-ridge")?.classList.toggle("hidden", kind !== "ridge");
     $("#ml-params-rf")?.classList.toggle("hidden", kind !== "random_forest");
+    const deviceField = $("#ml-train-device")?.closest(".field");
+    if (deviceField) deviceField.classList.toggle("ml-device-not-applicable", kind !== "mlp");
+    mlUpdateTrainDeviceHint();
   }
 
   function buildMlRunPayload() {
@@ -11747,6 +11849,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
       if (depthRaw !== "") params.max_depth = Number(depthRaw);
       params.min_samples_leaf = 2;
     }
+    params.device = $("#ml-train-device")?.value || "auto";
     const split = {
       train: Number($("#ml-train-train").value), val: Number($("#ml-train-val").value), test: Number($("#ml-train-test").value),
       seed: Number($("#ml-train-seed").value) || 42, order: $("#ml-train-order").value || "chronological",
@@ -11763,6 +11866,11 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     };
   }
 
+  function paramsRequestedGpu(device) {
+    const value = String(device || "auto").toLowerCase();
+    return value !== "cpu";
+  }
+
   async function startMlTraining() {
     if (!hasRole("operator")) { toast("需要操作员账号才能启动训练", "warn"); return; }
     let body;
@@ -11772,6 +11880,9 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
       const res = await api("/api/v1/ml/runs", {method: "POST", body: JSON.stringify(body)});
       const run = res.run || res;
       toast(`训练任务已提交：${run.name}`);
+      if (body.model_kind === "mlp" && paramsRequestedGpu(body.params.device) && state.mlDevice && !state.mlDevice.gpu_available) {
+        toast(`GPU 不可用，本任务将降级为 CPU 训练${state.mlDevice.reason ? "：" + state.mlDevice.reason : ""}`, "warn");
+      }
       state.mlRunId = run.id;
       await loadMlRuns();
       await selectMlRun(run.id);
@@ -11870,9 +11981,16 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     const actions = `<div class="ml-badges">${statusBadge}${stageBadge}
       ${r.status === "succeeded" ? `<button class="btn ghost" type="button" data-download="/api/v1/ml/runs/${esc(r.id)}/report.md" data-filename="ml-run-${esc(r.id)}.md">下载报告 MD</button>` : ""}
       ${canPromote ? `<button class="btn primary" type="button" data-ml-promote="${esc(r.id)}">晋级冠军</button>` : ""}</div>`;
+    const dev = m.device || r.device || null;
+    const deviceWarning = dev && dev.degraded
+      ? `<div class="ml-note ml-device-warn"><b>GPU 不可用，已降级为 CPU 训练：</b>${esc(dev.reason || "当前设备不支持 GPU 加速")}<small>请求设备：${esc(dev.requested || "auto")} · 实际后端：${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))} · CPU ${esc(dev.cpu_cores ?? "—")} 核</small></div>`
+      : "";
+    const deviceRow = dev
+      ? `<div><span>训练设备</span><span>请求 ${esc(dev.requested || "auto")} → 实际 ${esc(dev.backend_label || mlDeviceBackendLabel(dev.backend_used))}${dev.degraded ? " · 已降级 CPU" : ""}</span></div><div><span>设备说明</span><span>${esc(dev.message || "—")}</span></div>`
+      : "";
     const body = r.status === "failed" ? `<div class="ml-note" style="border-color:#f0c4c4;background:#fdf3f3;color:#8d2c2c"><b>训练失败：</b>${esc(r.error || "未知错误")}</div>`
       : r.status !== "succeeded" ? `<div class="ml-note">任务${esc(ML_STATUS_LABELS[r.status] || r.status)}，后台训练中；页面会自动刷新指标与曲线。</div>`
-      : `<div class="ml-metrics">${mlMetricCard("训练集", m.train)}${mlMetricCard("验证集", m.val)}${mlMetricCard("测试集", m.test)}</div>
+      : `${deviceWarning}<div class="ml-metrics">${mlMetricCard("训练集", m.train)}${mlMetricCard("验证集", m.val)}${mlMetricCard("测试集", m.test)}</div>
         <div class="ml-charts">
           <div class="ml-chart-box"><h5>训练曲线 <small>MSE · train / val</small></h5>${mlCurveSvg(r.curve)}</div>
           <div class="ml-chart-box"><h5>测试集预测 vs 实际 <small>前 ${Math.min(60, r.predictions?.total || 0)} 行</small></h5>${mlPredSvg(r.predictions)}</div>
@@ -11894,6 +12012,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
             <div><span>超参数</span><span>${esc(JSON.stringify(params))}</span></div>
             <div><span>开始 / 完成</span><span>${esc(mlTime(r.started_at))} → ${esc(mlTime(r.finished_at))}</span></div>
             <div><span>操作者</span><span>${esc(r.actor || "—")}</span></div>
+            ${deviceRow}
             <div><span>测试 RMSE / R²</span><span>${fmt(test.rmse, 4)} / ${fmt(test.r2, 4)}</span></div>
           </div></div>
         </div>`;
@@ -12555,6 +12674,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
     });
     on("#ml-train-target", "change", () => refreshFeaturesForTarget("#ml-train-target", "#ml-train-features"));
     on("#ml-train-model", "change", updateMlTrainParamsVisibility);
+    on("#ml-train-device", "change", mlUpdateTrainDeviceHint);
     on("#ml-train-all", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = true; }); });
     on("#ml-train-none", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = false; }); });
     on("#ml-train-model-name", "input", (event) => { event.target.dataset.touched = "1"; });

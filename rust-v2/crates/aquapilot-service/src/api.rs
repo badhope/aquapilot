@@ -274,6 +274,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/datasets/sample", get(get_sample_dataset))
         .route("/api/v1/datasets/public", get(get_public_dataset))
         .route("/api/v1/datasets/{id}", get(get_dataset))
+        .route("/api/v1/ml/device", get(get_ml_device))
         .route(
             "/api/v1/ml/datasets",
             get(list_ml_datasets).post(create_ml_dataset),
@@ -3597,7 +3598,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-pub(crate) const AUTH_READ_PATHS: [&str; 54] = [
+pub(crate) const AUTH_READ_PATHS: [&str; 55] = [
     "/api/metrics",
     "/api/v1/auth/me",
     "/api/v1/assets",
@@ -3641,6 +3642,7 @@ pub(crate) const AUTH_READ_PATHS: [&str; 54] = [
     "/api/v1/knowledge/{id}",
     "/api/v1/strategies",
     "/api/v1/strategies/{id}",
+    "/api/v1/ml/device",
     "/api/v1/ml/datasets",
     "/api/v1/ml/datasets/{id}",
     "/api/v1/ml/datasets/{id}/csv",
@@ -3694,6 +3696,14 @@ fn workflow_run_not_found(id: &str) -> ApiError {
         "WORKFLOW_RUN_NOT_FOUND",
         format!("workflow run {id} does not exist"),
     )
+}
+
+async fn get_ml_device(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    Ok(Json(ml::device_info()))
 }
 
 async fn list_ml_datasets(
@@ -9577,6 +9587,7 @@ mod tests {
         let (status, openapi) = call(&router, "GET", "/api/openapi.json", None, None).await;
         assert_eq!(status, StatusCode::OK);
         for path in [
+            "/api/v1/ml/device",
             "/api/v1/ml/datasets/{id}",
             "/api/v1/ml/datasets/{id}/csv",
             "/api/v1/ml/datasets/{id}/split",
@@ -9597,5 +9608,236 @@ mod tests {
                 "missing OpenAPI path {path}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn ml_device_probe_and_gpu_fallback_contract() {
+        use axum::body::Body;
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let store = Store::in_memory(4).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+
+        async fn call(
+            router: &Router,
+            method: &str,
+            uri: &str,
+            token: Option<&str>,
+            body: Option<Value>,
+        ) -> (StatusCode, Value) {
+            let mut builder = Request::builder().method(method).uri(uri);
+            if body.is_some() {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+            }
+            if let Some(token) = token {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            let response = router
+                .clone()
+                .oneshot(
+                    builder
+                        .body(match body {
+                            Some(value) => Body::from(serde_json::to_vec(&value).expect("json")),
+                            None => Body::empty(),
+                        })
+                        .expect("request"),
+                )
+                .await
+                .expect("response");
+            let status = response.status();
+            let content_type = response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_owned();
+            let bytes = response
+                .into_body()
+                .collect()
+                .await
+                .expect("body")
+                .to_bytes();
+            let payload = if content_type.contains("json") {
+                serde_json::from_slice(&bytes).expect("json response")
+            } else {
+                json!({"text": String::from_utf8_lossy(&bytes)})
+            };
+            (status, payload)
+        }
+
+        let (status, _) = call(&router, "GET", "/api/v1/ml/device", None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, info) = call(&router, "GET", "/api/v1/ml/device", Some("view"), None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(info["schema"], "aquapilot.ml_device.v1");
+        assert!(info["cpu_cores"].as_u64().expect("cpu cores") >= 1);
+        assert_eq!(
+            info["requested_options"].as_array().expect("options").len(),
+            4
+        );
+        assert!(info["models"]["mlp"].is_object());
+        assert_eq!(info["models"]["ridge"]["device"], "cpu");
+        let gpu_available = info["gpu_available"].as_bool().expect("gpu_available");
+        let auto_backend = info["auto_backend"]
+            .as_str()
+            .expect("auto_backend")
+            .to_owned();
+        if !gpu_available {
+            assert_eq!(info["degraded"], true);
+            assert_eq!(auto_backend, "cpu");
+            assert!(!info["reason"].as_str().unwrap_or("").is_empty());
+            assert!(info["message"].as_str().unwrap().contains("GPU 不可用"));
+        }
+
+        let (status, dataset) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/datasets",
+            Some("ops"),
+            Some(json!({"name": "设备探测数据集", "source": "synthetic_plant", "rows": 240, "seed": 5})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{dataset}");
+        let dataset_id = dataset["id"].as_str().expect("dataset id").to_owned();
+        let features: Vec<&str> = vec![
+            "flow_m3_h",
+            "temperature_c",
+            "do_mg_l",
+            "kla_d1",
+            "mlss_mg_l",
+            "srt_d",
+            "pac_mg_l",
+            "influent_cod",
+            "influent_bod",
+            "influent_ss",
+            "influent_nh4",
+            "influent_tn",
+            "influent_tp",
+        ];
+        let split =
+            json!({"train": 0.7, "val": 0.15, "test": 0.15, "seed": 42, "order": "chronological"});
+
+        // Invalid device value is rejected at validation.
+        let (status, invalid) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/runs",
+            Some("ops"),
+            Some(json!({
+                "name": "bad-device", "dataset_id": dataset_id, "target": "effluent_nh4",
+                "features": features, "model_kind": "mlp", "model_name": "dev-test",
+                "params": {"hidden_layers": [8], "epochs": 8, "device": "tpu"}, "split": split
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid}");
+
+        // Requesting CUDA on a CPU-only host must transparently degrade and say why.
+        let (status, queued) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/runs",
+            Some("ops"),
+            Some(json!({
+                "name": "cuda-fallback", "dataset_id": dataset_id, "target": "effluent_nh4",
+                "features": features, "model_kind": "mlp", "model_name": "dev-test",
+                "params": {"hidden_layers": [8], "epochs": 6, "device": "cuda"}, "split": split
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+        let run_id = queued["run"]["id"].as_str().expect("run id").to_owned();
+        let mut run = queued["run"].clone();
+        for _ in 0..200 {
+            let (status, current) = call(
+                &router,
+                "GET",
+                &format!("/api/v1/ml/runs/{run_id}"),
+                Some("view"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            run = current;
+            if run["status"] == "succeeded" || run["status"] == "failed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        }
+        assert_eq!(run["status"], "succeeded", "{run}");
+        let device = &run["metrics"]["device"];
+        assert_eq!(device["requested"], "cuda");
+        assert_eq!(run["device"]["backend_used"], device["backend_used"]);
+        if !gpu_available || auto_backend != "cuda" {
+            assert_eq!(device["backend_used"], "cpu");
+            assert_eq!(device["degraded"], true);
+            assert!(
+                device["reason"]
+                    .as_str()
+                    .expect("fallback reason")
+                    .contains("CUDA")
+                    || !gpu_available
+            );
+            assert!(device["message"]
+                .as_str()
+                .expect("fallback message")
+                .contains("降级"));
+        } else {
+            assert_eq!(device["backend_used"], "cuda");
+            assert_eq!(device["degraded"], false);
+        }
+        let (status, report) = call(
+            &router,
+            "GET",
+            &format!("/api/v1/ml/runs/{run_id}/report.md"),
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let report_text = report["text"].as_str().expect("markdown text");
+        assert!(
+            report_text.contains("训练设备：请求 cuda → 实际"),
+            "{report_text}"
+        );
+
+        // Explicit CPU request is never marked as degraded.
+        let (status, queued) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/runs",
+            Some("ops"),
+            Some(json!({
+                "name": "cpu-explicit", "dataset_id": dataset_id, "target": "effluent_nh4",
+                "features": features, "model_kind": "mlp", "model_name": "dev-cpu",
+                "params": {"hidden_layers": [8], "epochs": 6, "device": "cpu"}, "split": split
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+        let run_id = queued["run"]["id"].as_str().expect("run id").to_owned();
+        let mut run = queued["run"].clone();
+        for _ in 0..200 {
+            let (status, current) = call(
+                &router,
+                "GET",
+                &format!("/api/v1/ml/runs/{run_id}"),
+                Some("view"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            run = current;
+            if run["status"] == "succeeded" || run["status"] == "failed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        }
+        assert_eq!(run["status"], "succeeded", "{run}");
+        assert_eq!(run["metrics"]["device"]["requested"], "cpu");
+        assert_eq!(run["metrics"]["device"]["backend_used"], "cpu");
+        assert_eq!(run["metrics"]["device"]["degraded"], false);
     }
 }

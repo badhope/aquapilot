@@ -636,6 +636,12 @@ pub(crate) fn openapi_document() -> Value {
                     "responses": {"200": {"description": "Dataset detail"}, "404": {"description": "Not found"}}
                 }
             },
+            "/api/v1/ml/device": {
+                "get": {
+                    "summary": "Probe ML training device: CPU cores, detected GPU hardware, compiled accelerator support (CUDA/Metal), auto backend selection and CPU fallback reason",
+                    "responses": {"200": {"description": "ML device capability report"}}
+                }
+            },
             "/api/v1/ml/datasets": {
                 "post": {
                     "summary": "Create an ML dataset from a synthetic plant generator, UCI public case, imported dataset, completed experiment samples.csv or uploaded numeric CSV",
@@ -660,7 +666,7 @@ pub(crate) fn openapi_document() -> Value {
             },
             "/api/v1/ml/runs": {
                 "post": {
-                    "summary": "Queue a real ML training run (ridge, MLP neural network via candle, random forest via smartcore) with train/validation/test evaluation",
+                    "summary": "Queue a real ML training run (ridge, MLP neural network via candle with auto GPU/CUDA/Metal selection and explicit CPU fallback, random forest via smartcore) with train/validation/test evaluation",
                     "responses": {
                         "202": {"description": "Run queued; poll status_url"}, "400": {"description": "Malformed JSON"},
                         "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"},
