@@ -38,6 +38,7 @@ use crate::error::{ApiError, FieldError};
 use crate::estimation::{self, EstimationRequest, METHOD as ESTIMATION_METHOD};
 use crate::industrial::{IndustrialHub, WriteRequest};
 use crate::metrics::prometheus_text;
+use crate::ml::{self, MlDatasetRequest, MlRunRequest, SplitSpec};
 use crate::openapi::openapi_document;
 use crate::runner::{samples_csv, ExperimentRequest, Sample};
 use crate::security::{bearer_token, role_forbidden, unauthorized, AuthContext, Role, Security};
@@ -48,6 +49,7 @@ use crate::store::{
 };
 use crate::study::{markdown_text, study_detail, study_report, StudyRequest};
 use crate::watchdog::Watchdog;
+use crate::workflow::{self, WorkflowRequest, WorkflowRunParams};
 use aquapilot_domain::PlantTopology;
 use aquapilot_engine::{CompiledPlant, EngineError};
 
@@ -272,6 +274,32 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/datasets/sample", get(get_sample_dataset))
         .route("/api/v1/datasets/public", get(get_public_dataset))
         .route("/api/v1/datasets/{id}", get(get_dataset))
+        .route(
+            "/api/v1/ml/datasets",
+            get(list_ml_datasets).post(create_ml_dataset),
+        )
+        .route("/api/v1/ml/datasets/{id}", get(get_ml_dataset))
+        .route("/api/v1/ml/datasets/{id}/csv", get(download_ml_dataset_csv))
+        .route("/api/v1/ml/datasets/{id}/split", post(preview_ml_split))
+        .route("/api/v1/ml/runs", get(list_ml_runs).post(create_ml_run))
+        .route("/api/v1/ml/runs/{id}", get(get_ml_run))
+        .route("/api/v1/ml/runs/{id}/report.md", get(get_ml_run_report))
+        .route("/api/v1/ml/runs/{id}/predict", post(predict_ml_run))
+        .route("/api/v1/ml/runs/{id}/promote", post(promote_ml_run))
+        .route(
+            "/api/v1/workflows",
+            get(list_workflows).post(create_workflow),
+        )
+        .route("/api/v1/workflows/templates", get(get_workflow_templates))
+        .route(
+            "/api/v1/workflows/{id}",
+            get(get_workflow)
+                .put(update_workflow)
+                .delete(delete_workflow),
+        )
+        .route("/api/v1/workflows/{id}/run", post(run_workflow))
+        .route("/api/v1/workflow-runs", get(list_workflow_runs))
+        .route("/api/v1/workflow-runs/{id}", get(get_workflow_run))
         .route(
             "/api/v1/calibrations",
             post(create_calibration).get(list_calibrations),
@@ -3569,7 +3597,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `viewer` for everything except `/api/v1/industrial/audit` (admin only).
 /// `/api/health`, `/api/auth-required`, `/api/openapi.json`, `/api/v1/presets`
 /// and `/` stay public so probes and the HTML shell keep working without a token.
-pub(crate) const AUTH_READ_PATHS: [&str; 43] = [
+pub(crate) const AUTH_READ_PATHS: [&str; 54] = [
     "/api/metrics",
     "/api/v1/auth/me",
     "/api/v1/assets",
@@ -3613,7 +3641,566 @@ pub(crate) const AUTH_READ_PATHS: [&str; 43] = [
     "/api/v1/knowledge/{id}",
     "/api/v1/strategies",
     "/api/v1/strategies/{id}",
+    "/api/v1/ml/datasets",
+    "/api/v1/ml/datasets/{id}",
+    "/api/v1/ml/datasets/{id}/csv",
+    "/api/v1/ml/runs",
+    "/api/v1/ml/runs/{id}",
+    "/api/v1/ml/runs/{id}/report.md",
+    "/api/v1/workflows",
+    "/api/v1/workflows/templates",
+    "/api/v1/workflows/{id}",
+    "/api/v1/workflow-runs",
+    "/api/v1/workflow-runs/{id}",
 ];
+
+// ---------------------------------------------------------------------------
+// ML laboratory + workflow orchestration handlers
+
+#[derive(Deserialize)]
+struct MlSplitPreviewRequest {
+    target: String,
+    #[serde(default)]
+    features: Vec<String>,
+    #[serde(default)]
+    split: SplitSpec,
+}
+
+#[derive(Deserialize)]
+struct MlPredictRequest {
+    rows: Vec<HashMap<String, f64>>,
+}
+
+fn ml_dataset_not_found(id: &str) -> ApiError {
+    ApiError::not_found_with_code(
+        "ML_DATASET_NOT_FOUND",
+        format!("ML dataset {id} does not exist"),
+    )
+}
+
+fn ml_run_not_found(id: &str) -> ApiError {
+    ApiError::not_found_with_code("ML_RUN_NOT_FOUND", format!("ML run {id} does not exist"))
+}
+
+fn workflow_not_found(id: &str) -> ApiError {
+    ApiError::not_found_with_code(
+        "WORKFLOW_NOT_FOUND",
+        format!("workflow {id} does not exist"),
+    )
+}
+
+fn workflow_run_not_found(id: &str) -> ApiError {
+    ApiError::not_found_with_code(
+        "WORKFLOW_RUN_NOT_FOUND",
+        format!("workflow run {id} does not exist"),
+    )
+}
+
+async fn list_ml_datasets(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let limit = bounded_limit(parse_query(query)?.limit, 100)?;
+    let records = state.store.list_ml_datasets(limit).map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(|record| ml::dataset_view(record, false)).collect::<Vec<_>>(),
+    })))
+}
+
+async fn create_ml_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: MlDatasetRequest = parse_request_json(&body, "ML dataset request")?;
+    let (table, note) =
+        ml::build_dataset_table(&state.store, &request).map_err(ApiError::invalid_request)?;
+    let record = ml::make_ml_dataset_record(&request.name, &request.source, &table, note);
+    state
+        .store
+        .insert_ml_dataset(&record)
+        .map_err(to_api_error)?;
+    state
+        .store
+        .append_audit(
+            "ml.dataset.created",
+            &auth.subject,
+            &record.id,
+            None,
+            Some(record.row_count as f64),
+            &format!(
+                "source={} rows={} sha256={}",
+                record.source, record.row_count, record.sha256
+            ),
+        )
+        .map_err(to_api_error)?;
+    let mut response = (StatusCode::CREATED, Json(ml::dataset_view(&record, true))).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/ml/datasets/{}", record.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn get_ml_dataset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_ml_dataset(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_dataset_not_found(&id))?;
+    Ok(Json(ml::dataset_view(&record, true)))
+}
+
+async fn download_ml_dataset_csv(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_ml_dataset(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_dataset_not_found(&id))?;
+    let mut response = (StatusCode::OK, record.csv_text).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&format!(
+        "attachment; filename=\"ml-dataset-{}.csv\"",
+        record.id
+    )) {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_DISPOSITION, value);
+    }
+    Ok(response)
+}
+
+async fn preview_ml_split(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    state.authorize(&headers, Role::Viewer)?;
+    let request: MlSplitPreviewRequest = parse_request_json(&body, "split preview request")?;
+    let record = state
+        .store
+        .get_ml_dataset(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_dataset_not_found(&id))?;
+    let table = ml::table_from_record(&record)
+        .map_err(|message| ApiError::internal("ML_DATASET_CORRUPT", message))?;
+    let target_idx = table
+        .columns
+        .iter()
+        .position(|c| c == &request.target)
+        .ok_or_else(|| {
+            ApiError::invalid_request(vec![FieldError {
+                field: "target".to_owned(),
+                code: "not_found".to_owned(),
+                detail: format!("target column `{}` not found", request.target),
+            }])
+        })?;
+    let feature_idx: Vec<usize> = request
+        .features
+        .iter()
+        .filter_map(|f| table.columns.iter().position(|c| c == f))
+        .collect();
+    let mut complete = 0usize;
+    let mut example_rows = Vec::new();
+    for (ri, row) in table.rows.iter().enumerate() {
+        let y = row.get(target_idx).copied().filter(|v| v.is_finite());
+        let fs: Option<Vec<f64>> = feature_idx
+            .iter()
+            .map(|fi| row.get(*fi).copied().filter(|v| v.is_finite()))
+            .collect();
+        if y.is_some() && fs.is_some() {
+            complete += 1;
+            if example_rows.len() < 5 {
+                example_rows.push(ri);
+            }
+        }
+    }
+    let split = ml::split_indices(complete, &request.split).map_err(|message| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "split".to_owned(),
+            code: "invalid".to_owned(),
+            detail: message,
+        }])
+    })?;
+    Ok(Json(json!({
+        "dataset_id": id,
+        "target": request.target,
+        "features": request.features,
+        "n_total": table.rows.len(),
+        "n_complete": complete,
+        "n_train": split.train.len(),
+        "n_val": split.val.len(),
+        "n_test": split.test.len(),
+        "split": request.split,
+        "example_rows": example_rows,
+        "note": "complete-case rows for selected target + features; chronological keeps dataset row order, random shuffles with the seed",
+    })))
+}
+
+async fn list_ml_runs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let limit = bounded_limit(parse_query(query)?.limit, 100)?;
+    let records = state.store.list_ml_runs(limit).map_err(to_api_error)?;
+    Ok(Json(json!({
+        "items": records.iter().map(ml::run_view).collect::<Vec<_>>(),
+        "models": ml::MODELS,
+    })))
+}
+
+async fn create_ml_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: MlRunRequest = parse_request_json(&body, "ML run request")?;
+    let record =
+        ml::start_run(&state.store, &request, &auth.subject).map_err(ApiError::invalid_request)?;
+    let mut response = (
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "run": ml::run_view(&record),
+            "status_url": format!("/api/v1/ml/runs/{}", record.id),
+        })),
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/ml/runs/{}", record.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn get_ml_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_ml_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_run_not_found(&id))?;
+    Ok(Json(ml::run_view(&record)))
+}
+
+async fn get_ml_run_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_ml_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_run_not_found(&id))?;
+    let report = record
+        .report_md
+        .unwrap_or_else(|| "# 训练尚未完成\n".to_owned());
+    let mut response = (StatusCode::OK, report).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/markdown; charset=utf-8"),
+    );
+    if let Ok(value) =
+        HeaderValue::from_str(&format!("attachment; filename=\"ml-run-{}.md\"", record.id))
+    {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_DISPOSITION, value);
+    }
+    Ok(response)
+}
+
+async fn predict_ml_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Viewer)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: MlPredictRequest = parse_request_json(&body, "ML predict request")?;
+    if request.rows.is_empty() || request.rows.len() > 500 {
+        return Err(ApiError::invalid_request(vec![FieldError {
+            field: "rows".to_owned(),
+            code: "range".to_owned(),
+            detail: "rows must contain 1-500 feature objects".to_owned(),
+        }]));
+    }
+    let record = state
+        .store
+        .get_ml_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_run_not_found(&id))?;
+    if record.status != "succeeded" {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "ML_RUN_NOT_READY",
+            "ML run not ready",
+            format!("ML run {id} is {}", record.status),
+        ));
+    }
+    let predictions = ml::predict_with_artifact(&record, &request.rows).map_err(|message| {
+        ApiError::invalid_request(vec![FieldError {
+            field: "rows".to_owned(),
+            code: "invalid_features".to_owned(),
+            detail: message,
+        }])
+    })?;
+    Ok(Json(json!({
+        "run_id": record.id,
+        "model_name": record.model_name,
+        "model_kind": record.model_kind,
+        "target": record.target,
+        "count": predictions.len(),
+        "predictions": predictions.iter().map(|v| (v * 1_000_000.0).round() / 1_000_000.0).collect::<Vec<_>>(),
+    })))
+}
+
+async fn promote_ml_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let promoted = state
+        .store
+        .promote_ml_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_run_not_found(&id))?;
+    state
+        .store
+        .append_audit(
+            "ml.model.promoted",
+            &auth.subject,
+            &id,
+            None,
+            None,
+            &format!(
+                "model={} version={} promoted to champion",
+                promoted.model_name, promoted.id
+            ),
+        )
+        .map_err(to_api_error)?;
+    Ok(Json(
+        json!({"run": ml::run_view(&promoted), "model_name": promoted.model_name, "stage": promoted.stage}),
+    ))
+}
+
+async fn get_workflow_templates(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    Ok(Json(workflow::workflow_templates()))
+}
+
+async fn list_workflows(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let limit = bounded_limit(parse_query(query)?.limit, 100)?;
+    let records = state.store.list_workflows(limit).map_err(to_api_error)?;
+    Ok(Json(
+        json!({"items": records.iter().map(workflow::workflow_view).collect::<Vec<_>>()}),
+    ))
+}
+
+async fn create_workflow(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: WorkflowRequest = parse_request_json(&body, "workflow request")?;
+    let record = workflow::create_workflow_record(&state.store, &request, &auth.subject)
+        .map_err(ApiError::invalid_request)?;
+    state
+        .store
+        .append_audit(
+            "workflow.created",
+            &auth.subject,
+            &record.id,
+            None,
+            None,
+            &format!("workflow `{}` v{}", record.name, record.version),
+        )
+        .map_err(to_api_error)?;
+    let mut response =
+        (StatusCode::CREATED, Json(workflow::workflow_view(&record))).into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/workflows/{}", record.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn get_workflow(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_workflow(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| workflow_not_found(&id))?;
+    Ok(Json(workflow::workflow_view(&record)))
+}
+
+async fn update_workflow(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let existing = state
+        .store
+        .get_workflow(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| workflow_not_found(&id))?;
+    let request: WorkflowRequest = parse_request_json(&body, "workflow request")?;
+    let record = workflow::update_workflow_record(&state.store, &existing, &request, &auth.subject)
+        .map_err(ApiError::invalid_request)?;
+    state
+        .store
+        .append_audit(
+            "workflow.updated",
+            &auth.subject,
+            &record.id,
+            None,
+            None,
+            &format!("workflow `{}` v{}", record.name, record.version),
+        )
+        .map_err(to_api_error)?;
+    Ok(Json(workflow::workflow_view(&record)))
+}
+
+async fn delete_workflow(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let deleted = state.store.delete_workflow(&id).map_err(to_api_error)?;
+    if !deleted {
+        return Err(workflow_not_found(&id));
+    }
+    state
+        .store
+        .append_audit(
+            "workflow.deleted",
+            &auth.subject,
+            &id,
+            None,
+            None,
+            "workflow deleted",
+        )
+        .map_err(to_api_error)?;
+    Ok(Json(json!({"deleted": true, "id": id})))
+}
+
+async fn run_workflow(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Operator)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let existing = state
+        .store
+        .get_workflow(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| workflow_not_found(&id))?;
+    let params: WorkflowRunParams = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        WorkflowRunParams::default()
+    } else {
+        parse_request_json(&body, "workflow run params")?
+    };
+    let run = workflow::start_workflow_run(&state.store, &existing, &params, &auth.subject)
+        .map_err(ApiError::invalid_request)?;
+    let mut response = (
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "run": workflow::workflow_run_view(&run),
+            "status_url": format!("/api/v1/workflow-runs/{}", run.id),
+        })),
+    )
+        .into_response();
+    if let Ok(value) = HeaderValue::from_str(&format!("/api/v1/workflow-runs/{}", run.id)) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+    Ok(response)
+}
+
+async fn list_workflow_runs(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<AiCycleListQuery>, QueryRejection>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let limit = bounded_limit(parse_query(query)?.limit, 100)?;
+    let records = state
+        .store
+        .list_workflow_runs(limit)
+        .map_err(to_api_error)?;
+    Ok(Json(
+        json!({"items": records.iter().map(workflow::workflow_run_view).collect::<Vec<_>>()}),
+    ))
+}
+
+async fn get_workflow_run(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_workflow_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| workflow_run_not_found(&id))?;
+    Ok(Json(workflow::workflow_run_view(&record)))
+}
 
 #[cfg(test)]
 mod tests {
@@ -8626,5 +9213,389 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(disabled["code"], "REGISTRATION_DISABLED");
+    }
+
+    #[tokio::test]
+    async fn ml_lab_and_workflow_api_contract_end_to_end() {
+        let store = Store::in_memory(4).expect("store");
+        let security =
+            Security::with_tokens(&[("view", Role::Viewer), ("ops", Role::Operator)], 10_000);
+        let router = build_router_with(store, security, None);
+
+        async fn call(
+            router: &Router,
+            method: &str,
+            uri: &str,
+            token: Option<&str>,
+            body: Option<Value>,
+        ) -> (StatusCode, Value) {
+            let mut builder = Request::builder().method(method).uri(uri);
+            if body.is_some() {
+                builder = builder.header(header::CONTENT_TYPE, "application/json");
+            }
+            if let Some(token) = token {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            let response = router
+                .clone()
+                .oneshot(
+                    builder
+                        .body(match body {
+                            Some(value) => Body::from(serde_json::to_vec(&value).expect("json")),
+                            None => Body::empty(),
+                        })
+                        .expect("request"),
+                )
+                .await
+                .expect("response");
+            let status = response.status();
+            let payload = if response
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|v| v.contains("json"))
+                .unwrap_or(false)
+            {
+                body_json(response).await
+            } else {
+                Value::Null
+            };
+            (status, payload)
+        }
+
+        // Guest/read boundary: anonymous rejected, viewer can read, viewer cannot write.
+        let (status, _) = call(&router, "GET", "/api/v1/ml/datasets", None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, _) = call(&router, "GET", "/api/v1/ml/datasets", Some("view"), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/datasets",
+            Some("view"),
+            Some(json!({"name": "denied", "source": "synthetic_plant", "rows": 120, "seed": 1})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = call(
+            &router,
+            "GET",
+            "/api/v1/workflows/templates",
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        // Synthetic dataset + invalid request validation.
+        let (status, bad) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/datasets",
+            Some("ops"),
+            Some(json!({"name": "bad", "source": "upload"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            bad["details"].is_string() || bad["details"].is_array() || bad["detail"].is_string(),
+            "{bad}"
+        );
+        let (status, dataset) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/datasets",
+            Some("ops"),
+            Some(json!({"name": "合成厂测试集", "source": "synthetic_plant", "rows": 600, "seed": 42})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let dataset_id = dataset["id"].as_str().expect("dataset id").to_owned();
+        assert!(dataset["columns"]
+            .as_array()
+            .expect("columns")
+            .contains(&json!("effluent_nh4")));
+
+        // Public UCI dataset now normalizes dates instead of rejecting the CSV.
+        let (status, uci) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/datasets",
+            Some("ops"),
+            Some(json!({"name": "UCI 公开集", "source": "uci_public"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{uci}");
+        assert_eq!(uci["row_count"], 30);
+
+        // Split preview.
+        let features: Vec<&str> = vec![
+            "flow_m3_h",
+            "temperature_c",
+            "do_mg_l",
+            "kla_d1",
+            "mlss_mg_l",
+            "srt_d",
+            "pac_mg_l",
+            "influent_cod",
+            "influent_bod",
+            "influent_ss",
+            "influent_nh4",
+            "influent_tn",
+            "influent_tp",
+        ];
+        let (status, split) = call(
+            &router,
+            "POST",
+            &format!("/api/v1/ml/datasets/{dataset_id}/split"),
+            Some("ops"),
+            Some(json!({"target": "effluent_nh4", "features": features, "split": {"train": 0.7, "val": 0.15, "test": 0.15, "seed": 42, "order": "chronological"}})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{split}");
+        assert_eq!(split["n_total"].as_u64(), Some(600));
+        assert_eq!(split["n_train"].as_u64(), Some(420));
+        assert_eq!(split["n_val"].as_u64(), Some(90));
+        assert_eq!(split["n_test"].as_u64(), Some(90));
+
+        // Ridge training run: queued 202 -> poll succeeded -> report -> predict -> promote.
+        let (status, queued) = call(
+            &router,
+            "POST",
+            "/api/v1/ml/runs",
+            Some("ops"),
+            Some(json!({
+                "name": "API ridge baseline",
+                "dataset_id": dataset_id,
+                "target": "effluent_nh4",
+                "features": features,
+                "model_kind": "ridge",
+                "model_name": "api-nh4",
+                "params": {"alpha": 1.0},
+                "split": {"train": 0.7, "val": 0.15, "test": 0.15, "seed": 42, "order": "chronological"}
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+        let run_id = queued["run"]["id"].as_str().expect("run id").to_owned();
+        let mut run = queued["run"].clone();
+        for _ in 0..200 {
+            let (status, current) = call(
+                &router,
+                "GET",
+                &format!("/api/v1/ml/runs/{run_id}"),
+                Some("view"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            run = current;
+            if run["status"] == "succeeded" || run["status"] == "failed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(run["status"], "succeeded", "{run}");
+        assert!(
+            run["metrics"]["test"]["r2"].as_f64().expect("r2") > 0.3,
+            "{run}"
+        );
+        assert_eq!(run["metrics"]["test"]["n"].as_u64(), Some(90));
+
+        let (status, report) = call(
+            &router,
+            "GET",
+            &format!("/api/v1/ml/runs/{run_id}/report.md"),
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(report.is_null());
+
+        let (status, prediction) = call(
+            &router,
+            "POST",
+            &format!("/api/v1/ml/runs/{run_id}/predict"),
+            Some("ops"),
+            Some(json!({"rows": [{"flow_m3_h": 900.0, "temperature_c": 20.5, "do_mg_l": 2.1, "kla_d1": 180.0, "mlss_mg_l": 3400.0, "srt_d": 16.0, "pac_mg_l": 32.0, "influent_cod": 430.0, "influent_bod": 175.0, "influent_ss": 208.0, "influent_nh4": 34.0, "influent_tn": 43.0, "influent_tp": 6.2}]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{prediction}");
+        assert_eq!(
+            prediction["predictions"].as_array().expect("preds").len(),
+            1
+        );
+
+        let (status, promoted) = call(
+            &router,
+            "POST",
+            &format!("/api/v1/ml/runs/{run_id}/promote"),
+            Some("ops"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{promoted}");
+        assert_eq!(promoted["stage"], "champion");
+        let (status, promoted_again) = call(
+            &router,
+            "POST",
+            &format!("/api/v1/ml/runs/{run_id}/promote"),
+            Some("ops"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(promoted_again["stage"], "champion");
+
+        let (status, _) = call(
+            &router,
+            "GET",
+            "/api/v1/ml/runs/mlrun-does-not-exist",
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Workflow templates + CRUD + validation + background run.
+        let (status, templates) = call(
+            &router,
+            "GET",
+            "/api/v1/workflows/templates",
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let templates = templates["templates"]
+            .as_array()
+            .expect("templates")
+            .clone();
+        assert_eq!(templates.len(), 3);
+        let ridge_template = templates
+            .iter()
+            .find(|t| t["id"] == "ridge_baseline")
+            .expect("ridge template");
+        let (status, created) = call(
+            &router,
+            "POST",
+            "/api/v1/workflows",
+            Some("ops"),
+            Some(json!({"name": "API 流程", "description": "ridge pipeline", "definition": ridge_template["definition"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let workflow_id = created["id"].as_str().expect("workflow id").to_owned();
+
+        let (status, invalid) = call(
+            &router,
+            "POST",
+            "/api/v1/workflows",
+            Some("ops"),
+            Some(json!({"name": "坏流程", "definition": {"nodes": [{"id": "a", "type": "not.a.type"}], "edges": []}})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{invalid}");
+
+        let (status, updated) = call(
+            &router,
+            "PUT",
+            &format!("/api/v1/workflows/{workflow_id}"),
+            Some("ops"),
+            Some(json!({"name": "API 流程 v2", "description": "ridge pipeline", "definition": ridge_template["definition"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{updated}");
+        assert_eq!(updated["name"], "API 流程 v2");
+
+        let (status, workflow_run) = call(
+            &router,
+            "POST",
+            &format!("/api/v1/workflows/{workflow_id}/run"),
+            Some("ops"),
+            Some(json!({"dataset_id": dataset_id})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{workflow_run}");
+        let workflow_run_id = workflow_run["run"]["id"]
+            .as_str()
+            .expect("workflow run id")
+            .to_owned();
+        let mut current = workflow_run["run"].clone();
+        for _ in 0..300 {
+            let (status, fetched) = call(
+                &router,
+                "GET",
+                &format!("/api/v1/workflow-runs/{workflow_run_id}"),
+                Some("view"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            current = fetched;
+            if current["status"] == "succeeded" || current["status"] == "failed" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(current["status"], "succeeded", "{current}");
+        let nodes = current["nodes"].as_array().expect("nodes");
+        assert_eq!(nodes.len(), 5);
+        assert!(nodes.iter().all(|n| n["status"] == "succeeded"));
+        // Non-effluent features only (no leakage from sibling effluent outputs).
+        let load_node = nodes
+            .iter()
+            .find(|n| n["type"] == "data.load")
+            .expect("load node");
+        let workflow_features = load_node["output"]["features"]
+            .as_array()
+            .expect("features");
+        assert_eq!(workflow_features.len(), 13);
+        assert!(workflow_features
+            .iter()
+            .all(|f| !f.as_str().unwrap_or("").starts_with("effluent_")));
+        let (status, _) = call(
+            &router,
+            "DELETE",
+            &format!("/api/v1/workflows/{workflow_id}"),
+            Some("ops"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = call(
+            &router,
+            "GET",
+            &format!("/api/v1/workflows/{workflow_id}"),
+            Some("view"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, openapi) = call(&router, "GET", "/api/openapi.json", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        for path in [
+            "/api/v1/ml/datasets/{id}",
+            "/api/v1/ml/datasets/{id}/csv",
+            "/api/v1/ml/datasets/{id}/split",
+            "/api/v1/ml/runs",
+            "/api/v1/ml/runs/{id}",
+            "/api/v1/ml/runs/{id}/report.md",
+            "/api/v1/ml/runs/{id}/predict",
+            "/api/v1/ml/runs/{id}/promote",
+            "/api/v1/workflows/templates",
+            "/api/v1/workflows",
+            "/api/v1/workflows/{id}",
+            "/api/v1/workflows/{id}/run",
+            "/api/v1/workflow-runs",
+            "/api/v1/workflow-runs/{id}",
+        ] {
+            assert!(
+                openapi["paths"][path].is_object(),
+                "missing OpenAPI path {path}"
+            );
+        }
     }
 }

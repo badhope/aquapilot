@@ -636,6 +636,73 @@ pub(crate) fn openapi_document() -> Value {
                     "responses": {"200": {"description": "Dataset detail"}, "404": {"description": "Not found"}}
                 }
             },
+            "/api/v1/ml/datasets": {
+                "post": {
+                    "summary": "Create an ML dataset from a synthetic plant generator, UCI public case, imported dataset, completed experiment samples.csv or uploaded numeric CSV",
+                    "responses": {
+                        "201": {"description": "Dataset created with sha256, column statistics and preview"},
+                        "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"},
+                        "403": {"description": "Operator required"}, "413": {"description": "Request body exceeds 64 KiB"},
+                        "415": {"description": "Content-Type must be application/json"}, "422": {"description": "Invalid source/CSV/columns"},
+                        "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {"summary": "List ML datasets", "responses": {"200": {"description": "ML dataset summaries"}}}
+            },
+            "/api/v1/ml/datasets/{id}": {
+                "get": {"summary": "ML dataset detail (columns, summary stats, preview)", "responses": {"200": {"description": "Dataset detail"}, "404": {"description": "ML_DATASET_NOT_FOUND"}}}
+            },
+            "/api/v1/ml/datasets/{id}/csv": {
+                "get": {"summary": "Download ML dataset normalized CSV", "responses": {"200": {"description": "CSV"}, "404": {"description": "ML_DATASET_NOT_FOUND"}}}
+            },
+            "/api/v1/ml/datasets/{id}/split": {
+                "post": {"summary": "Preview complete-case train/validation/test split counts for a target + features", "responses": {"200": {"description": "Split preview"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Viewer or higher required"}, "404": {"description": "ML_DATASET_NOT_FOUND"}, "422": {"description": "Invalid split/target"}}}
+            },
+            "/api/v1/ml/runs": {
+                "post": {
+                    "summary": "Queue a real ML training run (ridge, MLP neural network via candle, random forest via smartcore) with train/validation/test evaluation",
+                    "responses": {
+                        "202": {"description": "Run queued; poll status_url"}, "400": {"description": "Malformed JSON"},
+                        "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"},
+                        "413": {"description": "Request body exceeds 64 KiB"}, "415": {"description": "Content-Type must be application/json"},
+                        "422": {"description": "Validation failed"}, "429": {"description": "Rate limit exceeded"}
+                    }
+                },
+                "get": {"summary": "List ML runs (experiment tracking + registry view)", "responses": {"200": {"description": "Run summaries"}}}
+            },
+            "/api/v1/ml/runs/{id}": {
+                "get": {"summary": "ML run detail: metrics, loss curve, predictions, permutation importance, stage", "responses": {"200": {"description": "Run detail"}, "404": {"description": "ML_RUN_NOT_FOUND"}}}
+            },
+            "/api/v1/ml/runs/{id}/report.md": {
+                "get": {"summary": "Download ML training report as Markdown", "responses": {"200": {"description": "Markdown report"}, "404": {"description": "ML_RUN_NOT_FOUND"}}}
+            },
+            "/api/v1/ml/runs/{id}/predict": {
+                "post": {"summary": "Predict with a succeeded run artifact (ridge/MLP/random forest)", "responses": {"200": {"description": "Predictions"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Viewer or higher required"}, "404": {"description": "ML_RUN_NOT_FOUND"}, "409": {"description": "ML_RUN_NOT_READY"}, "422": {"description": "Missing/non-finite features"}}}
+            },
+            "/api/v1/ml/runs/{id}/promote": {
+                "post": {"summary": "Promote a succeeded run to champion of its model_name (previous champion archived)", "responses": {"200": {"description": "Promoted run"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "ML_RUN_NOT_FOUND"}, "422": {"description": "Run not succeeded"}}}
+            },
+            "/api/v1/workflows": {
+                "post": {"summary": "Create a visual workflow DAG definition (nodes/edges + params) with server-side validation", "responses": {"201": {"description": "Workflow created"}, "400": {"description": "Malformed JSON"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "413": {"description": "Request body exceeds 64 KiB"}, "415": {"description": "Content-Type must be application/json"}, "422": {"description": "DAG validation failed"}, "429": {"description": "Rate limit exceeded"}}},
+                "get": {"summary": "List workflows", "responses": {"200": {"description": "Workflow summaries"}}}
+            },
+            "/api/v1/workflows/templates": {
+                "get": {"summary": "Built-in workflow templates and node palette", "responses": {"200": {"description": "Templates + node labels"}}}
+            },
+            "/api/v1/workflows/{id}": {
+                "get": {"summary": "Workflow definition detail", "responses": {"200": {"description": "Workflow"}, "404": {"description": "WORKFLOW_NOT_FOUND"}}},
+                "put": {"summary": "Update workflow name/description/definition (increments version)", "responses": {"200": {"description": "Updated workflow"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "WORKFLOW_NOT_FOUND"}, "422": {"description": "DAG validation failed"}}},
+                "delete": {"summary": "Delete workflow definition (run history is retained)", "responses": {"200": {"description": "Deleted"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "WORKFLOW_NOT_FOUND"}}}
+            },
+            "/api/v1/workflows/{id}/run": {
+                "post": {"summary": "Queue a workflow run; executes nodes in topological order (load → split → train → evaluate → gate → register → audit)", "responses": {"202": {"description": "Workflow run queued"}, "401": {"description": "Missing or invalid bearer token"}, "403": {"description": "Operator required"}, "404": {"description": "WORKFLOW_NOT_FOUND"}, "422": {"description": "Invalid run params"}}}
+            },
+            "/api/v1/workflow-runs": {
+                "get": {"summary": "List workflow runs with per-node results", "responses": {"200": {"description": "Workflow run summaries"}}}
+            },
+            "/api/v1/workflow-runs/{id}": {
+                "get": {"summary": "Workflow run detail with node statuses, outputs and errors", "responses": {"200": {"description": "Workflow run"}, "404": {"description": "WORKFLOW_RUN_NOT_FOUND"}}}
+            },
             "/api/v1/calibrations": {
                 "post": {
                     "summary": "Queue a bounded Levenberg-Marquardt calibration (simulation candidate only, never auto-applied)",

@@ -124,6 +124,34 @@
     calSeq: 0,
     calBusy: false,
     calPollTimer: null,
+    mlSub: "data",
+    mlDatasets: [],
+    mlDatasetId: null,
+    mlDatasetDetail: null,
+    mlDatasetsBusy: false,
+    mlTrainDatasetId: null,
+    mlRuns: [],
+    mlRunId: null,
+    mlRunDetail: null,
+    mlRunsBusy: false,
+    mlSplitPreview: null,
+    mlPollTimer: null,
+    mlExperiments: [],
+    mlTemplates: null,
+    workflows: [],
+    workflowId: null,
+    wfDraft: null,
+    wfCy: null,
+    wfSelectedNode: null,
+    wfSelectedEdge: null,
+    wfConnectMode: false,
+    wfConnectFrom: null,
+    wfRunId: null,
+    wfRun: null,
+    wfRuns: [],
+    wfBusy: false,
+    wfDirty: false,
+    mlPredictRunId: null,
     topologyValidationSeq: 0,
     topologyValidationTimer: null,
     topologyHistory: [],
@@ -245,11 +273,36 @@
     return STATUS_LABELS[status] || String(status ?? "—");
   }
 
-  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "est", "bench", "industrial"];
-  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", est: "状态估计", bench: "基准标定", industrial: "工业网关"};
+  const TAB_NAMES = ["run", "results", "topology", "studies", "ai", "est", "bench", "industrial", "ml"];
+  const TAB_TITLES = {run: "运行实验", results: "实验结果", topology: "工艺编排", studies: "批量研究", ai: "AI 闭环", est: "状态估计", bench: "基准标定", industrial: "工业网关", ml: "ML 实验室"};
   const AI_SUBS = ["graph", "plan", "lab", "replay"];
   const IND_SUBS = ["safety", "assets", "gateway"];
   const BENCH_SUBS = ["bench", "data", "calib"];
+  const ML_SUBS = ["data", "train", "registry", "flow"];
+  const ML_MODEL_LABELS = {ridge: "Ridge 岭回归", mlp: "MLP 神经网络", random_forest: "随机森林"};
+  const ML_SOURCE_LABELS = {synthetic_plant: "合成示例", uci_public: "UCI 公开集", dataset: "数据体检集", experiment: "实验样本", upload: "上传 CSV"};
+  const WF_NODE_COLORS = {"data.load": "#0f766e", "data.split": "#397c94", "model.train": "#7a5aa6", "model.evaluate": "#b7791f", "control.gate": "#b54a4a", "model.register": "#2f855a", "audit.log": "#5d7884"};
+
+  function switchMlSub(name, options = {}) {
+    if (!ML_SUBS.includes(name)) name = "data";
+    state.mlSub = name;
+    $$("[data-ml-sub]").forEach((button) => {
+      const on = button.dataset.mlSub === name;
+      button.classList.toggle("active", on);
+      button.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    $$("[data-ml-group]").forEach((group) => group.classList.toggle("hidden", group.dataset.mlGroup !== name));
+    if (state.booted && state.tab === "ml") {
+      if (name === "data") loadMlDatasets({quiet: true}).catch(() => {});
+      else if (name === "train") loadMlRuns({quiet: true}).catch(() => {});
+      else if (name === "registry") { renderMlRegistry(); }
+      else if (name === "flow") { ensureWorkflowLoaded().catch(() => {}); }
+    }
+    if (!options.keepScroll) {
+      const nav = $("[data-tab-panel='ml'] .subnav");
+      nav?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
 
   function switchAiSub(name, options = {}) {
     if (!AI_SUBS.includes(name)) name = "graph";
@@ -325,6 +378,10 @@
     if (name === "bench") {
       switchBenchSub(state.benchSub);
       if (state.booted) loadBenchTab({quiet: true});
+    }
+    if (name === "ml") {
+      switchMlSub(state.mlSub, { keepScroll: true });
+      if (state.booted) loadMlTab({ quiet: true }).catch(() => {});
     }
   }
 
@@ -6139,6 +6196,8 @@
       renderStageChips();
     } else if (tab === "run") {
       refreshQueue();
+    } else if (tab === "ml") {
+      await loadMlTab({ quiet: true });
     }
     if (state.aiSub === "graph" && tab === "ai") { /* 已在上面刷新 */ }
     toast(`已刷新：${TAB_TITLES[tab] || tab}`);
@@ -6174,6 +6233,12 @@
       group: "基准标定", label: benchLabels[sub], hint: "切换到基准分区", keywords: `bench ${sub} ${benchLabels[sub]}`,
       run: () => { switchTab("bench"); switchBenchSub(sub); },
     }));
+    const mlLabels = { data: "ML · 数据集与划分", train: "ML · 训练与评估", registry: "ML · 模型注册表", flow: "ML · 可视化流程编排" };
+    ML_SUBS.forEach((sub) => cmds.push({
+      group: "ML 实验室", label: mlLabels[sub], hint: "切换到 ML 分区", keywords: `ml dataset train mlp neural 神经网络 训练 测试集 划分 注册 编排 workflow ${sub}`,
+      run: () => { switchTab("ml"); switchMlSub(sub); },
+    }));
+    cmds.push({ group: "快捷入口", label: "新建合成数据集并训练 MLP", hint: "ML 实验室：生成示例数据 → MLP 训练", keywords: "ml synthetic mlp 神经网络 训练 合成", run: async () => { switchTab("ml"); switchMlSub("data"); await loadMlDatasets(); } });
     cmds.push(
       { group: "工具", label: "刷新当前页", hint: "重新拉取当前页签的数据", keywords: "refresh reload 刷新", run: () => refreshPageForShortcut() },
       { group: "工具", label: state.compact ? "切换舒适模式" : "切换紧凑模式", hint: "收紧间距，提高信息密度（记忆在本机）", keywords: "compact density 紧凑 密度", run: () => { toggleCompact(); } },
@@ -6549,7 +6614,7 @@
         if (dialog && dialog.open) closeCommandPalette();
         return;
       }
-      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && /^[1-8]$/.test(event.key) && !document.querySelector("dialog[open]")) {
+      if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && /^[1-9]$/.test(event.key) && !document.querySelector("dialog[open]")) {
         switchTab(TAB_NAMES[Number(event.key) - 1]);
       }
     });
@@ -6564,6 +6629,8 @@
     $$("[data-ai-sub]").forEach((button) => button.addEventListener("click", () => switchAiSub(button.dataset.aiSub)));
     $$("[data-ind-sub]").forEach((button) => button.addEventListener("click", () => switchIndSub(button.dataset.indSub)));
     $$("[data-bench-sub]").forEach((button) => button.addEventListener("click", () => switchBenchSub(button.dataset.benchSub)));
+    $$("[data-ml-sub]").forEach((button) => button.addEventListener("click", () => switchMlSub(button.dataset.mlSub)));
+    bindMlEvents();
     $$("[data-graph-filter]").forEach((button) => button.addEventListener("click", () => {
       state.graphFilter = button.dataset.graphFilter || "all";
       $$("[data-graph-filter]").forEach((b) => b.classList.toggle("active", b === button));
@@ -7457,6 +7524,1297 @@
     renderKnowledgeGraph();
   }
 
+
+  // =======================================================================
+  // ML 实验室 + 可视化流程编排
+  // =======================================================================
+
+  const ML_STATUS_LABELS = {queued: "排队中", running: "训练中", succeeded: "已完成", failed: "失败", archived: "已归档", candidate: "候选", champion: "冠军"};
+
+  function mlJsonParse(raw, fallback) {
+    try { return typeof raw === "string" ? JSON.parse(raw) : raw; } catch (_) { return fallback; }
+  }
+  function mlTime(unix) {
+    if (!unix) return "—";
+    try { return new Date(Number(unix) * 1000).toLocaleString(); } catch (_) { return String(unix); }
+  }
+  function mlModelLabel(kind) { return ML_MODEL_LABELS[kind] || kind || "—"; }
+  function mlSourceLabel(source) { return ML_SOURCE_LABELS[source] || source || "—"; }
+  function mlRoleNote() {
+    if (hasRole("operator")) return "";
+    return `<p class="ml-role-note">当前为只读/游客视角：可以查看数据集、训练结果、注册表与流程定义；创建数据集、启动训练、保存/运行流程与晋级模型需要操作员账号登录。</p>`;
+  }
+  function mlColumns(dataset) {
+    if (!dataset) return [];
+    if (Array.isArray(dataset.columns)) return dataset.columns.map((c) => (typeof c === "string" ? c : c?.name)).filter(Boolean);
+    if (dataset.detail?.columns) return dataset.detail.columns;
+    return [];
+  }
+  function mlDefaultTarget(columns) {
+    for (const candidate of ["effluent_nh4", "effluent_cod", "nh4_n", "cod", "tn"]) {
+      if (columns.includes(candidate)) return candidate;
+    }
+    return columns[columns.length - 1] || "";
+  }
+  function mlSuggestFeatures(columns, target) {
+    const nonEffluent = columns.filter((c) => !c.startsWith("effluent_") && c !== "time_min" && c !== "minute" && c !== target);
+    if (columns.some((c) => c.startsWith("effluent_")) && nonEffluent.length >= 2) return nonEffluent;
+    return columns.filter((c) => c !== target && c !== "time_min" && c !== "minute");
+  }
+  function mlFeatureChecksHtml(columns, target, preferred, prefix) {
+    const chosen = new Set(preferred && preferred.length ? preferred : mlSuggestFeatures(columns, target));
+    chosen.delete(target);
+    const list = columns.filter((c) => c !== target);
+    if (!list.length) return `<div class="hint">没有可用特征列</div>`;
+    return list.map((c) => `<label><input type="checkbox" data-ml-feature="${esc(c)}" ${chosen.has(c) ? "checked" : ""}><span title="${esc(c)}">${esc(c)}</span></label>`).join("");
+  }
+  function mlGetCheckedFeatures(container) {
+    return $$("input[data-ml-feature]:checked", container).map((input) => input.dataset.mlFeature);
+  }
+  function mlSetCheckedFeatures(container, features) {
+    const set = new Set(features || []);
+    $$("input[data-ml-feature]", container).forEach((input) => { input.checked = set.has(input.dataset.mlFeature); });
+  }
+
+  // ---------------- overview / KPIs
+  function renderMlKpis() {
+    const ds = state.mlDatasets.length;
+    const runs = state.mlRuns.filter((r) => r.status === "succeeded").length;
+    const champions = state.mlRuns.filter((r) => r.stage === "champion").length;
+    const wfs = state.workflows.length;
+    const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+    set("#ml-kpi-datasets", String(ds));
+    set("#ml-kpi-runs", `${runs}/${state.mlRuns.length}`);
+    set("#ml-kpi-champions", String(champions));
+    set("#ml-kpi-workflows", String(wfs));
+    set("#ml-sub-meta-data", `${ds} 个`);
+    set("#ml-sub-meta-train", `${state.mlRuns.length} 条`);
+    set("#ml-sub-meta-registry", `${champions} 冠军`);
+    set("#ml-sub-meta-flow", `${wfs} 条`);
+  }
+
+  async function loadMlTab(options = {}) {
+    await Promise.all([
+      loadMlDatasets({ quiet: options.quiet }).catch((error) => { if (!options.quiet) toast(error.message, "error"); }),
+      loadMlRuns({ quiet: options.quiet }).catch(() => {}),
+      loadWorkflows({ quiet: options.quiet }).catch(() => {}),
+      loadWorkflowTemplates().catch(() => {}),
+    ]);
+    renderMlKpis();
+    if (state.mlSub === "flow") {
+      ensureWorkflowLoaded().catch(() => {});
+    }
+  }
+
+  // ---------------- ML datasets
+  async function loadMlDatasets(options = {}) {
+    const payload = await api("/api/v1/ml/datasets?limit=100");
+    state.mlDatasets = Array.isArray(payload.items) ? payload.items : [];
+    renderMlDatasetList();
+    renderMlKpis();
+    const count = $("#ml-dataset-count");
+    if (count) count.textContent = `${state.mlDatasets.length} 个数据集`;
+    populateMlDatasetSelectors();
+    if (state.mlDatasets.length && !state.mlDatasetId) {
+      const first = state.mlDatasets.find((d) => d.id === state.mlTrainDatasetId) || state.mlDatasets[0];
+      await selectMlDataset(first.id, { quiet: options.quiet });
+    } else if (state.mlDatasetId && !options.quiet) {
+      const exists = state.mlDatasets.some((d) => d.id === state.mlDatasetId);
+      if (!exists) { state.mlDatasetId = null; state.mlDatasetDetail = null; renderMlDatasetDetail(); }
+    }
+    if (!state.mlExperiments.length) loadMlExperiments().catch(() => {});
+  }
+
+  async function loadMlExperiments() {
+    const payload = await api("/api/v1/experiments?limit=60");
+    state.mlExperiments = (payload.items || []).filter((e) => e.status === "succeeded");
+    const select = $("#ml-ds-experiment");
+    if (select) {
+      const current = select.value;
+      select.innerHTML = `<option value="">选择一个已完成实验…</option>` + state.mlExperiments.map((e) =>
+        `<option value="${esc(e.id)}">${esc(e.name)} · ${esc(e.model || "")} · ${esc(e.id.slice(0, 8))}</option>`).join("");
+      if (state.mlExperiments.some((e) => e.id === current)) select.value = current;
+    }
+  }
+
+  function mlSourceNote(source) {
+    return ({
+      synthetic_plant: "合成示例：按典型 A2O 响应面生成（含 DO/SRT/温度/MLSS/PAC 非线性），仅用于演示与测试训练流程。",
+      uci_public: "UCI 公开污水厂数据集：真实 30 天日尺度（30 行，flow/cod/bod/ss/ph），适合小样本基线或数据体检。",
+      experiment: "读取已完成实验的 samples.csv（仿真结果），字段随实验模型。",
+      upload: "上传任意数值 CSV：首行表头、至少 2 列，空值按所选目标/特征做完整案例分析。",
+    })[source] || "";
+  }
+
+  function renderMlDatasetList() {
+    const el = $("#ml-dataset-list");
+    if (!el) return;
+    if (!state.mlDatasets.length) {
+      el.innerHTML = `<div class="empty">还没有 ML 数据集<small>右侧新建：可以用合成示例、UCI 公开集、实验 samples.csv 或上传 CSV</small></div>`;
+      return;
+    }
+    el.innerHTML = state.mlDatasets.map((d) => `<button class="queue-item ${d.id === state.mlDatasetId ? "active" : ""}" type="button" data-ml-dataset="${esc(d.id)}">
+      <span class="q-top"><span class="q-name" title="${esc(d.name)}">${esc(d.name)}</span><span class="ai-badge">${esc(d.row_count)} 行</span></span>
+      <span class="q-sub"><span>${esc(mlSourceLabel(d.source))}</span><span>sha ${esc(String(d.sha256 || "").slice(0, 10))}</span></span>
+    </button>`).join("");
+  }
+
+  function populateMlDatasetSelectors() {
+    const opts = state.mlDatasets.map((d) => `<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.row_count)} 行 · ${esc(mlSourceLabel(d.source))}</option>`).join("");
+    const trainSelect = $("#ml-train-dataset");
+    if (trainSelect) {
+      const current = state.mlTrainDatasetId || trainSelect.value || state.mlDatasetId || "";
+      trainSelect.innerHTML = opts || `<option value="">暂无数据集</option>`;
+      if (state.mlDatasets.some((d) => d.id === current)) trainSelect.value = current;
+    }
+    const wfSelect = $("#wf-run-dataset");
+    if (wfSelect) {
+      const current = wfSelect.value || state.mlDatasetId || "";
+      wfSelect.innerHTML = opts || `<option value="">暂无数据集</option>`;
+      if (state.mlDatasets.some((d) => d.id === current)) wfSelect.value = current;
+    }
+  }
+
+  async function selectMlDataset(id, options = {}) {
+    state.mlDatasetId = id;
+    state.mlSplitPreview = null;
+    renderMlDatasetList();
+    const detail = await api(`/api/v1/ml/datasets/${encodeURIComponent(id)}`);
+    if (state.mlDatasetId !== id) return;
+    state.mlDatasetDetail = detail;
+    renderMlDatasetDetail();
+    applyDatasetToForms(detail, options);
+  }
+
+  function applyDatasetToForms(detail, options = {}) {
+    const columns = mlColumns(detail);
+    const target = mlDefaultTarget(columns);
+    const features = mlSuggestFeatures(columns, target);
+    fillMlTargetFeatures("#ml-split-target", "#ml-split-features", columns, target, features);
+    fillMlTargetFeatures("#ml-train-target", "#ml-train-features", columns, target, features);
+    state.mlTrainDatasetId = detail.id;
+    const trainSelect = $("#ml-train-dataset");
+    if (trainSelect) trainSelect.value = detail.id;
+    const nameInput = $("#ml-train-model-name");
+    if (nameInput && !nameInput.dataset.touched) nameInput.value = target ? `${target}-mlp` : "";
+    if (!options.keepSplitPreview) renderMlSplitPreview();
+    updateMlTrainParamsVisibility();
+    if (state.mlPredictRunId) fillMlPredictExample(state.mlPredictRunId).catch(() => {});
+  }
+
+  function fillMlTargetFeatures(targetSel, featWrap, columns, target, preferred) {
+    const sel = $(targetSel); const wrap = $(featWrap);
+    if (!sel || !wrap) return;
+    sel.innerHTML = columns.map((c) => `<option value="${esc(c)}" ${c === target ? "selected" : ""}>${esc(c)}</option>`).join("") || `<option value="">无可用列</option>`;
+    wrap.innerHTML = mlFeatureChecksHtml(columns, target, preferred, targetSel);
+  }
+
+  function refreshFeaturesForTarget(targetSel, featWrap) {
+    const detail = state.mlDatasetDetail; if (!detail) return;
+    const columns = mlColumns(detail);
+    const target = $(targetSel)?.value || "";
+    const wrap = $(featWrap);
+    if (!wrap) return;
+    const current = mlGetCheckedFeatures(wrap).filter((c) => c !== target);
+    wrap.innerHTML = mlFeatureChecksHtml(columns, target, current.length ? current : mlSuggestFeatures(columns, target), targetSel);
+  }
+
+  function renderMlDatasetDetail() {
+    const el = $("#ml-dataset-detail");
+    const tag = $("#ml-dataset-detail-tag");
+    if (!el) return;
+    const d = state.mlDatasetDetail;
+    if (!d) { el.innerHTML = `<div class="empty">从左侧选择一个数据集</div>`; if (tag) tag.textContent = "—"; return; }
+    const summary = d.summary || {};
+    const stats = Array.isArray(summary.stats) ? summary.stats : [];
+    const preview = Array.isArray(summary.preview) ? summary.preview : [];
+    const cols = mlColumns(d);
+    if (tag) tag.textContent = `${d.row_count} 行 · ${cols.length} 列`;
+    const statRows = stats.map((s) => `<tr><td class="txt"><b>${esc(s.name)}</b></td><td>${s.count ?? "—"}</td><td>${s.missing ?? 0}</td><td>${fmt(s.mean, 3)}</td><td>${fmt(s.std, 3)}</td><td>${fmt(s.min, 3)}</td><td>${fmt(s.max, 3)}</td><td>${fmt(s.p95, 3)}</td></tr>`).join("");
+    const previewCols = cols.slice(0, 12);
+    const prevHead = previewCols.map((c) => `<th>${esc(c)}</th>`).join("");
+    const prevRows = preview.slice(0, 8).map((row) => `<tr>${previewCols.map((c) => `<td>${row[c] == null ? "—" : fmt(row[c], 4)}</td>`).join("")}</tr>`).join("");
+    el.innerHTML = `<div class="dataset-detail">
+      <div class="ml-dataset-head">
+        <div><h4>${esc(d.name)}</h4><div class="mono">${esc(d.id)} · sha256 ${esc(d.sha256 || "")}</div></div>
+        <div class="ml-badges">
+          <span class="ml-badge">${esc(mlSourceLabel(d.source))}</span>
+          <span class="ml-badge good">${esc(d.row_count)} 行 × ${cols.length} 列</span>
+          <button class="btn ghost" type="button" data-download="/api/v1/ml/datasets/${esc(d.id)}/csv" data-filename="ml-dataset-${esc(d.id)}.csv">下载 CSV</button>
+          <button class="btn primary" type="button" data-ml-use-dataset="${esc(d.id)}">用于训练 →</button>
+        </div>
+      </div>
+      ${summary.note ? `<div class="ml-note">${esc(summary.note)}</div>` : ""}
+      <div class="ml-detail-grid">
+        <div class="ml-detail-box"><h5>列统计（均值 / 标准差 / 最小 / 最大 / P95）</h5>
+          <div class="ml-table-wrap" style="max-height:250px"><table class="ml-table"><thead><tr><th>列</th><th>有效</th><th>缺失</th><th>均值</th><th>标准差</th><th>最小</th><th>最大</th><th>P95</th></tr></thead><tbody>${statRows}</tbody></table></div>
+        </div>
+        <div class="ml-detail-box"><h5>前 8 行预览（数值已格式化）</h5>
+          <div class="ml-table-wrap" style="max-height:250px"><table class="ml-table"><thead><tr>${prevHead}</tr></thead><tbody>${prevRows || `<tr><td colspan="${previewCols.length}">暂无预览</td></tr>`}</tbody></table></div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function updateMlDatasetCreateUI() {
+    const source = $("#ml-ds-source")?.value || "synthetic_plant";
+    $("#ml-ds-synth-params")?.classList.toggle("hidden", source !== "synthetic_plant");
+    $("#ml-ds-exp-params")?.classList.toggle("hidden", source !== "experiment");
+    $("#ml-ds-upload-params")?.classList.toggle("hidden", source !== "upload");
+    const note = $("#ml-ds-create-note");
+    if (note) note.textContent = mlSourceNote(source);
+  }
+
+  async function createMlDataset() {
+    if (!hasRole("operator")) { toast("需要操作员账号才能创建数据集", "warn"); return; }
+    if (state.mlDatasetsBusy) return;
+    const source = $("#ml-ds-source").value;
+    const name = $("#ml-ds-name").value.trim() || ({synthetic_plant: "合成污水厂示例数据集", uci_public: "UCI 公开污水厂 30 天", experiment: "实验样本数据集", upload: "上传数值数据集"})[source];
+    const body = {name, source};
+    if (source === "synthetic_plant") { body.rows = Number($("#ml-ds-rows").value) || 900; body.seed = Number($("#ml-ds-seed").value) || 42; }
+    if (source === "experiment") { body.experiment_id = $("#ml-ds-experiment").value; if (!body.experiment_id) { toast("请先选择一个已完成实验", "warn"); return; } }
+    if (source === "upload") { body.csv = $("#ml-ds-csv").value; if (!body.csv.trim()) { toast("请填写或选择 CSV 文件", "warn"); return; } }
+    state.mlDatasetsBusy = true;
+    const btn = $("#ml-ds-create"); if (btn) btn.disabled = true;
+    try {
+      const created = await api("/api/v1/ml/datasets", {method: "POST", body: JSON.stringify(body)});
+      toast(`数据集已创建：${created.name}（${created.row_count} 行）`);
+      state.mlDatasetId = created.id;
+      await loadMlDatasets();
+      await selectMlDataset(created.id);
+    } catch (error) { toast(error.message, "error"); }
+    finally { state.mlDatasetsBusy = false; if (btn) btn.disabled = false; }
+  }
+
+  // ---------------- split preview
+  function readMlSplit(prefix) {
+    return {
+      train: Number($(`#${prefix}-train`).value),
+      val: Number($(`#${prefix}-val`).value),
+      test: Number($(`#${prefix}-test`).value),
+      seed: Number($(`#${prefix}-seed`).value) || 42,
+      order: $(`#${prefix}-order`).value || "chronological",
+    };
+  }
+  function renderMlSplitPreview() {
+    const el = $("#ml-split-preview");
+    if (!el) return;
+    const p = state.mlSplitPreview;
+    if (!p) { el.innerHTML = `<div class="hint">选择目标列与特征列后点击「预览划分」，确认完整样本数和 train/val/test 行数。</div>`; return; }
+    const total = Math.max(1, Number(p.n_complete) || 0);
+    const pct = (n) => `${(Number(n) / total * 100).toFixed(1)}%`;
+    el.innerHTML = `<div class="ml-split-bar"><div class="seg-train" style="width:${pct(p.n_train)}"></div><div class="seg-val" style="width:${pct(p.n_val)}"></div><div class="seg-test" style="width:${pct(p.n_test)}"></div></div>
+      <div class="ml-split-legend">
+        <span><i style="background:#0f766e"></i>训练集 <b>${p.n_train}</b> 行</span>
+        <span><i style="background:#5f9ea6"></i>验证集 <b>${p.n_val}</b> 行</span>
+        <span><i style="background:#d9a441"></i>测试集 <b>${p.n_test}</b> 行</span>
+        <span>完整样本 <b>${p.n_complete}</b> / 总行 <b>${p.n_total ?? "—"}</b></span>
+        <span>顺序 <b>${esc(p.split?.order || "—")}</b> · seed <b>${esc(p.split?.seed ?? "—")}</b></span>
+      </div>
+      <div class="hint" style="margin-top:6px">${esc(p.note || "")}${Array.isArray(p.example_rows) && p.example_rows.length ? ` · 样本行索引 ${p.example_rows.join(", ")}` : ""}</div>`;
+  }
+  async function previewMlSplit() {
+    const id = state.mlDatasetId;
+    if (!id) { toast("先选择一个 ML 数据集", "warn"); return; }
+    const target = $("#ml-split-target").value;
+    const features = mlGetCheckedFeatures($("#ml-split-features"));
+    if (!target) { toast("先选择目标列", "warn"); return; }
+    if (!features.length) { toast("至少选择一个特征列", "warn"); return; }
+    try {
+      const res = await api(`/api/v1/ml/datasets/${encodeURIComponent(id)}/split`, {method: "POST", body: JSON.stringify({target, features, split: readMlSplit("ml-split")})});
+      state.mlSplitPreview = {...res, n_total: state.mlDatasetDetail?.row_count};
+      renderMlSplitPreview();
+    } catch (error) { toast(error.message, "error"); }
+  }
+  function bringSplitToTrain() {
+    const detail = state.mlDatasetDetail;
+    if (!detail) { toast("先选择一个数据集", "warn"); return; }
+    const target = $("#ml-split-target").value;
+    const features = mlGetCheckedFeatures($("#ml-split-features"));
+    const split = readMlSplit("ml-split");
+    state.mlTrainDatasetId = detail.id;
+    const dsSel = $("#ml-train-dataset"); if (dsSel) dsSel.value = detail.id;
+    fillMlTargetFeatures("#ml-train-target", "#ml-train-features", mlColumns(detail), target, features);
+    $("#ml-train-train").value = split.train; $("#ml-train-val").value = split.val; $("#ml-train-test").value = split.test;
+    $("#ml-train-seed").value = split.seed; $("#ml-train-order").value = split.order;
+    const nameInput = $("#ml-train-model-name"); if (nameInput && target) nameInput.value = `${target}-mlp`;
+    switchMlSub("train");
+    toast("已带入训练表单；可继续选择模型并开始训练");
+  }
+
+  // ---------------- training runs
+  async function loadMlRuns(options = {}) {
+    const payload = await api("/api/v1/ml/runs?limit=100");
+    state.mlRuns = Array.isArray(payload.items) ? payload.items : [];
+    renderMlRunList();
+    renderMlKpis();
+    renderMlRegistry();
+    populateMlRunSelectors();
+    if (state.mlRuns.length && !state.mlRunId) {
+      const first = state.mlRuns.find((r) => r.status === "succeeded") || state.mlRuns[0];
+      await selectMlRun(first.id, {quiet: true});
+    } else if (state.mlRunId) {
+      const current = state.mlRuns.find((r) => r.id === state.mlRunId);
+      if (!current) { state.mlRunId = null; state.mlRunDetail = null; renderMlRunDetail(); }
+      else {
+        await selectMlRun(current.id, {quiet: true, silent: true});
+      }
+    }
+    scheduleMlPoll();
+  }
+
+  function scheduleMlPoll() {
+    clearTimeout(state.mlPollTimer);
+    if (!state.mlRuns.some((r) => ["queued", "running"].includes(r.status))) return;
+    state.mlPollTimer = setTimeout(() => { if (state.tab === "ml") loadMlRuns({quiet: true}).catch(() => {}); }, 1200);
+  }
+
+  function renderMlRunList() {
+    const el = $("#ml-run-list");
+    if (!el) return;
+    const count = $("#ml-run-count");
+    if (count) count.textContent = state.mlRuns.length ? `${state.mlRuns.length} 条` : "—";
+    if (!state.mlRuns.length) { el.innerHTML = `<div class="empty">还没有训练任务<small>左侧配置数据集、特征与模型后点「开始训练」</small></div>`; return; }
+    el.innerHTML = state.mlRuns.map((r) => {
+      const test = r.metrics?.test || {};
+      const running = ["queued", "running"].includes(r.status);
+      return `<button class="queue-item ml-run-item ${r.id === state.mlRunId ? "active" : ""}" type="button" data-ml-run="${esc(r.id)}">
+        <span class="q-top"><span class="q-name" title="${esc(r.name)}">${esc(r.name)}</span><span class="ai-badge ${r.status === "succeeded" ? "good" : r.status === "failed" ? "bad" : ""}">${esc(ML_STATUS_LABELS[r.status] || r.status)}</span></span>
+        <span class="q-sub"><span>${esc(mlModelLabel(r.model_kind))}</span><span>${esc(r.target)}</span><span>${r.status === "succeeded" ? `RMSE ${fmt(test.rmse, 3)} · R² ${fmt(test.r2, 3)}` : running ? "训练中…" : esc(String(r.error || "").slice(0, 40))}</span></span>
+        ${r.stage === "champion" ? `<span class="ml-badge champ" style="align-self:flex-start">冠军 · ${esc(r.model_name)}</span>` : ""}
+      </button>`;
+    }).join("");
+  }
+
+  function populateMlRunSelectors() {
+    const succeeded = state.mlRuns.filter((r) => r.status === "succeeded");
+    const select = $("#ml-predict-run");
+    if (select) {
+      const current = state.mlPredictRunId || select.value || "";
+      select.innerHTML = succeeded.length
+        ? succeeded.map((r) => `<option value="${esc(r.id)}">${esc(r.model_name)} · ${esc(mlModelLabel(r.model_kind))} · ${esc(r.target)}${r.stage === "champion" ? " · 冠军" : ""}</option>`).join("")
+        : `<option value="">没有成功模型</option>`;
+      if (succeeded.some((r) => r.id === current)) select.value = current;
+      else if (succeeded.length) select.value = succeeded.find((r) => r.stage === "champion")?.id || succeeded[0].id;
+      const chosen = select.value;
+      if (chosen && chosen !== state.mlPredictRunId) { state.mlPredictRunId = chosen; }
+      if (chosen) fillMlPredictExample(chosen, {soft: true}).catch(() => {});
+    }
+  }
+
+  async function selectMlRun(id, options = {}) {
+    state.mlRunId = id;
+    renderMlRunList();
+    const detail = await api(`/api/v1/ml/runs/${encodeURIComponent(id)}`);
+    if (state.mlRunId !== id) return;
+    state.mlRunDetail = detail;
+    renderMlRunDetail();
+    if (state.mlSub === "registry") renderMlRegistry();
+  }
+
+  function updateMlTrainParamsVisibility() {
+    const kind = $("#ml-train-model")?.value || "mlp";
+    $("#ml-params-mlp")?.classList.toggle("hidden", kind !== "mlp");
+    $("#ml-params-ridge")?.classList.toggle("hidden", kind !== "ridge");
+    $("#ml-params-rf")?.classList.toggle("hidden", kind !== "random_forest");
+  }
+
+  function buildMlRunPayload() {
+    const datasetId = $("#ml-train-dataset").value;
+    const target = $("#ml-train-target").value;
+    const features = mlGetCheckedFeatures($("#ml-train-features"));
+    const kind = $("#ml-train-model").value;
+    if (!datasetId) throw new Error("先选择 ML 数据集");
+    if (!target) throw new Error("先选择目标列");
+    if (!features.length) throw new Error("至少选择一个特征列");
+    if (features.includes(target)) throw new Error("目标列不能同时作为特征（防止泄漏）");
+    const params = {};
+    if (kind === "ridge") params.alpha = Number($("#ml-ridge-alpha").value);
+    if (kind === "mlp") {
+      params.hidden_layers = String($("#ml-mlp-layers").value || "24,12").split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      params.epochs = Number($("#ml-mlp-epochs").value);
+      params.learning_rate = Number($("#ml-mlp-lr").value);
+      params.l2 = Number($("#ml-mlp-l2").value);
+    }
+    if (kind === "random_forest") {
+      params.n_trees = Number($("#ml-rf-trees").value);
+      const depthRaw = $("#ml-rf-depth").value.trim();
+      if (depthRaw !== "") params.max_depth = Number(depthRaw);
+      params.min_samples_leaf = 2;
+    }
+    const split = {
+      train: Number($("#ml-train-train").value), val: Number($("#ml-train-val").value), test: Number($("#ml-train-test").value),
+      seed: Number($("#ml-train-seed").value) || 42, order: $("#ml-train-order").value || "chronological",
+    };
+    return {
+      name: $("#ml-train-name").value.trim(),
+      dataset_id: datasetId,
+      target,
+      features,
+      model_kind: kind,
+      model_name: $("#ml-train-model-name").value.trim(),
+      params,
+      split,
+    };
+  }
+
+  async function startMlTraining() {
+    if (!hasRole("operator")) { toast("需要操作员账号才能启动训练", "warn"); return; }
+    let body;
+    try { body = buildMlRunPayload(); } catch (error) { toast(error.message, "warn"); return; }
+    const btn = $("#ml-train-start"); if (btn) btn.disabled = true;
+    try {
+      const res = await api("/api/v1/ml/runs", {method: "POST", body: JSON.stringify(body)});
+      const run = res.run || res;
+      toast(`训练任务已提交：${run.name}`);
+      state.mlRunId = run.id;
+      await loadMlRuns();
+      await selectMlRun(run.id);
+    } catch (error) { toast(error.message, "error"); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  function mlMetricCard(title, m) {
+    if (!m) return "";
+    return `<div class="ml-metric-card"><h5>${esc(title)} <span>n=${esc(m.n ?? "—")}</span></h5>
+      <div class="ml-metric-row">
+        <div><span>MAE</span><b>${fmt(m.mae, 4)}</b></div>
+        <div><span>RMSE</span><b>${fmt(m.rmse, 4)}</b></div>
+        <div><span>R²</span><b class="${Number(m.r2) >= 0.8 ? "best" : ""}">${fmt(m.r2, 4)}</b></div>
+        <div><span>MAPE %</span><b>${m.mape_pct == null ? "—" : fmt(m.mape_pct, 2)}</b></div>
+        <div><span>Max Abs</span><b>${fmt(m.max_abs_error, 4)}</b></div>
+      </div>
+    </div>`;
+  }
+
+  function mlLineChartSvg(seriesList, opts = {}) {
+    const W = 720, H = 236, L = 52, R = 16, T = 22, B = 30;
+    const usable = seriesList.map((s) => ({...s, pts: (s.points || []).filter((p) => Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))}));
+    const all = usable.flatMap((s) => s.pts);
+    if (!all.length) return `<div class="chart-empty">${esc(opts.empty || "暂无曲线数据")}</div>`;
+    let xs = all.map((p) => Number(p.x)), ys = all.map((p) => Number(p.y));
+    let xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
+    if (xmax - xmin < 1e-9) { xmax += 1; xmin -= 1; }
+    if (ymax - ymin < 1e-9) { ymax += Math.max(1, Math.abs(ymax) * 0.05); ymin -= Math.max(1, Math.abs(ymin) * 0.05); }
+    const pad = (ymax - ymin) * 0.12; ymax += pad; ymin -= pad;
+    const x = (v) => L + ((v - xmin) / (xmax - xmin)) * (W - L - R);
+    const y = (v) => T + ((ymax - v) / (ymax - ymin)) * (H - T - B);
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const val = ymax - (ymax - ymin) * f; const yy = T + f * (H - T - B);
+      return `<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="#e1eceb" stroke-dasharray="3 4"/><text x="${L - 6}" y="${(yy + 4).toFixed(1)}" text-anchor="end" font-size="10.5" fill="#7a929b" font-family="monospace">${fmt(val, opts.decimals ?? 2)}</text>`;
+    }).join("");
+    const xTicks = [0, 0.5, 1].map((f) => {
+      const val = xmin + (xmax - xmin) * f;
+      return `<text x="${x(val).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10.5" fill="#7a929b" font-family="monospace">${fmt(val, opts.xDecimals ?? 0)}</text>`;
+    }).join("");
+    const lines = usable.map((s) => {
+      if (!s.pts.length) return "";
+      const d = s.pts.map((p, i) => `${i ? "L" : "M"}${x(Number(p.x)).toFixed(1)} ${y(Number(p.y)).toFixed(1)}`).join(" ");
+      const last = s.pts[s.pts.length - 1];
+      return `<path d="${d}" fill="none" stroke="${s.color || "#0f766e"}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>${s.dots === false ? "" : `<circle cx="${x(Number(last.x)).toFixed(1)}" cy="${y(Number(last.y)).toFixed(1)}" r="3" fill="${s.color || "#0f766e"}"/>`}`;
+    }).join("");
+    const legend = usable.filter((s) => s.name).map((s) => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:10px"><i style="display:inline-block;width:10px;height:3px;background:${s.color || "#0f766e"};border-radius:2px"></i>${esc(s.name)}</span>`).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria || "图表")}"><rect width="${W}" height="${H}" fill="#fff"/>${grid}${xTicks}${lines}${legend ? `<foreignObject x="${L}" y="4" width="${W - L - R}" height="16"><div xmlns="http://www.w3.org/1999/xhtml" style="font:10.5px monospace;color:#5d7884">${legend}</div></foreignObject>` : ""}${opts.xLabel ? `<text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="#7a929b">${esc(opts.xLabel)}</text>` : ""}</svg>`;
+  }
+
+  function mlCurveSvg(curve) {
+    const points = Array.isArray(curve) ? curve.filter((p) => p && (Number.isFinite(Number(p.train_loss)) || Number.isFinite(Number(p.val_loss)))) : [];
+    if (points.length < 2) return `<div class="chart-empty">该模型为闭式/集成拟合，无逐轮 loss 曲线；测试集评估见上方卡片。</div>`;
+    return mlLineChartSvg([
+      {name: "train MSE", color: "#0f766e", points: points.map((p) => ({x: p.epoch, y: p.train_loss}))},
+      {name: "val MSE", color: "#d9a441", points: points.map((p) => ({x: p.epoch, y: p.val_loss}))},
+    ], {decimals: 3, xLabel: "epoch", aria: "训练与验证损失曲线"});
+  }
+
+  function mlPredSvg(predictions) {
+    const sample = Array.isArray(predictions?.sample) ? predictions.sample : [];
+    if (!sample.length) return `<div class="chart-empty">暂无测试集预测样例</div>`;
+    return mlLineChartSvg([
+      {name: "实际值", color: "#23414c", points: sample.map((p) => ({x: p.row_index, y: p.actual})), dots: false},
+      {name: "预测值", color: "#0f766e", points: sample.map((p) => ({x: p.row_index, y: p.predicted})), dots: false},
+    ], {decimals: 3, xDecimals: 0, xLabel: "测试行索引", aria: "测试集实际值与预测值"});
+  }
+
+  function mlImportanceHtml(importance) {
+    const items = Array.isArray(importance) ? importance.slice(0, 10) : [];
+    if (!items.length) return `<div class="chart-empty">暂无特征重要性</div>`;
+    return `<div class="ml-importance">` + items.map((it) => `<div class="ml-imp-row"><span title="${esc(it.name)}">${esc(it.name)}</span><span class="ml-imp-bar"><i style="width:${Math.max(1, Math.min(100, Number(it.importance) * 100)).toFixed(1)}%"></i></span><b>${(Number(it.importance) * 100).toFixed(1)}%</b></div>`).join("") + `</div>`;
+  }
+
+  function mlPredTable(predictions) {
+    const sample = Array.isArray(predictions?.sample) ? predictions.sample : [];
+    if (!sample.length) return `<div class="hint">暂无预测样例</div>`;
+    return `<div class="ml-table-wrap" style="max-height:220px"><table class="ml-table"><thead><tr><th>行</th><th>实际值</th><th>预测值</th><th>残差</th></tr></thead><tbody>${sample.slice(0, 20).map((p) => `<tr><td>${esc(p.row_index)}</td><td>${fmt(p.actual, 4)}</td><td>${fmt(p.predicted, 4)}</td><td>${fmt(p.residual, 4)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+
+  function renderMlRunDetail() {
+    const el = $("#ml-run-detail");
+    const tag = $("#ml-run-detail-tag");
+    if (!el) return;
+    const r = state.mlRunDetail;
+    if (!r) { el.innerHTML = `<div class="empty">选择一条训练任务查看指标、曲线、预测与特征重要性</div>`; if (tag) tag.textContent = "—"; return; }
+    const m = r.metrics || {};
+    const test = m.test || {};
+    const split = m.split || r.split || {};
+    if (tag) tag.textContent = `${mlModelLabel(r.model_kind)} · ${ML_STATUS_LABELS[r.status] || r.status}`;
+    const features = Array.isArray(r.features) ? r.features : [];
+    const params = r.params || {};
+    const stageBadge = r.stage === "champion" ? `<span class="ml-badge champ">冠军</span>` : r.stage === "archived" ? `<span class="ml-badge">已归档</span>` : `<span class="ml-badge blue">候选</span>`;
+    const statusBadge = `<span class="ml-badge ${r.status === "succeeded" ? "good" : r.status === "failed" ? "bad" : "warn"}">${esc(ML_STATUS_LABELS[r.status] || r.status)}</span>`;
+    const canPromote = r.status === "succeeded" && r.stage !== "champion";
+    const actions = `<div class="ml-badges">${statusBadge}${stageBadge}
+      ${r.status === "succeeded" ? `<button class="btn ghost" type="button" data-download="/api/v1/ml/runs/${esc(r.id)}/report.md" data-filename="ml-run-${esc(r.id)}.md">下载报告 MD</button>` : ""}
+      ${canPromote ? `<button class="btn primary" type="button" data-ml-promote="${esc(r.id)}">晋级冠军</button>` : ""}</div>`;
+    const body = r.status === "failed" ? `<div class="ml-note" style="border-color:#f0c4c4;background:#fdf3f3;color:#8d2c2c"><b>训练失败：</b>${esc(r.error || "未知错误")}</div>`
+      : r.status !== "succeeded" ? `<div class="ml-note">任务${esc(ML_STATUS_LABELS[r.status] || r.status)}，后台训练中；页面会自动刷新指标与曲线。</div>`
+      : `<div class="ml-metrics">${mlMetricCard("训练集", m.train)}${mlMetricCard("验证集", m.val)}${mlMetricCard("测试集", m.test)}</div>
+        <div class="ml-charts">
+          <div class="ml-chart-box"><h5>训练曲线 <small>MSE · train / val</small></h5>${mlCurveSvg(r.curve)}</div>
+          <div class="ml-chart-box"><h5>测试集预测 vs 实际 <small>前 ${Math.min(60, r.predictions?.total || 0)} 行</small></h5>${mlPredSvg(r.predictions)}</div>
+          <div class="ml-chart-box"><h5>置换特征重要性 <small>测试集 RMSE 增加 · top 10</small></h5>${mlImportanceHtml(r.importance)}</div>
+          <div class="ml-chart-box"><h5>测试集预测样例 <small>实际 / 预测 / 残差</small></h5>${mlPredTable(r.predictions)}</div>
+        </div>
+        <div class="ml-detail-grid">
+          <div class="ml-detail-box"><h5>数据与划分</h5><div class="ml-kv">
+            <div><span>数据集</span><span>${esc(r.dataset_id)}</span></div>
+            <div><span>目标列</span><span>${esc(r.target)}</span></div>
+            <div><span>特征列（${features.length}）</span><span title="${esc(features.join(", "))}">${esc(features.join(", "))}</span></div>
+            <div><span>完整样本 / train / val / test</span><span>${esc(split.n_complete ?? "—")} / ${esc(split.n_train ?? "—")} / ${esc(split.n_val ?? "—")} / ${esc(split.n_test ?? "—")}</span></div>
+            <div><span>划分顺序 / seed</span><span>${esc(split.order ?? "—")} · ${esc(split.seed ?? "—")}</span></div>
+            <div><span>split sha256</span><span title="${esc(split.split_sha256 || "")}">${esc(String(split.split_sha256 || "").slice(0, 24))}…</span></div>
+          </div></div>
+          <div class="ml-detail-box"><h5>模型与超参数</h5><div class="ml-kv">
+            <div><span>模型</span><span>${esc(mlModelLabel(r.model_kind))} · ${esc(r.model_name)}</span></div>
+            <div><span>状态 / 阶段</span><span>${esc(ML_STATUS_LABELS[r.status] || r.status)} / ${esc(ML_STATUS_LABELS[r.stage] || r.stage)}</span></div>
+            <div><span>超参数</span><span>${esc(JSON.stringify(params))}</span></div>
+            <div><span>开始 / 完成</span><span>${esc(mlTime(r.started_at))} → ${esc(mlTime(r.finished_at))}</span></div>
+            <div><span>操作者</span><span>${esc(r.actor || "—")}</span></div>
+            <div><span>测试 RMSE / R²</span><span>${fmt(test.rmse, 4)} / ${fmt(test.r2, 4)}</span></div>
+          </div></div>
+        </div>`;
+    el.innerHTML = `<div class="ml-run-detail-head">
+      <div><h4>${esc(r.name)}</h4><div class="mono">${esc(r.id)} · ${esc(r.dataset_id)} · ${esc(r.target)}</div></div>
+      ${actions}
+    </div>${body}`;
+  }
+
+  async function promoteMlRun(id) {
+    if (!hasRole("operator")) { toast("需要操作员账号才能晋级模型", "warn"); return; }
+    try {
+      await api(`/api/v1/ml/runs/${encodeURIComponent(id)}/promote`, {method: "POST", body: "{}"});
+      toast("已晋级为冠军模型（同 model_name 的旧冠军归档）");
+      await loadMlRuns();
+      await selectMlRun(id);
+      renderMlRegistry();
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  // ---------------- registry + inference
+  function renderMlRegistry() {
+    const el = $("#ml-registry-list");
+    const champEl = $("#ml-champion-card");
+    if (!el || !champEl) return;
+    const succeeded = state.mlRuns.filter((r) => r.status === "succeeded");
+    const champions = succeeded.filter((r) => r.stage === "champion");
+    if (!succeeded.length) {
+      champEl.innerHTML = `<div class="empty">还没有成功模型<small>先在「训练与评估」完成一次 Ridge / MLP / 随机森林训练</small></div>`;
+      el.innerHTML = "";
+      return;
+    }
+    champEl.innerHTML = champions.length ? champions.map((r) => {
+      const test = r.metrics?.test || {};
+      return `<div class="ml-champion-card"><h4><span class="ml-badge champ">冠军</span>${esc(r.model_name)} <span class="ml-badge">${esc(mlModelLabel(r.model_kind))}</span></h4>
+        <p>目标 ${esc(r.target)} · 数据集 ${esc(r.dataset_id)} · 训练于 ${esc(mlTime(r.finished_at || r.created_at))}</p>
+        <div class="vals"><span>RMSE <b>${fmt(test.rmse, 4)}</b></span><span>R² <b>${fmt(test.r2, 4)}</b></span><span>MAE <b>${fmt(test.mae, 4)}</b></span><span>MAPE <b>${test.mape_pct == null ? "—" : fmt(test.mape_pct, 2) + "%"}</b></span></div>
+        <div class="ml-actions"><button class="btn ghost" type="button" data-ml-open-run="${esc(r.id)}">查看训练详情 →</button></div></div>`;
+    }).join("") : `<div class="empty">还没有冠军模型<small>在训练详情或下方列表点「晋级冠军」即可发布某个 model_name 的冠军</small></div>`;
+    const rows = succeeded.map((r) => {
+      const test = r.metrics?.test || {};
+      const badge = r.stage === "champion" ? `<span class="ml-badge champ">冠军</span>` : r.stage === "archived" ? `<span class="ml-badge">归档</span>` : `<span class="ml-badge blue">候选</span>`;
+      return `<div class="ml-reg-row" data-ml-open-run="${esc(r.id)}">
+        <div class="name"><span title="${esc(r.name)}">${esc(r.name)}</span><small>${esc(r.model_name)} · ${esc(r.id)}</small></div>
+        <div class="m"><span>模型 / 目标</span><b>${esc(mlModelLabel(r.model_kind))} → ${esc(r.target)}</b></div>
+        <div class="m"><span>测试 RMSE</span><b>${fmt(test.rmse, 4)}</b></div>
+        <div class="m"><span>测试 R² · MAE</span><b>${fmt(test.r2, 4)} · ${fmt(test.mae, 4)}</b></div>
+        <div class="acts">${badge}${r.stage !== "champion" ? `<button class="btn ghost" type="button" data-ml-promote="${esc(r.id)}">晋级</button>` : ""}<button class="btn ghost" type="button" data-ml-open-run="${esc(r.id)}">详情</button></div>
+      </div>`;
+    }).join("");
+    el.innerHTML = rows;
+  }
+
+  async function fillMlPredictExample(runId, options = {}) {
+    if (!runId) return;
+    state.mlPredictRunId = runId;
+    const run = await api(`/api/v1/ml/runs/${encodeURIComponent(runId)}`);
+    const dataset = await api(`/api/v1/ml/datasets/${encodeURIComponent(run.dataset_id)}`);
+    const preview = Array.isArray(dataset.summary?.preview) ? dataset.summary.preview[0] : null;
+    const features = Array.isArray(run.features) ? run.features : [];
+    const ta = $("#ml-predict-row");
+    if (!ta || !preview) return;
+    const obj = {};
+    features.forEach((f) => { if (preview[f] != null) obj[f] = preview[f]; });
+    ta.value = JSON.stringify(obj, null, 2);
+    const note = $("#ml-predict-note");
+    if (note) note.textContent = `已从数据集 ${dataset.name} 首行填入 ${features.length} 个特征；可修改后运行推理（模型 ${run.model_name} · ${run.target}）。`;
+  }
+
+  async function runMlPredict() {
+    const runId = $("#ml-predict-run")?.value;
+    if (!runId) { toast("先选择一个成功模型", "warn"); return; }
+    let row;
+    try { row = JSON.parse($("#ml-predict-row").value); } catch (_) { toast("特征 JSON 格式不正确", "warn"); return; }
+    if (!row || typeof row !== "object" || Array.isArray(row)) { toast("需要一个 JSON 对象（特征名 → 数值）", "warn"); return; }
+    try {
+      const res = await api(`/api/v1/ml/runs/${encodeURIComponent(runId)}/predict`, {method: "POST", body: JSON.stringify({rows: [row]})});
+      const out = $("#ml-predict-result");
+      if (out) { out.classList.remove("hidden"); out.textContent = JSON.stringify(res, null, 2); }
+      toast(`推理完成：${res.model_name} 预测 ${res.target} = ${fmt(res.predictions?.[0], 4)}`);
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  // =======================================================================
+  // 可视化流程编排（Cytoscape DAG）
+  // =======================================================================
+  function wfNodeDefaultParams(kind) {
+    return ({
+      "data.load": {},
+      "data.split": {train: 0.7, val: 0.15, test: 0.15, seed: 42, order: "chronological"},
+      "model.train": {model_kind: "mlp", epochs: 180, learning_rate: 0.01, l2: 0.0001, hidden_layers: [24, 12]},
+      "model.evaluate": {},
+      "control.gate": {max_rmse: 3.0},
+      "model.register": {},
+      "audit.log": {message: "workflow gate passed"},
+    })[kind] || {};
+  }
+  function wfNodeKindLabel(kind) {
+    const item = (state.mlTemplates?.node_types || []).find((n) => (Array.isArray(n) ? n[0] : n.type) === kind);
+    if (!item) return kind;
+    return Array.isArray(item) ? `${item[1]}` : `${item.label}`;
+  }
+
+  async function loadWorkflowTemplates() {
+    if (state.mlTemplates) return state.mlTemplates;
+    const payload = await api("/api/v1/workflows/templates");
+    state.mlTemplates = payload;
+    const select = $("#wf-template");
+    if (select) {
+      select.innerHTML = (payload.templates || []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+    }
+    const palette = $("#wf-palette-list");
+    if (palette) {
+      palette.innerHTML = (payload.node_types || []).map((item) => {
+        const kind = Array.isArray(item) ? item[0] : item.type;
+        const label = Array.isArray(item) ? item[1] : item.label;
+        return `<button class="wf-add" type="button" data-wf-add="${esc(kind)}" title="添加节点：${esc(label)}"><b>${esc(label)}</b><small>${esc(kind)}</small></button>`;
+      }).join("");
+    }
+    return payload;
+  }
+
+  async function loadWorkflows(options = {}) {
+    const payload = await api("/api/v1/workflows?limit=100");
+    state.workflows = Array.isArray(payload.items) ? payload.items : [];
+    renderMlKpis();
+    const select = $("#wf-select");
+    if (select) {
+      const current = state.workflowId || select.value || "";
+      select.innerHTML = `<option value="">新建未保存流程</option>` + state.workflows.map((w) => `<option value="${esc(w.id)}">${esc(w.name)} · v${w.version} · ${w.node_count} 节点</option>`).join("");
+      if (state.workflows.some((w) => w.id === current)) select.value = current;
+      else select.value = "";
+    }
+    const runList = $("#wf-run-list");
+    if (runList) loadWorkflowRuns().catch(() => {});
+  }
+
+  async function ensureWorkflowLoaded() {
+    await loadWorkflowTemplates();
+    if (!state.workflows.length) await loadWorkflows({quiet: true});
+    if (!state.wfDraft) {
+      const first = state.mlTemplates?.templates?.[0];
+      if (first) wfApplyTemplate(first, {keepName: false});
+    } else {
+      wfEnsureCy();
+      wfRenderGraph();
+    }
+    const cy = wfEnsureCy();
+    if (cy) setTimeout(() => cy.resize(), 60);
+  }
+
+  function wfSetStatus(text, tone = "") {
+    const el = $("#wf-status-tag");
+    if (el) el.textContent = text;
+    const hint = $("#wf-canvas-hint");
+    if (hint && tone) hint.textContent = tone;
+  }
+
+  function wfApplyTemplate(tpl, options = {}) {
+    if (!tpl) return;
+    state.workflowId = options.keepWorkflow ? state.workflowId : null;
+    state.wfDraft = {name: tpl.name || "未命名流程", description: tpl.description || "", definition: clone(tpl.definition || {nodes: [], edges: []})};
+    state.wfDirty = true; state.wfSelectedNode = null; state.wfSelectedEdge = null; state.wfConnectFrom = null; state.wfConnectMode = false;
+    const select = $("#wf-select"); if (select && !options.keepWorkflow) select.value = "";
+    const name = $("#wf-name"); if (name) name.value = state.wfDraft.name;
+    const desc = $("#wf-desc"); if (desc) desc.value = state.wfDraft.description;
+    const tplSel = $("#wf-template"); if (tplSel && tpl.id) tplSel.value = tpl.id;
+    wfEnsureCy(); wfRenderGraph({fit: true});
+    $("#wf-node-editor-body").innerHTML = `<div class="empty">选择一个节点</div>`;
+    wfUpdateConnectButton();
+    wfSetStatus("模板已载入（未保存）", "节点可拖动；点击选中节点/连线后可在右侧编辑参数");
+  }
+
+  function wfNewDraft() {
+    const tplId = $("#wf-template")?.value;
+    const tpl = (state.mlTemplates?.templates || []).find((t) => t.id === tplId) || state.mlTemplates?.templates?.[0];
+    if (tpl) wfApplyTemplate(tpl, {keepName: false});
+    else { state.wfDraft = {name: "新流程", description: "", definition: {nodes: [], edges: []}}; wfRenderGraph({fit: true}); }
+  }
+
+  async function wfSelectWorkflow(id) {
+    if (!id) { wfNewDraft(); return; }
+    try {
+      const wf = await api(`/api/v1/workflows/${encodeURIComponent(id)}`);
+      state.workflowId = wf.id;
+      state.wfDraft = {name: wf.name, description: wf.description || "", definition: wf.definition || {nodes: [], edges: []}};
+      state.wfDirty = false; state.wfSelectedNode = null; state.wfSelectedEdge = null; state.wfConnectFrom = null; state.wfConnectMode = false;
+      $("#wf-name").value = wf.name; $("#wf-desc").value = wf.description || "";
+      wfEnsureCy(); wfRenderGraph({fit: true});
+      $("#wf-node-editor-body").innerHTML = `<div class="empty">选择一个节点</div>`;
+      wfUpdateConnectButton();
+      wfSetStatus(`已加载 ${wf.name} · v${wf.version}`);
+      const runs = await api("/api/v1/workflow-runs?limit=30");
+      state.wfRuns = (runs.items || []).filter((r) => r.workflow_id === wf.id);
+      renderWorkflowRuns();
+      if (state.wfRuns.length && !state.wfRuns.some((r) => r.id === state.wfRunId)) {
+        state.wfRunId = state.wfRuns[0].id;
+        state.wfRun = state.wfRuns[0];
+        if (state.wfRun?.params?.dataset_id) {
+          const dsSel = $("#wf-run-dataset"); if (dsSel) dsSel.value = state.wfRun.params.dataset_id;
+        }
+        if (state.wfRun?.params?.target) {
+          const tgt = $("#wf-run-target"); if (tgt) tgt.value = state.wfRun.params.target;
+        }
+        renderWorkflowRun();
+        if (["queued", "running"].includes(state.wfRun.status)) pollWorkflowRun(state.wfRun.id);
+      }
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  function wfEnsureCy() {
+    if (state.wfCy) return state.wfCy;
+    const container = $("#wf-graph");
+    if (!container) return null;
+    if (!window.cytoscape) {
+      container.innerHTML = `<div class="wf-empty">Cytoscape 尚未加载，无法渲染流程图</div>`;
+      return null;
+    }
+    const cy = window.cytoscape({
+      container,
+      elements: [],
+      layout: {name: "preset", fit: false},
+      style: [
+        {selector: "node", style: {
+          "shape": "round-rectangle", "width": 148, "height": 50, "background-color": "data(color)",
+          "label": "data(label)", "color": "#ffffff", "font-size": 11, "font-weight": 600, "text-wrap": "wrap",
+          "text-max-width": 126, "text-valign": "center", "text-halign": "center", "border-width": 2,
+          "border-color": "#ffffff", "overlay-padding": 5,
+        }},
+        {selector: "node:selected", style: {"border-width": 4, "border-color": "#f2c94c", "underlay-color": "#0f766e", "underlay-padding": 5, "underlay-opacity": 0.14}},
+        {selector: "node.wf-connect-from", style: {"border-width": 4, "border-color": "#29d3c2"}},
+        {selector: "edge", style: {
+          "width": 2.2, "line-color": "#7ea3a8", "target-arrow-color": "#7ea3a8", "target-arrow-shape": "triangle",
+          "curve-style": "bezier", "arrow-scale": 1.1,
+        }},
+        {selector: "edge:selected", style: {"line-color": "#0f766e", "target-arrow-color": "#0f766e", "width": 3.4}},
+        {selector: "node:active", style: {"overlay-opacity": 0, "underlay-opacity": 0}},
+      ],
+      minZoom: 0.35, maxZoom: 2.2, wheelSensitivity: 0.25,
+    });
+    cy.on("tap", "node", (event) => {
+      const node = event.target;
+      const id = node.id();
+      if (state.wfConnectMode) {
+        if (!state.wfConnectFrom) {
+          state.wfConnectFrom = id;
+          cy.nodes().removeClass("wf-connect-from"); node.addClass("wf-connect-from");
+          const hint = $("#wf-mode-note"); if (hint) hint.textContent = `已选起点「${node.data("label")}」，再点击终点节点建立有向边（Esc 退出）。`;
+        } else {
+          const from = state.wfConnectFrom;
+          state.wfConnectFrom = null;
+          cy.nodes().removeClass("wf-connect-from");
+          if (from !== id) {
+            wfSyncDraftFromGraph();
+            const def = state.wfDraft.definition;
+            if (!def.edges.some((e) => e.from === from && e.to === id)) {
+              def.edges.push({from, to: id});
+              state.wfDirty = true;
+              wfRenderGraph();
+            } else { toast("这条连线已存在", "warn"); }
+          }
+          wfUpdateConnectButton();
+          const hint = $("#wf-mode-note"); if (hint) hint.textContent = "连线模式开启：依次点击起点和终点节点；Esc 退出。";
+        }
+        return;
+      }
+      state.wfSelectedNode = id; state.wfSelectedEdge = null;
+      wfRenderNodeEditor(id);
+      wfSetStatus(`选中节点：${node.data("label")}`);
+    });
+    cy.on("tap", "edge", (event) => {
+      if (state.wfConnectMode) return;
+      state.wfSelectedEdge = event.target.id(); state.wfSelectedNode = null;
+      $("#wf-node-editor-body").innerHTML = `<div class="hint">已选中连线 <b class="mono">${esc(state.wfSelectedEdge)}</b>。点击左侧「删除选中连线」可移除。</div>`;
+      wfSetStatus("选中一条连线");
+    });
+    cy.on("tap", (event) => {
+      if (event.target !== cy) return;
+      state.wfSelectedNode = null; state.wfSelectedEdge = null;
+      $("#wf-node-editor-body").innerHTML = `<div class="empty">选择一个节点</div>`;
+    });
+    cy.on("dragfree", "node", () => { wfSyncDraftFromGraph(); state.wfDirty = true; wfSetStatus("布局已修改（未保存）"); });
+    state.wfCy = cy;
+    return cy;
+  }
+
+  function wfSyncDraftFromGraph() {
+    const cy = state.wfCy;
+    if (!cy || !state.wfDraft) return;
+    const nodes = cy.nodes().map((n) => {
+      const p = n.position();
+      return {id: n.id(), type: n.data("type"), label: n.data("label"), x: p.x, y: p.y, params: n.data("params") || {}};
+    });
+    const edges = cy.edges().map((e) => ({from: e.data("from"), to: e.data("to")}));
+    state.wfDraft.definition = {nodes, edges};
+  }
+
+  function wfRenderGraph(options = {}) {
+    const cy = wfEnsureCy();
+    if (!cy || !state.wfDraft) return;
+    cy.elements().remove();
+    const def = state.wfDraft.definition || {nodes: [], edges: []};
+    const nodes = (def.nodes || []).map((n) => ({
+      group: "nodes",
+      data: {id: n.id, label: n.label || wfNodeKindLabel(n.type), type: n.type, color: WF_NODE_COLORS[n.type] || "#5d7884", params: n.params || {}},
+      position: {x: Number(n.x) || 80, y: Number(n.y) || 80},
+    }));
+    const edges = (def.edges || []).map((e) => ({
+      group: "edges", data: {id: `e:${e.from}->${e.to}`, source: e.from, target: e.to, from: e.from, to: e.to},
+    }));
+    cy.add([...nodes, ...edges]);
+    cy.resize();
+    if (options.fit) cy.fit(undefined, 30);
+  }
+
+  function wfAddNode(kind) {
+    if (!state.wfDraft) state.wfDraft = {name: $("#wf-name")?.value.trim() || "新流程", description: "", definition: {nodes: [], edges: []}};
+    wfSyncDraftFromGraph();
+    const def = state.wfDraft.definition;
+    const cy = state.wfCy;
+    const id = `n${Date.now().toString(36)}${Math.floor(Math.random() * 90 + 10)}`;
+    const extent = cy ? cy.extent() : {x1: 0, y1: 0, x2: 800, y2: 450};
+    const baseX = (extent.x1 + extent.x2) / 2 || 320; const baseY = (extent.y1 + extent.y2) / 2 || 200;
+    const offset = (def.nodes.length % 6) * 28;
+    const node = {id, type: kind, label: wfNodeKindLabel(kind), x: baseX - 70 + offset, y: baseY - 24 + offset, params: wfNodeDefaultParams(kind)};
+    def.nodes.push(node);
+    state.wfDirty = true;
+    state.wfSelectedNode = id; state.wfSelectedEdge = null;
+    wfRenderGraph();
+    wfRenderNodeEditor(id);
+    wfSetStatus(`已添加节点：${node.label}`);
+  }
+
+  function wfUpdateConnectButton() {
+    const btn = $("#wf-connect-mode");
+    if (!btn) return;
+    btn.classList.toggle("active", state.wfConnectMode);
+    btn.textContent = state.wfConnectMode ? "连线模式：开（再次点击退出）" : "连线模式：关";
+  }
+
+  function wfRenderNodeEditor(id) {
+    const body = $("#wf-node-editor-body");
+    if (!body) return;
+    const cy = state.wfCy;
+    const node = cy?.$id(id);
+    if (!node || !node.length) { body.innerHTML = `<div class="empty">选择一个节点</div>`; return; }
+    const data = node.data();
+    const params = data.params || {};
+    const kind = data.type;
+    const field = (label, id, value, type = "text", extra = "") => `<div class="field"><label for="${id}">${esc(label)}</label><input id="${id}" class="control mono" type="${type}" value="${esc(value ?? "")}" ${extra}></div>`;
+    let fields = "";
+    if (kind === "data.load") {
+      const options = `<option value="">使用运行参数中的数据集</option>` + state.mlDatasets.map((d) => `<option value="${esc(d.id)}" ${params.dataset_id === d.id ? "selected" : ""}>${esc(d.name)} · ${esc(d.row_count)} 行</option>`).join("");
+      fields = `<div class="field"><label for="wf-ed-dataset">数据集（留空则用运行栏选择）</label><select id="wf-ed-dataset" class="control">${options}</select></div>${field("目标列（留空按默认）", "wf-ed-target", params.target || "")}`;
+    } else if (kind === "data.split") {
+      fields = `<div class="form-row"><div class="field"><label for="wf-ed-train">训练比例</label><input id="wf-ed-train" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="${esc(params.train ?? 0.7)}"></div><div class="field"><label for="wf-ed-val">验证比例</label><input id="wf-ed-val" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="${esc(params.val ?? 0.15)}"></div></div>
+        <div class="form-row"><div class="field"><label for="wf-ed-test">测试比例</label><input id="wf-ed-test" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="${esc(params.test ?? 0.15)}"></div><div class="field"><label for="wf-ed-seed">seed</label><input id="wf-ed-seed" class="control mono" type="number" value="${esc(params.seed ?? 42)}"></div></div>
+        <div class="field"><label for="wf-ed-order">顺序</label><select id="wf-ed-order" class="control"><option value="chronological" ${params.order !== "random" ? "selected" : ""}>按时间顺序</option><option value="random" ${params.order === "random" ? "selected" : ""}>随机打乱</option></select></div>`;
+    } else if (kind === "model.train") {
+      const mk = params.model_kind || "mlp";
+      fields = `<div class="field"><label for="wf-ed-model-kind">模型</label><select id="wf-ed-model-kind" class="control">
+          <option value="mlp" ${mk === "mlp" ? "selected" : ""}>MLP 神经网络（candle）</option>
+          <option value="ridge" ${mk === "ridge" ? "selected" : ""}>Ridge 岭回归（smartcore）</option>
+          <option value="random_forest" ${mk === "random_forest" ? "selected" : ""}>随机森林（smartcore）</option></select></div>
+        ${field("模型名称（注册表按它分组）", "wf-ed-model-name", params.model_name || "")}
+        ${field("目标列（留空按上游/默认）", "wf-ed-target", params.target || "")}
+        <div class="form-row">${field("epochs（MLP）", "wf-ed-epochs", params.epochs ?? "", "number", 'min="5" max="1000"')}${field("学习率（MLP）", "wf-ed-lr", params.learning_rate ?? "", "number", 'step="0.0005"')}</div>
+        <div class="form-row">${field("隐藏层 如 24,12", "wf-ed-layers", Array.isArray(params.hidden_layers) ? params.hidden_layers.join(",") : "")}${field("L2", "wf-ed-l2", params.l2 ?? "", "number", 'step="0.0001"')}</div>
+        <div class="form-row">${field("alpha（Ridge）", "wf-ed-alpha", params.alpha ?? "", "number", 'step="0.1"')}${field("树数量（RF）", "wf-ed-trees", params.n_trees ?? "", "number", 'min="1" max="300"')}</div>
+        ${field("最大深度（RF，留空自动）", "wf-ed-depth", params.max_depth ?? "", "number", 'min="1" max="64"')}`;
+    } else if (kind === "model.evaluate") {
+      fields = `${field("指定 run_id（可选，留空用上游模型）", "wf-ed-run-id", params.run_id || "")}<p class="hint">输出 train / val / test 指标与置换重要性前 5。</p>`;
+    } else if (kind === "control.gate") {
+      fields = `<div class="form-row">${field("最大 RMSE（≤）", "wf-ed-max-rmse", params.max_rmse ?? "", "number", 'step="0.01" min="0"')}${field("最小 R²（≥）", "wf-ed-min-r2", params.min_r2 ?? "", "number", 'step="0.01"')}</div><p class="hint">不满足阈值则节点失败并终止流程（不会注册下游模型）。</p>`;
+    } else if (kind === "model.register") {
+      fields = `${field("指定 run_id（可选，留空用上游模型）", "wf-ed-run-id", params.run_id || "")}<p class="hint">将成功模型晋级为该 model_name 的冠军；旧冠军自动归档。</p>`;
+    } else if (kind === "audit.log") {
+      fields = `<div class="field"><label for="wf-ed-message">审计消息</label><textarea id="wf-ed-message" class="control" rows="3">${esc(params.message || "")}</textarea></div>`;
+    }
+    body.innerHTML = `<div class="wf-node-title"><b>${esc(data.label)}</b><span class="ml-badge">${esc(wfNodeKindLabel(kind))}</span></div>
+      <div class="hint" style="margin-bottom:8px">ID <span class="mono">${esc(id)}</span> · 类型 <span class="mono">${esc(kind)}</span></div>
+      <div class="field"><label for="wf-ed-label">节点标签</label><input id="wf-ed-label" class="control" value="${esc(data.label)}" maxlength="60"></div>
+      ${fields}
+      <button class="btn primary" id="wf-ed-apply" type="button">应用修改</button>
+      <span class="hint" id="wf-ed-status" style="display:block;margin-top:4px">修改后点击应用，再保存流程。</span>`;
+  }
+
+  function wfReadNodeEditorParams(kind) {
+    const val = (id) => $(id)?.value;
+    const num = (id, empty = null) => { const v = val(id); if (v === undefined || v === null || String(v).trim() === "") return empty; const n = Number(v); return Number.isFinite(n) ? n : empty; };
+    if (kind === "data.load") {
+      const p = {}; if (val("#wf-ed-dataset")) p.dataset_id = val("#wf-ed-dataset"); if (val("#wf-ed-target")?.trim()) p.target = val("#wf-ed-target").trim(); return p;
+    }
+    if (kind === "data.split") return {train: num("#wf-ed-train", 0.7), val: num("#wf-ed-val", 0.15), test: num("#wf-ed-test", 0.15), seed: num("#wf-ed-seed", 42), order: val("#wf-ed-order") || "chronological"};
+    if (kind === "model.train") {
+      const p = {model_kind: val("#wf-ed-model-kind") || "mlp"};
+      if (val("#wf-ed-model-name")?.trim()) p.model_name = val("#wf-ed-model-name").trim();
+      if (val("#wf-ed-target")?.trim()) p.target = val("#wf-ed-target").trim();
+      const epochs = num("#wf-ed-epochs"); if (epochs != null) p.epochs = epochs;
+      const lr = num("#wf-ed-lr"); if (lr != null) p.learning_rate = lr;
+      const l2 = num("#wf-ed-l2"); if (l2 != null) p.l2 = l2;
+      const layers = (val("#wf-ed-layers") || "").split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0); if (layers.length) p.hidden_layers = layers;
+      const alpha = num("#wf-ed-alpha"); if (alpha != null) p.alpha = alpha;
+      const trees = num("#wf-ed-trees"); if (trees != null) p.n_trees = trees;
+      const depth = num("#wf-ed-depth"); if (depth != null) p.max_depth = depth;
+      return p;
+    }
+    if (kind === "model.evaluate" || kind === "model.register") { const p = {}; if (val("#wf-ed-run-id")?.trim()) p.run_id = val("#wf-ed-run-id").trim(); return p; }
+    if (kind === "control.gate") { const p = {}; const a = num("#wf-ed-max-rmse"); const b = num("#wf-ed-min-r2"); if (a != null) p.max_rmse = a; if (b != null) p.min_r2 = b; return p; }
+    if (kind === "audit.log") return val("#wf-ed-message")?.trim() ? {message: val("#wf-ed-message").trim()} : {};
+    return {};
+  }
+
+  function wfApplyNodeEditor() {
+    const id = state.wfSelectedNode; const cy = state.wfCy; if (!id || !cy) return;
+    const node = cy.$id(id); if (!node || !node.length) return;
+    const kind = node.data("type");
+    const label = ($("#wf-ed-label")?.value || "").trim() || wfNodeKindLabel(kind);
+    const params = wfReadNodeEditorParams(kind);
+    node.data("label", label);
+    node.data("params", params);
+    wfSyncDraftFromGraph();
+    state.wfDirty = true;
+    wfSetStatus(`节点已修改：${label}（未保存）`);
+    const st = $("#wf-ed-status"); if (st) st.textContent = `已应用（${new Date().toLocaleTimeString()}）· 记得保存流程`;
+  }
+
+  function wfDeleteSelectedNode() {
+    const cy = state.wfCy; const id = state.wfSelectedNode;
+    if (!cy || !id) { toast("先在画布上选中一个节点", "warn"); return; }
+    cy.$id(id).remove();
+    state.wfSelectedNode = null; state.wfSelectedEdge = null;
+    wfSyncDraftFromGraph(); state.wfDirty = true;
+    $("#wf-node-editor-body").innerHTML = `<div class="empty">选择一个节点</div>`;
+    wfSetStatus("节点已删除（未保存）");
+  }
+  function wfDeleteSelectedEdge() {
+    const cy = state.wfCy; const id = state.wfSelectedEdge;
+    if (!cy || !id) { toast("先在画布上选中一条连线", "warn"); return; }
+    cy.$id(id).remove();
+    state.wfSelectedEdge = null;
+    wfSyncDraftFromGraph(); state.wfDirty = true;
+    wfSetStatus("连线已删除（未保存）");
+  }
+  function wfAutoLayout() {
+    const cy = state.wfCy; if (!cy) return;
+    wfSyncDraftFromGraph();
+    const layout = cy.layout({name: "breadthfirst", directed: true, padding: 26, spacingFactor: 1.15, avoidOverlap: true, animate: false});
+    layout.run();
+    wfSyncDraftFromGraph(); state.wfDirty = true;
+    wfSetStatus("已自动排布（未保存）");
+  }
+  function wfToggleConnectMode() {
+    state.wfConnectMode = !state.wfConnectMode; state.wfConnectFrom = null;
+    state.wfCy?.nodes().removeClass("wf-connect-from");
+    wfUpdateConnectButton();
+    const hint = $("#wf-mode-note");
+    if (hint) hint.textContent = state.wfConnectMode ? "连线模式开启：依次点击起点和终点节点建立有向边；按 Esc 退出。" : "打开连线模式后，依次点击起点节点和终点节点即可建立有向边；按 Esc 退出。";
+  }
+
+  function wfValidateLocal(def = state.wfDraft?.definition) {
+    const errors = [];
+    const nodes = Array.isArray(def?.nodes) ? def.nodes : [];
+    const edges = Array.isArray(def?.edges) ? def.edges : [];
+    if (!nodes.length) errors.push("流程至少需要 1 个节点");
+    const ids = new Set();
+    nodes.forEach((n) => { if (!n.id || ids.has(n.id)) errors.push(`节点 ID 重复或为空：${n.id || "?"}`); ids.add(n.id); });
+    if (!nodes.some((n) => n.type === "data.load")) errors.push("缺少 data.load 数据加载节点");
+    const indeg = new Map(nodes.map((n) => [n.id, 0])); const adj = new Map(nodes.map((n) => [n.id, []]));
+    edges.forEach((e) => {
+      if (!ids.has(e.from) || !ids.has(e.to)) { errors.push(`连线端点不存在：${e.from} → ${e.to}`); return; }
+      adj.get(e.from).push(e.to); indeg.set(e.to, indeg.get(e.to) + 1);
+    });
+    const q = [...indeg.entries()].filter(([, d]) => d === 0).map(([id]) => id); const order = [];
+    while (q.length) { const id = q.shift(); order.push(id); for (const to of adj.get(id) || []) { indeg.set(to, indeg.get(to) - 1); if (indeg.get(to) === 0) q.push(to); } }
+    if (order.length !== nodes.length) errors.push("流程图中存在环，无法按拓扑序执行");
+    return {ok: !errors.length, errors, order};
+  }
+
+  async function wfSaveWorkflow(silent = false) {
+    if (!hasRole("operator")) { toast("需要操作员账号才能保存流程", "warn"); return null; }
+    if (!state.wfDraft) return null;
+    wfSyncDraftFromGraph();
+    const name = ($("#wf-name")?.value || "").trim();
+    if (!name) { toast("请填写流程名称", "warn"); return null; }
+    const local = wfValidateLocal();
+    if (!local.ok) { toast(`DAG 校验失败：${local.errors[0]}`, "error"); wfSetStatus(`校验失败：${local.errors[0]}`); return null; }
+    const body = {name, description: ($("#wf-desc")?.value || "").trim(), definition: state.wfDraft.definition};
+    const method = state.workflowId ? "PUT" : "POST";
+    const path = state.workflowId ? `/api/v1/workflows/${encodeURIComponent(state.workflowId)}` : "/api/v1/workflows";
+    const wf = await api(path, {method, body: JSON.stringify(body)});
+    state.workflowId = wf.id;
+    state.wfDraft = {name: wf.name, description: wf.description || "", definition: wf.definition || state.wfDraft.definition};
+    state.wfDirty = false;
+    await loadWorkflows({quiet: true});
+    const sel = $("#wf-select"); if (sel) sel.value = wf.id;
+    wfSetStatus(`已保存：${wf.name} · v${wf.version} · ${wf.node_count} 节点 / ${wf.edge_count} 连线`);
+    if (!silent) toast(`流程已保存 v${wf.version}`);
+    return wf;
+  }
+
+  async function wfDeleteWorkflow() {
+    if (!state.workflowId) { toast("当前是未保存草稿，无需删除", "info"); return; }
+    if (!hasRole("operator")) { toast("需要操作员账号才能删除流程", "warn"); return; }
+    try {
+      await api(`/api/v1/workflows/${encodeURIComponent(state.workflowId)}`, {method: "DELETE"});
+      toast("流程已删除（历史运行记录保留）");
+      state.workflowId = null; state.wfDraft = null; state.wfRun = null; state.wfRunId = null;
+      await loadWorkflows();
+      ensureWorkflowLoaded();
+      $("#wf-run-result").innerHTML = `<div class="empty">还没有运行记录</div>`;
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  async function wfRunWorkflow() {
+    if (!hasRole("operator")) { toast("需要操作员账号才能运行流程", "warn"); return; }
+    if (state.wfBusy) return;
+    const datasetId = $("#wf-run-dataset")?.value;
+    if (!datasetId) { toast("先选择一个运行数据集（ML 数据集）", "warn"); return; }
+    state.wfBusy = true;
+    const btn = $("#wf-run"); if (btn) btn.disabled = true;
+    try {
+      const wf = await wfSaveWorkflow(true);
+      if (!wf) return;
+      const body = {dataset_id: datasetId};
+      const target = $("#wf-run-target")?.value.trim(); if (target) body.target = target;
+      const res = await api(`/api/v1/workflows/${encodeURIComponent(wf.id)}/run`, {method: "POST", body: JSON.stringify(body)});
+      const run = res.run || res;
+      state.wfRunId = run.id; state.wfRun = run;
+      renderWorkflowRun();
+      toast(`流程运行已排队：${wf.name}`);
+      pollWorkflowRun(run.id);
+    } catch (error) { toast(error.message, "error"); }
+    finally { state.wfBusy = false; if (btn) btn.disabled = false; }
+  }
+
+  function workflowNodeOutputSummary(node) {
+    const out = node.output || {};
+    if (node.status === "failed") return `<span style="color:#a62b2b">${esc(node.error || "失败")}</span>`;
+    switch (node.type) {
+      case "data.load": return `数据集 ${esc(out.name || out.dataset_id || "—")} · <b>${esc(out.rows ?? "—")}</b> 行 · 目标 <b>${esc(out.target || "—")}</b> · 特征 ${esc((out.features || []).length)} 列`;
+      case "data.split": return `train <b>${esc(out.n_train)}</b> / val <b>${esc(out.n_val)}</b> / test <b>${esc(out.n_test)}</b> · 完整 ${esc(out.n_complete)} 行 · ${esc(out.order)} seed ${esc(out.seed)}`;
+      case "model.train": return `run <b>${esc(out.run_id)}</b> · ${esc(mlModelLabel(out.model_kind))} → ${esc(out.target)} · test RMSE <b>${fmt(out.test_metrics?.rmse, 4)}</b> · R² ${fmt(out.test_metrics?.r2, 4)}`;
+      case "model.evaluate": return `run ${esc(out.run_id)} · test RMSE <b>${fmt(out.metrics?.test?.rmse, 4)}</b> · R² ${fmt(out.metrics?.test?.r2, 4)} · MAE ${fmt(out.metrics?.test?.mae, 4)}`;
+      case "control.gate": return out.passed ? `门禁通过 · ${esc((out.checks || []).map((c) => `${c.metric} ${c.op || ""} ${c.threshold ?? ""}`).join(" & "))}` : `门禁未通过 · ${esc(JSON.stringify(out.checks || []))}`;
+      case "model.register": return `${esc(out.model_name)} → <b>${esc(ML_STATUS_LABELS[out.stage] || out.stage)}</b> · run ${esc(out.run_id)}`;
+      case "audit.log": return esc(out.message || "已记录审计");
+      default: return esc(JSON.stringify(out).slice(0, 160));
+    }
+  }
+
+  function renderWorkflowRun() {
+    const el = $("#wf-run-result");
+    if (!el) return;
+    const run = state.wfRun;
+    if (!run) { el.innerHTML = `<div class="empty">还没有运行记录</div>`; return; }
+    const nodes = Array.isArray(run.nodes) ? run.nodes : [];
+    const ok = run.status === "succeeded";
+    const running = ["queued", "running"].includes(run.status);
+    const steps = nodes.length ? nodes.map((n, i) => `<div class="wf-step ${esc(n.status)}">
+      <span class="idx">${i + 1}</span>
+      <span class="name"><b>${esc(n.label || n.node_id)}</b><small>${esc(n.type)} · ${esc(n.node_id)}</small></span>
+      <span class="out">${workflowNodeOutputSummary(n)}</span>
+      <span class="st">${esc(n.status === "succeeded" ? "完成" : n.status === "failed" ? "失败" : n.status)}</span>
+    </div>`).join("") : running ? `<div class="ml-note">流程 ${esc(ML_STATUS_LABELS[run.status] || run.status)}，等待节点执行…</div>` : `<div class="wf-empty">没有节点输出</div>`;
+    const result = run.result || null;
+    const resultHtml = result ? `<div class="ml-json">${esc(JSON.stringify(result, null, 2))}</div>` : "";
+    el.innerHTML = `<div class="wf-run-head">
+        <div><h4>运行结果 · ${esc(run.workflow_name || "流程")}</h4><div class="mono">${esc(run.id)} · 创建 ${esc(mlTime(run.created_at))} · 完成 ${esc(mlTime(run.finished_at))}</div></div>
+        <div class="ml-badges"><span class="ml-badge ${ok ? "good" : run.status === "failed" ? "bad" : "warn"}">${esc(ML_STATUS_LABELS[run.status] || run.status)}</span>${result?.last_run_id ? `<button class="btn ghost" type="button" data-ml-open-run="${esc(result.last_run_id)}">查看训练模型 →</button>` : ""}</div>
+      </div>
+      ${run.error ? `<div class="ml-note" style="border-color:#f0c4c4;background:#fdf3f3;color:#8d2c2c"><b>流程失败：</b>${esc(run.error)}</div>` : ""}
+      <div class="wf-steps">${steps}</div>${resultHtml}`;
+  }
+
+  async function pollWorkflowRun(id) {
+    if (!id) return;
+    try {
+      const run = await api(`/api/v1/workflow-runs/${encodeURIComponent(id)}`);
+      if (state.wfRunId && state.wfRunId !== id) return;
+      state.wfRun = run;
+      renderWorkflowRun();
+      if (["queued", "running"].includes(run.status)) {
+        setTimeout(() => pollWorkflowRun(id), 900);
+      } else {
+        if (run.status === "succeeded") toast(`流程运行完成：${run.workflow_name}`);
+        else if (run.status === "failed") toast(`流程运行失败：${run.error || "节点失败"}`, "error");
+        loadMlRuns({quiet: true}).catch(() => {});
+        loadWorkflowRuns().catch(() => {});
+        renderMlKpis();
+      }
+    } catch (error) {
+      if (state.wfRunId === id) { toast(error.message, "error"); }
+    }
+  }
+
+  async function loadWorkflowRuns() {
+    const payload = await api("/api/v1/workflow-runs?limit=20");
+    state.wfRuns = Array.isArray(payload.items) ? payload.items : [];
+    renderWorkflowRuns();
+  }
+  function renderWorkflowRuns() {
+    const el = $("#wf-run-list");
+    if (!el) return;
+    const runs = (state.wfRuns || []).filter((r) => !state.workflowId || r.workflow_id === state.workflowId || r.id === state.wfRunId).slice(0, 8);
+    if (!runs.length) { el.innerHTML = ""; return; }
+    el.innerHTML = runs.map((r) => `<div class="wf-run-item ${r.id === state.wfRunId ? "active" : ""}" data-wf-run="${esc(r.id)}">
+      <span><b>${esc(r.workflow_name || "流程")}</b> <span class="mono">${esc(r.id)}</span></span>
+      <span class="mono">${esc(ML_STATUS_LABELS[r.status] || r.status)} · ${esc(mlTime(r.created_at))}</span>
+    </div>`).join("");
+  }
+  async function wfSelectRun(id) {
+    try {
+      const run = await api(`/api/v1/workflow-runs/${encodeURIComponent(id)}`);
+      state.wfRunId = run.id; state.wfRun = run;
+      renderWorkflowRun(); renderWorkflowRuns();
+      if (["queued", "running"].includes(run.status)) pollWorkflowRun(run.id);
+    } catch (error) { toast(error.message, "error"); }
+  }
+
+  function bindMlEvents() {
+    const on = (selector, event, handler) => { const el = $(selector); if (el) el.addEventListener(event, handler); };
+    // datasets
+    on("#ml-ds-source", "change", updateMlDatasetCreateUI);
+    on("#ml-ds-create", "click", createMlDataset);
+    on("#ml-ds-file", "change", (event) => {
+      const file = event.target.files?.[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { const ta = $("#ml-ds-csv"); if (ta) ta.value = String(reader.result || ""); toast(`已读取 ${file.name}`); };
+      reader.onerror = () => toast("读取 CSV 文件失败", "error");
+      reader.readAsText(file);
+    });
+    $("#ml-dataset-list")?.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-ml-dataset]"); if (item) selectMlDataset(item.dataset.mlDataset).catch((error) => toast(error.message, "error"));
+    });
+    $("#ml-dataset-detail")?.addEventListener("click", (event) => {
+      const use = event.target.closest("[data-ml-use-dataset]"); if (use) switchMlSub("train");
+    });
+    on("#ml-split-target", "change", () => refreshFeaturesForTarget("#ml-split-target", "#ml-split-features"));
+    on("#ml-split-all", "click", () => { const wrap = $("#ml-split-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = true; }); });
+    on("#ml-split-none", "click", () => { const wrap = $("#ml-split-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = false; }); });
+    on("#ml-split-preview-btn", "click", previewMlSplit);
+    on("#ml-split-to-train", "click", bringSplitToTrain);
+    // train
+    on("#ml-train-dataset", "change", async (event) => {
+      const id = event.target.value; if (!id) return;
+      state.mlTrainDatasetId = id;
+      try {
+        if (state.mlDatasetDetail?.id !== id) {
+          // reuse dataset detail fetch without changing split preview
+          const detail = await api(`/api/v1/ml/datasets/${encodeURIComponent(id)}`);
+          const prevId = state.mlDatasetId; state.mlDatasetId = id; state.mlDatasetDetail = detail; renderMlDatasetDetail(); renderMlDatasetList();
+          applyDatasetToForms(detail, {keepSplitPreview: true});
+          void prevId;
+        } else {
+          applyDatasetToForms(state.mlDatasetDetail, {keepSplitPreview: true});
+        }
+      } catch (error) { toast(error.message, "error"); }
+    });
+    on("#ml-train-target", "change", () => refreshFeaturesForTarget("#ml-train-target", "#ml-train-features"));
+    on("#ml-train-model", "change", updateMlTrainParamsVisibility);
+    on("#ml-train-all", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = true; }); });
+    on("#ml-train-none", "click", () => { const wrap = $("#ml-train-features"); if (wrap) $$("input[data-ml-feature]", wrap).forEach((i) => { i.checked = false; }); });
+    on("#ml-train-model-name", "input", (event) => { event.target.dataset.touched = "1"; });
+    on("#ml-train-start", "click", startMlTraining);
+    $("#ml-run-list")?.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-ml-run]"); if (item) selectMlRun(item.dataset.mlRun).catch((error) => toast(error.message, "error"));
+    });
+    $("#ml-run-detail")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-ml-promote]"); if (btn) promoteMlRun(btn.dataset.mlPromote);
+    });
+    // registry
+    $("#ml-registry-list")?.addEventListener("click", (event) => {
+      const promote = event.target.closest("[data-ml-promote]");
+      if (promote) { event.stopPropagation(); promoteMlRun(promote.dataset.mlPromote); return; }
+      const row = event.target.closest("[data-ml-open-run]"); if (row) { selectMlRun(row.dataset.mlOpenRun).then(() => switchMlSub("train")).catch((error) => toast(error.message, "error")); }
+    });
+    $("#ml-champion-card")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-ml-open-run]"); if (btn) selectMlRun(btn.dataset.mlOpenRun).then(() => switchMlSub("train")).catch((error) => toast(error.message, "error"));
+    });
+    on("#ml-predict-run", "change", (event) => { state.mlPredictRunId = event.target.value; $("#ml-predict-result")?.classList.add("hidden"); fillMlPredictExample(event.target.value).catch(() => {}); });
+    on("#ml-predict-run-btn", "click", runMlPredict);
+    // workflow
+    on("#wf-template", "change", () => {
+      const tpl = (state.mlTemplates?.templates || []).find((t) => t.id === $("#wf-template").value);
+      if (tpl && confirm("载入模板会替换当前画布内容（未保存修改将丢失），继续？")) wfApplyTemplate(tpl);
+    });
+    on("#wf-load-template", "click", () => {
+      const tpl = (state.mlTemplates?.templates || []).find((t) => t.id === $("#wf-template").value) || state.mlTemplates?.templates?.[0];
+      if (tpl) wfApplyTemplate(tpl);
+    });
+    on("#wf-select", "change", (event) => wfSelectWorkflow(event.target.value));
+    on("#wf-new", "click", wfNewDraft);
+    on("#wf-save", "click", () => wfSaveWorkflow(false).catch((error) => toast(error.message, "error")));
+    on("#wf-delete", "click", wfDeleteWorkflow);
+    on("#wf-validate", "click", () => {
+      wfSyncDraftFromGraph();
+      const res = wfValidateLocal();
+      if (res.ok) { toast(`DAG 校验通过：${res.order.length} 个节点，拓扑序有效`); wfSetStatus(`DAG 校验通过 · 拓扑序 ${res.order.length} 节点`); }
+      else { toast(`DAG 校验失败：${res.errors[0]}`, "error"); wfSetStatus(`DAG 校验失败：${res.errors[0]}`); }
+    });
+    on("#wf-run", "click", wfRunWorkflow);
+    on("#wf-connect-mode", "click", wfToggleConnectMode);
+    on("#wf-layout-btn", "click", wfAutoLayout);
+    on("#wf-delete-node", "click", wfDeleteSelectedNode);
+    on("#wf-delete-edge", "click", wfDeleteSelectedEdge);
+    $("#wf-palette-list")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-wf-add]"); if (btn) wfAddNode(btn.dataset.wfAdd);
+    });
+    $("#wf-node-editor-body")?.addEventListener("click", (event) => {
+      if (event.target.closest("#wf-ed-apply")) wfApplyNodeEditor();
+    });
+    $("#wf-run-list")?.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-wf-run]"); if (item) wfSelectRun(item.dataset.wfRun);
+    });
+    $("#wf-run-result")?.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-ml-open-run]"); if (btn) selectMlRun(btn.dataset.mlOpenRun).then(() => switchMlSub("train")).catch((error) => toast(error.message, "error"));
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && state.wfConnectMode) { state.wfConnectMode = false; state.wfConnectFrom = null; state.wfCy?.nodes().removeClass("wf-connect-from"); wfUpdateConnectButton(); }
+    });
+    updateMlDatasetCreateUI();
+    updateMlTrainParamsVisibility();
+  }
+
+
   async function init() {
     bindEvents();
     bindGlobalTools();
@@ -7609,6 +8967,7 @@
     }
     if (state.tab === "est") loadEstimationTab();
     if (state.tab === "bench") loadBenchTab();
+    if (state.tab === "ml") loadMlTab({ quiet: false });
     pollHealth();
     refreshQueue();
     refreshStudies();
@@ -7619,6 +8978,7 @@
     setInterval(() => { if (state.tab === "ai" && hasRole("viewer")) loadAiCycles({quiet: true}); }, 10000);
     setInterval(() => { if (state.tab === "est" && hasRole("viewer")) loadEstimationRuns({quiet: true}); }, 12000);
     setInterval(() => { if (state.tab === "bench" && hasRole("viewer")) loadCalJobs({quiet: true}); }, 12000);
+    setInterval(() => { if (state.tab === "ml" && hasRole("viewer")) { loadMlRuns({quiet: true}).catch(() => {}); loadWorkflows({quiet: true}).catch(() => {}); } }, 9000);
     setInterval(() => refreshRole({announce: true}), 60000);
   }
 

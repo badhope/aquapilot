@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.36（2026-12-29，CSP 兼容采样 CSV 解析修复）**：
+> **当前版本 v0.2.37（2026-12-29，ML 实验室 + 可视化 DAG 流程编排）**：
+> - **HTTP/OpenAPI 契约扩展**：**88 paths / 41 POST / 54 read**（由 73/34/43 +15 paths：`GET/POST /api/v1/ml/datasets`、`GET /api/v1/ml/datasets/{id}`、`GET /api/v1/ml/datasets/{id}/csv`、`POST /api/v1/ml/datasets/{id}/split`、`GET/POST /api/v1/ml/runs`、`GET /api/v1/ml/runs/{id}`、`GET /api/v1/ml/runs/{id}/report.md`、`POST /api/v1/ml/runs/{id}/predict`、`POST /api/v1/ml/runs/{id}/promote`、`GET /api/v1/workflows/templates`、`GET/POST /api/v1/workflows`、`GET/PUT/DELETE /api/v1/workflows/{id}`、`POST /api/v1/workflows/{id}/run`、`GET /api/v1/workflow-runs`、`GET /api/v1/workflow-runs/{id}`）；新增错误码 `ML_DATASET_NOT_FOUND` / `ML_RUN_NOT_FOUND` / `WORKFLOW_NOT_FOUND` / `WORKFLOW_RUN_NOT_FOUND`（404）、`ML_RUN_NOT_READY`（409）；读路径遵循既有 viewer/guest 只读，写操作需 operator+；`/api/metrics` 版本 `0.2.37`；前端控制台 3,657,157 B（sha256 `76c9b3baf01fee51cb01ea7a76e3d862dd48daf590f2258bf3fc3575e3fbc69c`，gzip 1,637,422 B，ETag `"76c9b3baf01fee51cb01ea7a76e3d862"`）；`/api/openapi.json` 69,484 B / gzip 11,864 B（sha256 `54172f4c4c94411fbff80ca2eff2090a62b2ab65af0679bbfe014ea3e75fc926`）。
+> - **ML/工作流语义**：数据集支持 `synthetic_plant` / `uci_public` / `dataset` / `experiment` / `upload`，返回 SHA-256 内容/划分 hash、逐列统计、预览与 CSV；训练任务 `POST /api/v1/ml/runs` 返回 202 `{run,status_url}`，后台线程训练 Ridge（smartcore）、随机森林（smartcore）、MLP（candle CPU）；工作流保存时严格校验节点类型白名单、边端点与无环拓扑，运行按拓扑序后台执行并持久化逐节点 `output/error`。鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为不变。
+> - 说明与证据见 `docs/V2-v0.2.37.md`。
+>
+> **v0.2.36（2026-12-29，CSP 兼容采样 CSV 解析修复）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.36`；前端控制台 3,537,922 B（sha256 `403ef89aa34e9c709206c0c9b84e217da9fda1390435ed56edf0c7cc2592696b`，公网 gzip 1,609,288 B，ETag `"403ef89aa34e9c709206c0c9b84e217d"`），仅 `parseCsv()` 改用 `d3.csvParseRows()` + 显式表头映射，避免 d3-dsv 用 `new Function()` 被严格 CSP 拦截；`/api/openapi.json` 仍 62,256 B / gzip 10,835 B。
 > - 说明与证据见 `docs/V2-v0.2.36.md`。
 >

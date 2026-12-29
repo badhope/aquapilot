@@ -189,6 +189,75 @@ pub struct DatasetRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MlDatasetRecord {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    pub sha256: String,
+    pub row_count: i64,
+    pub columns_json: String,
+    pub summary_json: String,
+    #[serde(skip_serializing)]
+    pub csv_text: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MlRunRecord {
+    pub id: String,
+    pub name: String,
+    pub dataset_id: String,
+    pub model_name: String,
+    pub model_kind: String,
+    pub status: String,
+    pub target: String,
+    pub features_json: String,
+    pub split_json: String,
+    pub params_json: String,
+    pub metrics_json: Option<String>,
+    pub curve_json: Option<String>,
+    pub predictions_json: Option<String>,
+    pub importance_json: Option<String>,
+    pub artifact_json: Option<String>,
+    pub report_md: Option<String>,
+    pub error: Option<String>,
+    pub stage: String,
+    pub created_at: i64,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowRecord {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub definition_json: String,
+    pub version: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowRunRecord {
+    pub id: String,
+    pub workflow_id: String,
+    pub workflow_name: String,
+    pub status: String,
+    pub definition_json: String,
+    pub params_json: String,
+    pub node_results_json: String,
+    pub result_json: Option<String>,
+    pub error: Option<String>,
+    pub created_at: i64,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+    pub actor: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CalibrationJobRecord {
     pub id: String,
     pub name: String,
@@ -662,6 +731,76 @@ impl Store {
              );
              CREATE INDEX IF NOT EXISTS idx_datasets_created
                  ON datasets(created_at DESC);
+             CREATE TABLE IF NOT EXISTS ml_datasets (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 source TEXT NOT NULL,
+                 sha256 TEXT NOT NULL,
+                 row_count INTEGER NOT NULL,
+                 columns_json TEXT NOT NULL,
+                 summary_json TEXT NOT NULL,
+                 csv_text TEXT NOT NULL,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_ml_datasets_created
+                 ON ml_datasets(created_at DESC, id DESC);
+             CREATE TABLE IF NOT EXISTS ml_runs (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 dataset_id TEXT NOT NULL,
+                 model_name TEXT NOT NULL,
+                 model_kind TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 target TEXT NOT NULL,
+                 features_json TEXT NOT NULL,
+                 split_json TEXT NOT NULL,
+                 params_json TEXT NOT NULL,
+                 metrics_json TEXT,
+                 curve_json TEXT,
+                 predictions_json TEXT,
+                 importance_json TEXT,
+                 artifact_json TEXT,
+                 report_md TEXT,
+                 error TEXT,
+                 stage TEXT NOT NULL DEFAULT 'candidate',
+                 created_at INTEGER NOT NULL,
+                 started_at INTEGER,
+                 finished_at INTEGER,
+                 actor TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_ml_runs_created
+                 ON ml_runs(created_at DESC, id DESC);
+             CREATE INDEX IF NOT EXISTS idx_ml_runs_model_name
+                 ON ml_runs(model_name, stage);
+             CREATE TABLE IF NOT EXISTS workflows (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 description TEXT NOT NULL DEFAULT '',
+                 definition_json TEXT NOT NULL,
+                 version INTEGER NOT NULL DEFAULT 1,
+                 created_at INTEGER NOT NULL,
+                 updated_at INTEGER NOT NULL,
+                 actor TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_workflows_updated
+                 ON workflows(updated_at DESC, id DESC);
+             CREATE TABLE IF NOT EXISTS workflow_runs (
+                 id TEXT PRIMARY KEY,
+                 workflow_id TEXT NOT NULL,
+                 workflow_name TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 definition_json TEXT NOT NULL,
+                 params_json TEXT NOT NULL,
+                 node_results_json TEXT NOT NULL,
+                 result_json TEXT,
+                 error TEXT,
+                 created_at INTEGER NOT NULL,
+                 started_at INTEGER,
+                 finished_at INTEGER,
+                 actor TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS idx_workflow_runs_created
+                 ON workflow_runs(created_at DESC, id DESC);
              CREATE TABLE IF NOT EXISTS calibration_jobs (
                  id TEXT PRIMARY KEY,
                  name TEXT NOT NULL,
@@ -1250,6 +1389,294 @@ impl Store {
         )
         .optional()
         .map_err(StoreError::from)
+    }
+
+    pub fn insert_ml_dataset(&self, record: &MlDatasetRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO ml_datasets (id, name, source, sha256, row_count, columns_json, summary_json, csv_text, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![record.id, record.name, record.source, record.sha256, record.row_count, record.columns_json, record.summary_json, record.csv_text, record.created_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_ml_datasets(&self, limit: usize) -> Result<Vec<MlDatasetRecord>, StoreError> {
+        let conn = self.locked();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, source, sha256, row_count, columns_json, summary_json, csv_text, created_at
+             FROM ml_datasets ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], |row| {
+            Ok(MlDatasetRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                source: row.get(2)?,
+                sha256: row.get(3)?,
+                row_count: row.get(4)?,
+                columns_json: row.get(5)?,
+                summary_json: row.get(6)?,
+                csv_text: row.get(7)?,
+                created_at: row.get(8)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_ml_dataset(&self, id: &str) -> Result<Option<MlDatasetRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, source, sha256, row_count, columns_json, summary_json, csv_text, created_at
+             FROM ml_datasets WHERE id = ?1",
+            params![id],
+            |row| Ok(MlDatasetRecord {
+                id: row.get(0)?, name: row.get(1)?, source: row.get(2)?, sha256: row.get(3)?,
+                row_count: row.get(4)?, columns_json: row.get(5)?, summary_json: row.get(6)?,
+                csv_text: row.get(7)?, created_at: row.get(8)?,
+            }),
+        ).optional().map_err(StoreError::from)
+    }
+
+    pub fn insert_ml_run(&self, record: &MlRunRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO ml_runs (id, name, dataset_id, model_name, model_kind, status, target, features_json,
+                split_json, params_json, metrics_json, curve_json, predictions_json, importance_json,
+                artifact_json, report_md, error, stage, created_at, started_at, finished_at, actor)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22)",
+            params![
+                record.id, record.name, record.dataset_id, record.model_name, record.model_kind,
+                record.status, record.target, record.features_json, record.split_json, record.params_json,
+                record.metrics_json, record.curve_json, record.predictions_json, record.importance_json,
+                record.artifact_json, record.report_md, record.error, record.stage, record.created_at,
+                record.started_at, record.finished_at, record.actor
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_ml_runs(&self, limit: usize) -> Result<Vec<MlRunRecord>, StoreError> {
+        let conn = self.locked();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, dataset_id, model_name, model_kind, status, target, features_json, split_json,
+                    params_json, metrics_json, curve_json, predictions_json, importance_json, artifact_json,
+                    report_md, error, stage, created_at, started_at, finished_at, actor
+             FROM ml_runs ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], ml_run_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_ml_run(&self, id: &str) -> Result<Option<MlRunRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, dataset_id, model_name, model_kind, status, target, features_json, split_json,
+                    params_json, metrics_json, curve_json, predictions_json, importance_json, artifact_json,
+                    report_md, error, stage, created_at, started_at, finished_at, actor
+             FROM ml_runs WHERE id = ?1",
+            params![id],
+            ml_run_from_row,
+        ).optional().map_err(StoreError::from)
+    }
+
+    pub fn mark_ml_run_running(&self, id: &str) -> Result<(), StoreError> {
+        let conn = self.locked();
+        let now = unix_now();
+        conn.execute(
+            "UPDATE ml_runs SET status='running', started_at=?2 WHERE id=?1 AND status IN ('queued','running')",
+            params![id, now],
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn finish_ml_run(
+        &self,
+        id: &str,
+        status: &str,
+        metrics_json: Option<&str>,
+        curve_json: Option<&str>,
+        predictions_json: Option<&str>,
+        importance_json: Option<&str>,
+        artifact_json: Option<&str>,
+        report_md: Option<&str>,
+        error: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        let now = unix_now();
+        conn.execute(
+            "UPDATE ml_runs SET status=?2, metrics_json=?3, curve_json=?4, predictions_json=?5,
+                importance_json=?6, artifact_json=?7, report_md=?8, error=?9, finished_at=?10
+             WHERE id=?1",
+            params![
+                id,
+                status,
+                metrics_json,
+                curve_json,
+                predictions_json,
+                importance_json,
+                artifact_json,
+                report_md,
+                error,
+                now
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Promote a succeeded run to champion for its model name; previous champion becomes archived.
+    pub fn promote_ml_run(&self, id: &str) -> Result<Option<MlRunRecord>, StoreError> {
+        let mut conn = self.locked();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let current: Option<MlRunRecord> = tx.query_row(
+            "SELECT id, name, dataset_id, model_name, model_kind, status, target, features_json, split_json,
+                    params_json, metrics_json, curve_json, predictions_json, importance_json, artifact_json,
+                    report_md, error, stage, created_at, started_at, finished_at, actor
+             FROM ml_runs WHERE id = ?1",
+            params![id], ml_run_from_row,
+        ).optional()?;
+        let Some(current) = current else {
+            return Ok(None);
+        };
+        if current.status != "succeeded" {
+            return Err(StoreError::Corrupt(
+                "only succeeded runs can be promoted".to_owned(),
+            ));
+        }
+        tx.execute(
+            "UPDATE ml_runs SET stage='archived' WHERE model_name=?1 AND stage='champion' AND id<>?2",
+            params![current.model_name, id],
+        )?;
+        tx.execute(
+            "UPDATE ml_runs SET stage='champion' WHERE id=?1",
+            params![id],
+        )?;
+        tx.commit()?;
+        drop(conn);
+        self.get_ml_run(id)
+    }
+
+    pub fn insert_workflow(&self, record: &WorkflowRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO workflows (id, name, description, definition_json, version, created_at, updated_at, actor)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![record.id, record.name, record.description, record.definition_json, record.version, record.created_at, record.updated_at, record.actor],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_workflow(&self, record: &WorkflowRecord) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        let changed = conn.execute(
+            "UPDATE workflows SET name=?2, description=?3, definition_json=?4, version=?5, updated_at=?6, actor=?7 WHERE id=?1",
+            params![record.id, record.name, record.description, record.definition_json, record.version, record.updated_at, record.actor],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn list_workflows(&self, limit: usize) -> Result<Vec<WorkflowRecord>, StoreError> {
+        let conn = self.locked();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, definition_json, version, created_at, updated_at, actor
+             FROM workflows ORDER BY updated_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], |row| {
+            Ok(WorkflowRecord {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                definition_json: row.get(3)?,
+                version: row.get(4)?,
+                created_at: row.get(5)?,
+                updated_at: row.get(6)?,
+                actor: row.get(7)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_workflow(&self, id: &str) -> Result<Option<WorkflowRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, name, description, definition_json, version, created_at, updated_at, actor
+             FROM workflows WHERE id = ?1",
+            params![id],
+            |row| {
+                Ok(WorkflowRecord {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    description: row.get(2)?,
+                    definition_json: row.get(3)?,
+                    version: row.get(4)?,
+                    created_at: row.get(5)?,
+                    updated_at: row.get(6)?,
+                    actor: row.get(7)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StoreError::from)
+    }
+
+    pub fn delete_workflow(&self, id: &str) -> Result<bool, StoreError> {
+        let conn = self.locked();
+        Ok(conn.execute("DELETE FROM workflows WHERE id=?1", params![id])? > 0)
+    }
+
+    pub fn insert_workflow_run(&self, record: &WorkflowRunRecord) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "INSERT INTO workflow_runs (id, workflow_id, workflow_name, status, definition_json, params_json,
+                node_results_json, result_json, error, created_at, started_at, finished_at, actor)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![record.id, record.workflow_id, record.workflow_name, record.status, record.definition_json,
+                record.params_json, record.node_results_json, record.result_json, record.error,
+                record.created_at, record.started_at, record.finished_at, record.actor],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_workflow_run(
+        &self,
+        id: &str,
+        status: &str,
+        node_results_json: &str,
+        result_json: Option<&str>,
+        error: Option<&str>,
+        finished_at: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "UPDATE workflow_runs SET status=?2, node_results_json=?3, result_json=?4, error=?5, finished_at=?6 WHERE id=?1",
+            params![id, status, node_results_json, result_json, error, finished_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_workflow_runs(&self, limit: usize) -> Result<Vec<WorkflowRunRecord>, StoreError> {
+        let conn = self.locked();
+        let mut stmt = conn.prepare(
+            "SELECT id, workflow_id, workflow_name, status, definition_json, params_json, node_results_json,
+                    result_json, error, created_at, started_at, finished_at, actor
+             FROM workflow_runs ORDER BY created_at DESC, id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit as i64], workflow_run_from_row)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn get_workflow_run(&self, id: &str) -> Result<Option<WorkflowRunRecord>, StoreError> {
+        let conn = self.locked();
+        conn.query_row(
+            "SELECT id, workflow_id, workflow_name, status, definition_json, params_json, node_results_json,
+                    result_json, error, created_at, started_at, finished_at, actor
+             FROM workflow_runs WHERE id = ?1",
+            params![id], workflow_run_from_row,
+        ).optional().map_err(StoreError::from)
     }
 
     pub fn create_calibration_job(&self, record: &CalibrationJobRecord) -> Result<(), StoreError> {
@@ -3441,6 +3868,51 @@ fn row_to_spare_part(row: &rusqlite::Row<'_>) -> rusqlite::Result<SparePartRecor
 /// Forward-only SQLite migration for asset tables created by earlier releases.
 /// v0.2.15 databases lack `backup_for` / `failover_active`; add them in place
 /// without touching existing rows or audit history.
+fn ml_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MlRunRecord> {
+    Ok(MlRunRecord {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        dataset_id: row.get(2)?,
+        model_name: row.get(3)?,
+        model_kind: row.get(4)?,
+        status: row.get(5)?,
+        target: row.get(6)?,
+        features_json: row.get(7)?,
+        split_json: row.get(8)?,
+        params_json: row.get(9)?,
+        metrics_json: row.get(10)?,
+        curve_json: row.get(11)?,
+        predictions_json: row.get(12)?,
+        importance_json: row.get(13)?,
+        artifact_json: row.get(14)?,
+        report_md: row.get(15)?,
+        error: row.get(16)?,
+        stage: row.get(17)?,
+        created_at: row.get(18)?,
+        started_at: row.get(19)?,
+        finished_at: row.get(20)?,
+        actor: row.get(21)?,
+    })
+}
+
+fn workflow_run_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WorkflowRunRecord> {
+    Ok(WorkflowRunRecord {
+        id: row.get(0)?,
+        workflow_id: row.get(1)?,
+        workflow_name: row.get(2)?,
+        status: row.get(3)?,
+        definition_json: row.get(4)?,
+        params_json: row.get(5)?,
+        node_results_json: row.get(6)?,
+        result_json: row.get(7)?,
+        error: row.get(8)?,
+        created_at: row.get(9)?,
+        started_at: row.get(10)?,
+        finished_at: row.get(11)?,
+        actor: row.get(12)?,
+    })
+}
+
 fn migrate_asset_columns(conn: &Connection) -> Result<(), StoreError> {
     let mut statement = conn.prepare("PRAGMA table_info(assets)")?;
     let existing = statement

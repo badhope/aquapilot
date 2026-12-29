@@ -2,7 +2,14 @@
 
 This repository tracks only a curated set of images:
 
-- `v2-ui-v0.2.35-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.35, light console with physics tracers and render-quality/FX FAB).
+- `v2-ui-v0.2.37-data-split.png` — v0.2.37 ML lab: datasets & split (quality stats, preview, feature checks, 630/135/135 split preview).
+- `v2-ui-v0.2.37-train-mlp.png` — MLP champion training detail (metrics cards, loss curve, predicted vs actual, permutation importance, test rows).
+- `v2-ui-v0.2.37-registry.png` — model registry (champion cards, candidates, prediction panel).
+- `v2-ui-v0.2.37-flow-run.png` — visual DAG workflow editor (7-node gated MLP template) with per-node run results.
+- `v2-ui-v0.2.37-mobile-train.png` — mobile 390×844 ML train view (no horizontal overflow).
+- `aquapilot-sparrow-v0.2.37-public.png` — public PC Place deployment (v0.2.37) guest view of ML lab.
+- `v2-ui-v0.2.35-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the v0.2.35 release (light console with physics tracers and render-quality/FX FAB).
+- `v2-ui-v0.2.35-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the v0.2.35 release (light console with physics tracers and render-quality/FX FAB).
 - `v2-ui-v0.2.35-physics-low.png` — low/auto hero: 12 cannon-es tracer buoys settled in the 5 reactors + clarifier (lightweight physics, cinematic FX off).
 - `v2-ui-v0.2.35-physics-dialog.png` — `#render-dialog` with the new 「物理引擎与高级效果」 panel: `cannon-es 0.20.0`, live `hero · 刚体 12/12 · 池 6`, FX status, drop/impulse/reset buttons and cinematic checkbox.
 - `v2-ui-v0.2.35-physics-impulse.png` — after「脉冲扰动」: buoyant bodies kicked, splash rings/droplets, camera kick and water surge (dialog closed).

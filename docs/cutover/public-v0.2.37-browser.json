@@ -1,0 +1,26 @@
+{
+  "schema": "aquapilot.public_ml_lab.v2",
+  "version": "0.2.37",
+  "url": "https://5173-sparrow-k5s.on.pc.place/",
+  "tabs": 9,
+  "tabs_all_visible_at_1600": true,
+  "guest_banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+  "ml_kpi": [
+    "0",
+    "0/0",
+    "0",
+    "0"
+  ],
+  "workflow_templates": 3,
+  "workflow_palette": 7,
+  "console_errors": 0,
+  "bad_http": 0,
+  "homepage_gzip_wire_bytes": 1637422,
+  "homepage_raw_bytes": 3657157,
+  "homepage_sha256": "76c9b3baf01fee51cb01ea7a76e3d862dd48daf590f2258bf3fc3575e3fbc69c",
+  "health_version": "0.2.37",
+  "openapi_paths": 88,
+  "post_operations": 41,
+  "read_paths_checked": 54,
+  "passed": true
+}

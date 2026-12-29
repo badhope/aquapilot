@@ -30,6 +30,7 @@ pub mod field_watchdog;
 pub mod gateway;
 pub mod industrial;
 pub mod metrics;
+pub mod ml;
 pub mod mpc;
 pub mod opcua;
 mod openapi;
@@ -42,6 +43,7 @@ pub mod store;
 pub mod study;
 pub mod watchdog;
 pub mod worker;
+pub mod workflow;
 
 pub use api::{build_router, AppState};
 pub use error::{ApiError, FieldError};

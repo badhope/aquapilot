@@ -54,6 +54,17 @@ READ_PATHS = [
     "/api/v1/knowledge/{id}",
     "/api/v1/strategies",
     "/api/v1/strategies/{id}",
+    "/api/v1/ml/datasets",
+    "/api/v1/ml/datasets/{id}",
+    "/api/v1/ml/datasets/{id}/csv",
+    "/api/v1/ml/runs",
+    "/api/v1/ml/runs/{id}",
+    "/api/v1/ml/runs/{id}/report.md",
+    "/api/v1/workflows/templates",
+    "/api/v1/workflows",
+    "/api/v1/workflows/{id}",
+    "/api/v1/workflow-runs",
+    "/api/v1/workflow-runs/{id}",
 ]
 
 
@@ -141,7 +152,7 @@ def main() -> int:
         }
         result["passed"] = bool(
             health.get("version") == args.expected_version
-            and len(READ_PATHS) == 43
+            and len(READ_PATHS) == 54
             and not openapi_missing_reads
             and not unauth_exceptions
             and not viewer_exceptions

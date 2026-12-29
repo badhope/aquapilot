@@ -26,6 +26,7 @@
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="est">状态估计</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="bench">基准标定</button>
     <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="industrial">工业网关</button>
+    <button class="tabnav-btn" type="button" role="tab" aria-selected="false" data-tab="ml">ML 实验室</button>
   </nav>
   <div class="top-spacer"></div>
   <div class="top-status">
@@ -862,6 +863,213 @@
     </div>
   </section>
 
+
+  <!-- ====================== ML 实验室 ====================== -->
+  <section class="tab-panel hidden" data-tab-panel="ml" role="tabpanel" aria-label="ML 实验室">
+    <div class="page-head">
+      <h2>ML 实验室</h2>
+      <p>把工艺数据真正训练成可用模型：数据集版本与质量统计、训练/验证/测试划分、Ridge 线性基线、MLP 神经网络与随机森林、指标/曲线/特征重要性、模型注册表，以及基于 DAG 的可视化流程编排。</p>
+      <details class="more" style="margin-top:12px">
+        <summary>模型与训练边界说明</summary>
+        <p class="hint">MLP 使用 Hugging Face candle（纯 Rust CPU）真实训练；Ridge 与随机森林使用 smartcore；所有划分/指标/预测/产物均持久化在 SQLite，可复现、可审计。内置“合成厂”数据集明确标注为演示/测试用，不代表真实污水厂运行记录；UCI 公开集为真实 30 天日尺度小样本（仅 30 行，适合冒烟与基线）；来自实验的 samples.csv 为仿真结果。生产应用请导入现场历史数据并经数据体检后训练。</p>
+      </details>
+    </div>
+
+    <section class="card ml-overview" id="ml-overview">
+      <div class="card-step"><h3>ML 能力总览</h3><span class="card-note" id="ml-overview-tag">数据集 / 训练 / 注册表 / 流程编排</span></div>
+      <div class="ml-kpi-grid">
+        <div class="ml-kpi"><span>ML 数据集</span><b id="ml-kpi-datasets">—</b><small>版本化 CSV · sha256</small></div>
+        <div class="ml-kpi"><span>训练任务</span><b id="ml-kpi-runs">—</b><small>Ridge / MLP / 随机森林</small></div>
+        <div class="ml-kpi"><span>冠军模型</span><b id="ml-kpi-champions">—</b><small>按 model_name 晋级</small></div>
+        <div class="ml-kpi"><span>流程编排</span><b id="ml-kpi-workflows">—</b><small>DAG 校验 · 节点回放</small></div>
+      </div>
+    </section>
+
+    <nav class="subnav" role="tablist" aria-label="ML 实验室分区">
+      <button class="subnav-btn active" type="button" role="tab" aria-selected="true" data-ml-sub="data">数据集与划分 <span class="subnav-meta" id="ml-sub-meta-data">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ml-sub="train">训练与评估 <span class="subnav-meta" id="ml-sub-meta-train">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ml-sub="registry">模型注册表 <span class="subnav-meta" id="ml-sub-meta-registry">—</span></button>
+      <button class="subnav-btn" type="button" role="tab" aria-selected="false" data-ml-sub="flow">可视化编排 <span class="subnav-meta" id="ml-sub-meta-flow">—</span></button>
+    </nav>
+
+    <div class="subgroup" data-ml-group="data">
+      <div class="ml-grid ml-grid-data">
+        <section class="card ml-side-card">
+          <div class="card-step"><h3>数据集库</h3><span class="card-note" id="ml-dataset-count">—</span></div>
+          <p class="hint" style="margin-top:0">选择数据集查看列统计、质量概览与训练/验证/测试划分预览。</p>
+          <div class="queue-list" id="ml-dataset-list"><div class="empty">加载中…</div></div>
+        </section>
+        <div class="ml-stack">
+          <section class="card" id="ml-dataset-create-card">
+            <div class="card-step"><h3>新建 ML 数据集</h3><span class="card-note">内容哈希版本 · 可追溯</span></div>
+            <div class="form-row">
+              <div class="field"><label for="ml-ds-name">数据集名称</label><input id="ml-ds-name" class="control" maxlength="120" placeholder="例：合成 A2O 厂 900 点"></div>
+              <div class="field"><label for="ml-ds-source">数据来源</label><select id="ml-ds-source" class="control">
+                <option value="synthetic_plant">合成污水厂示例（生成 · 900 点 · 演示/测试）</option>
+                <option value="uci_public">UCI 公开污水厂数据集（真实 · 30 天日尺度）</option>
+                <option value="experiment">已完成实验的 samples.csv</option>
+                <option value="upload">上传数值 CSV</option>
+              </select></div>
+            </div>
+            <div class="form-row" id="ml-ds-synth-params">
+              <div class="field"><label for="ml-ds-rows">生成行数（120–5000）</label><input id="ml-ds-rows" class="control mono" type="number" min="120" max="5000" value="900"></div>
+              <div class="field"><label for="ml-ds-seed">随机种子</label><input id="ml-ds-seed" class="control mono" type="number" value="42"></div>
+            </div>
+            <div class="field hidden" id="ml-ds-exp-params"><label for="ml-ds-experiment">选择已完成实验</label><select id="ml-ds-experiment" class="control"><option value="">加载实验列表…</option></select></div>
+            <div class="field hidden" id="ml-ds-upload-params"><label for="ml-ds-csv">数值 CSV（首行表头，至少 2 列；空值会按所选字段做完整案例分析）</label><textarea id="ml-ds-csv" class="control mono" rows="5" placeholder="time_min,flow,nh4,do,effluent_nh4&#10;0,1000,32,2.0,8.1&#10;..."></textarea>
+              <label class="link-btn" for="ml-ds-file" style="align-self:flex-start">从本地选择 CSV 文件…</label><input id="ml-ds-file" type="file" accept=".csv,text/csv" class="hidden">
+            </div>
+            <div class="ml-actions"><button class="btn primary" id="ml-ds-create" type="button">创建数据集</button><span class="hint" id="ml-ds-create-note" style="margin:0">合成数据明确标注为演示用途；UCI 为真实公开数据。</span></div>
+          </section>
+          <section class="card" id="ml-dataset-detail-card">
+            <div class="card-step"><h3>数据集详情</h3><span class="card-note" id="ml-dataset-detail-tag">—</span></div>
+            <div id="ml-dataset-detail"><div class="empty">从左侧选择一个数据集</div></div>
+          </section>
+          <section class="card" id="ml-split-card">
+            <div class="card-step"><h3>训练 / 验证 / 测试划分</h3><span class="card-note">先看完整样本数与比例，再开始训练</span></div>
+            <div class="form-row">
+              <div class="field"><label for="ml-split-target">目标列（预测谁）</label><select id="ml-split-target" class="control"></select></div>
+              <div class="field"><label for="ml-split-order">划分顺序</label><select id="ml-split-order" class="control"><option value="chronological">按时间顺序（前→中→后）</option><option value="random">随机打乱（固定 seed）</option></select></div>
+            </div>
+            <div class="ml-feature-head"><span>特征列（输入）</span><button class="link-btn" id="ml-split-all" type="button">全选</button><button class="link-btn" id="ml-split-none" type="button">清空</button></div>
+            <div class="ml-checks" id="ml-split-features"><div class="hint">选择数据集后显示特征列</div></div>
+            <div class="form-row ml-split-row">
+              <div class="field"><label for="ml-split-train">训练集</label><input id="ml-split-train" class="control mono" type="number" min="0.05" max="0.9" step="0.05" value="0.7"></div>
+              <div class="field"><label for="ml-split-val">验证集</label><input id="ml-split-val" class="control mono" type="number" min="0.05" max="0.9" step="0.05" value="0.15"></div>
+              <div class="field"><label for="ml-split-test">测试集</label><input id="ml-split-test" class="control mono" type="number" min="0.05" max="0.9" step="0.05" value="0.15"></div>
+              <div class="field"><label for="ml-split-seed">划分 seed</label><input id="ml-split-seed" class="control mono" type="number" value="42"></div>
+            </div>
+            <div class="ml-actions"><button class="btn" id="ml-split-preview-btn" type="button">预览划分</button><button class="btn primary" id="ml-split-to-train" type="button">带入训练表单 →</button></div>
+            <div id="ml-split-preview" class="ml-split-preview"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="subgroup hidden" data-ml-group="train">
+      <div class="ml-grid ml-grid-train">
+        <section class="card ml-side-card" id="ml-train-form">
+          <div class="card-step"><h3>训练任务配置</h3><span class="card-note">真实训练 · 自动评估</span></div>
+          <div class="field"><label for="ml-train-dataset">ML 数据集</label><select id="ml-train-dataset" class="control"></select></div>
+          <div class="form-row">
+            <div class="field"><label for="ml-train-target">目标列</label><select id="ml-train-target" class="control"></select></div>
+            <div class="field"><label for="ml-train-model">模型选择</label><select id="ml-train-model" class="control">
+              <option value="mlp">MLP 神经网络（candle · CPU · 非线性）</option>
+              <option value="ridge">Ridge 岭回归（线性基线 · smartcore）</option>
+              <option value="random_forest">随机森林（smartcore · 36 棵树）</option>
+            </select></div>
+          </div>
+          <div class="ml-feature-head"><span>特征列（输入，不可包含目标列）</span><button class="link-btn" id="ml-train-all" type="button">全选</button><button class="link-btn" id="ml-train-none" type="button">清空</button></div>
+          <div class="ml-checks" id="ml-train-features"><div class="hint">选择数据集后显示特征列</div></div>
+          <div class="ml-params" id="ml-params-mlp">
+            <div class="form-row">
+              <div class="field"><label for="ml-mlp-layers">隐藏层结构（逗号分隔，如 24,12）</label><input id="ml-mlp-layers" class="control mono" value="24,12"></div>
+              <div class="field"><label for="ml-mlp-epochs">训练轮数 epochs</label><input id="ml-mlp-epochs" class="control mono" type="number" min="5" max="1000" value="180"></div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label for="ml-mlp-lr">学习率</label><input id="ml-mlp-lr" class="control mono" type="number" step="0.0005" min="0.00001" max="1" value="0.01"></div>
+              <div class="field"><label for="ml-mlp-l2">L2 正则</label><input id="ml-mlp-l2" class="control mono" type="number" step="0.0001" min="0" max="0.5" value="0.0001"></div>
+            </div>
+          </div>
+          <div class="ml-params hidden" id="ml-params-ridge">
+            <div class="field"><label for="ml-ridge-alpha">Ridge 正则 alpha</label><input id="ml-ridge-alpha" class="control mono" type="number" step="0.1" min="0" max="1000000" value="1"></div>
+          </div>
+          <div class="ml-params hidden" id="ml-params-rf">
+            <div class="form-row">
+              <div class="field"><label for="ml-rf-trees">树数量（1–300）</label><input id="ml-rf-trees" class="control mono" type="number" min="1" max="300" value="36"></div>
+              <div class="field"><label for="ml-rf-depth">最大深度（1–64，留空自动）</label><input id="ml-rf-depth" class="control mono" type="number" min="1" max="64" placeholder="auto"></div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label for="ml-train-model-name">模型名称（注册表按它分组冠军）</label><input id="ml-train-model-name" class="control" maxlength="80" placeholder="nh4-mlp"></div>
+            <div class="field"><label for="ml-train-name">任务名称（可选）</label><input id="ml-train-name" class="control" maxlength="120" placeholder="留空自动生成"></div>
+          </div>
+          <div class="form-row ml-split-row">
+            <div class="field"><label for="ml-train-train">训练</label><input id="ml-train-train" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="0.7"></div>
+            <div class="field"><label for="ml-train-val">验证</label><input id="ml-train-val" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="0.15"></div>
+            <div class="field"><label for="ml-train-test">测试</label><input id="ml-train-test" class="control mono" type="number" step="0.05" min="0.05" max="0.9" value="0.15"></div>
+            <div class="field"><label for="ml-train-seed">seed</label><input id="ml-train-seed" class="control mono" type="number" value="42"></div>
+            <div class="field"><label for="ml-train-order">顺序</label><select id="ml-train-order" class="control"><option value="chronological">按时间</option><option value="random">随机</option></select></div>
+          </div>
+          <div class="ml-actions"><button class="btn primary" id="ml-train-start" type="button">开始训练</button><span class="hint" id="ml-train-note" style="margin:0">提交后后台训练，列表自动刷新；完成可查看曲线、测试集预测与特征重要性。</span></div>
+        </section>
+        <section class="card ml-side-card">
+          <div class="card-step"><h3>训练任务</h3><span class="card-note" id="ml-run-count">—</span></div>
+          <div class="queue-list" id="ml-run-list"><div class="empty">加载中…</div></div>
+        </section>
+      </div>
+      <section class="card" id="ml-run-detail-card">
+        <div class="card-step"><h3>训练结果与评估</h3><span class="card-note" id="ml-run-detail-tag">—</span></div>
+        <div id="ml-run-detail"><div class="empty">选择一条训练任务查看指标、曲线、预测与特征重要性</div></div>
+      </section>
+    </div>
+
+    <div class="subgroup hidden" data-ml-group="registry">
+      <section class="card" id="ml-registry-card">
+        <div class="card-step"><h3>模型注册表</h3><span class="card-note">按模型名分组 · champion / candidate / archived</span></div>
+        <div id="ml-champion-card" class="ml-champion"><div class="empty">加载中…</div></div>
+        <div id="ml-registry-list" class="ml-registry-list"></div>
+      </section>
+      <section class="card">
+        <div class="card-step"><h3>推理与复现</h3><span class="card-note">API 可调用 · 训练可追溯</span></div>
+        <p class="hint" style="margin-top:0">每条成功训练保存：数据集 sha256、完整特征/目标、划分行索引与 split sha256、超参数、train/val/test 指标、逐轮 loss 曲线、测试集预测样例、置换特征重要性、可推理模型产物与 Markdown 报告。下方可直接对 champion 或任一成功模型做在线推理。</p>
+        <div class="form-row">
+          <div class="field"><label for="ml-predict-run">选择成功模型</label><select id="ml-predict-run" class="control"></select></div>
+        </div>
+        <div class="field"><label for="ml-predict-row">特征值（JSON 对象，键为特征列名）</label><textarea id="ml-predict-row" class="control mono" rows="3" placeholder='{"do_mg_l": 2.1, "flow_m3_h": 1000, ...}'></textarea></div>
+        <div class="ml-actions"><button class="btn" id="ml-predict-run-btn" type="button">运行推理</button><span class="hint" id="ml-predict-note" style="margin:0">按所选模型的 artifact 解码推理，不会重新训练。</span></div>
+        <pre id="ml-predict-result" class="ml-json hidden"></pre>
+      </section>
+    </div>
+
+    <div class="subgroup hidden" data-ml-group="flow">
+      <section class="card" id="wf-card">
+        <div class="card-step"><h3>可视化流程编排（DAG）</h3><span class="card-note" id="wf-status-tag">拖动节点 · 点击连线 · 保存并运行</span></div>
+        <p class="hint" style="margin-top:0">节点代表数据处理、划分、训练、评估、门禁、注册与审计；连线定义执行顺序。服务端重新校验无环 DAG 后按拓扑序执行真实训练，每一步输出与错误都会持久化。</p>
+        <div class="wf-toolbar">
+          <label class="wf-field">流程模板<select id="wf-template" class="control"></select></label>
+          <label class="wf-field">已保存流程<select id="wf-select" class="control"><option value="">新建未保存流程</option></select></label>
+          <label class="wf-field">名称<input id="wf-name" class="control" maxlength="96" placeholder="例：MLP 训练 + 门禁发布"></label>
+          <label class="wf-field wf-field-wide">描述<input id="wf-desc" class="control" maxlength="400" placeholder="可选：这条流程做什么"></label>
+          <div class="wf-toolbar-actions">
+            <button class="btn" id="wf-new" type="button">新建</button>
+            <button class="btn" id="wf-load-template" type="button">载入模板</button>
+            <button class="btn primary" id="wf-save" type="button">保存流程</button>
+            <button class="btn ghost" id="wf-delete" type="button">删除</button>
+            <button class="btn" id="wf-validate" type="button">校验 DAG</button>
+          </div>
+        </div>
+        <div class="wf-layout">
+          <aside class="wf-palette" id="wf-palette">
+            <h4>节点库</h4>
+            <div id="wf-palette-list"><div class="hint">加载中…</div></div>
+            <h4 style="margin-top:14px">画布工具</h4>
+            <button class="btn ghost wf-tool-btn" id="wf-connect-mode" type="button">连线模式：关</button>
+            <button class="btn ghost wf-tool-btn" id="wf-layout-btn" type="button">自动排布</button>
+            <button class="btn ghost wf-tool-btn" id="wf-delete-node" type="button">删除选中节点</button>
+            <button class="btn ghost wf-tool-btn" id="wf-delete-edge" type="button">删除选中连线</button>
+            <p class="hint" id="wf-mode-note" style="margin:8px 0 0">打开连线模式后，依次点击起点节点和终点节点即可建立有向边；按 Esc 退出。</p>
+          </aside>
+          <div class="wf-canvas-wrap">
+            <div id="wf-graph" class="wf-graph" role="img" aria-label="可视化工作流 DAG 画布"></div>
+            <div class="wf-canvas-hint" id="wf-canvas-hint">节点可拖动；点击选中节点/连线后可在右侧编辑参数</div>
+          </div>
+          <aside class="wf-editor" id="wf-node-editor">
+            <h4>节点参数</h4>
+            <div id="wf-node-editor-body"><div class="empty">选择一个节点</div></div>
+          </aside>
+        </div>
+        <div class="wf-run-bar">
+          <label class="wf-field">运行数据集<select id="wf-run-dataset" class="control"></select></label>
+          <label class="wf-field">目标列（可选，留空按数据集默认）<input id="wf-run-target" class="control" placeholder="如 effluent_nh4"></label>
+          <button class="btn primary" id="wf-run" type="button">保存并运行流程</button>
+          <span class="hint" id="wf-run-note" style="margin:0">运行在后台按拓扑序执行；下方查看节点状态与输出。</span>
+        </div>
+        <div id="wf-run-result" class="wf-run-result"><div class="empty">还没有运行记录</div></div>
+        <div id="wf-run-list" class="wf-run-list"></div>
+      </section>
+    </div>
+  </section>
 </main>
 
 <div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>

@@ -1,0 +1,88 @@
+{
+  "schema": "aquapilot.ui_ml_lab.v2",
+  "version": "0.2.37",
+  "source": "local Playwright acceptance on 127.0.0.1:5205 (fresh demo.sqlite, v0.2.37 release binary)",
+  "viewport": {
+    "desktop": "1600x1000",
+    "mobile": "390x844"
+  },
+  "console_errors": 0,
+  "page_errors": 0,
+  "bad_http": 0,
+  "nav": {
+    "tabs": 9,
+    "all_visible_at_1600": true
+  },
+  "data_split": {
+    "datasets_after_uci_create": 2,
+    "synth_rows": 900,
+    "synth_columns": 20,
+    "split": {
+      "train": 630,
+      "val": 135,
+      "test": 135,
+      "total": 900,
+      "order": "chronological",
+      "seed": 42
+    },
+    "uci_rows": 30,
+    "uci_columns": 6
+  },
+  "training": {
+    "ui_mlp_80_epochs": "succeeded",
+    "champion_model": "nh4-predict",
+    "champion_kind": "mlp",
+    "metrics_synth_900_seed42": {
+      "ridge": {
+        "mae": 0.555,
+        "rmse": 0.6453,
+        "r2": 0.7939
+      },
+      "mlp": {
+        "layers": [
+          24,
+          12
+        ],
+        "epochs": 200,
+        "mae": 0.5207,
+        "rmse": 0.5933,
+        "r2": 0.8258
+      },
+      "random_forest": {
+        "n_trees": 48,
+        "max_depth": 10,
+        "min_samples_leaf": 3,
+        "mae": 0.6352,
+        "rmse": 0.7725,
+        "r2": 0.7047
+      }
+    }
+  },
+  "registry": {
+    "rows": 5,
+    "champion_cards": 2,
+    "predict_ok": true
+  },
+  "workflow": {
+    "template": "mlp_gated",
+    "nodes": 7,
+    "nodes_succeeded": 7,
+    "feature_count_no_leakage": 13,
+    "editor": {
+      "select_node": "数据加载",
+      "label_edit_saved": true,
+      "saved_version": 2,
+      "add_node_validation": "8 nodes",
+      "delete_node_validation": "7 nodes",
+      "connect_mode_toggle_and_escape": true
+    },
+    "result": {
+      "champion_model_name": "effluent_nh4-mlp",
+      "gate": "rmse <= 3"
+    }
+  },
+  "mobile": {
+    "overflow_px": 0
+  },
+  "passed": true
+}

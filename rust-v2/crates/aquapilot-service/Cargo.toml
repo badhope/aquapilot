@@ -43,6 +43,9 @@ json-patch = { version = "6", default-features = false }
 rand = { version = "0.10", default-features = false, features = ["std", "std_rng"] }
 rand_distr = "0.6"
 mime = "0.3"
+smartcore = { version = "0.10.1", features = ["serde"] }
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
