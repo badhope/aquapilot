@@ -17,39 +17,22 @@ use crate::ApiError;
 
 #[cfg(target_os = "linux")]
 fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    use rustix::io::Errno;
 
-    let from_c = CString::new(from.as_os_str().as_bytes())
-        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    let to_c = CString::new(to.as_os_str().as_bytes())
-        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from_c.as_ptr(),
-            libc::AT_FDCWD,
-            to_c.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
-        return Ok(());
-    }
-    let error = std::io::Error::last_os_error();
-    if matches!(
-        error.raw_os_error(),
-        Some(libc::ENOSYS) | Some(libc::EINVAL) | Some(libc::EOPNOTSUPP)
-    ) {
-        // Some filesystems do not implement RENAME_NOREPLACE. Keep the
-        // conservative pre-check fallback; callers still get a clear error if
-        // the destination exists at the time of the check.
-        if to.exists() {
-            return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+        Ok(()) => Ok(()),
+        Err(Errno::NOSYS | Errno::INVAL | Errno::OPNOTSUPP) => {
+            // Some filesystems do not implement RENAME_NOREPLACE. Keep the
+            // conservative pre-check fallback; callers still get a clear error
+            // if the destination exists at the time of the check.
+            if to.exists() {
+                return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
+            }
+            std::fs::rename(from, to)
         }
-        return std::fs::rename(from, to);
+        Err(error) => Err(error.into()),
     }
-    Err(error)
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -2403,13 +2386,8 @@ impl Store {
         let temp = parent.join(format!(
             ".{file_name}.aquapilot-backup-{}-{}.tmp",
             std::process::id(),
-            unix_now()
+            uuid::Uuid::new_v4().simple()
         ));
-        if temp.exists() {
-            std::fs::remove_file(&temp).map_err(|error| {
-                StoreError::Sqlite(rusqlite::Error::InvalidPath(error.to_string().into()))
-            })?;
-        }
         let path = temp
             .to_str()
             .ok_or(StoreError::InvalidBackupPath)?
@@ -2519,6 +2497,19 @@ impl Store {
             "UPDATE experiments SET progress = ?1, updated_at = ?2
              WHERE id = ?3 AND status = 'running'",
             params![progress.clamp(0.0, 1.0), now_unix(), id],
+        )?;
+        Ok(())
+    }
+
+    /// Refresh the watchdog timestamp for a running experiment without
+    /// changing progress. Called periodically from the run's cancel-check
+    /// callback so long single-step models (ADM1, sludge line, coupled loop)
+    /// are not misreported as stalled by `/api/health`.
+    pub fn touch_running(&self, id: &str) -> Result<(), StoreError> {
+        let conn = self.locked();
+        conn.execute(
+            "UPDATE experiments SET updated_at = ?1 WHERE id = ?2 AND status = 'running'",
+            params![now_unix(), id],
         )?;
         Ok(())
     }

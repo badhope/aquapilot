@@ -1508,9 +1508,18 @@ fn mqtt_runtime_config(config: &Value) -> Value {
     runtime
 }
 
+/// MQTT 3.1.1/5 topic-filter matching without slicing bytes.
+///
+/// Rules: `+` matches exactly one level (including an empty level); `#` must
+/// be the last level and matches zero or more remaining levels, so `a/#` also
+/// matches `a`; wildcard filters starting with `#` or `+` never match `$`
+/// system topics such as `$SYS/...`.
 fn topic_matches(filter: &str, topic: &str) -> bool {
-    if filter == topic {
-        return true;
+    if filter.is_empty() || topic.is_empty() {
+        return false;
+    }
+    if topic.starts_with('$') && (filter.starts_with('#') || filter.starts_with('+')) {
+        return false;
     }
     let filter_parts: Vec<&str> = filter.split('/').collect();
     let topic_parts: Vec<&str> = topic.split('/').collect();
@@ -1519,10 +1528,10 @@ fn topic_matches(filter: &str, topic: &str) -> bool {
         if *part == "#" {
             return position == filter_parts.len() - 1;
         }
-        if topic_parts.get(index).is_none() {
+        let Some(topic_part) = topic_parts.get(index) else {
             return false;
-        }
-        if *part != "+" && *part != topic_parts[index] {
+        };
+        if *part != "+" && *part != *topic_part {
             return false;
         }
         index += 1;
@@ -1921,6 +1930,25 @@ mod tests {
         assert!(!topic_matches("telemetry/+", "telemetry/cod/extra"));
         assert!(!topic_matches("telemetry/cod", "telemetry/cod/extra"));
         assert!(topic_matches("telemetry/#", "telemetry/cod/extra"));
+    }
+
+    #[test]
+    fn mqtt_wildcards_follow_multilevel_empty_level_and_dollar_topic_rules() {
+        assert!(topic_matches("telemetry/#", "telemetry"));
+        assert!(topic_matches("telemetry/#", "telemetry/"));
+        assert!(topic_matches("telemetry/+", "telemetry/"));
+        assert!(topic_matches("#", "telemetry/cod"));
+        assert!(topic_matches("telemetry/+/cod", "telemetry/unit1/cod"));
+        assert!(!topic_matches(
+            "telemetry/+/cod",
+            "telemetry/unit1/extra/cod"
+        ));
+        assert!(!topic_matches("telemetry/#/x", "telemetry/cod"));
+        assert!(!topic_matches("#", "$SYS/broker/uptime"));
+        assert!(!topic_matches("+/broker", "$SYS/broker"));
+        assert!(topic_matches("$SYS/#", "$SYS/broker/uptime"));
+        assert!(!topic_matches("", "telemetry"));
+        assert!(!topic_matches("telemetry", ""));
     }
 
     #[test]

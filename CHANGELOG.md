@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.30] — 2026-12-29
+
+### Deep audit & safety hardening: RFC 4180 CSV, MQTT wildcards, worker heartbeat, live rollback values, spare-part cap and safe `rustix` file APIs
+
+- **CSV multiline import (`data.rs`)**: replaced line pre-splitting (`lines()` + blank/comment filter + `join`) with `csv::ReaderBuilder::comment(Some(b'#'))` plus post-parse blank-line skipping. RFC 4180 quoted fields containing embedded newlines now survive unchanged; multi-column all-empty rows remain visible to schema/QC. New test `csv_crate_keeps_embedded_newlines_in_quoted_fields`.
+- **MQTT topic matching (`industrial.rs`)**: kept the byte-safe handwritten matcher (avoiding `rumqttc::matches` rejecting every `$SYS` topic and its non-ASCII slicing) and fixed MQTT 3.1.1/5 semantics: `a/#` matches parent `a` (zero or more levels), `+` matches one level including an empty level, `#` must be last, and filters starting with `#`/`+` never match `$` system topics. New regression test covers all cases.
+- **Long-model worker heartbeat (`worker.rs`, `store.rs`, `watchdog.rs`)**: added `Store::touch_running(id)` and called it at most every 5 s from the worker's cancel-check callback. ADM1, sludge-line and coupled-loop runs now keep `experiments.updated_at` fresh during long single-step simulations, so `/api/health` no longer reports a false stale-watchdog degradation. New watchdog test proves stale → healthy after `touch_running`.
+- **Manual-confirm rollback safety (`field.rs`)**: confirmation revalidation now records the live `point.value` at confirmation time as the rollback target instead of the proposal-time `previous_point_value`; duplicate `point_id` commands in one pending confirmation are rejected fail-closed. New test verifies a stale proposal previous value (99.0) is ignored in favor of the live value and duplicate targets are rejected.
+- **Maintenance order spare-part cap (`assets.rs`)**: after merging duplicate part lines, the merged quantity is re-validated finite and `<= 1_000_000`; over-cap batches return 422 and leave the order open and stock untouched. Regression assertion added to spare-part tests.
+- **Backup temp files (`store.rs`)**: backup temp names now use a UUIDv4 suffix instead of `pid + unix second`, eliminating same-second concurrent backup collisions; removed the unsafe pre-delete of an existing temp path.
+- **Safe OS file APIs (`server.rs`, `store.rs`, `Cargo.toml`)**: replaced the last two `unsafe libc` blocks — instance-lock `flock(LOCK_EX|LOCK_NB)/LOCK_UN` and Linux `renameat2(RENAME_NOREPLACE)` with its fallback — with `rustix 0.38` safe APIs (`FlockOperation`, `renameat_with(CWD, …, RenameFlags::NOREPLACE)`). Added direct `rustix = { version = "0.38", features = ["fs"] }`, removed direct `libc = "0.2"`; no Rust `unsafe` blocks remain in the service crates.
+- **Version**: bumped `0.2.30` in workspace `Cargo.toml`, `Cargo.lock`, `CITATION.cff`, `metrics.rs`, `scripts/cutover_gate_v3.py`, `scripts/rollback_drill.py`; front end unchanged (2,670,127 B); HTTP/OpenAPI still **73 paths / 34 POST / 43 read**. Release binary `30,715,824 → 30,749,104 B` (+33,280 B, +0.108%).
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **298 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 235 / worker 1); `web/build.py --check` PASS; `cargo audit` exit 0 (same 5 MQTT `rustls-webpki` exceptions + 2 allowed unmaintained warnings).
+- llvm-cov: lines **84.62%** (38,656/45,681), functions **78.10%** (2,472/3,165), regions **84.48%** (44,927/53,181).
+- Release binary: `30,749,104` bytes, mtime `2026-12-29 08:12:56.064407000 +0800`, sha256 `ff8cb6cf78ce524add4e4626bb70bcaad1c4f9fec2000fc2f7ca503823dcac66`, health `0.2.30`.
+- Doctor 4 pass / 1 warn (DB 23 tables, integrity ok); gateway doctor pass; auth/accounts/http-compression probes PASS; local-model E2E PASS (`qwen2.5:7b`, experiment `20e16848-6cb9-44ca-83a2-0f28e87b01ab`, `degraded=false`); rollback drill PASS (experiment `3bb47a0e-17ee-4e3b-81b7-6bb5dec0e6eb`, backup 299,008 B); coverage 11/11 (11.357 s); journeys 5/5 (2.062 s); smoke 60.118 s 12/12 succeeded (0 failures, RSS 26,516 KiB, FD 14).
+- Accelerated-equivalent soak PASS: 44.639 s, 24/24 batches, 369/360 cycles, 33/33 runs succeeded, 0 failures, 24/24 estimations, 30 experiments (12 accepted / 18 queue_full 429), four fault domains 3/3 each, 3 restarts, RSS 24,780 KiB, FD 14, `completed_24h=false`; auto-gate developer 5/5 PASS, site_owner 0/3 `PENDING_SITE_DATA`, NO-GO, standards aligned 7 / partial 6 / gap 5.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors, 0 overflow; `v2-ui-v0.2.30-{desktop,mobile}-default-rules.png`); accounts browser audit PASS (`e2e_03526426`: guest read-only, register auto-login, run 10 min ASM2d `已完成`, logout, wrong-password inline error, email login, mobile dialog 353/390; 0 console/bad HTTP errors, 1 expected 401).
+- Public deploy on PC Place `sparrow-k5s` verified: health `0.2.30` `ok=true`; gzip/ETag headers; gzip body 1,330,606 B, decompressed sha256 matches local `web/index.html`; `If-None-Match` → 304 / 0 B / 1.06 s; public browser login → run 10 min ASM2d `深层审计版公网验收` → `已完成` → logout passed with 0 console/HTTP errors (`public-v0.2.30-browser-acceptance.json`); `pre-v0.2.30.sqlite` (339,968 B, 600) retained, old `.prev` / `pre-v0.2.29.sqlite` cleaned.
+- Durability bench: normal p50 0.385 ms / p95 0.519 ms / read 1869.6 RPS; full p50 2.755 ms (7.16×) / read 2290.8 RPS; extra p50 2.954 ms (7.67×) / read 2272.9 RPS; 0 errors.
+
 ## [0.2.29] — 2026-12-29
 
 ### Ecosystem hardening: mature crates replace handwritten numerics, time, URL, email, rate limiting and PEM parsing

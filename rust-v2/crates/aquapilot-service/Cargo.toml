@@ -15,7 +15,7 @@ axum = "0.8"
 tower-http = { version = "0.6", features = ["compression-gzip"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
-libc = "0.2"
+rustix = { version = "0.38", features = ["fs"] }
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.10"
 argon2 = "0.5"

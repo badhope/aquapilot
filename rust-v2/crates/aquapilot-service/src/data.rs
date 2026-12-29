@@ -245,21 +245,29 @@ pub(crate) fn csv_text(header: &[&str], rows: impl IntoIterator<Item = Vec<Strin
     String::from_utf8(bytes).expect("CSV writer emits UTF-8")
 }
 
-/// Read a CSV payload into trimmed records using the `csv` crate, keeping the
-/// previous importer's blank-line and full-line `#` comment filtering.
+/// Read a CSV payload into trimmed records using the `csv` crate. Comment
+/// lines start with `#` in column 0 (per RFC-style comment handling in the
+/// `csv` crate); blank/whitespace-only lines are skipped, and quoted fields
+/// may contain embedded newlines without being split into separate rows.
 fn csv_records(csv: &str) -> Result<Vec<csv::StringRecord>, csv::Error> {
-    let filtered = csv
-        .lines()
-        .map(|line| line.trim_end_matches('\r'))
-        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
-        .collect::<Vec<_>>()
-        .join("\n");
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
         .trim(csv::Trim::All)
-        .from_reader(filtered.as_bytes());
-    reader.records().collect()
+        .comment(Some(b'#'))
+        .from_reader(csv.as_bytes());
+    let mut records = Vec::new();
+    for record in reader.records() {
+        let record = record?;
+        // A blank or whitespace-only line is parsed as a single empty field.
+        // Keep multi-column rows whose cells are all empty so schema/QC sees
+        // the malformed data row instead of dropping it silently.
+        if record.len() == 1 && record[0].is_empty() {
+            continue;
+        }
+        records.push(record);
+    }
+    Ok(records)
 }
 
 #[derive(Debug, Clone)]
@@ -964,6 +972,20 @@ mod tests {
         assert_eq!(back.len(), 3);
         assert_eq!(back[0].cod, Some(410.0));
         assert_eq!(back[2].cod, Some(420.0));
+    }
+    #[test]
+    fn csv_crate_keeps_embedded_newlines_in_quoted_fields() {
+        let csv = "time_min,cod_mg_l,note\n0,400,\"line one\nline two\"\n# full-line comment\n\n1,401,\"ok, with comma\"\n";
+        let records = csv_records(csv).expect("records");
+        assert_eq!(records.len(), 3, "{records:?}");
+        assert_eq!(&records[1][2], "line one\nline two");
+        let parsed = parse_dataset(csv, &HashMap::new()).expect("quoted multiline CSV");
+        assert_eq!(parsed.row_count, 2);
+        assert_eq!(parsed.qc["rows_skipped"], 0);
+        let rows = parse_normalized(&parsed.normalized_csv).expect("normalized");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].cod, Some(400.0));
+        assert_eq!(rows[1].cod, Some(401.0));
     }
     #[test]
     fn csv_text_quotes_commas_and_quotes_per_rfc4180() {

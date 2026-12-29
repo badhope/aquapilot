@@ -135,9 +135,9 @@ pub struct ExperimentAnalysis {
     pub method: String,
 }
 
-/// Analyse one stored experiment. Returns `None` only when the stored result
-/// cannot be decoded; a succeeded experiment with no samples still returns a
-/// data-quality object and an alarm.
+/// Analyse one stored experiment. Returns `None` when the stored result or
+/// samples cannot be decoded or contain no samples; callers must surface that
+/// as an unavailable analysis instead of fabricating a passing score.
 pub fn analyze(record: &ExperimentRecord) -> Option<ExperimentAnalysis> {
     let result: Value = record
         .result_json

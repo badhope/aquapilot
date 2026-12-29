@@ -147,4 +147,32 @@ mod tests {
         );
         assert!(snapshot["oldest_running_seconds"].as_u64().unwrap_or(0) >= 1);
     }
+
+    #[test]
+    fn touch_running_refreshes_stale_watchdog_evidence() {
+        let store = Store::in_memory(2).expect("store");
+        store
+            .create(
+                "heartbeat-run",
+                "heartbeat watchdog test",
+                "asm1",
+                "{}",
+                None,
+                "hash",
+            )
+            .expect("create");
+        store.claim_next().expect("claim").expect("queued");
+        let watchdog = watchdog_with_stale_after(store.clone(), 0);
+        std::thread::sleep(Duration::from_millis(1100));
+        watchdog.check();
+        assert_eq!(watchdog.snapshot()["healthy"], false);
+        store.touch_running("heartbeat-run").expect("touch");
+        watchdog.check();
+        assert_eq!(
+            watchdog.snapshot()["healthy"],
+            true,
+            "{}",
+            watchdog.snapshot()
+        );
+    }
 }

@@ -58,5 +58,11 @@ longer depends on `rustls-pemfile` directly since v0.2.29 (MQTT PEM parsing move
 to `rustls-pki-types`). They are not vulnerability advisories; track replacements
 in minor releases.
 
+Since v0.2.30 the service crates contain no Rust `unsafe` blocks: the instance
+lock (`flock`) and Linux atomic no-replace rename (`renameat2`) use the safe
+`rustix` API (`FlockOperation`, `renameat_with`), and the direct `libc`
+dependency was removed. `rustix` remains in the dependency tree through
+`tempfile`/`rustls` ecosystem crates; no new external service was introduced.
+
 If you discover a new advisory, do not add it to the ignore list without a
 written reachability assessment and mitigation in this file.

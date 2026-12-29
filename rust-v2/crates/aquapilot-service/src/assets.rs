@@ -2203,6 +2203,18 @@ pub fn complete_order(
             merged_parts.push((part_id.to_owned(), item.quantity));
         }
     }
+    if let Some((part_id, quantity)) = merged_parts
+        .iter()
+        .find(|(_, quantity)| !quantity.is_finite() || *quantity > 1_000_000.0)
+    {
+        return Err(invalid(
+            "parts",
+            "OUT_OF_RANGE",
+            format!(
+                "merged quantity for {part_id} is {quantity:.3}; total per part must be at most 1000000"
+            ),
+        ));
+    }
     for (part_id, _) in &merged_parts {
         let part = store
             .get_spare_part(part_id)
@@ -3402,6 +3414,37 @@ mod tests {
                 .on_hand,
             1.0
         );
+        assert_eq!(
+            store
+                .get_maintenance_order(order2_id)
+                .expect("order")
+                .expect("row")
+                .status,
+            "open"
+        );
+
+        // Merging duplicate lines must not bypass the per-part total cap.
+        let duplicate_lines = complete_order(
+            &store,
+            order2_id,
+            CompleteOrderRequest {
+                note: String::new(),
+                parts: vec![
+                    OrderPartUse {
+                        part_id: "sp-test-seal".to_owned(),
+                        quantity: 600_000.0,
+                    },
+                    OrderPartUse {
+                        part_id: "sp-test-seal".to_owned(),
+                        quantity: 600_000.0,
+                    },
+                ],
+            },
+            "ops",
+        )
+        .expect_err("merged quantity cap");
+        assert_eq!(duplicate_lines.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(duplicate_lines.code, "VALIDATION_FAILED");
         assert_eq!(
             store
                 .get_maintenance_order(order2_id)

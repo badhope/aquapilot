@@ -48,7 +48,19 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
             return;
         }
     };
-    let cancel = || store.is_cancel_requested(&id).unwrap_or(false);
+    // Long models call this cancel check on every integration step, while
+    // their progress callback may only fire before and after the whole run.
+    // Touch the running row at most every 5 s from here so the queue watchdog
+    // sees steady liveness instead of mistaking a busy worker for a hang.
+    let last_heartbeat = std::cell::Cell::new(0_i64);
+    let cancel = || {
+        let now = unix_now();
+        if now.saturating_sub(last_heartbeat.get()) >= 5 {
+            last_heartbeat.set(now);
+            let _ = store.touch_running(&id);
+        }
+        store.is_cancel_requested(&id).unwrap_or(false)
+    };
     let progress = |value: f64| {
         let _ = store.set_progress(&id, value);
     };
@@ -126,6 +138,13 @@ fn execute(store: &Store, record: crate::store::ExperimentRecord) {
 
 /// Close a failed experiment even if SQLite is briefly busy or in WAL
 /// recovery. Leaving the row `running` forever would stall the queue.
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or_default()
+}
+
 fn persist_failure(store: &Store, id: &str, error: &str) {
     for attempt in 0..3 {
         if store.finish_failure(id, error).is_ok() {

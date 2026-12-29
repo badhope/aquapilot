@@ -2,12 +2,13 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.29 release evidence](docs/V2-v0.2.29.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.30 release evidence](docs/V2-v0.2.30.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.29 release evidence](docs/V2-v0.2.29.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.30 release evidence](docs/V2-v0.2.30.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
+- **Deep audit & safety hardening (v0.2.30).** A module-by-module review fixed six real boundary defects: CSV import now uses the `csv` crate's native comment/blank-line handling instead of pre-splitting lines (so RFC 4180 quoted fields with embedded newlines survive); MQTT topic matching follows the spec for `a/#` matching parent `a` and `$` system-topic protection; the experiment worker refreshes its running heartbeat from the cancel-check callback every 5 seconds so long single-step models (ADM1, sludge line, coupled loop) are no longer misreported as stalled by the watchdog; manual-confirm rollback restores the live pre-write value captured at confirmation time and rejects duplicate point targets; maintenance orders re-check the 1,000,000 per-part total cap after merging duplicate spare-part lines; backup temp files use UUID names to avoid same-second collisions. The last two `unsafe libc` blocks (instance-lock `flock`, atomic `renameat2`) were replaced with safe `rustix` APIs and the direct `libc` dependency was removed. 298 tests; release binary 30,749,104 bytes (+0.11%).
 - **Ecosystem hardening (v0.2.29).** Mature crates now replace handwritten utility code: `nalgebra` for calibration LU/inverse/SymmetricEigen and the 12-state EKF, `time` for UTC/RFC 3339 study timestamps, `url` for URL and local-model endpoint classification (fixes lookalike domains such as `127.0.0.1.evil.example` being treated as local), `email_address` for strict mailbox validation, `governor` for per-subject GCRA rate limiting with stale-key pruning, and `rustls-pki-types` + `hex` for MQTT PEM certificates and pin decoding. 294 tests; release binary 30,715,824 bytes (+0.23%).
 - **Gzip + ETag delivery (v0.2.28).** The 2.67 MB single-file console now negotiates `Accept-Encoding: gzip` through `tower-http` (`Content-Encoding: gzip`, `Vary: accept-encoding`, 2,670,127 → 1,330,606 bytes, -50.2%; the rest is inline WebP already compressed) and revalidates with `ETag`/`If-None-Match` (`304`, empty body, `Cache-Control: public, max-age=0, must-revalidate`). JSON APIs compress too (`/api/openapi.json` 62,256 → 10,835 bytes) while SSE (`text/event-stream`) stays identity-encoded for incremental streaming. No env var or UI change; the release binary is 30,645,680 bytes.
 - **Local accounts + guest read-only (v0.2.27).** Set `AQUAPILOT_ACCOUNTS=1` to enable username + email + password registration (no email verification code), login/logout and `/api/v1/auth/me`; passwords use Argon2id and 30-day `aqs_...` sessions store only SHA-256. Set `AQUAPILOT_GUEST_READ=1` so anonymous visitors can browse every GET read as read-only `guest` while writes and AI compute endpoints stay locked until login. New accounts get `operator` role; static `AQUAPILOT_TOKENS` still work for admin/ops, and the default (env unset) stays token-only as before.
@@ -45,7 +46,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.29 release (ecosystem hardening: `nalgebra` numerics/EKF, `time` timestamps, `url` endpoint classification with lookalike-domain fix, `email_address` validation, `governor` rate limiting, `rustls-pki-types` PEM parsing + `hex` pins, 294 tests, refreshed probes/coverage/UI/account audits and public deployment verification) plus release binary hash, see [`docs/V2-v0.2.29.md`](docs/V2-v0.2.29.md). Previous release: [`docs/V2-v0.2.28.md`](docs/V2-v0.2.28.md).
+For the v0.2.30 release (deep audit fixes: RFC 4180 multiline CSV parsing, spec-compliant MQTT wildcards, worker heartbeat for long models, live-value confirmation rollback with duplicate-target rejection, merged spare-part total cap, UUID backup temp files, safe `rustix` file locking/rename replacing the last `unsafe libc` blocks, 298 tests, refreshed probes/coverage/UI/account/public acceptance) plus release binary hash, see [`docs/V2-v0.2.30.md`](docs/V2-v0.2.30.md). Previous release: [`docs/V2-v0.2.29.md`](docs/V2-v0.2.29.md).
 
 ## Repository layout
 
@@ -62,7 +63,7 @@ For the v0.2.29 release (ecosystem hardening: `nalgebra` numerics/EKF, `time` ti
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 290 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 298 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |

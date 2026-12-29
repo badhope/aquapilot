@@ -1347,18 +1347,26 @@ fn validate_pending_command(
             point.value, target, delta, mapping.max_delta
         ));
     }
-    let previous = command["previous_point_value"]
-        .as_f64()
-        .filter(|value| value.is_finite())
-        .unwrap_or(point.value);
-    Ok((point_id, target, previous, control, target_control, delta))
+    // Rollback must restore the value that is live at confirmation time, not
+    // the proposal-time snapshot which can be stale if the point moved while
+    // the confirmation was pending.
+    Ok((
+        point_id,
+        target,
+        point.value,
+        control,
+        target_control,
+        delta,
+    ))
 }
+
+type PlannedFieldWrite = (String, f64, f64, String);
 
 fn confirmation_safety_reasons(
     commands: &[Value],
     points: &[crate::industrial::Point],
     skipped_noop: &mut usize,
-) -> Result<Vec<(String, f64, String)>, Vec<String>> {
+) -> Result<Vec<PlannedFieldWrite>, Vec<String>> {
     let mut reasons = Vec::new();
     match points
         .iter()
@@ -1380,14 +1388,21 @@ fn confirmation_safety_reasons(
         None => reasons.push("缺少 aerobic.kla 点位，联锁无法确认".to_owned()),
     }
     let mut writes = Vec::new();
+    let mut seen_points = std::collections::HashSet::new();
     for command in commands {
         match validate_pending_command(command, points) {
-            Ok((point_id, target, previous, control, target_control, delta)) => {
+            Ok((point_id, target, previous_live, control, target_control, delta)) => {
+                if !seen_points.insert(point_id.clone()) {
+                    reasons.push(format!(
+                        "点位 {point_id} 在一次确认中出现多次命令，拒绝按不确定顺序写入"
+                    ));
+                    continue;
+                }
                 if delta < 1.0e-9 {
                     *skipped_noop += 1;
                 } else {
-                    writes.push((point_id, target, format!(
-                        "control={control} target_control={target_control:.3} previous={previous:.3} target={target:.3}"
+                    writes.push((point_id, target, previous_live, format!(
+                        "control={control} target_control={target_control:.3} previous_live={previous_live:.3} target={target:.3}"
                     )));
                 }
             }
@@ -1601,7 +1616,7 @@ pub async fn decide_field_confirmation(
     );
     let mut applied: Vec<Value> = Vec::new();
     let mut failure: Option<String> = None;
-    for (index, (point_id, target, detail)) in writes.iter().enumerate() {
+    for (index, (point_id, target, previous_live, detail)) in writes.iter().enumerate() {
         let request = crate::industrial::WriteRequest {
             point_id: point_id.clone(),
             value: *target,
@@ -1613,6 +1628,7 @@ pub async fn decide_field_confirmation(
                 applied.push(json!({
                     "point_id": point_id,
                     "target_point_value": target,
+                    "previous_point_value": previous_live,
                     "status": "applied",
                     "applied_value": response.get("applied_value"),
                     "audit_intent_seq": response.pointer("/audit_intent/seq"),
@@ -1632,11 +1648,7 @@ pub async fn decide_field_confirmation(
         for (index, item) in applied.iter().enumerate().rev() {
             let point_id = item["point_id"].as_str().unwrap_or_default().to_owned();
             let target = item["target_point_value"].as_f64().unwrap_or_default();
-            let previous = commands
-                .iter()
-                .find(|command| command["point_id"].as_str() == Some(point_id.as_str()))
-                .and_then(|command| command["previous_point_value"].as_f64())
-                .unwrap_or(target);
+            let previous = item["previous_point_value"].as_f64().unwrap_or(target);
             let request = crate::industrial::WriteRequest {
                 point_id: point_id.clone(),
                 value: previous,
@@ -2139,6 +2151,44 @@ mod tests {
         assert!(latched.blocked);
         assert!(!latched.field_write);
         let _: Value = latched.result;
+    }
+
+    #[test]
+    fn confirmation_revalidation_uses_live_previous_value_and_rejects_duplicate_targets() {
+        let store = Store::in_memory(2).expect("store");
+        let hub = IndustrialHub::simulated(store);
+        let points = hub.points();
+        let live = points
+            .iter()
+            .find(|point| point.id == "aerobic.do")
+            .expect("aerobic.do")
+            .value;
+        let target = live - 0.5;
+        let command = json!({
+            "control": "do_setpoint",
+            "point_id": "aerobic.do",
+            "scale": 1.0,
+            "previous_control": live,
+            "target_control": target,
+            "previous_point_value": 99.0,
+            "target_point_value": target,
+            "status": "planned",
+        });
+        let mut skipped_noop = 0;
+        let writes =
+            confirmation_safety_reasons(std::slice::from_ref(&command), &points, &mut skipped_noop)
+                .expect("valid command");
+        assert_eq!(writes.len(), 1);
+        assert_eq!(writes[0].0, "aerobic.do");
+        assert_eq!(writes[0].1, target);
+        assert_eq!(
+            writes[0].2, live,
+            "rollback value must be the live value at confirmation time, not stale proposed previous"
+        );
+        let duplicate =
+            confirmation_safety_reasons(&[command.clone(), command], &points, &mut skipped_noop)
+                .expect_err("duplicate point target must fail closed");
+        assert!(duplicate.iter().any(|reason| reason.contains("出现多次")));
     }
 
     #[tokio::test]

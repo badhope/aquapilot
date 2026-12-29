@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use rustix::fs::{flock, FlockOperation};
 use tokio::net::TcpListener;
 
 use crate::api::build_router_with;
@@ -52,14 +53,11 @@ fn lock_path(db_path: &str) -> PathBuf {
 #[cfg(unix)]
 struct InstanceLock {
     file: std::fs::File,
-    path: PathBuf,
 }
 
 #[cfg(unix)]
 impl InstanceLock {
     fn acquire(db_path: &str) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        use std::os::unix::io::AsRawFd;
-
         let path = lock_path(db_path);
         let mut file = OpenOptions::new()
             .read(true)
@@ -71,30 +69,25 @@ impl InstanceLock {
         // or crash cannot leave a lock that blocks the next start. The lock file
         // itself is intentionally left in place: unlinking a locked file would
         // let a second process lock a fresh inode at the same path.
-        let acquired = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-        if acquired != 0 {
-            let error = std::io::Error::last_os_error();
-            return Err(format!(
+        flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|error| {
+            format!(
                 "another AquaPilot instance is using this database (lock {}: {error})",
                 path.display()
             )
-            .into());
-        }
+        })?;
         file.set_len(0)?;
         writeln!(file, "{}", std::process::id())?;
         file.flush()?;
-        Ok(Self { file, path })
+        Ok(Self { file })
     }
 }
 
 #[cfg(unix)]
 impl Drop for InstanceLock {
     fn drop(&mut self) {
-        use std::os::unix::io::AsRawFd;
         // `file` is still open here; closing it releases the lock. Explicitly
         // unlocking first keeps this deterministic for tests.
-        let _ = unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
-        let _ = &self.path;
+        let _ = flock(&self.file, FlockOperation::Unlock);
     }
 }
 
