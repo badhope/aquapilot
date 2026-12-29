@@ -1,0 +1,364 @@
+{
+  "schema": "aquapilot.coverage.v1",
+  "generated_at_unix": 1798518261,
+  "elapsed_seconds": 15.971,
+  "coverage_complete": true,
+  "completed_24h": false,
+  "bin": "rust-v2/target/release/aquapilot-v2",
+  "models_covered": [
+    "adm1",
+    "asm1",
+    "asm2d",
+    "asm2d-adm1-loop",
+    "sludge-line"
+  ],
+  "channels_covered": [
+    "model",
+    "scenario"
+  ],
+  "case_count": 11,
+  "passed_count": 11,
+  "failed_count": 0,
+  "failed_case_ids": [],
+  "cases": [
+    {
+      "id": "asm1-bsm1",
+      "label": "ASM1 / BSM1 基准 1 天",
+      "model": "asm1",
+      "duration_min": 1440,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 49.9359822145904,
+          "nh4_n": 0.035846744189581926,
+          "tn": 24.309326212768248,
+          "ss": 14.706060443919572
+        },
+        "balance_residuals": [],
+        "csv_http": 200,
+        "csv_rows": 25,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 9567
+      },
+      "submit_http": 202,
+      "experiment_id": "737c285c-b727-4b5d-8010-20169d501303",
+      "wait_seconds": 0.255,
+      "progress": 1.0,
+      "elapsed_seconds": 0.259
+    },
+    {
+      "id": "asm2d-basic",
+      "label": "ASM2d A2O 基础 30 天",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 44.40818587772307,
+          "nh4_n": 0.7703981859868121,
+          "tn": 9.766527636094594,
+          "tp": 1.0039041154423154,
+          "ss": 11.438078344345506
+        },
+        "balance_residuals": [
+          0.021295,
+          0.010849,
+          0.015174
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 11285
+      },
+      "submit_http": 202,
+      "experiment_id": "098ab61b-f478-4e11-9621-32977aead05a",
+      "wait_seconds": 0.758,
+      "progress": 1.0,
+      "elapsed_seconds": 0.763
+    },
+    {
+      "id": "asm2d-pac-tertiary",
+      "label": "ASM2d PAC + 三级过滤 30 天",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 32.456893344717635,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.240886836388174,
+          "tp": 0.14966573433664068,
+          "ss": 1.1510810644546043
+        },
+        "balance_residuals": [
+          0.021294,
+          0.010866,
+          0.014871
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 10299
+      },
+      "submit_http": 202,
+      "experiment_id": "2fcc5cec-4ae8-4ea8-a403-d7c2b428ef69",
+      "wait_seconds": 0.759,
+      "progress": 1.0,
+      "elapsed_seconds": 0.763
+    },
+    {
+      "id": "asm2d-loop",
+      "label": "ASM2d + ADM1 回流闭环 30 天",
+      "model": "asm2d-adm1-loop",
+      "duration_min": 43200,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 40.96782959243539,
+          "nh4_n": 0.6299595340854466,
+          "tn": 10.011087761813979,
+          "tp": 0.29588291629978475,
+          "ss": 1.1756385292012288
+        },
+        "balance_residuals": [
+          0.007857,
+          0.025146,
+          0.028483
+        ],
+        "csv_http": 200,
+        "csv_rows": 1,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 8257
+      },
+      "submit_http": 202,
+      "experiment_id": "2c7d8db8-cc7c-43ab-aff5-4550a5afea79",
+      "wait_seconds": 9.317,
+      "progress": 1.0,
+      "elapsed_seconds": 9.321
+    },
+    {
+      "id": "adm1-tutorial",
+      "label": "ADM1 消化器 10 天",
+      "model": "adm1",
+      "duration_min": 14400,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "balance_residuals": [],
+        "csv_http": 200,
+        "csv_rows": 1,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 4944
+      },
+      "submit_http": 202,
+      "experiment_id": "6e45a3e3-6e24-40a9-8383-fe7bdb1ec64c",
+      "wait_seconds": 0.504,
+      "progress": 1.0,
+      "elapsed_seconds": 0.507
+    },
+    {
+      "id": "sludge-line",
+      "label": "完整泥线 20 天",
+      "model": "sludge-line",
+      "duration_min": 28800,
+      "channel": "model",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "balance_residuals": [],
+        "csv_http": 200,
+        "csv_rows": 1,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 5325
+      },
+      "submit_http": 202,
+      "experiment_id": "6cf29015-ea7f-4f4b-a154-d63e3e622fac",
+      "wait_seconds": 1.008,
+      "progress": 1.0,
+      "elapsed_seconds": 1.01
+    },
+    {
+      "id": "scenario-high-flow",
+      "label": "工况：高流量 1500 m3/h",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "scenario",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 33.352076169293596,
+          "nh4_n": 2.336712858003028,
+          "tn": 12.245464554865245,
+          "tp": 0.1555179258295354,
+          "ss": 1.7140478580026899
+        },
+        "balance_residuals": [
+          0.019974,
+          0.00568,
+          0.010214
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 10358
+      },
+      "submit_http": 202,
+      "experiment_id": "c7329432-4abb-4016-ba81-99fed0be53e2",
+      "wait_seconds": 0.757,
+      "progress": 1.0,
+      "elapsed_seconds": 0.761
+    },
+    {
+      "id": "scenario-low-do",
+      "label": "工况：好氧 DO 1.0 / KLa 120",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "scenario",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 32.617109160672044,
+          "nh4_n": 2.3611723130475393,
+          "tn": 9.667563454086514,
+          "tp": 0.1309933018418066,
+          "ss": 1.1513824356396654
+        },
+        "balance_residuals": [
+          0.020814,
+          0.010523,
+          0.015066
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 11001
+      },
+      "submit_http": 202,
+      "experiment_id": "390d6ddf-a8d2-4bf0-8cc7-971ed0690d75",
+      "wait_seconds": 0.506,
+      "progress": 1.0,
+      "elapsed_seconds": 0.51
+    },
+    {
+      "id": "scenario-winter",
+      "label": "工况：冬季 12 °C",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "scenario",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 32.454975116214285,
+          "nh4_n": 0.7506075834299716,
+          "tn": 9.238408982371679,
+          "tp": 0.1495532588107919,
+          "ss": 1.151057594625601
+        },
+        "balance_residuals": [
+          0.021317,
+          0.010868,
+          0.014872
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 10281
+      },
+      "submit_http": 202,
+      "experiment_id": "02386054-56a4-4d29-abf8-f18f62b54ef5",
+      "wait_seconds": 0.757,
+      "progress": 1.0,
+      "elapsed_seconds": 0.761
+    },
+    {
+      "id": "scenario-pac-off",
+      "label": "工况：PAC 停加",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "scenario",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 32.6531823818385,
+          "nh4_n": 0.7703981859868121,
+          "tn": 9.260684524078721,
+          "tp": 0.12600598390176324,
+          "ss": 1.1438078344345501
+        },
+        "balance_residuals": [
+          0.021295,
+          0.010849,
+          0.015174
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 10292
+      },
+      "submit_http": 202,
+      "experiment_id": "6a947a84-4a3f-4205-85e0-a1a9ac1eaba7",
+      "wait_seconds": 0.757,
+      "progress": 1.0,
+      "elapsed_seconds": 0.76
+    },
+    {
+      "id": "scenario-tertiary-bypass",
+      "label": "工况：三级过滤旁路",
+      "model": "asm2d",
+      "duration_min": 43200,
+      "channel": "scenario",
+      "status": "succeeded",
+      "failures": [],
+      "checks": {
+        "effluent_fields": {
+          "cod": 43.464597423874714,
+          "nh4_n": 0.7540123936877355,
+          "tn": 9.714499415503315,
+          "tp": 1.0430670528334418,
+          "ss": 11.510810644546046
+        },
+        "balance_residuals": [
+          0.021294,
+          0.010866,
+          0.014871
+        ],
+        "csv_http": 200,
+        "csv_rows": 121,
+        "csv_header": "minute,flow_m3_h,cod_mg_l,bod_mg_l,ss_mg_l,nh4_n_mg_l,tn_mg_l,tp_mg_l,po4_p_mg_l,ph,temperature_c,do_mg_l,mlss_mg_l,srt_d,energy_kw,score,blanket_depth_m",
+        "report_http": 200,
+        "report_bytes": 11623
+      },
+      "submit_http": 202,
+      "experiment_id": "d8541d42-f392-4e9e-bdb7-20ceab244f70",
+      "wait_seconds": 0.505,
+      "progress": 1.0,
+      "elapsed_seconds": 0.509
+    }
+  ],
+  "service_log": "/tmp/aquapilot-coverage-m3vhkcuh/service.log",
+  "db_path": "/tmp/aquapilot-coverage-m3vhkcuh/aquapilot.sqlite",
+  "note": "Representative end-to-end coverage: every service model plus A2O operating disturbances through submit → queue → worker → detail → samples.csv → report.md → mass balance. This is not a wall-clock 24 h soak; completed_24h remains false."
+}

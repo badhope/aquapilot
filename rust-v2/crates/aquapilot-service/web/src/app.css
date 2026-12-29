@@ -2391,3 +2391,73 @@ html.compact .page-head h2{letter-spacing:-.01em}
 .tabnav-btn{padding:0 11px;font-size:13.5px}
 .top-link.mono{max-width:none!important;flex:none;overflow:visible!important;text-overflow:clip!important}
 #crumb-model{width:auto!important}
+
+/* v0.2.34 render quality FAB + GPU adaptive render dialog */
+.render-fab{position:fixed;right:20px;bottom:74px;z-index:65;display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:999px;border:1px solid #b9d8d2;background:#fff;color:#0f4f49;box-shadow:0 8px 22px rgba(16,42,53,.16);font-size:12.5px;font-weight:700;cursor:pointer;line-height:1}
+.render-fab:hover{background:#0f766e;color:#fff;border-color:#0f766e}
+.render-fab-icon{font-size:14px;line-height:1;display:inline-block}
+.render-fab b{font-size:11px;font-weight:700;padding:2px 6px;border-radius:999px;background:#e6f4f1;color:#0f766e}
+.render-fab:hover b{background:rgba(255,255,255,.22);color:#fff}
+.render-fab.tier-high b,.render-fab.tier-ultra b{background:#0f766e;color:#fff}
+.render-fab.tier-ultra{box-shadow:0 8px 24px rgba(15,118,110,.30)}
+.render-dialog{width:min(840px,calc(100vw - 24px));max-height:min(92vh,900px);padding:22px 24px 18px;border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink);box-shadow:0 28px 90px rgba(16,42,53,.28);overflow:auto}
+.render-dialog::backdrop{background:rgba(16,38,48,.42);backdrop-filter:blur(4px)}
+.render-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+.render-kicker{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;color:#0f766e;font-weight:700}
+.render-head h3{margin:3px 0 5px;font-size:22px;color:#102d39;line-height:1.2}
+.render-head .hint{margin:0;max-width:64ch;font-size:12.5px;line-height:1.6;color:#5d7884}
+.render-gpu{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#f6fafb}
+.render-gpu-badge{flex:none;padding:4px 9px;border-radius:999px;background:#e5f3f1;color:#0f766e;font-size:11.5px;font-weight:700;white-space:nowrap}
+.render-gpu-badge.software{background:#fff1dd;color:#a5540a}
+.render-gpu-badge.gpu{background:#e3f4ee;color:#146c47}
+.render-gpu-main{min-width:0;display:flex;flex-direction:column;gap:2px}
+.render-gpu-main b{font-size:13px;color:#173a47;font-weight:600;word-break:break-word}
+.render-gpu-main span{font-size:11.5px;color:#5d7884;font-family:var(--mono);word-break:break-word;line-height:1.55}
+.render-software-warn{margin:8px 0 0;padding:8px 10px;border:1px solid #f0d2a5;border-radius:10px;background:#fff8ec;color:#8a4a0a;font-size:12px;line-height:1.6}
+.render-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0 12px}
+.render-preset{display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:left;padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:#f9fcfc;color:#173a47;cursor:pointer;min-height:96px;font-family:inherit}
+.render-preset .rp-top{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.render-preset b{font-size:14px}
+.render-preset em{font-style:normal;font-size:10px;padding:1px 5px;border-radius:999px;background:#eaf2f3;color:#5a7780;white-space:nowrap}
+.render-preset small{font-size:10.5px;line-height:1.45;color:#5d7884}
+.render-preset:hover{border-color:#9cc9c3;background:#f0f8f7}
+.render-preset.active{border-color:#0f766e;background:#eaf7f5;box-shadow:0 0 0 2px rgba(15,118,110,.12)}
+.render-preset.active em{background:#0f766e;color:#fff}
+.render-live{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#f6fafb}
+.render-live>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.render-live span{font-size:10.5px;color:#6a848d;letter-spacing:.04em}
+.render-live b{font-size:12px;color:#102d39;font-family:var(--mono);white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.render-advanced{margin:12px 0 0;border:1px solid var(--line);border-radius:12px;background:#fbfdfd;padding:0 12px}
+.render-advanced summary{padding:10px 0;font-size:13px;font-weight:700;color:#173a47;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.render-advanced summary .hint{font-weight:400;font-size:11.5px;color:#6a848d}
+.render-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;padding:4px 0 14px}
+.render-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#3d5c67;min-width:0}
+.render-field>span,.render-field>label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:600;color:#2c4b56}
+.render-field output{font-family:var(--mono);font-size:11.5px;color:#0f766e;font-weight:700}
+.render-field input[type="range"]{width:100%;accent-color:#0f766e;height:20px;margin:0}
+.render-field select{width:100%;height:34px;font-size:12.5px;padding:0 8px}
+.render-check{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px;font-size:12px;color:#3d5c67;background:#f2f9f8;border:1px solid #d4e8e4;border-radius:10px;padding:8px 10px}
+.render-check input{accent-color:#0f766e;width:16px;height:16px;flex:none}
+.render-check span{font-weight:500;color:#2c4b56}
+.render-actions{display:flex;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+.render-foot-note{flex:1;min-width:150px;font-size:11.5px;color:#6a848d;line-height:1.5}
+.render-actions .btn{height:34px;padding:0 14px;font-size:12.5px}
+@media (max-width:760px){
+  .render-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .render-preset:first-child{grid-column:1/-1;min-height:0}
+  .render-grid{grid-template-columns:1fr}
+  .render-live{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .render-check{grid-column:auto}
+}
+@media (max-width:540px){
+  .render-fab{right:12px;bottom:60px;height:36px;padding:0 9px;font-size:12px;gap:4px}
+  .render-fab-icon{font-size:12px}
+  .render-dialog{width:calc(100vw - 16px);padding:16px 14px 14px;max-height:88vh}
+  .render-head h3{font-size:19px}
+  .render-presets{grid-template-columns:1fr;gap:6px}
+  .render-preset{min-height:0;padding:8px 10px}
+  .render-preset small{font-size:10.5px}
+  .render-live{grid-template-columns:1fr 1fr;gap:6px}
+  .render-actions .btn{flex:1}
+  .render-foot-note{order:3;flex-basis:100%}
+}

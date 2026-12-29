@@ -98,7 +98,73 @@
   <div class="command-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 执行</span><span><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> 唤起</span><span>不记名只读浏览同样可用</span></div>
 </dialog>
 
+<button class="render-fab" id="render-open" type="button" aria-label="打开渲染与画质设置" title="渲染与画质设置 · GPU 自适应画质">
+  <span class="render-fab-icon" aria-hidden="true">◈</span><span>画质</span><b id="render-badge">自动</b>
+</button>
+
 <button class="back-top hidden" id="back-to-top" type="button" aria-label="回到顶部" title="回到顶部">↑</button>
+
+<dialog class="render-dialog" id="render-dialog" aria-labelledby="render-title">
+  <div class="render-head">
+    <div>
+      <span class="render-kicker">RENDER PIPELINE · GPU ADAPTIVE</span>
+      <h3 id="render-title">渲染与画质</h3>
+      <p class="hint">低档与旧版完全一致；检测到显卡后自动拉高，也可以用高/极致手动拉满分辨率、阴影、AO 与抗锯齿。</p>
+    </div>
+    <button class="account-close" id="render-close" type="button" aria-label="关闭渲染与画质设置">×</button>
+  </div>
+
+  <div class="render-gpu" id="render-gpu">
+    <div class="render-gpu-badge" id="render-gpu-badge">检测中</div>
+    <div class="render-gpu-main">
+      <b id="render-gpu-name">正在探测 WebGL / GPU…</b>
+      <span id="render-gpu-meta">—</span>
+    </div>
+  </div>
+  <p class="render-software-warn hidden" id="render-software-warn">当前环境是软件 WebGL（无硬件显卡）。自动模式保持低画质以保证流畅；手动切到高/极致可以验证效果，但帧率会明显变慢，帧率保护会自动降低内部分辨率。</p>
+
+  <div class="render-presets" id="render-presets" role="radiogroup" aria-label="画质预设">
+    <button class="render-preset" type="button" data-render-mode="auto"><span class="rp-top"><b>自动</b><em id="render-auto-hint">智能</em></span><small id="render-auto-desc">按 GPU 与设备自动选择，当前 → 低</small></button>
+    <button class="render-preset" type="button" data-render-mode="low"><span class="rp-top"><b>低</b><em>兼容下限</em></span><small>与旧版一致：1–1.6× 像素比、1024 阴影、无 AO/抗锯齿</small></button>
+    <button class="render-preset" type="button" data-render-mode="medium"><span class="rp-top"><b>均衡</b><em>核显</em></span><small>2× 像素比、2048 阴影、FXAA、1.25× 几何细分</small></button>
+    <button class="render-preset" type="button" data-render-mode="high"><span class="rp-top"><b>高</b><em>独显推荐</em></span><small>SSAO + FXAA、1.5× 超采样（上限 3×）、2048 阴影、1.5× 几何</small></button>
+    <button class="render-preset" type="button" data-render-mode="ultra"><span class="rp-top"><b>极致</b><em>拉满上限</em></span><small>GTAO + SMAA、2× 超采样（上限 3.5×）、4096 阴影、16× 各向异性</small></button>
+  </div>
+
+  <div class="render-live" id="render-live">
+    <div><span>生效档位</span><b id="render-live-mode">—</b></div>
+    <div><span>内部渲染</span><b id="render-live-res">—</b></div>
+    <div><span>实时帧率</span><b id="render-live-fps">—</b></div>
+    <div><span>Draw / 三角</span><b id="render-live-stats">—</b></div>
+  </div>
+
+  <details class="advanced-box render-advanced" id="render-advanced">
+    <summary>高级参数（自定义）<span class="hint">修改任意参数自动切到「自定义」；设置保存在本机浏览器</span></summary>
+    <div class="render-grid">
+      <label class="render-field" for="render-scale"><span>渲染倍率 <output id="render-scale-out">1.0×</output></span><input id="render-scale" type="range" min="0.5" max="3" step="0.05"></label>
+      <div class="render-field"><label for="render-cap">像素比上限</label><select id="render-cap" class="control"><option value="1.6">1.6×（旧版）</option><option value="2">2.0×</option><option value="2.5">2.5×</option><option value="3">3.0×</option><option value="3.5">3.5×</option><option value="4">4.0×（硬上限 36 MP）</option></select></div>
+      <label class="render-field render-check" for="render-adaptive"><input id="render-adaptive" type="checkbox"><span>帧率保护：低于 24 FPS 自动降采样，恢复 50 FPS 后回升（低档保持旧版不启用）</span></label>
+      <div class="render-field"><label for="render-detail">几何细分</label><select id="render-detail" class="control"><option value="1">标准（1.0×，旧版）</option><option value="1.25">高（1.25×）</option><option value="1.5">极高（1.5×）</option><option value="1.8">奢享（1.8×）</option><option value="2">极限（2.0×）</option></select></div>
+      <div class="render-field"><label for="render-particles">粒子密度</label><select id="render-particles" class="control"><option value="1">标准（1.0×）</option><option value="1.25">高（1.25×）</option><option value="1.5">极高（1.5×）</option><option value="2">拉满（2.0×）</option></select></div>
+      <div class="render-field"><label for="render-aniso">纹理各向异性</label><select id="render-aniso" class="control"><option value="1">1×</option><option value="4">4×</option><option value="8">8×（旧版）</option><option value="12">12×</option><option value="16">16×</option></select></div>
+      <div class="render-field"><label for="render-shadow-size">阴影贴图</label><select id="render-shadow-size" class="control"><option value="1024">1024（旧版）</option><option value="2048">2048</option><option value="4096">4096（4K）</option></select></div>
+      <div class="render-field"><label for="render-shadow-refresh">阴影刷新</label><select id="render-shadow-refresh" class="control"><option value="24">每 24 帧（旧版）</option><option value="12">每 12 帧</option><option value="6">每 6 帧</option><option value="2">每 2 帧</option></select></div>
+      <div class="render-field"><label for="render-ao">环境光遮蔽</label><select id="render-ao" class="control"><option value="off">关闭（旧版）</option><option value="ssao">SSAO（16 采样）</option><option value="gtao">GTAO（地平线遮蔽 + 降噪）</option></select></div>
+      <div class="render-field"><label for="render-aa">后期抗锯齿</label><select id="render-aa" class="control"><option value="off">关闭（旧版）</option><option value="fxaa">FXAA</option><option value="smaa">SMAA</option></select></div>
+      <label class="render-field" for="render-bloom-strength"><span>泛光强度 <output id="render-bloom-strength-out">0.16</output></span><input id="render-bloom-strength" type="range" min="0" max="0.8" step="0.01"></label>
+      <label class="render-field" for="render-bloom-radius"><span>泛光半径 <output id="render-bloom-radius-out">0.36</output></span><input id="render-bloom-radius" type="range" min="0" max="1" step="0.02"></label>
+      <label class="render-field" for="render-bloom-threshold"><span>泛光阈值 <output id="render-bloom-threshold-out">0.92</output></span><input id="render-bloom-threshold" type="range" min="0.5" max="1" step="0.01"></label>
+      <label class="render-field" for="render-env"><span>环境反射 <output id="render-env-out">1.00</output></span><input id="render-env" type="range" min="0.5" max="1.6" step="0.05"></label>
+      <label class="render-field" for="render-exposure"><span>曝光 <output id="render-exposure-out">1.08</output></span><input id="render-exposure" type="range" min="0.9" max="1.3" step="0.01"></label>
+    </div>
+  </details>
+
+  <div class="render-actions">
+    <button class="btn ghost" id="render-reset" type="button">恢复自动</button>
+    <span class="render-foot-note" id="render-foot-note">高/极致依赖硬件显卡；低档始终兼容旧设备。</span>
+    <button class="btn primary" id="render-done" type="button">完成</button>
+  </div>
+</dialog>
 
 <main class="workspace" id="main-workspace" tabindex="-1">
 

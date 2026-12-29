@@ -6172,6 +6172,7 @@
       { group: "工具", label: "回到顶部", hint: "平滑滚动回页面顶部", keywords: "top scroll 顶部", run: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
       { group: "工具", label: "复制当前实验摘要", hint: state.exp ? "复制当前实验状态与出水指标" : "当前没有实验（可在结果页运行后使用）", keywords: "copy summary 摘要 复制", run: () => { copyExpSummary(); } },
       { group: "工具", label: "复制当前实验 ID", hint: state.exp ? "复制当前实验 ID" : "当前没有实验", keywords: "copy id 复制", run: () => { copyExpId(); } },
+      { group: "工具", label: "渲染与画质设置", hint: "GPU 自适应：分辨率 / 阴影 / SSAO / GTAO / 抗锯齿 / 泛光", keywords: "render quality graphics gpu 画质 渲染 清晰 帧率 抗锯齿 阴影", run: () => openRenderDialog() },
       { group: "工具", label: "打开 API 文档", hint: "在新标签页查看 OpenAPI / Swagger", keywords: "api swagger openapi 文档", run: () => window.open("/api/docs", "_blank", "noopener") },
       { group: "快捷入口", label: "新建实验", hint: "去运行实验页开始一次新实验", keywords: "new experiment 运行 新建", run: () => { switchTab("run"); $("#exp-name")?.focus(); } },
       { group: "快捷入口", label: "导入数据集并体检", hint: "去基准标定的数据体检分区", keywords: "dataset csv import 数据", run: () => { switchTab("bench"); switchBenchSub("data"); requestAnimationFrame(() => $("#ds-csv")?.focus()); } },
@@ -6241,6 +6242,214 @@
     try { item.run(); } catch (error) { toast(`命令执行失败：${error.message || error}`, "error"); }
   }
 
+  /* ============================================================
+     v0.2.34 RENDER QUALITY UI (GPU adaptive presets + advanced panel)
+     ============================================================ */
+  const RENDER_MODE_TEXT = { auto: "自动", low: "低", medium: "均衡", high: "高", ultra: "极致", custom: "自定义" };
+  let renderQualityBound = false;
+  let renderLiveTimer = 0;
+  const renderApi = () => window.AquaRender || null;
+  const renderNum = (n, digits = 2) => (Number.isFinite(Number(n)) ? Number(n).toFixed(digits) : "—");
+  const renderInt = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)).toLocaleString("zh-CN") : "—");
+  function renderStateSummary(st) {
+    if (!st) return "检测中";
+    return st.mode === "auto" ? `自动 → ${st.presetLabel}` : (RENDER_MODE_TEXT[st.mode] || st.mode);
+  }
+  function syncRenderFab(st) {
+    const fab = $("#render-open");
+    const badge = $("#render-badge");
+    if (!fab || !badge) return;
+    if (!st) {
+      badge.textContent = "检测中";
+      fab.title = "渲染与画质设置 · 正在探测 GPU";
+      return;
+    }
+    const short = st.mode === "auto" ? "自动" : (RENDER_MODE_TEXT[st.resolved] || "自定义");
+    badge.textContent = short;
+    fab.title = `渲染与画质：${renderStateSummary(st)} · ${st.gpu.tierLabel} · ${st.gpu.renderer}`;
+    fab.setAttribute("aria-label", `打开渲染与画质设置，当前 ${renderStateSummary(st)}`);
+    fab.classList.toggle("tier-high", st.resolved === "high");
+    fab.classList.toggle("tier-ultra", st.resolved === "ultra" || st.mode === "custom");
+  }
+  function setRenderInput(id, value) {
+    const el = document.getElementById(id);
+    if (!el || document.activeElement === el) return;
+    if (el.type === "checkbox") el.checked = Boolean(value);
+    else if (String(el.value) !== String(value)) el.value = String(value);
+  }
+  function setRenderOutput(id, text) {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+  function syncRenderDialog(st) {
+    if (!st) {
+      const name = $("#render-gpu-name");
+      const meta = $("#render-gpu-meta");
+      const badge = $("#render-gpu-badge");
+      if (name) name.textContent = "3D 渲染模块尚未加载或浏览器不支持 WebGL";
+      if (meta) meta.textContent = "请在支持 WebGL2 的浏览器中打开；控制台其余功能不受影响。";
+      if (badge) { badge.textContent = "等待"; badge.className = "render-gpu-badge"; }
+      return;
+    }
+    const gpu = st.gpu || {};
+    const badge = $("#render-gpu-badge");
+    if (badge) {
+      badge.textContent = gpu.tierLabel || "WebGL";
+      badge.className = `render-gpu-badge ${gpu.software ? "software" : (gpu.available ? "gpu" : "")}`.trim();
+    }
+    const name = $("#render-gpu-name");
+    if (name) name.textContent = gpu.renderer || "Unknown WebGL";
+    const meta = $("#render-gpu-meta");
+    const bits = [];
+    bits.push(gpu.webgl2 ? "WebGL2" : "WebGL1/不可用");
+    if (gpu.vendor) bits.push(`厂商 ${gpu.vendor}`);
+    if (gpu.maxTextureSize) bits.push(`最大纹理 ${renderInt(gpu.maxTextureSize)}`);
+    if (gpu.maxSamples) bits.push(`MSAA ${gpu.maxSamples}×`);
+    bits.push(`各向异性上限 ${gpu.maxAnisotropy || 1}×`);
+    if (gpu.deviceMemory) bits.push(`内存约 ${gpu.deviceMemory} GB`);
+    if (gpu.cores) bits.push(`${gpu.cores} 线程`);
+    bits.push(`DPR ${gpu.dpr || 1}`);
+    bits.push(`自动建议 → ${gpu.autoLabel || "低"}`);
+    if (meta) meta.textContent = bits.join(" · ");
+    const warn = $("#render-software-warn");
+    if (warn) warn.classList.toggle("hidden", !gpu.software);
+    const autoHint = $("#render-auto-hint");
+    if (autoHint) autoHint.textContent = st.mode === "auto" ? `当前 → ${st.presetLabel}` : `建议 → ${gpu.autoLabel || "低"}`;
+    const autoDesc = $("#render-auto-desc");
+    if (autoDesc) autoDesc.textContent = `按 GPU 与设备自动选择，当前 → ${st.mode === "auto" ? st.presetLabel : (gpu.autoLabel || "低")}`;
+    $$("[data-render-mode]").forEach((b) => {
+      const active = st.mode === b.dataset.renderMode;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const liveMode = $("#render-live-mode");
+    if (liveMode) liveMode.textContent = `${renderStateSummary(st)}${st.adaptiveOn && st.adaptiveFactor < 0.999 ? ` · 帧率保护 ×${renderNum(st.adaptiveFactor, 2)}` : ""}`;
+    const eff = st.effective || {};
+    const liveRes = $("#render-live-res");
+    if (liveRes) {
+      liveRes.textContent = eff.width > 0 ? `${eff.width}×${eff.height} · ×${renderNum(eff.pixelRatio, 2)}` : "尚未渲染";
+      liveRes.title = eff.width > 0 ? `CSS ${eff.cssWidth}×${eff.cssHeight} · 像素比 ${renderNum(eff.pixelRatio, 2)} · ${renderNum((eff.pixels || 0) / 1e6, 2)} MP` : "";
+    }
+    const liveFps = $("#render-live-fps");
+    if (liveFps) liveFps.textContent = st.stats && st.stats.fps ? `${st.stats.fps} FPS` : "—";
+    const liveStats = $("#render-live-stats");
+    if (liveStats) liveStats.textContent = st.stats && st.stats.calls ? `${renderInt(st.stats.calls)} / ${renderInt(st.stats.triangles)}` : "—";
+    const v = st.values || {};
+    setRenderInput("render-scale", v.pixelScale);
+    setRenderInput("render-cap", String(v.maxPR));
+    setRenderInput("render-adaptive", st.adaptivePref);
+    setRenderInput("render-detail", String(v.detail));
+    setRenderInput("render-particles", String(v.particles));
+    setRenderInput("render-aniso", String(v.aniso));
+    setRenderInput("render-shadow-size", String(v.shadowSize));
+    setRenderInput("render-shadow-refresh", String(v.shadowRefresh));
+    setRenderInput("render-ao", v.ao);
+    setRenderInput("render-aa", v.aa);
+    setRenderInput("render-bloom-strength", v.bloomStrength);
+    setRenderInput("render-bloom-radius", v.bloomRadius);
+    setRenderInput("render-bloom-threshold", v.bloomThreshold);
+    setRenderInput("render-env", v.envIntensity);
+    setRenderInput("render-exposure", v.exposure);
+    setRenderOutput("render-scale-out", `${renderNum(v.pixelScale, 2)}×`);
+    setRenderOutput("render-bloom-strength-out", renderNum(v.bloomStrength, 2));
+    setRenderOutput("render-bloom-radius-out", renderNum(v.bloomRadius, 2));
+    setRenderOutput("render-bloom-threshold-out", renderNum(v.bloomThreshold, 2));
+    setRenderOutput("render-env-out", renderNum(v.envIntensity, 2));
+    setRenderOutput("render-exposure-out", renderNum(v.exposure, 2));
+  }
+  function syncRenderQualityUI(st) {
+    syncRenderFab(st || renderApi()?.getState?.() || null);
+    const dialog = $("#render-dialog");
+    if (dialog && dialog.open) syncRenderDialog(st || renderApi()?.getState?.() || null);
+  }
+  function openRenderDialog() {
+    const dialog = $("#render-dialog");
+    if (!dialog) return;
+    bindRenderQualityUI();
+    syncRenderDialog(renderApi()?.getState?.() || null);
+    if (!dialog.open) dialog.showModal();
+    clearInterval(renderLiveTimer);
+    renderLiveTimer = setInterval(() => {
+      if (!dialog.open) { clearInterval(renderLiveTimer); return; }
+      syncRenderDialog(renderApi()?.getState?.() || null);
+    }, 700);
+  }
+  function closeRenderDialog() {
+    const dialog = $("#render-dialog");
+    clearInterval(renderLiveTimer);
+    if (dialog && dialog.open) dialog.close();
+  }
+  function applyRenderControlPatch(patch) {
+    const api = renderApi();
+    if (!api) { toast("3D 渲染模块尚未初始化，请稍后再试", "warn"); return; }
+    const st = api.setCustom(patch);
+    syncRenderQualityUI(st);
+  }
+  function bindRenderQualityUI() {
+    if (renderQualityBound) return;
+    renderQualityBound = true;
+    const dialog = $("#render-dialog");
+    $("#render-open")?.addEventListener("click", openRenderDialog);
+    $("#render-close")?.addEventListener("click", closeRenderDialog);
+    $("#render-done")?.addEventListener("click", closeRenderDialog);
+    dialog?.addEventListener("close", () => clearInterval(renderLiveTimer));
+    dialog?.addEventListener("click", (event) => { if (event.target === dialog) closeRenderDialog(); });
+    $$("[data-render-mode]").forEach((btn) => btn.addEventListener("click", () => {
+      const api = renderApi();
+      if (!api) { toast("3D 渲染模块尚未初始化", "warn"); return; }
+      const st = api.setMode(btn.dataset.renderMode);
+      syncRenderQualityUI(st);
+    }));
+    $("#render-reset")?.addEventListener("click", () => {
+      const api = renderApi();
+      if (!api) return;
+      const st = api.reset();
+      syncRenderQualityUI(st);
+      toast("已恢复自动画质", "info");
+    });
+    const rangeBindings = [
+      ["render-scale", (v) => ({ pixelScale: v })],
+      ["render-bloom-strength", (v) => ({ bloomStrength: v })],
+      ["render-bloom-radius", (v) => ({ bloomRadius: v })],
+      ["render-bloom-threshold", (v) => ({ bloomThreshold: v })],
+      ["render-env", (v) => ({ envIntensity: v })],
+      ["render-exposure", (v) => ({ exposure: v })],
+    ];
+    rangeBindings.forEach(([id, make]) => {
+      const el = document.getElementById(id);
+      el?.addEventListener("input", () => {
+        const outId = `${id}-out`;
+        const out = document.getElementById(outId);
+        if (out) out.textContent = id === "render-scale" ? `${renderNum(el.value, 2)}×` : renderNum(el.value, 2);
+      });
+      el?.addEventListener("change", () => applyRenderControlPatch(make(Number(el.value))));
+    });
+    const selectBindings = [
+      ["render-cap", "maxPR", Number],
+      ["render-detail", "detail", Number],
+      ["render-particles", "particles", Number],
+      ["render-aniso", "aniso", Number],
+      ["render-shadow-size", "shadowSize", Number],
+      ["render-shadow-refresh", "shadowRefresh", Number],
+      ["render-ao", "ao", String],
+      ["render-aa", "aa", String],
+    ];
+    selectBindings.forEach(([id, key, cast]) => {
+      document.getElementById(id)?.addEventListener("change", (event) => applyRenderControlPatch({ [key]: cast(event.target.value) }));
+    });
+    $("#render-adaptive")?.addEventListener("change", (event) => {
+      const api = renderApi();
+      if (!api) return;
+      const st = api.setAdaptive(Boolean(event.target.checked));
+      syncRenderQualityUI(st);
+    });
+    window.addEventListener("aquapilot:render", (event) => syncRenderQualityUI(event.detail));
+    window.addEventListener("aquapilot:renderstats", (event) => syncRenderQualityUI(event.detail));
+    syncRenderFab(renderApi()?.getState?.() || null);
+    setTimeout(() => syncRenderFab(renderApi()?.getState?.() || null), 150);
+    setTimeout(() => { const st = renderApi()?.getState?.(); if (st && st.ready) syncRenderFab(st); }, 1400);
+  }
+
   function bindGlobalTools() {
     try { if (localStorage.getItem("aquapilot-compact") === "1") applyCompact(true); } catch (_) {}
     $("#quick-open")?.addEventListener("click", () => openCommandPalette());
@@ -6292,6 +6501,7 @@
     const updateBackTop = () => backTop?.classList.toggle("hidden", window.scrollY < 480);
     window.addEventListener("scroll", updateBackTop, { passive: true });
     updateBackTop();
+    bindRenderQualityUI();
     $("#copy-exp-id")?.addEventListener("click", copyExpId);
     $("#copy-exp-summary")?.addEventListener("click", copyExpSummary);
     $$("[data-ai-sub]").forEach((button) => button.addEventListener("click", () => switchAiSub(button.dataset.aiSub)));

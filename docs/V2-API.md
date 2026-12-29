@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.33（2026-12-29，亮色工业主题 / Cytoscape.js 知识图谱 / 分级子导航 / 快捷工具）**：
+> **当前版本 v0.2.34（2026-12-29，GPU 自适应渲染画质上限 / 官方 SSAO·GTAO·SMAA·FXAA 后期通道）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.34`；前端控制台 3,378,684 B（新增 GPU 自适应渲染画质引擎与渲染面板，离线 Three.js r160 补齐官方 SSAO/GTAO/SMAA/FXAA；gzip 1,561,286 B，ETag `"e88ca0e57600fe65fd9d56fe504edf08"`）。
+> - **纯客户端渲染配置**：画质档位/高级参数/帧率保护存于浏览器 `localStorage["aquapilot-render-quality-v1"]`，不新增/修改任何路由、环境变量、请求或响应字段；`/api/openapi.json` raw 62,256 B / gzip 10,835 B，仍为 73 paths。
+> - 说明与证据见 `docs/V2-v0.2.34.md`。
+>
+> **v0.2.33（2026-12-29，亮色工业主题 / Cytoscape.js 知识图谱 / 分级子导航 / 快捷工具）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.33`；前端控制台 3,216,537 B（新增离线 Cytoscape.js 3.33.1 知识图谱、亮色主题、分级子导航与快捷工具；gzip 1,499,139 B，ETag `"0e92cd2755104f026337a6cbb50037c4"`）。
 > - **图谱数据仍走既有接口**：`GET /api/v1/knowledge?limit=40` 与 `GET /api/v1/strategies?limit=8`（只读、遵循既有角色/游客只读边界），无新增/删除路由、环境变量或请求/响应字段。
 > - 说明与证据见 `docs/V2-v0.2.33.md`。

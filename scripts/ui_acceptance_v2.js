@@ -171,6 +171,24 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
       // Copy summary control exists and is disabled without an experiment in this anonymous pass.
       f.quickTools = await page.evaluate(() =>
         Boolean(document.querySelector('#copy-exp-summary') && document.querySelector('#copy-exp-id') && document.querySelector('#back-to-top') && document.querySelector('#graph-export') && document.querySelector('#graph-layout')));
+      // v0.2.34: GPU adaptive render quality FAB + dialog (open, inspect, close without document overflow).
+      const rq = await page.evaluate(() => {
+        const fab = document.querySelector('#render-open');
+        if (!fab) return { ok: false, reason: 'no-fab' };
+        fab.click();
+        const dialog = document.querySelector('#render-dialog');
+        const open = Boolean(dialog && dialog.open);
+        const box = dialog ? dialog.getBoundingClientRect() : null;
+        const inViewport = Boolean(box && box.left >= -1 && box.right <= window.innerWidth + 1);
+        const presets = document.querySelectorAll('[data-render-mode]').length;
+        const controls = ['render-scale', 'render-cap', 'render-adaptive', 'render-detail', 'render-particles', 'render-aniso', 'render-shadow-size', 'render-shadow-refresh', 'render-ao', 'render-aa', 'render-bloom-strength', 'render-env', 'render-exposure'].every((id) => Boolean(document.getElementById(id)));
+        const gpu = (document.querySelector('#render-gpu-name')?.textContent || '').length > 3;
+        document.querySelector('#render-done')?.click();
+        const closed = Boolean(dialog && !dialog.open);
+        return { ok: open && inViewport && presets === 5 && controls && gpu && closed, open, inViewport, presets, controls, gpu, closed };
+      });
+      f.renderQuality = Boolean(rq.ok);
+      f.renderQualityDetail = rq;
       if (SCREENSHOT_DIR) {
         fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
         if (mode === 'desktop') {
@@ -209,7 +227,7 @@ const TABS = ['run', 'results', 'topology', 'studies', 'ai', 'est', 'bench', 'in
     const modes = ['desktop', 'mobile'];
     report.passed = modes.every((mode) => {
       const f = report[mode].features;
-      const featuresOk = f.graphLoaded && f.lightTheme && f.graphInteractions && f.commandPalette && f.advancedFold && f.quickTools
+      const featuresOk = f.graphLoaded && f.lightTheme && f.graphInteractions && f.commandPalette && f.advancedFold && f.quickTools && f.renderQuality
         && ['ai', 'ind', 'bench'].every((group) => Object.values(f.subnavs[group]).every(Boolean));
       return report[mode].errors.length === 0 &&
         Object.values(report[mode].tabs).every((t) => t.noOverflow) &&

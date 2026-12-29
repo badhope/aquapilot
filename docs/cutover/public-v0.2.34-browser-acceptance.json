@@ -1,0 +1,62 @@
+{
+  "base": "https://5173-sparrow-k5s.on.pc.place/",
+  "checks": {
+    "guestReadOnly": {
+      "banner": true,
+      "bannerText": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+      "launchDisabled": true,
+      "launchState": "登录后可用",
+      "accountBtn": "登录 / 注册",
+      "version": "v0.2.34",
+      "lightBody": true,
+      "renderReady": true
+    },
+    "renderDialogGuest": {
+      "open": true,
+      "presets": 5,
+      "gpuName": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "gpuTier": "软件渲染",
+      "liveMode": "自动 → 低",
+      "liveRes": "1262×478 · ×1.00",
+      "autoResolved": "low",
+      "software": true,
+      "inViewport": true,
+      "warning": true
+    },
+    "guestGraph": {
+      "nodes": 32,
+      "edges": 35,
+      "knowledgeEntries": 16,
+      "subnav": "graph"
+    },
+    "commandPalette": true,
+    "login": {
+      "btn": "账号 · live_98460294",
+      "bannerHidden": true,
+      "launchEnabled": true
+    },
+    "experiment": {
+      "status": "已完成",
+      "id": "004a18ee-4279-4d84-8d2c-3e8269148e98",
+      "copySumDisabled": false,
+      "copyIdDisabled": false,
+      "copySum": "复制摘要",
+      "copyId": "复制 ID"
+    },
+    "backfill": "历史归集完成：扫描实验 16 / 决策链 1，新增 1 条，已存在跳过 16 条（审计 #34）。",
+    "graphAfterExperiment": {
+      "nodes": 32,
+      "edges": 35,
+      "knowledgeEntries": 16,
+      "kpiSubs": []
+    },
+    "logout": {
+      "btn": "登录 / 注册",
+      "banner": true,
+      "launchDisabled": true
+    }
+  },
+  "errors": [],
+  "bad_http": [],
+  "passed": true
+}

@@ -6240,6 +6240,27 @@ mod tests {
         assert!(html.contains("id=\"back-to-top\""));
         assert!(html.contains("aquapilot-compact"));
         assert!(html.contains("#abyss-bg{display:none!important}"));
+        // v0.2.34: GPU adaptive render quality ladder (low = legacy ceiling, ultra = GPU max),
+        // offline Three.js r160 addons (SSAO/GTAO/FXAA/SMAA) and render dialog.
+        assert!(html.contains("id=\"render-dialog\""));
+        assert!(html.contains("id=\"render-open\""));
+        assert!(html.contains("data-render-mode=\"auto\""));
+        assert!(html.contains("data-render-mode=\"low\""));
+        assert!(html.contains("data-render-mode=\"ultra\""));
+        assert!(html.contains("id=\"render-adaptive\""));
+        assert!(html.contains("id=\"render-shadow-size\""));
+        assert!(html.contains("id=\"render-ao\""));
+        assert!(html.contains("id=\"render-aa\""));
+        assert!(html.contains("window.AquaRender ="));
+        assert!(html.contains("function applyRenderQuality("));
+        assert!(html.contains("function probeRenderGpu("));
+        assert!(html.contains("RENDER_PRESETS"));
+        assert!(html.contains("hideTransparencyForAo"));
+        assert!(html.contains("GTAOPass"));
+        assert!(html.contains("SSAOPass"));
+        assert!(html.contains("SMAAPass"));
+        assert!(html.contains("FXAAShader"));
+        assert!(html.contains("window.AquaPost="));
         assert!(
             !html.contains("window.prompt("),
             "token entry must use the inline dialog, not a blocking prompt"
