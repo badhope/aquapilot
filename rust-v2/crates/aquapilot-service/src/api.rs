@@ -3064,13 +3064,11 @@ fn check_json_content_type(headers: &HeaderMap) -> Result<(), ApiError> {
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or("");
-    let media_type = content_type
-        .split(';')
-        .next()
-        .unwrap_or("")
+    let is_json = content_type
         .trim()
-        .to_ascii_lowercase();
-    if media_type != "application/json" {
+        .parse::<mime::Mime>()
+        .is_ok_and(|media| media.essence_str().eq_ignore_ascii_case("application/json"));
+    if !is_json {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "UNSUPPORTED_MEDIA_TYPE",

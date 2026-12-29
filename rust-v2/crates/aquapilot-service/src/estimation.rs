@@ -22,10 +22,11 @@
 
 #![allow(clippy::needless_range_loop)]
 
-use std::f64::consts::PI;
-
 use aquapilot_model::{reaction_rates, Asm1Params, Asm1State};
 use nalgebra::{SMatrix, SVector};
+use rand::rngs::StdRng;
+use rand::SeedableRng;
+use rand_distr::{Distribution, Normal};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -800,34 +801,27 @@ impl Ekf {
     }
 }
 
-#[derive(Debug, Clone)]
-struct Lcg {
-    state: u64,
+/// Deterministic standard-normal noise source for the simulated sensors.
+///
+/// Uses ChaCha12 (`StdRng`) seeded through `SeedableRng::seed_from_u64` and
+/// `rand_distr::Normal` (Ziggurat) instead of a hand-rolled LCG + Box-Muller
+/// pair, so the same request seed remains reproducible while the noise stream
+/// is statistically sound and not tied to a custom generator.
+struct NoiseSource {
+    rng: StdRng,
+    standard_normal: Normal<f64>,
 }
 
-impl Lcg {
+impl NoiseSource {
     fn new(seed: u64) -> Self {
         Self {
-            state: seed ^ 0x9E37_79B9_7F4A_7C15,
+            rng: StdRng::seed_from_u64(seed),
+            standard_normal: Normal::new(0.0, 1.0).expect("unit normal parameters are valid"),
         }
     }
 
-    fn next_u64(&mut self) -> u64 {
-        self.state = self
-            .state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        self.state
-    }
-
-    fn uniform(&mut self) -> f64 {
-        ((self.next_u64() >> 11) as f64) / ((1_u64 << 53) as f64)
-    }
-
-    fn normal(&mut self) -> f64 {
-        let u1 = self.uniform().max(1e-12);
-        let u2 = self.uniform();
-        (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+    fn sample_normal(&mut self) -> f64 {
+        self.standard_normal.sample(&mut self.rng)
     }
 }
 
@@ -946,7 +940,7 @@ pub fn run_estimation(request: &EstimationRequest) -> Result<EstimationOutput, V
     let prior = model.prior_initial();
     let mut truth = truth_initial;
     let mut ekf = Ekf::new(model.clone(), prior);
-    let mut rng = Lcg::new(resolved.seed);
+    let mut rng = NoiseSource::new(resolved.seed);
     let mut trackers: Vec<SensorTracker> = (0..6).map(|_| SensorTracker::new()).collect();
     let mut detected_faults: Vec<Value> = Vec::new();
     let mut last_clean: [Option<f64>; 6] = [None; 6];
@@ -972,8 +966,10 @@ pub fn run_estimation(request: &EstimationRequest) -> Result<EstimationOutput, V
         let mut clean_noisy = [0.0; 6];
         for (idx, sensor) in SensorName::ALL.iter().enumerate() {
             let sigma = sensor.sigma(truth_measurement[idx]);
-            clean_noisy[idx] =
-                clamp_measurement(*sensor, truth_measurement[idx] + sigma * rng.normal());
+            clean_noisy[idx] = clamp_measurement(
+                *sensor,
+                truth_measurement[idx] + sigma * rng.sample_normal(),
+            );
         }
 
         let mut readings: [Option<f64>; 6] = clean_noisy.map(Some);
@@ -1723,6 +1719,35 @@ mod tests {
             scenario,
             ..EstimationRequest::default()
         }
+    }
+
+    #[test]
+    fn seeded_noise_is_reproducible_and_standard_normal() {
+        let mut first = NoiseSource::new(42);
+        let mut second = NoiseSource::new(42);
+        let mut third = NoiseSource::new(43);
+        let mut sum = 0.0_f64;
+        let mut sum_sq = 0.0_f64;
+        let count = 20_000;
+        for _ in 0..count {
+            let value = first.sample_normal();
+            let repeated = second.sample_normal();
+            assert_eq!(value.to_bits(), repeated.to_bits());
+            sum += value;
+            sum_sq += value * value;
+        }
+        let mean = sum / count as f64;
+        let variance = sum_sq / count as f64 - mean * mean;
+        assert!(mean.abs() < 0.05, "normal mean drifted: {mean}");
+        assert!(
+            (variance - 1.0).abs() < 0.08,
+            "normal variance drifted: {variance}"
+        );
+        let mut baseline = NoiseSource::new(42);
+        assert_ne!(
+            baseline.sample_normal().to_bits(),
+            third.sample_normal().to_bits()
+        );
     }
 
     #[test]

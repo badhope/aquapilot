@@ -1,0 +1,107 @@
+{
+  "schema": "aquapilot.local_model_e2e.v2",
+  "version": "0.2.32",
+  "expected_version": "0.2.32",
+  "health_version_ok": true,
+  "ai_status": {
+    "api_key_configured": false,
+    "api_key_required": false,
+    "configured_model": "auto",
+    "display_name": "本地模型（OpenAI 兼容）",
+    "endpoint": "http://127.0.0.1:37639/v1",
+    "endpoint_source": "AQUAPILOT_LOCAL_MODEL_URL",
+    "fallback": "local-evidence on error/timeout (degraded=true)",
+    "local": true,
+    "local_model_configured": true,
+    "local_runtimes": [
+      "Ollama",
+      "LM Studio",
+      "llama.cpp server",
+      "vLLM",
+      "SGLang",
+      "Xinference"
+    ],
+    "local_setup": [
+      {
+        "base_url": "http://127.0.0.1:11434/v1",
+        "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:11434/v1",
+        "model_hint": "qwen2.5:7b / qwen2.5:3b / llama3.2:3b",
+        "runtime": "Ollama"
+      },
+      {
+        "base_url": "http://127.0.0.1:1234/v1",
+        "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:1234/v1",
+        "model_hint": "服务内已加载模型名",
+        "runtime": "LM Studio"
+      },
+      {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:8080/v1",
+        "model_hint": "llama-server -m <gguf>",
+        "runtime": "llama.cpp server"
+      },
+      {
+        "base_url": "http://127.0.0.1:8000/v1",
+        "env": "AQUAPILOT_LOCAL_MODEL_URL=http://127.0.0.1:8000/v1",
+        "model_hint": "服务加载的模型 id",
+        "runtime": "vLLM / SGLang / Xinference"
+      }
+    ],
+    "max_tokens": 512,
+    "mode": "local-model",
+    "model": "auto",
+    "model_auto": true,
+    "note": "本地模型优先：OpenAI 兼容 /chat/completions，本地端点不要求 API Key；模型名留空时自动从 /models 选择首个可用模型，失败/超时回退本地确定性规则并标记 degraded。",
+    "provider": "local-openai-compatible",
+    "provider_kind": "local_model",
+    "remote_configured": true
+  },
+  "ai_models": {
+    "configured": true,
+    "configured_model": "auto",
+    "endpoint": "http://127.0.0.1:37639/v1",
+    "error": null,
+    "local": true,
+    "model": "auto",
+    "model_auto": true,
+    "models": [
+      "nomic-embed-text:latest",
+      "qwen2.5:7b",
+      "llama3.2:3b"
+    ],
+    "note": "端点可达。",
+    "provider": "local-openai-compatible",
+    "provider_kind": "local_model",
+    "reachable": true,
+    "recommended_model": "qwen2.5:7b"
+  },
+  "experiment": {
+    "id": "4b03c6fe-897f-4caf-9fd4-36292042229b",
+    "status": "succeeded"
+  },
+  "explain": {
+    "provider": "local-openai-compatible",
+    "provider_kind": "local_model",
+    "local": true,
+    "model": "qwen2.5:7b",
+    "degraded": false,
+    "provider_error": null,
+    "answer": "本地模型回答：先处理 TP 并复核曝气与碳源投加。"
+  },
+  "mock_server_requests": {
+    "total": 3,
+    "get_models": 2,
+    "post_chat": 1,
+    "authorization_headers_present": 0,
+    "chat_models": [
+      "qwen2.5:7b"
+    ],
+    "chat_stream_flags": [
+      false
+    ],
+    "chat_max_tokens": [
+      512
+    ]
+  },
+  "passed": true
+}

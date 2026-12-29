@@ -2418,15 +2418,16 @@
   }
 
   function parseCsv(text) {
-    const lines = text.trim().split(/\r?\n/);
-    if (lines.length < 2) return [];
-    const headers = lines[0].split(",");
-    return lines.slice(1).map((line) => {
-      const cells = line.split(",");
-      const row = {};
-      headers.forEach((key, i) => { const value = cells[i]; row[key] = value === "" ? null : Number(value); });
-      return row;
-    }).filter((row) => Number.isFinite(row.minute));
+    if (!text || !text.trim()) return [];
+    const rows = d3.csvParse(text.replace(/^\uFEFF/, ""), (row) => {
+      const out = {};
+      for (const key of Object.keys(row)) {
+        const raw = row[key];
+        out[key] = raw === "" || raw === undefined || raw === null ? null : Number(raw);
+      }
+      return out;
+    });
+    return rows.filter((row) => Number.isFinite(row.minute));
   }
 
   function effluentOf(result) {

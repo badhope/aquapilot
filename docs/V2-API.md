@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.31（2026-12-29，生态替换 III：JSON Merge Patch / CSPRNG 盐与令牌 / MCP UUID / Clarabel CSC）**：
+> **当前版本 v0.2.32（2026-12-29，生态与稳健性补强 IV：ChaCha12 噪声 / 流式 LLM JSON / MIME / d3-dsv）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.32`；前端控制台 2,673,530 B（离线 d3-dsv 3.0.1 内联，CSV 解析更稳健，布局与交互不变）。
+> - **内部与前端替换**：状态估计噪声改用 `rand` ChaCha12 + `rand_distr` Normal；LLM 选择 JSON 改用 `serde_json` 流式提取；Content-Type 校验改用 `mime` 解析器；控制台 `samples.csv` 改用 `d3.csvParse`。无新增/删除路由、环境变量或请求/响应字段。
+> - 说明与证据见 `docs/V2-v0.2.32.md`。
+>
+> **v0.2.31（2026-12-29，生态替换 III：JSON Merge Patch / CSPRNG 盐与令牌 / MCP UUID / Clarabel CSC）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.31`；前端 `web/index.html` 未改（2,670,127 B）。
 > - **内部替换**：研究配置 Patch 改用 `json-patch` 的 RFC 7396 `merge`；Argon2 盐改用 `SaltString::generate(OsRng)`，会话令牌改用 32 字节系统随机数；CLI MCP 幂等键改用 `uuid::Uuid::new_v4()`；MPC 矩阵转 CSC 改用 Clarabel `CscMatrix::from`。无新增/删除路由、环境变量或请求/响应字段。
 > - 说明与证据见 `docs/V2-v0.2.31.md`。

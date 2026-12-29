@@ -1,0 +1,31 @@
+{
+  "base": "https://5173-sparrow-k5s.on.pc.place",
+  "version": "0.2.32",
+  "passed": true,
+  "guestBanner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+  "guestRole": {
+    "accounts_enabled": true,
+    "guest_read": true,
+    "registration_enabled": true,
+    "required": true,
+    "role": "guest",
+    "user": null
+  },
+  "guestLaunchDisabled": true,
+  "guestLaunchState": "登录后可用",
+  "guestOk": true,
+  "accountBtnLogged": "账号 · live_98460294",
+  "loginOk": true,
+  "runStatuses": [
+    "已完成"
+  ],
+  "runOk": true,
+  "afterLogout": {
+    "btn": "登录 / 注册",
+    "launchDisabled": true,
+    "banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。"
+  },
+  "logoutOk": true,
+  "consoleErrors": [],
+  "badResponses": []
+}

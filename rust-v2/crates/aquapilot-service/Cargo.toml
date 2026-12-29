@@ -40,6 +40,9 @@ email_address = { version = "0.3", default-features = false, features = ["std"] 
 governor = { version = "0.10", default-features = false, features = ["std", "dashmap"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 json-patch = { version = "6", default-features = false }
+rand = { version = "0.10", default-features = false, features = ["std", "std_rng"] }
+rand_distr = "0.6"
+mime = "0.3"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -1,6 +1,30 @@
 # Changelog
 
-## [0.2.31] — 2026-12-29
+## [0.2.32] — 2026-12-29
+
+### Ecosystem & robustness IV: ChaCha12 normal noise, streaming LLM JSON, `mime` Content-Type and offline `d3-dsv`
+
+- **Sensor-noise simulation (`estimation.rs`)**: removed the custom 64-bit LCG + Box-Muller implementation; added `NoiseSource` backed by `rand 0.10` `StdRng` (ChaCha12) seeded via `SeedableRng::seed_from_u64` and `rand_distr 0.6` `Normal<f64>` (Ziggurat). Same request seed remains reproducible; the noise stream is now statistically sound. New test `seeded_noise_is_reproducible_and_standard_normal` checks bit-identical repeats, different seeds and 20k-sample mean/variance; existing six estimation tests pass.
+- **LLM choice extraction (`automation.rs`)**: `parse_llm_choice` now scans each `{` with `serde_json::Deserializer::from_str(...).into_iter::<Value>()` and takes the first complete JSON value instead of slicing first-`{`..last-`}`. Handles code fences, prose braces, earlier invalid snippets and trailing braces; test extended accordingly.
+- **Content-Type validation (`api.rs`)**: replaced manual `split(';')`/lowercase with `mime::Mime` parsing (direct `mime = "0.3"`, already in axum's tree); charset parameters accepted, `application/jsonx` rejected.
+- **Console CSV parser (`web/src/app.js`, `vendor-d3-dsv.js`, `build.py`, `index.template.html`)**: vendored offline `d3-dsv 3.0.1` minified (3,401 B, ISC, `D3-DSV-LICENSE.txt`) and replaced naive comma/newline splitting with `d3.csvParse`, stripping BOM and converting numeric columns. Console `2,670,127 → 2,673,530 B` (+3,403 B); gzip `1,330,606 → 1,332,655 B`; ETag `"2785fab1421d2167498c08306df35b86"`.
+- **Kept after review**: calibration LM/EKF core, hand-drawn single-series SVG chart, MQTT matcher, Markdown escaping, Prometheus text output.
+- **Version**: bumped `0.2.32` in workspace `Cargo.toml`, `Cargo.lock`, `CITATION.cff`, `metrics.rs`, `scripts/cutover_gate_v3.py`, `scripts/rollback_drill.py`; HTTP/OpenAPI unchanged (**73 paths / 34 POST / 43 read**). Release binary `30,823,992 → 30,838,328 B` (+14,336 B, +0.0465%).
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **299 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 236 / worker 1); `web/build.py --check` PASS (2,673,530 B); `cargo audit` exit 0 (2 allowed unmaintained warnings; MQTT `rustls-webpki` exceptions unchanged).
+- llvm-cov: lines **84.65%** (38,650/45,661), functions **78.23%** (2,472/3,160), regions **84.51%** (44,931/53,169).
+- Release binary: `30,838,328` bytes, mtime `2026-12-29 09:14:28.469124000 +0800`, sha256 `40dba9f51fe9b9542d29a4df82016b19663933df461820c7e8e395bc788edf3d`, health `0.2.32`.
+- Doctor (fresh DB, 23 tables): database/sqlite_durability/ai/gateway pass, local auth disabled warn; gateway config schema valid.
+- Probes: auth PASS (73 paths / 34 POST / 43 read, metrics contains 0.2.32); accounts PASS (guest read-only, register 201 operator, duplicate 409, wrong password 401, logout current session only, registration disabled 403); compression PASS (2,673,530 → 1,332,655 B, -50.15%, 304/0 B, OpenAPI 62,256 → 10,835 B); local-model E2E PASS (experiment `4b03c6fe-897f-4caf-9fd4-36292042229b` succeeded, local `qwen2.5:7b`, degraded=false); rollback drill PASS (experiment `2342bb11-9ef6-4159-b1c3-5a80b6433568`, backup 299,008 B, restored succeeded).
+- Coverage matrix 11/11 (11.371 s); journeys 5/5 (1.859 s); soak smoke 60.023 s, 30/30 submitted accepted & succeeded, 0 failures, max RSS 14,208 KiB / max FD 14.
+- Accelerated-equivalent soak 47.391 s: 24/24 batches, 369/360 cycles, 33/33 runs, 24/24 estimation, 30 submissions (12 accepted / 18 queue_full 429, 0 failures), 4 faults × 3/3 verified, 3 restarts, max RSS 24,900 KiB / max FD 14, `completed_24h=false`; cutover gate developer **5/5 PASS**, site_owner 0/3 `PENDING_SITE_DATA`, verdict **NO-GO**, standards ledger aligned 7 / partial 6 / gap 5.
+- SQLite durability benchmark: normal p50 0.415 ms / p95 0.568 ms / read 1893.9 RPS; full p50 2.676 ms (6.45×) / p95 3.529 / read 2163.7 RPS; extra p50 2.226 ms (5.36×) / p95 3.531 / read 1947.1 RPS; 0 write/read errors.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors, 0 overflow; `v2-ui-v0.2.32-{desktop,mobile}-default-rules.png`); accounts browser audit PASS (username `e2e_07301261`: guest read-only, register auto-login, 10 min ASM2d `已完成`, logout, wrong-password inline error, email login, mobile dialog 353/390; 0 console/bad HTTP errors, 1 expected 401).
+- Public deploy on PC Place `sparrow-k5s` verified: health `0.2.32` `ok=true`; gzip 1,332,655 B decompressed sha256 `2785fab1421d2167498c08306df35b86688193c4444bd087e00f655be338003d` matches local `web/index.html`; ETag `"2785fab1421d2167498c08306df35b86"`; `If-None-Match` → 304 / 0 B / 0.93 s; public browser login → run 10 min ASM2d `生态稳健版公网验收` → `已完成` → logout passed with 0 console/HTTP errors (`public-v0.2.32-browser-acceptance.json`); `pre-v0.2.32.sqlite` (364,544 B, 600) retained, old `.prev` / `pre-v0.2.31.sqlite` cleaned.
+
+## [0.2.31] — 2026-12-29 — 2026-12-29
 
 ### Ecosystem replacements III: `json-patch` merge, `rand_core` OsRng salts/tokens, `uuid` MCP IDs and Clarabel `CscMatrix::from`
 

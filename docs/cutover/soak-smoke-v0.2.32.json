@@ -1,0 +1,31 @@
+{
+  "schema": "aquapilot.soak.v1",
+  "requested_duration_seconds": 60.0,
+  "elapsed_seconds": 60.023,
+  "completed_24h": false,
+  "model": "asm1",
+  "binary": "rust-v2/target/release/aquapilot-v2",
+  "db_path": "/tmp/aquapilot-soak-rvaatxfg/aquapilot.sqlite",
+  "workdir": "/tmp/aquapilot-soak-rvaatxfg",
+  "submitted": 30,
+  "accepted_202": 30,
+  "replayed_200": 0,
+  "queue_full_429": 0,
+  "request_failures": 0,
+  "health_failures": 0,
+  "max_rss_kb": 14208,
+  "max_open_fds": 14,
+  "create_latency_ms": {
+    "count": 30,
+    "p50": 1.657,
+    "p95": 1.958,
+    "max": 2.105
+  },
+  "final_status_counts": {
+    "succeeded": 30
+  },
+  "db_bytes": 2710776,
+  "db_bytes_note": "main + WAL + SHM",
+  "finished_at_unix": 1798507179,
+  "service_log": "/tmp/aquapilot-soak-rvaatxfg/service.log"
+}

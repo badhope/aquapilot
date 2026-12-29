@@ -1757,17 +1757,26 @@ impl<'a> Conductor<'a> {
 }
 
 fn parse_llm_choice(content: &str, feasible: &[&Candidate]) -> Result<(usize, String), String> {
-    let start = content
-        .find('{')
-        .ok_or_else(|| "LLM 响应没有 JSON 对象".to_owned())?;
-    let end = content
-        .rfind('}')
-        .ok_or_else(|| "LLM 响应没有 JSON 对象结尾".to_owned())?;
-    if end <= start {
-        return Err("LLM 响应 JSON 边界无效".to_owned());
+    // Models often wrap JSON in prose or code fences. Scan each `{` candidate
+    // with serde_json's streaming deserializer and take the first complete JSON
+    // value, so a trailing brace or an invalid earlier snippet cannot poison
+    // extraction (unlike the old first-`{` .. last-`}` substring heuristic).
+    let mut last_error = "LLM 响应没有 JSON 对象".to_owned();
+    let mut parsed = None;
+    for (start, _) in content.match_indices('{') {
+        let mut stream = serde_json::Deserializer::from_str(&content[start..]).into_iter::<Value>();
+        match stream.next() {
+            Some(Ok(value)) => {
+                parsed = Some(value);
+                break;
+            }
+            Some(Err(error)) => {
+                last_error = format!("LLM 响应 JSON 无法解析：{error}");
+            }
+            None => {}
+        }
     }
-    let value: Value = serde_json::from_str(&content[start..=end])
-        .map_err(|error| format!("LLM 响应 JSON 无法解析：{error}"))?;
+    let value = parsed.ok_or(last_error)?;
     let index = value
         .get("candidate_index")
         .and_then(|raw| {
@@ -3298,6 +3307,16 @@ mod tests {
                 &feasible
             )
             .expect("valid choice")
+            .0,
+            0
+        );
+        // Trailing prose containing another brace must not extend the slice.
+        assert_eq!(
+            parse_llm_choice(
+                "说明 {不是 JSON} 结果：{\"candidate_index\":0,\"reason\":\"保持\"} 结尾 }",
+                &feasible
+            )
+            .expect("streamed choice")
             .0,
             0
         );

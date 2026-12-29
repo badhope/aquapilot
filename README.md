@@ -2,12 +2,13 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.31 release evidence](docs/V2-v0.2.31.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.32 release evidence](docs/V2-v0.2.32.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.31 release evidence](docs/V2-v0.2.31.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.32 release evidence](docs/V2-v0.2.32.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
+- **Ecosystem & robustness IV (v0.2.32).** Replaced four more handwritten pieces: sensor-noise simulation now uses `rand` ChaCha12 (`StdRng::seed_from_u64`) + `rand_distr::Normal` instead of a custom LCG/Box-Muller pair; LLM choice JSON is extracted with `serde_json` streaming instead of first-`{`..last-`}` slicing; JSON Content-Type validation uses the `mime` parser; the console parses `samples.csv` with offline `d3-dsv` instead of naive comma/newline splitting. 299 tests; console 2,673,530 bytes (gzip 1,332,655); release binary 30,838,328 bytes (+0.05%).
 - **Ecosystem replacements III (v0.2.31).** Four more handwritten utility implementations now use mature crates: study config patches use `json-patch` RFC 7396 merge (removing the local recursive `merge_patch`), Argon2 salts use `SaltString::generate(OsRng)` and 256-bit session tokens use 32 OS-random bytes from `rand_core`, CLI MCP idempotency keys use standard UUIDv4 from `uuid`, and MPC dense-to-CSC conversion delegates to Clarabel's `CscMatrix::from` instead of manual `colptr/rowval/nzval` loops. 298 tests; release binary 30,823,992 bytes (+0.24%).
 - **Deep audit & safety hardening (v0.2.30).** A module-by-module review fixed six real boundary defects: CSV import now uses the `csv` crate's native comment/blank-line handling instead of pre-splitting lines (so RFC 4180 quoted fields with embedded newlines survive); MQTT topic matching follows the spec for `a/#` matching parent `a` and `$` system-topic protection; the experiment worker refreshes its running heartbeat from the cancel-check callback every 5 seconds so long single-step models (ADM1, sludge line, coupled loop) are no longer misreported as stalled by the watchdog; manual-confirm rollback restores the live pre-write value captured at confirmation time and rejects duplicate point targets; maintenance orders re-check the 1,000,000 per-part total cap after merging duplicate spare-part lines; backup temp files use UUID names to avoid same-second collisions. The last two `unsafe libc` blocks (instance-lock `flock`, atomic `renameat2`) were replaced with safe `rustix` APIs and the direct `libc` dependency was removed. 298 tests; release binary 30,749,104 bytes (+0.11%).
 - **Ecosystem hardening (v0.2.29).** Mature crates now replace handwritten utility code: `nalgebra` for calibration LU/inverse/SymmetricEigen and the 12-state EKF, `time` for UTC/RFC 3339 study timestamps, `url` for URL and local-model endpoint classification (fixes lookalike domains such as `127.0.0.1.evil.example` being treated as local), `email_address` for strict mailbox validation, `governor` for per-subject GCRA rate limiting with stale-key pruning, and `rustls-pki-types` + `hex` for MQTT PEM certificates and pin decoding. 294 tests; release binary 30,715,824 bytes (+0.23%).
@@ -47,7 +48,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.31 release (ecosystem replacements III: `json-patch` RFC 7396 merge, `rand_core` OsRng salts/session tokens, `uuid` MCP IDs, Clarabel `CscMatrix::from` conversion, 298 tests, refreshed probes/coverage/UI/account/public acceptance) plus release binary hash, see [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md). Previous releases: [`docs/V2-v0.2.30.md`](docs/V2-v0.2.30.md), [`docs/V2-v0.2.29.md`](docs/V2-v0.2.29.md).
+For the v0.2.32 release (ecosystem & robustness IV: ChaCha12/`rand_distr` normal noise, `serde_json` streaming LLM choice parsing, `mime` Content-Type validation, offline `d3-dsv` console CSV parsing, 299 tests, refreshed probes/coverage/UI/account/public acceptance) plus release binary hash, see [`docs/V2-v0.2.32.md`](docs/V2-v0.2.32.md). Previous releases: [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md), [`docs/V2-v0.2.30.md`](docs/V2-v0.2.30.md).
 
 ## Repository layout
 
@@ -64,7 +65,7 @@ For the v0.2.31 release (ecosystem replacements III: `json-patch` RFC 7396 merge
 
 | Command | What it proves |
 | --- | --- |
-| `cargo test --workspace` | 298 unit/integration tests across model, engine, service and worker |
+| `cargo test --workspace` | 299 unit/integration tests across model, engine, service and worker |
 | `python3 scripts/coverage_v2.py` | 11 representative end-to-end service/model cases |
 | `python3 scripts/journeys_v2.py` | Five role journeys (storm, blower fault, PAC what-if, weekly report, dirty data) |
 | `cargo audit` | Dependency advisory gate (documented upstream exceptions in `rust-v2/.cargo/audit.toml` / `SECURITY.md`) |
