@@ -19,6 +19,7 @@ pub mod assets;
 pub mod autolab;
 pub mod automation;
 pub mod benchmarks;
+pub mod bsm2_eval;
 pub mod bsm2_plant;
 pub mod calibration;
 pub mod data;

@@ -89,6 +89,8 @@ pub struct Bsm2FullPlantResult {
     pub energy: Bsm2Energy,
     pub digester_ph: f64,
     pub digester_biogas_m3_d: f64,
+    pub digester_methane_m3_d: f64,
+    pub digester_methane_fraction: f64,
     pub final_effluent_composition: [f64; 13],
     pub final_effluent_tss: f64,
     pub final_effluent_q_m3_d: f64,
@@ -678,7 +680,13 @@ fn asm_to_adm_feed(stream: &Bsm2Stream) -> Adm1State {
 }
 
 /// Map the 26-component ADM1 effluent back to an ASM1 return stream.
-fn adm_to_asm_effluent(effluent: &Adm1State, flow_m3_d: f64, temp_c: f64) -> Bsm2Stream {
+fn adm_to_asm_effluent(
+    effluent: &Adm1State,
+    flow_m3_d: f64,
+    temp_c: f64,
+    ph: f64,
+    digester_temp_k: f64,
+) -> Bsm2Stream {
     let v = &effluent.values;
     let fnbac = 0.08;
     let fxni = 0.06;
@@ -715,7 +723,35 @@ fn adm_to_asm_effluent(effluent: &Adm1State, flow_m3_d: f64, temp_c: f64) -> Bsm
     stream[SNH] = snh;
     stream[aquapilot_model::bsm2_units::SND] = snd;
     stream[XND] = xnd;
-    stream[SALK] = 4.0;
+    // ADM2ASM charge balance (bsm2-python adm2asm): output S_ALK in mol
+    // HCO3-/m3 from the acid-base speciation of VFAs, IC, ammonia and nitrate.
+    let t_base_k = 298.15_f64;
+    let r_bar_l_per_mol_k = 0.083145_f64;
+    let factor = (1.0 / t_base_k - 1.0 / digester_temp_k) / (100.0 * r_bar_l_per_mol_k);
+    let pk_a_va = 4.86_f64 - (208.0_f64 * factor).exp().log10();
+    let pk_a_bu = 4.82_f64 - (160.0_f64 * factor).exp().log10();
+    let pk_a_pro = 4.88_f64 - (112.0_f64 * factor).exp().log10();
+    let pk_a_ac = 4.76_f64 - (64.0_f64 * factor).exp().log10();
+    let pk_a_co2 = 6.35_f64 - (7646.0_f64 * factor).exp().log10();
+    let pk_a_in = 9.25_f64 - (51965.0_f64 * factor).exp().log10();
+    let alfa_va = -1.0 / 208.0 / (1.0 + 10.0_f64.powf(pk_a_va - ph));
+    let alfa_bu = -1.0 / 160.0 / (1.0 + 10.0_f64.powf(pk_a_bu - ph));
+    let alfa_pro = -1.0 / 112.0 / (1.0 + 10.0_f64.powf(pk_a_pro - ph));
+    let alfa_ac = -1.0 / 64.0 / (1.0 + 10.0_f64.powf(pk_a_ac - ph));
+    let alfa_co2 = -1.0 / (1.0 + 10.0_f64.powf(pk_a_co2 - ph));
+    let alfa_in = 10.0_f64.powf(pk_a_in - ph) / (1.0 + 10.0_f64.powf(pk_a_in - ph));
+    let alfa_nh = 1.0 / 14000.0;
+    let alfa_no = -1.0 / 14000.0;
+    let alfa_alk = -0.001;
+    let charge_numerator = v[S_VA] * alfa_va
+        + v[S_BU] * alfa_bu
+        + v[S_PRO] * alfa_pro
+        + v[S_AC] * alfa_ac
+        + (v[S_IC] / 12.0) * alfa_co2
+        + (v[S_IN] / 14.0) * alfa_in
+        - stream[SNO] * alfa_no
+        - stream[SNH] * alfa_nh;
+    stream[SALK] = (charge_numerator / alfa_alk).clamp(0.0, 50.0);
     stream[TSS] = tss;
     stream[Q] = flow_m3_d;
     stream[TEMP] = temp_c;
@@ -745,6 +781,8 @@ pub fn simulate_bsm2_full_plant(
     let mut final_external = [0.0; 21];
     let mut final_ph = 7.0;
     let mut final_biogas = 0.0;
+    let mut final_methane = 0.0;
+    let mut final_methane_fraction = 0.0;
 
     let iterations = outer_iterations.max(1);
     for _ in 0..iterations {
@@ -791,7 +829,8 @@ pub fn simulate_bsm2_full_plant(
             params: adm_params,
         };
         let snapshot = simulate_adm1(&config, 80.0, 0.01).expect("BSM2 ADM1 simulation");
-        let adm_eff = adm_to_asm_effluent(&snapshot.effluent, flow, temp_c);
+        let adm_eff =
+            adm_to_asm_effluent(&snapshot.effluent, flow, temp_c, snapshot.ph, 35.0 + 273.15);
         let (cake, reject) = ideal_separator(&adm_eff, &SeparatorConfig::dewatering());
 
         let storage_initial: Bsm2Stream = [
@@ -817,6 +856,8 @@ pub fn simulate_bsm2_full_plant(
         final_external = recycle;
         final_ph = snapshot.ph;
         final_biogas = snapshot.biogas_m3_per_d;
+        final_methane = snapshot.methane_m3_per_d;
+        final_methane_fraction = snapshot.methane_fraction;
     }
 
     let water = final_water.expect("at least one outer iteration");
@@ -869,10 +910,12 @@ pub fn simulate_bsm2_full_plant(
             mixing_kwh_d,
             total_kwh_d: aeration_kwh_d + pumping_kwh_d + mixing_kwh_d,
             sludge_cake_kg_d,
-            methane_m3_d: final_biogas * 0.65,
+            methane_m3_d: final_methane,
         },
         digester_ph: final_ph,
         digester_biogas_m3_d: final_biogas,
+        digester_methane_m3_d: final_methane,
+        digester_methane_fraction: final_methane_fraction,
         final_effluent_composition: water.effluent_composition,
         final_effluent_tss: water.effluent_tss,
         final_effluent_q_m3_d: water.effluent_q_m3_d,

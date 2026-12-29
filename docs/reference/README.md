@@ -7,10 +7,10 @@
 | 参考项目 | 仓库 / commit | LICENSE | 批次 | 状态 | 笔记 |
 |---|---|---|---|---|---|
 | QSDsan | `github.com/QSD-Group/QSDsan` · `fbf33d4` | NCSA（宽松） | Batch 1 工艺/基准 | ✅ 已完成（P0 v0.2.39 + P1 v0.2.40） | [`qsdsan.md`](qsdsan.md) |
-| EXPOsan | `github.com/QSD-Group/EXPOsan` · `df66d18` | NCSA（已核对） | Batch 1 工艺/基准 | ◐ BSM1 约定已对照；BSM2 装配排队 | 待建 |
+| EXPOsan | `github.com/QSD-Group/EXPOsan` · `df66d18` | NCSA（已核对） | Batch 1 工艺/基准 | ✅ BSM1 约定 + BSM2 全厂/评价已对照（v0.2.41） | [`bsm2.md`](bsm2.md) |
 | WaterTAP | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
 | wwtmodels/BSM | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
-| BSM2-Python | 待定位/克隆 | 待核对 | Batch 1 | 排队 | 待建 |
+| BSM2-Python | `github.com/FAU-EVT/bsm2-python` · `0.0.19` 源码 | BSD-3-Clause（已核对） | Batch 1 | ✅ 评价指标/ADM2ASM 接口已对齐（v0.2.41） | [`bsm2.md`](bsm2.md) |
 | diffsol / SUNDIALS / procr | 待克隆/评估 | 待核对 | Batch 2 数值 | 排队 | 待建 |
 | do-mpc / acados / IDAES / pyPESTO | 待克隆 | 待核对 | Batch 3 控制/估计 | 排队 | 待建 |
 | MLflow / DVC / Optuna / Evidently / MLRun | 待克隆 | 待核对 | Batch 4 ML | 排队 | 待建 |
@@ -39,3 +39,16 @@
 | QSDsan 过程模型 PM2/ASM2d/ADM1p 接口 | 本产品聚焦 ASM1/ASM2d/ADM1/BSM；PM2 通用生化接口列为未来扩展 | ◐ 评估后不引入重型生态，保持 Rust 单二进制 |
 
 超出项：BSM1/BSM2 基准门禁、EKF 状态估计、MPC 鲁棒优化、AI 自动化闭环、工业网关与安全审计、完整 REST/UI 控制台。
+
+
+## 能力覆盖矩阵（EXPOsan / BSM2-Python，v0.2.41）
+
+| 参考能力 | AquaPilot 对应 | 覆盖状态 |
+|---|---|---|
+| BSM2 恒定进水全厂（初沉 + 5 池 ASM1 + 10 层二沉 + 浓缩 + 脱水 + 储泥 + 回流） | `bsm2_plant::simulate_bsm2_full_plant` / `bsm2_units` | ✅ 18 个门控（含 16 项出水 + DO 控制器 + IQI） |
+| BSM2 默认 PI DO 控制与能耗因子 | `simulate_bsm2_closed_loop_controller`、`Bsm2PerformanceWeights` | ✅ |
+| `PlantPerformance` 高级量 + IQI/EQI（含 bypass） | `bsm2_eval::advanced_quantities` / `influent_quality_index` / `effluent_quality_index` | ✅ 与 bsm2-python oracle 1e-5 |
+| OCI（污泥、曝气、混合、泵送、外碳源、热需求、甲烷收益） | `bsm2_eval::operational_cost_index` / `evaluate_bsm2_result` | ✅ |
+| 消化池热需求、甲烷质量、出水限值超标判定 | `bsm2_eval::{digester_heat_demand_kwh_d,methane_mass_kg_d,effluent_limit_violations}` | ✅ |
+| ADM2ASM 电荷平衡 S_ALK | `bsm2_plant::adm_to_asm_effluent`（pKa 温度修正、VFAs/IC/IN 平衡） | ✅ 替换硬编码 |
+| 609 天动态进水、BSM2P 全厂 | 后续场景批次 | ◐ 明确记录，不虚报 |

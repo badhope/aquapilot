@@ -1,3 +1,6 @@
+- `v2-ui-v0.2.41-bsm2-benchmark.png` — v0.2.41 benchmark tab: BSM2 full-plant expanded card (18/18 gated rows, 3D benchmark bars, corrected BSM2 scope copy).
+- `v2-ui-v0.2.41-bsm2-evaluation.png` — BSM2 evaluation rows in the live report: `evaluation.iqi` (gated vs bsm2-python oracle), `evaluation.eqi`, `evaluation.oci`, TSS production, heat demand, methane production, energy rows.
+- `v2-ui-v0.2.41-bsm2-mobile.png` — mobile 390×844 benchmark view after compacting the floating graphics FAB (no horizontal overflow; desktop/mobile console errors = 0).
 # Screenshots & promotional assets
 
 This repository tracks only a curated set of images:

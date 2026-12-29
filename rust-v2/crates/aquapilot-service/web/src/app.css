@@ -2466,6 +2466,7 @@ html.compact .page-head h2{letter-spacing:-.01em}
 }
 @media (max-width:540px){
   .render-fab{right:12px;bottom:60px;height:36px;padding:0 9px;font-size:12px;gap:4px}
+  .render-fab span:not(.render-fab-icon){display:none}
   .render-fab-icon{font-size:12px}
   .render-dialog{width:calc(100vw - 16px);padding:16px 14px 14px;max-height:88vh}
   .render-head h3{font-size:19px}

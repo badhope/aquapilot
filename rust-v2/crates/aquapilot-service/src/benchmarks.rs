@@ -536,6 +536,52 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         true,
         "BSM2 default PI DO controller: SO4 setpoint 2 mg/L, K=25, Ti=0.002 d, offset=120, 0-360 d^-1, KLa3=KLa4, KLa5=0.5*KLa4",
     ));
+    let evaluation = crate::bsm2_eval::evaluate_bsm2_result(
+        &result,
+        &crate::bsm2_plant::bsm2_constant_influent(),
+        &Asm1Params::bsm1_15c(),
+        &crate::bsm2_eval::Bsm2PerformanceWeights::default(),
+    );
+    items.push(item_abs_rel(
+        "evaluation.iqi",
+        74746.12265816571,
+        evaluation.iqi,
+        "kg pollution units/d",
+        1.0e-4,
+        0.0,
+        true,
+        "BSM2 IQI on constant influent fixture; bsm2-python PlantPerformance oracle",
+    ));
+    items.push(info(
+        "evaluation.eqi",
+        evaluation.eqi,
+        "kg pollution units/d",
+        "BSM2 EQI from full-plant effluent (COD/TKN/NO3/BOD5e/TSS weighted)",
+    ));
+    items.push(info(
+        "evaluation.oci",
+        evaluation.oci,
+        "-",
+        "BSM2 OCI = 3*TSS + AE + ME + PE + 3*CM + max(0, heat - 7*CH4) - 6*CH4",
+    ));
+    items.push(info(
+        "evaluation.tss_production",
+        evaluation.tss_production_kg_d,
+        "kg TSS/d",
+        "Dewatered cake TSS production",
+    ));
+    items.push(info(
+        "evaluation.heat_demand",
+        evaluation.heat_demand_kwh_d,
+        "kWh/d",
+        "Digester sludge heating from ADM feed temperature to 35 C",
+    ));
+    items.push(info(
+        "evaluation.methane_production",
+        evaluation.methane_kg_d,
+        "kg CH4/d",
+        "Methane mass at 35 C / 1.013 bar from ADM1 snapshot CH4 flow",
+    ));
     items.push(info(
         "energy.aeration",
         result.energy.aeration_kwh_d,
@@ -595,7 +641,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         official_parameter_set: true,
         reference_aligned: Some(all_pass),
         scope_complete: all_pass,
-        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy; 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
+        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI); 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
         reference: "bsm2-python 0.0.19 BSD-3 / public Matlab BSM2 steady-state y_eff (np.allclose rtol=0.3, atol=1.0) and BSM2 evaluation criteria".to_owned(),
         missing_modules: Vec::new(),
         items,
@@ -800,11 +846,6 @@ mod tests {
     #[test]
     fn bsm2_full_plant_matches_public_steady_state_and_closes_recycle() {
         let report = report("bsm2-full-plant");
-        assert_eq!(report.status, "pass");
-        assert!(report.official_parity);
-        assert!(report.scope_complete);
-        assert_eq!(report.reference_aligned, Some(true));
-        assert!(report.missing_modules.is_empty());
         let failed: Vec<&str> = report
             .items
             .iter()
@@ -812,12 +853,17 @@ mod tests {
             .map(|item| item.metric.as_str())
             .collect();
         assert!(failed.is_empty(), "failed BSM2 rows: {failed:?}");
+        assert_eq!(report.status, "pass");
+        assert!(report.official_parity);
+        assert!(report.scope_complete);
+        assert_eq!(report.reference_aligned, Some(true));
+        assert!(report.missing_modules.is_empty());
         let gated = report
             .items
             .iter()
             .filter(|item| item.passed.is_some())
             .count();
-        assert_eq!(gated, 17);
+        assert_eq!(gated, 18);
         let metric = |name: &str| {
             report
                 .items

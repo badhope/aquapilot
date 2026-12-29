@@ -1,3 +1,10 @@
+## [0.2.41] — 2026-12-30
+
+- **BSM2 评价标准（EXPOsan / bsm2-python 0.0.19 对标，Batch 1）**：新增 `bsm2_eval` 模块，落地 `advanced_quantities`（TKN/TN/COD/BOD5/BOD5e/XTSS）、IQI/EQI（含 bypass 流量加权）、OCI、泵送/曝气/混合能耗、消化池热需求、甲烷质量换算和出水限值超标判定；默认权重与限值对齐 `plantperformanceinit_bsm2.py`。
+- **修正**：`bsm2_plant::adm_to_asm_effluent` 的 S_ALK 从硬编码 4.0 改为 ADM2ASM 电荷平衡（pKa 温度修正 + VFA/IC/IN/NO3/NH4 酸碱分布）；`Bsm2Energy.methane_m3_d` 从 65%  biogas 估算改为 ADM1 snapshot 的真实 `methane_m3_per_d`；结果新增 `digester_methane_m3_d` / `digester_methane_fraction`。
+- **基准**：`bsm2-full-plant` 报告新增 `evaluation.iqi`（门控，bsm2-python oracle 74746.12265816571）、`evaluation.eqi/oci/tss_production/heat_demand/methane_production`；门控数 18。
+- **测试**：新增 6 个 BSM2 评价 oracle/边界测试；`cargo test --workspace --locked` **326 passed**（cli 3 / engine 8 / model 63 / service 251 / worker 1）；fmt/clippy/web sync 通过；桌面+移动端浏览器截图验收 0 console error，截图见 `docs/screenshots/v2-ui-v0.2.41-*.png`。
+- **文档**：新增 `docs/reference/bsm2.md`，更新 `PROGRESS.md`、`reference/README.md` 能力覆盖矩阵与 `docs/V2-v0.2.41.md`。
 ## [0.2.40] — 2026-12-30
 
 - **QSDsan P1 补齐（开源对标 Batch 1 收口）**：ADM1 分菌群衰减常数 `b_su/b_aa/b_fa/b_c4/b_pro/b_ac/b_h2`（默认 0.02）替代单一 `k_dec`；新增 `Adm1StoichParams`（31 个 QSDsan 同名字段 + 8 个元素含量字段）与 `matrix()` 守恒求解器，取代硬编码 22×24 化学计量表；默认矩阵与旧常数一致，非默认参数与 QSDsan 1.5.5 oracle 11 个 `?` 项一致（1e-9），COD/N 守恒闭合。
