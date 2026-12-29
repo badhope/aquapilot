@@ -786,7 +786,7 @@ impl Asm2dSimulator {
                                 + h * (dilution_per_h * (mixed_value - previous_value) + rate),
                         );
                     }
-                    if candidate.spo4 < -1e-9 && h > 1e-9 {
+                    if candidate.values().iter().any(|value| *value < -1e-9) && h > 1e-9 {
                         h *= 0.5;
                         continue;
                     }
@@ -794,11 +794,10 @@ impl Asm2dSimulator {
                     // COD oxidation is the heterotrophic / PAO oxygen demand.
                     // Autotrophic oxygen demand belongs to nitrification and
                     // must not be booked as organic COD oxidation.
-                    let cod_oxygen = 0.6
-                        * (processes.hetero_growth_sf
-                            + processes.hetero_growth_sa
-                            + processes.pao_aero_growth)
-                        + 0.2 * processes.aero_storage_pp;
+                    let cod_oxygen = (1.0 / self.params.y_h - 1.0)
+                        * (processes.hetero_growth_sf + processes.hetero_growth_sa)
+                        + (1.0 / self.params.y_pao - 1.0) * processes.pao_aero_growth
+                        + self.params.y_pha * processes.aero_storage_pp;
                     oxygen_step_kg += cod_oxygen.max(0.0) * reactor.volume_m3 * h / 1000.0;
                     // Chemical precipitation moves phosphate from the liquid
                     // into X_MeP. Track the net transfer separately so a PAC

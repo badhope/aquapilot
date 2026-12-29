@@ -4830,7 +4830,7 @@
     const cycles = Math.max(1, Math.min(96, Math.round(num($("#ai-cycles")?.value, 24))));
     const cycleMin = Math.max(1, Math.min(720, num($("#ai-cycle-min")?.value, 60)));
     const warmupMin = Math.max(0, Math.min(10080, num($("#ai-warmup-min")?.value, 1440)));
-    const capRaw = num($("#ai-aeration-cap")?.value, 36000);
+    const capRaw = num($("#ai-aeration-cap")?.value, 48000);
     const mode = $("#ai-mode")?.value || "auto";
     let name = ($("#ai-name")?.value || "").trim();
     if (!name || /^GB18918 一级 A · \d+ 周期$/.test(name)) name = `GB18918 一级 A · ${cycles} 周期`;

@@ -44,7 +44,7 @@ pub const CONTROL_NAMES: [&str; 5] = [
 /// Safe design envelope for MPC. It is a subset of the automation whitelist in
 /// `automation.rs`; the automation guardrail remains the final authority.
 const CONTROL_BOUNDS: [(f64, f64, f64); 5] = [
-    (1.0, 4.0, 0.5),     // DO setpoint, mg/L, max step per control interval
+    (1.0, 4.0, 0.10),    // DO setpoint, mg/L, max step per control interval
     (0.5, 4.0, 0.5),     // internal recycle ratio
     (0.4, 1.5, 0.2),     // RAS ratio
     (0.005, 0.05, 0.01), // WAS ratio
@@ -52,7 +52,7 @@ const CONTROL_BOUNDS: [(f64, f64, f64); 5] = [
 ];
 const CONTROL_PERTURBATION: [f64; 5] = [0.25, 0.25, 0.1, 0.005, 5.0];
 const PAC_NORM_MG_L: f64 = 60.0;
-const EFFLUENT_MARGIN: f64 = 0.90;
+const EFFLUENT_MARGIN: f64 = 0.80;
 const SLACK_PENALTY: f64 = 1.0e3;
 const MAX_Q_MATRIX_DIM: usize = 256;
 

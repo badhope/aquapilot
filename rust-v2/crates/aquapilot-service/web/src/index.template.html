@@ -556,7 +556,7 @@
       <details class="advanced-box">
         <summary>高级运行参数（曝气上限 / 故障注入 / 情景 / MPC / 现场写入策略）</summary>
         <div class="ai-form-grid" style="margin-top:12px">
-          <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="36000"></div>
+          <div class="field"><label for="ai-aeration-cap">曝气负荷上限</label><input id="ai-aeration-cap" class="control mono" type="number" min="100" step="100" value="48000"></div>
           <div class="field"><label for="ai-faults">传感器故障注入（EKF 守护）</label><select id="ai-faults" class="control"><option value="none">无（正常工况）</option><option value="do_stuck">DO 卡死</option><option value="nh4_drift">NH4-N 漂移</option><option value="cod_offline">COD 掉线</option><option value="compound">复合故障（卡死+漂移+掉线）</option></select></div>
           <div class="field"><label for="ai-scenario">闭环情景</label><select id="ai-scenario" class="control"><option value="normal">正常工况</option><option value="storm">暴雨（+25% 流量）</option><option value="low_temp">低温（-5°C）</option><option value="shock_load">冲击负荷（+25% 有机物/营养物）</option><option value="fan_fault">风机故障（曝气 KLa -50%）</option></select></div>
           <div class="field"><label for="ai-mpc">MPC 多变量候选</label><select id="ai-mpc" class="control"><option value="on">启用（AI 选权重/情景）</option><option value="off">关闭（单变量基线）</option></select></div>

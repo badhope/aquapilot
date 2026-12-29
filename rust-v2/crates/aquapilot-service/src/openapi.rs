@@ -85,7 +85,7 @@ pub(crate) fn openapi_document() -> Value {
                             "goal": {"type": "object", "properties": {
                                 "name": {"type": "string"},
                                 "effluent_limits": {"type": "object", "properties": {"cod": {"type": "number", "default": 50}, "ss": {"type": "number", "default": 10}, "nh4_n": {"type": "number", "default": 5}, "tn": {"type": "number", "default": 15}, "tp": {"type": "number", "default": 0.5}}},
-                                "aeration_cap": {"type": ["number", "null"], "default": 36000, "description": "Cap on Σ(reactor.volume_m3 * reactor.kla_h); 0.0.41 aeration-load proxy, not a power meter"},
+                                "aeration_cap": {"type": ["number", "null"], "default": 48000, "description": "Cap on Σ(reactor.volume_m3 * reactor.kla_h); 0.0.41 aeration-load proxy, not a power meter"},
                                 "max_balance_residual_pct": {"type": ["number", "null"]}
                             }},
                             "mode": {"type": "string", "enum": ["explain", "advise", "auto"], "default": "auto"},

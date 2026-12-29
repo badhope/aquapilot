@@ -336,7 +336,7 @@ impl Default for Asm2dParams {
             i_n_si: 0.01,
             i_n_sf: 0.03,
             i_n_xi: 0.02,
-            i_n_xs: 0.08,
+            i_n_xs: 0.04,
             i_n_bm: 0.07,
             i_p_si: 0.0,
             i_p_sf: 0.01,
@@ -395,7 +395,9 @@ impl Default for Asm2dParams {
             k_pre: 1.0,
             k_red: 0.6,
             k_alk_pre: 6.0,
-            cod_den: 2.86,
+            // QSDsan ASM2d derives COD_deN from component COD contents
+            // (2.8556690726580847 g COD/g N) rather than rounding to 2.86.
+            cod_den: 2.8556690726580847,
         }
     }
 }
@@ -499,8 +501,21 @@ pub fn process_rates(
 
     let nutrient_factor_h =
         monod(snh4, params.k_nh4_h) * monod(spo4, params.k_p_h) * monod(salk, params.k_alk_h);
-    let substrate_sf = monod(sf, params.k_f) * monod(sf, sf + sa);
-    let substrate_sa = monod(sa, params.k_a_h) * monod(sa, sf + sa);
+    let substrate_total = sf + sa;
+    // QSDsan `_asm2d.tsv`: S_F/(S_F+S_A) and S_A/(S_F+S_A). Using
+    // `monod(value, S_F+S_A)` here was a denominator bug (2*S_F+S_A).
+    let substrate_share_sf = if substrate_total > 0.0 {
+        sf / substrate_total
+    } else {
+        0.0
+    };
+    let substrate_share_sa = if substrate_total > 0.0 {
+        sa / substrate_total
+    } else {
+        0.0
+    };
+    let substrate_sf = monod(sf, params.k_f) * substrate_share_sf;
+    let substrate_sa = monod(sa, params.k_a_h) * substrate_share_sa;
     let aerobic_h = monod(so2, params.k_o2_h);
     let anoxic_h = inhibition(so2, params.k_o2_h) * monod(sno3, params.k_no3_h);
 
@@ -508,9 +523,12 @@ pub fn process_rates(
     let hetero_growth_sa = mu_h * aerobic_h * substrate_sa * nutrient_factor_h * xh;
     let denitri_sf = mu_h * params.eta_no3_h * anoxic_h * substrate_sf * nutrient_factor_h * xh;
     let denitri_sa = mu_h * params.eta_no3_h * anoxic_h * substrate_sa * nutrient_factor_h * xh;
+    // QSDsan `_asm2d.tsv` uses the heterotrophic oxygen/nitrate half
+    // saturation coefficients for fermentation inhibition (K_O2_H/K_NO3_H),
+    // not the hydrolysis K_O2/K_NO3 pair.
     let fermentation = q_fe
-        * inhibition(so2, params.k_o2)
-        * inhibition(sno3, params.k_no3)
+        * inhibition(so2, params.k_o2_h)
+        * inhibition(sno3, params.k_no3_h)
         * monod(sf, params.k_fe)
         * monod(salk, params.k_alk_h)
         * xh;
@@ -519,12 +537,11 @@ pub fn process_rates(
 
     let pha_ratio = if xpao > 0.0 { xpha / xpao } else { 0.0 };
     let pp_ratio = if xpao > 0.0 { xpp / xpao } else { 0.0 };
-    let pao_storage_pha = (q_pha
+    let pao_storage_pha = q_pha
         * monod(sa, params.k_a_pao)
         * monod(salk, params.k_alk_pao)
         * monod(pp_ratio, params.k_pp)
-        * xpao)
-        .min(xpp / params.y_po4.max(1e-9));
+        * xpao;
 
     let pp_headroom = (params.k_max - pp_ratio).max(0.0);
     let pp_storage_common = monod(spo4, params.k_ps)
@@ -551,9 +568,9 @@ pub fn process_rates(
         * monod(sno3, params.k_no3_pao)
         * pao_growth_common;
 
-    let pao_lysis = (b_pao * xpao * monod(salk, params.k_alk_pao)).min(xpao);
-    let pp_lysis = (b_pp * xpp * monod(salk, params.k_alk_pao)).min(xpp);
-    let pha_lysis = (b_pha * xpha * monod(salk, params.k_alk_pao)).min(xpha);
+    let pao_lysis = b_pao * xpao * monod(salk, params.k_alk_pao);
+    let pp_lysis = b_pp * xpp * monod(salk, params.k_alk_pao);
+    let pha_lysis = b_pha * xpha * monod(salk, params.k_alk_pao);
 
     let auto_aero_growth = mu_aut
         * monod(so2, params.k_o2_aut)
@@ -563,9 +580,11 @@ pub fn process_rates(
         * xaut;
     let auto_lysis = b_aut * xaut;
 
-    let precipitation = (k_pre * monod(spo4, 1.0) * state.xmeoh.max(0.0)).min(spo4);
-    let redissolution = (k_red * state.xmep.max(0.0) * monod(salk, params.k_alk_pre))
-        .min(state.xmep.max(0.0) / 4.87);
+    // QSDsan precipitation is linear in S_PO4 and X_MeOH:
+    // `k_PRE * S_PO4 * X_MeOH`. The previous Monod(S_PO4, 1.0) factor
+    // suppressed chemical P removal at normal phosphate concentrations.
+    let precipitation = k_pre * spo4 * state.xmeoh.max(0.0);
+    let redissolution = k_red * state.xmep.max(0.0) * monod(salk, params.k_alk_pre);
 
     Asm2dProcessRates {
         aero_hydrolysis,
@@ -615,72 +634,182 @@ pub struct Asm2dRates {
     pub xmep: f64,
 }
 
+// QSDsan ASM2d component conservation constants (charge per g and COD per g N).
+// Keeping them named makes the `?` entries from `_asm2d.tsv` explicit instead
+// of magic numbers: QSDsan solves these entries from conserved_for=('COD',
+// 'N', 'P', 'charge').
+const ASM2D_CHARGE_NH4: f64 = 0.07139440410660612;
+const ASM2D_CHARGE_NO3: f64 = -0.07139440410660612;
+const ASM2D_CHARGE_PO4: f64 = -0.048428087244555156;
+const ASM2D_CHARGE_SA: f64 = -0.01562558595947348;
+const ASM2D_CHARGE_ALK: f64 = -0.08325909397453936;
+const ASM2D_CHARGE_PP: f64 = -0.03225806451612903;
+const ASM2D_COD_NO3: f64 = -4.5690705162529355;
+const ASM2D_MEOH_PER_P: f64 = 3.45;
+const ASM2D_MEP_PER_P: f64 = 4.86916525894288;
+
+/// S_ALK coefficient implied by charge conservation:
+/// sum(q_i * coeff_i) + q_ALK * alk = 0.
+fn alk_from_charge(nh4: f64, no3: f64, po4: f64, sa: f64, xpp: f64) -> f64 {
+    (nh4 * ASM2D_CHARGE_NH4
+        + no3 * ASM2D_CHARGE_NO3
+        + po4 * ASM2D_CHARGE_PO4
+        + sa * ASM2D_CHARGE_SA
+        + xpp * ASM2D_CHARGE_PP)
+        / -ASM2D_CHARGE_ALK
+}
+
 pub fn reaction_rates(state: &Asm2dState, params: &Asm2dParams, temperature_c: f64) -> Asm2dRates {
     let p = process_rates(state, params, temperature_c);
     let h = p.aero_hydrolysis + p.anox_hydrolysis + p.anae_hydrolysis;
-    let hetero_growth = p.hetero_growth_sf + p.hetero_growth_sa;
-    let denitri = p.denitri_sf + p.denitri_sa;
-    let lysis_h = p.hetero_lysis;
-    let lysis_pao = p.pao_lysis;
-    let lysis_aut = p.auto_lysis;
+
+    // --- stoichiometric coefficients, derived exactly as QSDsan does ---
+    let f_si = params.f_si;
+    let hydro_sf = 1.0 - f_si;
+    let hydro_nh4 = params.i_n_xs - (1.0 - f_si) * params.i_n_sf - f_si * params.i_n_si;
+    let hydro_po4 = params.i_p_xs - (1.0 - f_si) * params.i_p_sf - f_si * params.i_p_si;
+    let hydro_alk = alk_from_charge(hydro_nh4, 0.0, hydro_po4, 0.0, 0.0);
+
+    let lysis_n = |f_xi: f64| params.i_n_bm - f_xi * params.i_n_xi - (1.0 - f_xi) * params.i_n_xs;
+    let lysis_p = |f_xi: f64| params.i_p_bm - f_xi * params.i_p_xi - (1.0 - f_xi) * params.i_p_xs;
+    let lysis_n_h = lysis_n(params.f_xi_h);
+    let lysis_n_pao = lysis_n(params.f_xi_pao);
+    let lysis_n_aut = lysis_n(params.f_xi_aut);
+    let lysis_p_h = lysis_p(params.f_xi_h);
+    let lysis_p_pao = lysis_p(params.f_xi_pao);
+    let lysis_p_aut = lysis_p(params.f_xi_aut);
+    let lysis_alk_h = alk_from_charge(lysis_n_h, 0.0, lysis_p_h, 0.0, 0.0);
+    let lysis_alk_pao = alk_from_charge(lysis_n_pao, 0.0, lysis_p_pao, 0.0, 0.0);
+    let lysis_alk_aut = alk_from_charge(lysis_n_aut, 0.0, lysis_p_aut, 0.0, 0.0);
+
+    let sf_growth_nh4 = params.i_n_sf / params.y_h - params.i_n_bm;
+    let sf_growth_po4 = params.i_p_sf / params.y_h - params.i_p_bm;
+    let sf_growth_sf = -1.0 / params.y_h;
+    let sf_growth_alk = alk_from_charge(sf_growth_nh4, 0.0, sf_growth_po4, 0.0, 0.0);
+
+    let sa_growth_nh4 = -params.i_n_bm;
+    let sa_growth_po4 = -params.i_p_bm;
+    let sa_growth_sa = -1.0 / params.y_h;
+    let sa_growth_alk = alk_from_charge(sa_growth_nh4, 0.0, sa_growth_po4, sa_growth_sa, 0.0);
+
+    let no3_hetero = (params.y_h - 1.0) / (params.cod_den * params.y_h);
+    let n2_hetero = (1.0 - params.y_h) / (params.cod_den * params.y_h);
+    let denit_sf_alk = alk_from_charge(sf_growth_nh4, no3_hetero, sf_growth_po4, 0.0, 0.0);
+    let denit_sa_alk = alk_from_charge(sa_growth_nh4, no3_hetero, sa_growth_po4, sa_growth_sa, 0.0);
+
+    let ferment_nh4 = params.i_n_sf;
+    let ferment_po4 = params.i_p_sf;
+    let ferment_alk = alk_from_charge(ferment_nh4, 0.0, ferment_po4, 1.0, 0.0);
+
+    let pp_pha_po4 = params.y_po4;
+    let pp_pha_xpp = -params.y_po4;
+    let pp_pha_alk = alk_from_charge(0.0, 0.0, pp_pha_po4, -1.0, pp_pha_xpp);
+    let aero_pp_xpp = 1.0;
+    let aero_pp_alk = alk_from_charge(0.0, 0.0, -1.0, 0.0, aero_pp_xpp);
+    let anox_pp_no3 = -params.y_pha / params.cod_den;
+    let anox_pp_n2 = params.y_pha / params.cod_den;
+    let anox_pp_alk = alk_from_charge(0.0, anox_pp_no3, -1.0, 0.0, aero_pp_xpp);
+    let pp_lysis_alk = alk_from_charge(0.0, 0.0, 1.0, 0.0, -1.0);
+
+    let pao_growth_po4 = -params.i_p_bm;
+    let pao_growth_nh4 = -params.i_n_bm;
+    let pao_growth_xpha = -1.0 / params.y_pao;
+    let pao_aero_alk = alk_from_charge(pao_growth_nh4, 0.0, pao_growth_po4, 0.0, 0.0);
+    let no3_pao = (params.y_pao - 1.0) / (params.cod_den * params.y_pao);
+    let n2_pao = (1.0 - params.y_pao) / (params.cod_den * params.y_pao);
+    let pao_anox_alk = alk_from_charge(pao_growth_nh4, no3_pao, pao_growth_po4, 0.0, 0.0);
+    let pha_lysis_sa = 1.0;
+    let pha_lysis_alk = alk_from_charge(0.0, 0.0, 0.0, pha_lysis_sa, 0.0);
+
+    let auto_no3 = 1.0 / params.y_a;
+    let auto_nh4 = -(params.i_n_bm + 1.0 / params.y_a);
+    let auto_po4 = -params.i_p_bm;
+    let auto_o2 = 1.0 + ASM2D_COD_NO3 / params.y_a;
+    let auto_alk = alk_from_charge(auto_nh4, auto_no3, auto_po4, 0.0, 0.0);
+
+    let precip_po4 = -1.0;
+    let precip_alk = alk_from_charge(0.0, 0.0, precip_po4, 0.0, 0.0);
+
+    let o2_hetero = 1.0 - 1.0 / params.y_h;
+    let o2_pao = 1.0 - 1.0 / params.y_pao;
 
     Asm2dRates {
-        so: -0.6 * (hetero_growth + p.pao_aero_growth)
-            - 0.2 * p.aero_storage_pp
-            - 18.0 * p.auto_aero_growth,
-        sn2: 0.21 * (denitri + p.pao_anox_growth) + 0.07 * p.anox_storage_pp,
-        snh4: 0.01 * h
-            - 0.022 * (p.hetero_growth_sf + p.denitri_sf)
-            - 0.07 * (p.hetero_growth_sa + p.denitri_sa + p.pao_aero_growth + p.pao_anox_growth)
-            + 0.03 * p.fermentation
-            + 0.032 * (lysis_h + lysis_pao + lysis_aut)
-            - 4.24 * p.auto_aero_growth,
-        sno3: -0.21 * (denitri + p.pao_anox_growth) - 0.07 * p.anox_storage_pp
-            + 4.17 * p.auto_aero_growth,
-        spo4: -0.004 * (p.hetero_growth_sf + p.denitri_sf)
-            - 0.02 * (p.hetero_growth_sa + p.denitri_sa + p.pao_aero_growth + p.pao_anox_growth)
-            + 0.01 * p.fermentation
-            + 0.4 * p.pao_storage_pha
+        so: o2_hetero * (p.hetero_growth_sf + p.hetero_growth_sa) + o2_pao * p.pao_aero_growth
+            - params.y_pha * p.aero_storage_pp
+            + auto_o2 * p.auto_aero_growth,
+        sn2: n2_hetero * (p.denitri_sf + p.denitri_sa)
+            + n2_pao * p.pao_anox_growth
+            + anox_pp_n2 * p.anox_storage_pp,
+        snh4: hydro_nh4 * h
+            + sf_growth_nh4 * (p.hetero_growth_sf + p.denitri_sf)
+            + sa_growth_nh4 * (p.hetero_growth_sa + p.denitri_sa)
+            + pao_growth_nh4 * (p.pao_aero_growth + p.pao_anox_growth)
+            + ferment_nh4 * p.fermentation
+            + lysis_n_h * p.hetero_lysis
+            + lysis_n_pao * p.pao_lysis
+            + lysis_n_aut * p.auto_lysis
+            + auto_nh4 * p.auto_aero_growth,
+        sno3: no3_hetero * (p.denitri_sf + p.denitri_sa)
+            + no3_pao * p.pao_anox_growth
+            + anox_pp_no3 * p.anox_storage_pp
+            + auto_no3 * p.auto_aero_growth,
+        spo4: hydro_po4 * h
+            + sf_growth_po4 * (p.hetero_growth_sf + p.denitri_sf)
+            + sa_growth_po4 * (p.hetero_growth_sa + p.denitri_sa)
+            + pao_growth_po4 * (p.pao_aero_growth + p.pao_anox_growth)
+            + ferment_po4 * p.fermentation
+            + pp_pha_po4 * p.pao_storage_pha
             - p.aero_storage_pp
             - p.anox_storage_pp
-            + 0.01 * (lysis_h + lysis_pao + lysis_aut)
+            + lysis_p_h * p.hetero_lysis
+            + lysis_p_pao * p.pao_lysis
+            + lysis_p_aut * p.auto_lysis
             + p.pp_lysis
             - p.precipitation
             + p.redissolution
-            - 0.02 * p.auto_aero_growth,
-        sf: h - 1.6 * (p.hetero_growth_sf + p.denitri_sf) - p.fermentation,
-        sa: p.fermentation - 1.6 * (p.hetero_growth_sa + p.denitri_sa) - p.pao_storage_pha
+            + auto_po4 * p.auto_aero_growth,
+        sf: hydro_sf * h + sf_growth_sf * (p.hetero_growth_sf + p.denitri_sf) - p.fermentation,
+        sa: p.fermentation + sa_growth_sa * (p.hetero_growth_sa + p.denitri_sa) - p.pao_storage_pha
             + p.pha_lysis,
-        si: 0.0,
-        salk: 0.00857 * h - 0.0165 * p.hetero_growth_sf
-            + 0.252 * p.hetero_growth_sa
-            + 0.164 * p.denitri_sf
-            + 0.432 * p.denitri_sa
-            - 0.168 * p.fermentation
-            + 0.0216 * (lysis_h + lysis_pao + lysis_aut)
-            + 0.11 * p.pao_storage_pha
-            + 0.194 * p.aero_storage_pp
-            + 0.254 * p.anox_storage_pp
-            - 0.0484 * p.pao_aero_growth
-            + 0.132 * p.pao_anox_growth
-            - 0.194 * p.pp_lysis
-            - 0.188 * p.pha_lysis
-            - 7.19 * p.auto_aero_growth
-            + 0.582 * p.precipitation
-            - 0.582 * p.redissolution,
-        xi: 0.1 * (lysis_h + lysis_pao + lysis_aut),
-        xs: 0.9 * (lysis_h + lysis_pao + lysis_aut) - h,
-        xh: p.hetero_growth_sf + p.hetero_growth_sa + p.denitri_sf + p.denitri_sa - lysis_h,
-        xpao: p.pao_aero_growth + p.pao_anox_growth - lysis_pao,
-        xpp: -0.4 * p.pao_storage_pha + p.aero_storage_pp + p.anox_storage_pp - p.pp_lysis,
+        si: f_si * h,
+        salk: hydro_alk * h
+            + sf_growth_alk * p.hetero_growth_sf
+            + sa_growth_alk * p.hetero_growth_sa
+            + denit_sf_alk * p.denitri_sf
+            + denit_sa_alk * p.denitri_sa
+            + ferment_alk * p.fermentation
+            + lysis_alk_h * p.hetero_lysis
+            + lysis_alk_pao * p.pao_lysis
+            + lysis_alk_aut * p.auto_lysis
+            + pp_pha_alk * p.pao_storage_pha
+            + aero_pp_alk * p.aero_storage_pp
+            + anox_pp_alk * p.anox_storage_pp
+            + pao_aero_alk * p.pao_aero_growth
+            + pao_anox_alk * p.pao_anox_growth
+            + pp_lysis_alk * p.pp_lysis
+            + pha_lysis_alk * p.pha_lysis
+            + auto_alk * p.auto_aero_growth
+            + precip_alk * p.precipitation
+            - precip_alk * p.redissolution,
+        xi: params.f_xi_h * p.hetero_lysis
+            + params.f_xi_pao * p.pao_lysis
+            + params.f_xi_aut * p.auto_lysis,
+        xs: (1.0 - params.f_xi_h) * p.hetero_lysis
+            + (1.0 - params.f_xi_pao) * p.pao_lysis
+            + (1.0 - params.f_xi_aut) * p.auto_lysis
+            - h,
+        xh: p.hetero_growth_sf + p.hetero_growth_sa + p.denitri_sf + p.denitri_sa - p.hetero_lysis,
+        xpao: p.pao_aero_growth + p.pao_anox_growth - p.pao_lysis,
+        xpp: pp_pha_xpp * p.pao_storage_pha + aero_pp_xpp * p.aero_storage_pp + p.anox_storage_pp
+            - p.pp_lysis,
         xpha: p.pao_storage_pha
-            - 0.2 * p.aero_storage_pp
-            - 0.2 * p.anox_storage_pp
-            - 1.6 * (p.pao_aero_growth + p.pao_anox_growth)
+            - params.y_pha * p.aero_storage_pp
+            - params.y_pha * p.anox_storage_pp
+            + pao_growth_xpha * (p.pao_aero_growth + p.pao_anox_growth)
             - p.pha_lysis,
-        xaut: p.auto_aero_growth - lysis_aut,
-        xmeoh: -3.45 * p.precipitation + 3.45 * p.redissolution,
-        xmep: 4.87 * p.precipitation - 4.87 * p.redissolution,
+        xaut: p.auto_aero_growth - p.auto_lysis,
+        xmeoh: -ASM2D_MEOH_PER_P * p.precipitation + ASM2D_MEOH_PER_P * p.redissolution,
+        xmep: ASM2D_MEP_PER_P * p.precipitation - ASM2D_MEP_PER_P * p.redissolution,
     }
 }
 
@@ -762,6 +891,116 @@ mod tests {
     }
 
     #[test]
+    fn default_parameters_match_qsdsan_asm2d_baseline() {
+        let params = Asm2dParams::default();
+        assert_eq!(params.i_n_si, 0.01);
+        assert_eq!(params.i_n_sf, 0.03);
+        assert_eq!(params.i_n_xi, 0.02);
+        assert_eq!(params.i_n_xs, 0.04);
+        assert_eq!(params.i_n_bm, 0.07);
+        assert_eq!(params.i_p_si, 0.0);
+        assert_eq!(params.i_p_sf, 0.01);
+        assert_eq!(params.i_p_xi, 0.01);
+        assert_eq!(params.i_p_xs, 0.01);
+        assert_eq!(params.i_p_bm, 0.02);
+        assert_eq!(params.f_si, 0.0);
+        assert_eq!(params.f_xi_h, 0.1);
+        assert_eq!(params.f_xi_pao, 0.1);
+        assert_eq!(params.f_xi_aut, 0.1);
+    }
+
+    #[test]
+    fn precipitation_is_linear_and_matches_qsdsan_rate() {
+        let mut state = typical();
+        // Switch off every biological process so only precipitation runs.
+        state.so = 0.0;
+        state.sno3 = 0.0;
+        state.snh4 = 0.0;
+        state.spo4 = 5.0;
+        state.sf = 0.0;
+        state.sa = 0.0;
+        state.xh = 0.0;
+        state.xpao = 0.0;
+        state.xpp = 0.0;
+        state.xpha = 0.0;
+        state.xaut = 0.0;
+        state.xmeoh = 10.0;
+        state.xmep = 0.0;
+        let params = Asm2dParams::default();
+        let processes = process_rates(&state, &params, 20.0);
+        let expected = (params.k_pre / 24.0) * state.spo4 * state.xmeoh;
+        assert!((processes.precipitation - expected).abs() < 1e-12);
+        assert!((processes.redissolution).abs() < 1e-12);
+
+        let mut low = state;
+        low.spo4 = 2.0;
+        let low_rate = process_rates(&low, &params, 20.0).precipitation;
+        assert!((low_rate / processes.precipitation - 2.0 / 5.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn f_si_and_f_xi_parameters_drive_stoichiometry() {
+        let mut state = typical();
+        state.so = 0.0;
+        state.sno3 = 0.0;
+        state.sf = 0.0;
+        state.sa = 0.0;
+        state.snh4 = 0.0;
+        state.spo4 = 0.0;
+        state.xpao = 0.0;
+        state.xpp = 0.0;
+        state.xpha = 0.0;
+        state.xaut = 0.0;
+        state.xmeoh = 0.0;
+        state.xmep = 0.0;
+        state.xs = 500.0;
+        state.xh = 1000.0;
+        state.salk = 0.0; // no pH-related lysis limitation in this probe
+        let params = Asm2dParams {
+            f_si: 0.2,
+            f_xi_h: 0.3,
+            ..Asm2dParams::default()
+        };
+        let processes = process_rates(&state, &params, 20.0);
+        let h = processes.aero_hydrolysis + processes.anox_hydrolysis + processes.anae_hydrolysis;
+        let rates = reaction_rates(&state, &params, 20.0);
+        assert!(h > 0.0);
+        assert!((rates.si - params.f_si * h).abs() < 1e-12);
+        assert!((rates.xi - params.f_xi_h * processes.hetero_lysis).abs() < 1e-12);
+        let expected_xs = (1.0 - params.f_xi_h) * processes.hetero_lysis - h;
+        assert!((rates.xs - expected_xs).abs() < 1e-12);
+    }
+
+    #[test]
+    fn autotrophic_growth_uses_exact_iwa_stoichiometry() {
+        let mut state = typical();
+        state.sf = 0.0;
+        state.sa = 0.0;
+        state.xh = 0.0;
+        state.xpao = 0.0;
+        state.xpp = 0.0;
+        state.xpha = 0.0;
+        state.xaut = 100.0;
+        state.snh4 = 20.0;
+        state.so = 2.0;
+        state.xmeoh = 0.0;
+        state.xmep = 0.0;
+        let params = Asm2dParams::default();
+        let processes = process_rates(&state, &params, 20.0);
+        let rates = reaction_rates(&state, &params, 20.0);
+        let expected_o2 = (1.0 + ASM2D_COD_NO3 / params.y_a) * processes.auto_aero_growth;
+        let expected_no3 = processes.auto_aero_growth / params.y_a;
+        let lysis_n_aut = params.i_n_bm
+            - params.f_xi_aut * params.i_n_xi
+            - (1.0 - params.f_xi_aut) * params.i_n_xs;
+        let expected_nh4 = -(params.i_n_bm + 1.0 / params.y_a) * processes.auto_aero_growth
+            + lysis_n_aut * processes.auto_lysis;
+        assert!((rates.so - expected_o2).abs() < 1e-12);
+        assert!((rates.sno3 - expected_no3).abs() < 1e-12);
+        assert!((rates.snh4 - expected_nh4).abs() < 1e-12);
+    }
+
+    #[test]
     fn autotrophic_growth_produces_nitrate() {
         let mut state = typical();
         state.sf = 0.0;
@@ -798,6 +1037,75 @@ mod tests {
         assert!(rates.spo4 < 0.0, "phosphate should precipitate");
         assert!(rates.xmeoh < 0.0, "metal hydroxide should be consumed");
         assert!(rates.xmep > 0.0, "metal phosphate should form");
+    }
+
+    #[test]
+    fn matches_qsdsan_asm2d_oracle_at_typical_state() {
+        // Oracle: QSDsan 1.5.5 (commit fbf33d4), ASM2d() defaults evaluated
+        // at the `typical()` state. QSDsan returns rates per day; AquaPilot
+        // returns per hour, so compare `ours * 24` against these values.
+        let state = typical();
+        let params = Asm2dParams::default();
+        let p = process_rates(&state, &params, 20.0);
+        let daily = [
+            (p.aero_hydrolysis, 1363.6363636363637),
+            (p.anox_hydrolysis, 54.54545454545454),
+            (p.anae_hydrolysis, 18.181818181818187),
+            (p.hetero_growth_sf, 2242.3267595106995),
+            (p.hetero_growth_sa, 2242.3267595106995),
+            (p.denitri_sf, 119.59076050723733),
+            (p.denitri_sa, 119.59076050723733),
+            (p.fermentation, 75.30574130971748),
+            (p.hetero_lysis, 400.0),
+            (p.pao_storage_pha, 477.90181985013),
+            (p.aero_storage_pp, 183.31375044589367),
+            (p.anox_storage_pp, 7.332550017835746),
+            (p.pao_aero_growth, 163.07830978259636),
+            (p.pao_anox_growth, 6.523132391303853),
+            (p.pao_lysis, 39.761431411530815),
+            (p.pp_lysis, 9.940357852882704),
+            (p.pha_lysis, 3.9761431411530817),
+            (p.auto_aero_growth, 73.60331950970989),
+            (p.auto_lysis, 15.0),
+            (p.precipitation, 20.0),
+            (p.redissolution, 2.912621359223301),
+        ];
+        for (ours, oracle) in daily {
+            let ours_day = ours * 24.0;
+            assert!(
+                (ours_day - oracle).abs() <= 1e-8 * oracle.abs().max(1.0),
+                "process mismatch ours_day={ours_day} oracle={oracle}"
+            );
+        }
+
+        let r = reaction_rates(&state, &params, 20.0);
+        let net = [
+            (r.so, -4152.943348987534),
+            (r.sn2, 52.13814985517445),
+            (r.snh4, -509.82606870853056),
+            (r.sno3, 254.54234810195015),
+            (r.spo4, -62.88203729846162),
+            (r.sf, -2418.01013697478),
+            (r.sa, -4177.687967427958),
+            (r.si, 0.0),
+            (r.salk, 169.2271926857044),
+            (r.xi, 45.47614314115308),
+            (r.xs, -1027.0783480932587),
+            (r.xh, 4323.835040035874),
+            (r.xpao, 129.8400107623694),
+            (r.xpp, -10.454785329205293),
+            (r.xpha, 164.43410913799062),
+            (r.xaut, 58.60331950970989),
+            (r.xmeoh, -58.95145631067961),
+            (r.xmep, 83.2012704440725),
+        ];
+        for (ours, oracle) in net {
+            let ours_day = ours * 24.0;
+            assert!(
+                (ours_day - oracle).abs() <= 1e-8 * oracle.abs().max(1.0),
+                "net mismatch ours_day={ours_day} oracle={oracle}"
+            );
+        }
     }
 
     #[test]

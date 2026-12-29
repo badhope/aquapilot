@@ -499,12 +499,21 @@ fn solve_h_ion(state: &Adm1State, ka: &[f64; 7]) -> f64 {
     let ka_bu = ka[5];
     let ka_va = ka[6];
 
-    let s_in = state.values[S_IN] / 14.0;
-    let s_ic = state.values[S_IC] / 12.0;
-    let ac = state.values[S_AC] / 64.0;
-    let pro = state.values[S_PRO] / 112.0;
-    let bu = state.values[S_BU] / 160.0;
-    let va = state.values[S_VA] / 208.0;
+    // Exact QSDsan component unit conversions (kg[measured]/m3 to kmol/L):
+    // S_IN, S_IC, S_ac, S_pro, S_bu, S_va respectively. Rounded divisors
+    // 14/12/64/112/160/208 shifted pH by ~0.0013 at 35 C.
+    const UC_S_IN: f64 = 0.07139440410660614;
+    const UC_S_IC: f64 = 0.08325909397453937;
+    const UC_S_AC: f64 = 0.01562558595947348;
+    const UC_S_PRO: f64 = 0.008928906262556274;
+    const UC_S_BU: f64 = 0.006250234383789393;
+    const UC_S_VA: f64 = 0.004807872602914917;
+    let s_in = state.values[S_IN] * UC_S_IN;
+    let s_ic = state.values[S_IC] * UC_S_IC;
+    let ac = state.values[S_AC] * UC_S_AC;
+    let pro = state.values[S_PRO] * UC_S_PRO;
+    let bu = state.values[S_BU] * UC_S_BU;
+    let va = state.values[S_VA] * UC_S_VA;
     let cat = state.values[S_CAT];
     let an = state.values[S_AN];
 
@@ -565,12 +574,35 @@ pub struct Adm1Params {
     pub ph_ul_h2: f64,
     pub ph_ll_h2: f64,
     pub kla: f64,
+    // Henry constants expressed in AquaPilot's state basis at T_base:
+    // kg COD/m3/bar for H2 and CH4, kg C/m3/bar for S_IC/CO2.
+    // QSDsan K_H_base=[7.8e-4, 1.4e-3, 3.5e-2] mol/L/bar, converted with
+    // 16 kg COD/kmol H2, 64 kg COD/kmol CH4 and 12 kg C/kmol CO2.
     pub kh_h2: f64,
     pub kh_ch4: f64,
     pub kh_co2: f64,
+    // Van't Hoff temperature dependence (QSDsan K_H_dH, J/mol).
+    #[serde(default = "default_kh_h2_dh")]
+    pub kh_h2_dh: f64,
+    #[serde(default = "default_kh_ch4_dh")]
+    pub kh_ch4_dh: f64,
+    #[serde(default = "default_kh_co2_dh")]
+    pub kh_co2_dh: f64,
     pub t_base: f64,
     pub pka_base: [f64; 7],
     pub d_h_base: [f64; 7],
+}
+
+fn default_kh_h2_dh() -> f64 {
+    -4180.0
+}
+
+fn default_kh_ch4_dh() -> f64 {
+    -14240.0
+}
+
+fn default_kh_co2_dh() -> f64 {
+    -19410.0
 }
 
 impl Default for Adm1Params {
@@ -607,9 +639,14 @@ impl Default for Adm1Params {
             ph_ul_h2: 6.0,
             ph_ll_h2: 5.0,
             kla: 200.0,
-            kh_h2: 0.001,
-            kh_ch4: 0.001,
-            kh_co2: 0.035,
+            // QSDsan ADM1 Henry constants converted from mol/L/bar to
+            // AquaPilot's COD/C concentration basis at 298.15 K.
+            kh_h2: 0.012479532,
+            kh_ch4: 0.08959664,
+            kh_co2: 0.4203745,
+            kh_h2_dh: -4180.0,
+            kh_ch4_dh: -14240.0,
+            kh_co2_dh: -19410.0,
             t_base: 298.15,
             pka_base: [14.0, 9.25, 6.35, 4.76, 4.88, 4.82, 4.86],
             d_h_base: [55900.0, 51965.0, 7646.0, 0.0, 0.0, 0.0, 0.0],
@@ -622,10 +659,29 @@ impl Adm1Params {
         let mut ka = [0.0; 7];
         for i in 0..7 {
             let k_base = 10.0_f64.powf(-self.pka_base[i]);
-            let exponent = -self.d_h_base[i] / 8.314 * (1.0 / temperature_k - 1.0 / self.t_base);
-            ka[i] = k_base * exponent.exp();
+            ka[i] = k_base * self.van_t_hoff(self.d_h_base[i], temperature_k);
         }
         ka
+    }
+
+    /// Van't Hoff temperature correction, matching QSDsan
+    /// `T_correction_factor(T_base, T, delta_H)`.
+    fn van_t_hoff(&self, delta_h_j_per_mol: f64, temperature_k: f64) -> f64 {
+        if (self.t_base - temperature_k).abs() < 1e-12 {
+            1.0
+        } else {
+            (delta_h_j_per_mol / 8.3145 * (1.0 / self.t_base - 1.0 / temperature_k)).exp()
+        }
+    }
+
+    /// Henry constants at the operating temperature in AquaPilot's
+    /// concentration basis (kg COD/m3/bar for H2/CH4, kg C/m3/bar for IC).
+    pub fn henry_constants(&self, temperature_k: f64) -> [f64; 3] {
+        [
+            self.kh_h2 * self.van_t_hoff(self.kh_h2_dh, temperature_k),
+            self.kh_ch4 * self.van_t_hoff(self.kh_ch4_dh, temperature_k),
+            self.kh_co2 * self.van_t_hoff(self.kh_co2_dh, temperature_k),
+        ]
     }
 }
 
@@ -704,10 +760,31 @@ pub struct Adm1Config {
     pub flow_m3_per_d: f64,
     pub temperature_k: f64,
     pub gas_volume_ratio: f64,
+    /// Biogas extraction pipe resistance, m3/d/bar (QSDsan AnaerobicCSTR
+    /// default 5.0e4). Headspace pressure above the external pressure is
+    /// relieved at q_gas = pipe_resistance * (P_total - external_pressure).
+    #[serde(default = "default_pipe_resistance")]
+    pub pipe_resistance_m3_per_d_bar: f64,
+    /// External/atmospheric pressure in bar (QSDsan default 1.013).
+    #[serde(default = "default_external_pressure_bar")]
+    pub external_pressure_bar: f64,
+    /// Reproduce the pre-QSDsan operator-split gas venting used by the
+    /// bundled BSM2 steady-state reference fixture. Leave false for the
+    /// corrected Henry/Van't Hoff implicit liquid-gas transfer.
+    #[serde(default)]
+    pub legacy_gas_transfer: bool,
     pub feed: Adm1State,
     pub initial: Adm1State,
     pub initial_gas: Adm1Gas,
     pub params: Adm1Params,
+}
+
+fn default_pipe_resistance() -> f64 {
+    5.0e4
+}
+
+fn default_external_pressure_bar() -> f64 {
+    1.013
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -764,9 +841,44 @@ pub fn simulate_adm1_with_cancel(
         let mut step = dt_days.min(remaining);
         loop {
             let rates = reaction_rates(&state, &gas, config);
-            let derivatives = derivatives(&state, &config.feed, &rates, config);
-            let new_state = integrate_state(&state, &derivatives, step);
-            if new_state
+            if config.legacy_gas_transfer {
+                let derivatives = derivatives_all_processes(&state, &config.feed, &rates, config);
+                let new_state = integrate_state(&state, &derivatives, step);
+                if new_state
+                    .values
+                    .iter()
+                    .any(|v| !v.is_finite() || *v < -1e-9)
+                    && step > 1e-6
+                {
+                    step *= 0.5;
+                    continue;
+                }
+                let new_gas = legacy_integrate_gas(&gas, &rates, step);
+                if (!new_gas.h2.is_finite() || !new_gas.ch4.is_finite() || !new_gas.ic.is_finite())
+                    && step > 1e-6
+                {
+                    step *= 0.5;
+                    continue;
+                }
+                state = clamp_state(new_state);
+                gas = clamp_gas(new_gas);
+                cod_out_kg += state.cod() * config.flow_m3_per_d * step;
+                n_out_kg += state.nitrogen() * config.flow_m3_per_d * step;
+                let h2_mol = rates.processes[19] / 16.0;
+                let ch4_mol = rates.processes[20] / 64.0;
+                let ic_mol = rates.processes[21] / 12.0;
+                gas_h2_kmol += h2_mol * step * config.volume_m3;
+                gas_ch4_kmol += ch4_mol * step * config.volume_m3;
+                gas_ic_kmol += ic_mol * step * config.volume_m3;
+                time += step;
+                steps += 1;
+                last_rates = rates;
+                break;
+            }
+            let derivatives =
+                derivatives_without_gas_transfer(&state, &config.feed, &rates, config);
+            let bio_state = integrate_state(&state, &derivatives, step);
+            if bio_state
                 .values
                 .iter()
                 .any(|v| !v.is_finite() || *v < -1e-9)
@@ -775,8 +887,17 @@ pub fn simulate_adm1_with_cancel(
                 step *= 0.5;
                 continue;
             }
-            let new_gas = integrate_gas(&gas, &rates, &state, config, step);
-            if (!new_gas.h2.is_finite() || !new_gas.ch4.is_finite() || !new_gas.ic.is_finite())
+            let (new_state, new_gas, net_kmol) = apply_gas_transfer(&bio_state, &gas, config, step);
+            if (new_state
+                .values
+                .iter()
+                .any(|v| !v.is_finite() || *v < -1e-9)
+                || !new_gas.h2.is_finite()
+                || !new_gas.ch4.is_finite()
+                || !new_gas.ic.is_finite()
+                || new_gas.h2 < -1e-9
+                || new_gas.ch4 < -1e-9
+                || new_gas.ic < -1e-9)
                 && step > 1e-6
             {
                 step *= 0.5;
@@ -786,15 +907,12 @@ pub fn simulate_adm1_with_cancel(
             gas = clamp_gas(new_gas);
             cod_out_kg += state.cod() * config.flow_m3_per_d * step;
             n_out_kg += state.nitrogen() * config.flow_m3_per_d * step;
-            let h2_mol = rates.processes[19] / 16.0;
-            let ch4_mol = rates.processes[20] / 64.0;
-            let ic_mol = rates.processes[21] / 12.0;
-            gas_h2_kmol += h2_mol * step * config.volume_m3;
-            gas_ch4_kmol += ch4_mol * step * config.volume_m3;
-            gas_ic_kmol += ic_mol * step * config.volume_m3;
+            gas_h2_kmol += net_kmol[0] * config.volume_m3;
+            gas_ch4_kmol += net_kmol[1] * config.volume_m3;
+            gas_ic_kmol += net_kmol[2] * config.volume_m3;
             time += step;
             steps += 1;
-            last_rates = rates;
+            last_rates = reaction_rates(&state, &gas, config);
             break;
         }
     }
@@ -895,29 +1013,72 @@ fn clamp_state(mut state: Adm1State) -> Adm1State {
     state
 }
 
-fn integrate_gas(
+/// Operator-split, implicit liquid-gas transfer for H2/CH4/IC.
+///
+/// QSDsan solves the coupled CSTR + headspace ODE with a stiff integrator.
+/// AquaPilot's ADM1 loop is explicit for biology, so the fast kLa/Henry
+/// exchange is solved implicitly over the same step:
+///   rho = kLa * (beta * L - KH * R*T / ratio * G)
+///   L1 = L_bio - h*rho
+///   G1 = (G0 + h*kLa/conv*rho) / (1 + h*k_out)
+/// Returns the updated liquid state, gas state, and net kmol/m3_liq moved
+/// from liquid to gas for H2, CH4 and IC respectively.
+fn apply_gas_transfer(
+    state: &Adm1State,
     gas: &Adm1Gas,
-    rates: &Adm1Rates,
-    _state: &Adm1State,
-    _config: &Adm1Config,
+    config: &Adm1Config,
     step: f64,
-) -> Adm1Gas {
-    let h2_mol = rates.processes[19] / 16.0;
-    let ch4_mol = rates.processes[20] / 64.0;
-    let ic_mol = rates.processes[21] / 12.0;
-    let production = (h2_mol + ch4_mol + ic_mol).max(0.0);
-    let total = gas.total();
-    let mut new_gas = *gas;
-    if total > 1e-15 {
-        new_gas.h2 += (h2_mol - production * gas.h2 / total) * step;
-        new_gas.ch4 += (ch4_mol - production * gas.ch4 / total) * step;
-        new_gas.ic += (ic_mol - production * gas.ic / total) * step;
-    } else {
-        new_gas.h2 += h2_mol * step;
-        new_gas.ch4 += ch4_mol * step;
-        new_gas.ic += ic_mol * step;
+) -> (Adm1State, Adm1Gas, [f64; 3]) {
+    let p = &config.params;
+    let ratio = config.gas_volume_ratio.max(1e-9);
+    let rt = 0.083145 * config.temperature_k;
+    let [kh_h2, kh_ch4, kh_co2] = p.henry_constants(config.temperature_k);
+    let v_gas = ratio * config.volume_m3;
+    let pressure_bar = gas.total().max(0.0) / ratio * rt;
+    let q_gas = (config.pipe_resistance_m3_per_d_bar
+        * (pressure_bar - config.external_pressure_bar))
+        .max(0.0);
+    let k_out = if v_gas > 1e-12 { q_gas / v_gas } else { 0.0 };
+
+    let ph = state.ph(p, config.temperature_k);
+    let h_ion = 10.0_f64.powf(-ph);
+    let ka_co2 = p.ka(config.temperature_k)[2];
+    let beta_ic = h_ion / (ka_co2 + h_ion);
+
+    let mut next_state = *state;
+    let mut next_gas = *gas;
+    let mut net_kmol = [0.0; 3];
+    let kla = p.kla;
+
+    // (liquid state index, gas index, conversion kg/kmol, Henry, beta, G0)
+    let species: [(usize, usize, f64, f64, f64, f64); 3] = [
+        (S_H2, 0, 16.0, kh_h2, 1.0, gas.h2),
+        (S_CH4, 1, 64.0, kh_ch4, 1.0, gas.ch4),
+        (S_IC, 2, 12.0, kh_co2, beta_ic, gas.ic),
+    ];
+    let mut new_gas_values = [gas.h2, gas.ch4, gas.ic];
+    for (liquid_index, gas_index, conv, kh, beta, g0) in species {
+        let l_bio = state.values[liquid_index];
+        let alpha = kh * rt / ratio;
+        let denom_g = 1.0 + step * k_out;
+        // Solve x = beta*L1 - alpha*G1 from the implicit Euler equations.
+        let numerator = beta * l_bio - alpha * g0 / denom_g;
+        let denominator = 1.0 + step * kla * beta + alpha * step * kla / (conv * denom_g);
+        let x = if denominator.abs() > 1e-15 {
+            numerator / denominator
+        } else {
+            0.0
+        };
+        let l1 = l_bio - step * kla * x;
+        let g1 = (g0 + step * kla * x / conv) / denom_g;
+        next_state.values[liquid_index] = l1.max(0.0);
+        new_gas_values[gas_index] = g1.max(0.0);
+        net_kmol[gas_index] = step * kla * x / conv;
     }
-    new_gas
+    next_gas.h2 = new_gas_values[0];
+    next_gas.ch4 = new_gas_values[1];
+    next_gas.ic = new_gas_values[2];
+    (next_state, next_gas, net_kmol)
 }
 
 fn clamp_gas(mut gas: Adm1Gas) -> Adm1Gas {
@@ -939,7 +1100,7 @@ pub fn reaction_rates(state: &Adm1State, gas: &Adm1Gas, config: &Adm1Config) -> 
     let i_ph_ac = ph_inhibit(ph, p.ph_ul_ac, p.ph_ll_ac);
     let i_ph_h2 = ph_inhibit(ph, p.ph_ul_h2, p.ph_ll_h2);
 
-    let s_in = state.values[S_IN] / 14.0;
+    let s_in = state.values[S_IN] * 0.07139440410660614;
     let nh3 = s_in * ka[1] / (ka[1] + h);
     let i_in = monod(state.values[S_IN], p.ks_in);
     let i_nh3 = p.ki_nh3 / (p.ki_nh3 + nh3);
@@ -1002,14 +1163,15 @@ pub fn reaction_rates(state: &Adm1State, gas: &Adm1Gas, config: &Adm1Config) -> 
         r[12 + offset] = p.k_dec * state.values[index];
     }
 
-    let rt = 0.08314 * config.temperature_k;
+    let rt = 0.083145 * config.temperature_k;
     let p_h2 = gas.h2 / config.gas_volume_ratio * rt;
     let p_ch4 = gas.ch4 / config.gas_volume_ratio * rt;
     let p_co2 = gas.ic / config.gas_volume_ratio * rt;
     let co2 = state.values[S_IC] * h / (ka[2] + h);
-    r[19] = p.kla * (state.values[S_H2] - p.kh_h2 * p_h2);
-    r[20] = p.kla * (state.values[S_CH4] - p.kh_ch4 * p_ch4);
-    r[21] = p.kla * (co2 - p.kh_co2 * p_co2);
+    let [kh_h2, kh_ch4, kh_co2] = p.henry_constants(config.temperature_k);
+    r[19] = p.kla * (state.values[S_H2] - kh_h2 * p_h2);
+    r[20] = p.kla * (state.values[S_CH4] - kh_ch4 * p_ch4);
+    r[21] = p.kla * (co2 - kh_co2 * p_co2);
 
     Adm1Rates { processes: r, ph }
 }
@@ -1023,16 +1185,16 @@ fn monod(substrate: f64, half_saturation: f64) -> f64 {
 }
 
 fn ph_inhibit(ph: f64, upper: f64, lower: f64) -> f64 {
-    if ph >= upper {
-        1.0
-    } else {
-        let low_by = ph - upper;
-        let width = upper - lower;
-        (-3.0 * (low_by / width).powi(2)).exp()
-    }
+    // QSDsan `Hill_inhibit(H_ion, ul, ll)`: smooth Hill inhibition in H+
+    // concentration, n = 3/(ul-ll), K = 10^(-(ul+ll)/2). The older Gaussian
+    // lower-only curve differed around the thresholds and at low pH.
+    let h = 10.0_f64.powf(-ph);
+    let n = 3.0 / (upper - lower);
+    let k = 10.0_f64.powf(-(upper + lower) / 2.0);
+    1.0 / (1.0 + (h / k).powf(n))
 }
 
-fn derivatives(
+fn derivatives_all_processes(
     state: &Adm1State,
     feed: &Adm1State,
     rates: &Adm1Rates,
@@ -1044,6 +1206,45 @@ fn derivatives(
         d[i] = dilution * (feed.values[i] - state.values[i]);
     }
     for process in 0..ADM1_PROCESSES {
+        let rho = rates.processes[process];
+        for component in 0..ADM1_COMPONENTS {
+            d[component] += ADM1_STOICH[process][component] * rho;
+        }
+    }
+    d
+}
+
+fn legacy_integrate_gas(gas: &Adm1Gas, rates: &Adm1Rates, step: f64) -> Adm1Gas {
+    let h2_mol = rates.processes[19] / 16.0;
+    let ch4_mol = rates.processes[20] / 64.0;
+    let ic_mol = rates.processes[21] / 12.0;
+    let production = (h2_mol + ch4_mol + ic_mol).max(0.0);
+    let total = gas.total();
+    let mut new_gas = *gas;
+    if total > 1e-15 {
+        new_gas.h2 += (h2_mol - production * gas.h2 / total) * step;
+        new_gas.ch4 += (ch4_mol - production * gas.ch4 / total) * step;
+        new_gas.ic += (ic_mol - production * gas.ic / total) * step;
+    } else {
+        new_gas.h2 += h2_mol * step;
+        new_gas.ch4 += ch4_mol * step;
+        new_gas.ic += ic_mol * step;
+    }
+    new_gas
+}
+
+fn derivatives_without_gas_transfer(
+    state: &Adm1State,
+    feed: &Adm1State,
+    rates: &Adm1Rates,
+    config: &Adm1Config,
+) -> [f64; ADM1_STATE_COMPONENTS] {
+    let dilution = config.flow_m3_per_d / config.volume_m3;
+    let mut d = [0.0; ADM1_STATE_COMPONENTS];
+    for i in 0..ADM1_STATE_COMPONENTS {
+        d[i] = dilution * (feed.values[i] - state.values[i]);
+    }
+    for process in 0..19 {
         let rho = rates.processes[process];
         for component in 0..ADM1_COMPONENTS {
             d[component] += ADM1_STOICH[process][component] * rho;
@@ -1111,6 +1312,9 @@ mod tests {
             flow_m3_per_d: 170.0,
             temperature_k: 308.15,
             gas_volume_ratio: 0.1,
+            pipe_resistance_m3_per_d_bar: 5.0e4,
+            external_pressure_bar: 1.013,
+            legacy_gas_transfer: false,
             feed,
             initial,
             initial_gas: Adm1Gas {
@@ -1120,6 +1324,89 @@ mod tests {
             },
             params: Adm1Params::default(),
         }
+    }
+
+    #[test]
+    fn hill_ph_inhibition_matches_qsdsan_formula() {
+        // At pH = (ul + ll) / 2, H+ = K so Hill inhibition is 0.5.
+        let value = ph_inhibit(6.5, 7.0, 6.0);
+        assert!((value - 0.5).abs() < 1e-12, "midpoint {value}");
+        // At high pH (H+ << K), inhibition approaches 1.
+        assert!(ph_inhibit(8.0, 7.0, 6.0) > 0.99);
+        // At low pH, the Hill curve must match the QSDsan expression exactly.
+        let ph = 5.8_f64;
+        let h = 10.0_f64.powf(-ph);
+        let n = 3.0 / (7.0 - 6.0);
+        let k = 10.0_f64.powf(-(7.0 + 6.0) / 2.0);
+        let expected = 1.0 / (1.0 + (h / k).powf(n));
+        assert!((ph_inhibit(ph, 7.0, 6.0) - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn henry_constants_match_qsdsan_basis_and_temperature_correction() {
+        let params = Adm1Params::default();
+        let at_base = params.henry_constants(298.15);
+        assert!((at_base[0] - 0.012479532).abs() < 1e-12);
+        assert!((at_base[1] - 0.08959664).abs() < 1e-12);
+        assert!((at_base[2] - 0.4203745).abs() < 1e-12);
+
+        // Negative enthalpy of dissolution: higher temperature -> lower
+        // solubility/Henry coefficient. Check exact Van't Hoff relation.
+        let t = 308.15_f64;
+        let hot = params.henry_constants(t);
+        let factor_ch4 = (-14240.0_f64 / 8.3145 * (1.0 / 298.15 - 1.0 / t)).exp();
+        assert!((hot[1] - 0.08959664 * factor_ch4).abs() < 1e-12);
+        assert!(hot[1] < at_base[1]);
+    }
+
+    #[test]
+    fn reaction_rates_match_qsdsan_adm1_oracle_at_initial_state() {
+        // Oracle: QSDsan 1.5.5 ADM1() at the tutorial initial state
+        // (T=308.15 K, Q=170 m3/d, V=850 m3, gas headspace ratio=0.1).
+        // pH differs by ~4e-6 because QSDsan brentq uses xtol=1e-12.
+        let config = tutorial_config();
+        let rates = reaction_rates(&config.initial, &config.initial_gas, &config);
+        assert!(
+            (rates.ph - 8.344083437627047).abs() < 1e-4,
+            "pH {}",
+            rates.ph
+        );
+        let oracle: [f64; 22] = [
+            0.0,
+            0.20500000000000002,
+            0.842,
+            0.436,
+            0.22641612922135945,
+            0.8377958768626567,
+            0.40882860309998137,
+            0.17205964853485958,
+            0.2211368407167004,
+            0.18336379242741438,
+            0.1781991935466582,
+            0.34409008252545725,
+            0.0062439999999999996,
+            0.018634,
+            0.006768,
+            0.006516,
+            0.002022,
+            0.013544,
+            0.005696,
+            4.77488326038231e-5,
+            1.4217801537500254,
+            -20.815074700263285,
+        ];
+        for (i, expected) in oracle.into_iter().enumerate() {
+            let tol = 1e-4 * expected.abs().max(1.0);
+            assert!(
+                (rates.processes[i] - expected).abs() <= tol,
+                "process {i}: ours={} oracle={expected}",
+                rates.processes[i]
+            );
+        }
+        let henry = config.params.henry_constants(config.temperature_k);
+        assert!((henry[0] - 0.011815003790401528).abs() < 1e-12);
+        assert!((henry[1] - 0.07435898638853383).abs() < 1e-12);
+        assert!((henry[2] - 0.3260507844149354).abs() < 1e-11);
     }
 
     #[test]

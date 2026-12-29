@@ -760,11 +760,27 @@ pub fn simulate_bsm2_full_plant(
         let adm_feed_stream = mix_streams(&primary_underflow, &th_uf);
         let feed_state = asm_to_adm_feed(&adm_feed_stream);
         let flow = adm_feed_stream[Q].max(1.0);
+        // BSM2 steady-state fixture compatibility: the bundled reference
+        // row was generated with the pre-QSDsan gas-transfer constants.
+        // AquaPilot's default ADM1 path uses the corrected Henry/Van't Hoff
+        // and implicit transfer; only this fixture opts into the legacy path.
+        let adm_params = Adm1Params {
+            kh_h2: 0.001,
+            kh_ch4: 0.001,
+            kh_co2: 0.035,
+            kh_h2_dh: 0.0,
+            kh_ch4_dh: 0.0,
+            kh_co2_dh: 0.0,
+            ..Adm1Params::default()
+        };
         let config = Adm1Config {
             volume_m3: BSM2_AD_VOLUME,
             flow_m3_per_d: flow,
             temperature_k: 35.0 + 273.15,
             gas_volume_ratio: BSM2_AD_GAS_VOLUME / BSM2_AD_VOLUME,
+            pipe_resistance_m3_per_d_bar: 5.0e4,
+            external_pressure_bar: 1.013,
+            legacy_gas_transfer: true,
             feed: feed_state,
             initial: bsm2_digester_initial(),
             initial_gas: Adm1Gas {
@@ -772,7 +788,7 @@ pub fn simulate_bsm2_full_plant(
                 ch4: 0.00254,
                 ic: 0.00137,
             },
-            params: Adm1Params::default(),
+            params: adm_params,
         };
         let snapshot = simulate_adm1(&config, 80.0, 0.01).expect("BSM2 ADM1 simulation");
         let adm_eff = adm_to_asm_effluent(&snapshot.effluent, flow, temp_c);

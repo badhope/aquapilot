@@ -312,6 +312,16 @@ pub struct Asm1Params {
     /// correlation; BSM1 uses a fixed 8.0 mg/L at 15 degC.
     #[serde(default)]
     pub so_sat_mg_l: f64,
+    /// Use the IWA/EXPOsan BSM1 report convention:
+    /// - heterotrophic growth omits the S_NH nutrient-limitation factor
+    ///   (to match GPS-X and the official MATLAB/Simulink BSM1);
+    /// - S_NO/S_O use the parameters' rounded 2.86/4.57 constants;
+    /// - S_ALK uses the 12 g C / 14 g N charge convention.
+    ///
+    /// `false` means the updated QSDsan/IWA ASM1 (ammonia limitation included
+    /// and exact 20/7 & 32/7 charge/COD constants).
+    #[serde(default)]
+    pub bsm1_convention: bool,
 }
 
 impl Default for Asm1Params {
@@ -338,20 +348,20 @@ impl Default for Asm1Params {
             k_x: 0.03,
             theta_h: 1.04,
             theta_a: 1.07,
-            cod_per_no3_n: 2.86,
-            o2_per_nh_n: 4.57,
+            cod_per_no3_n: 20.0 / 7.0,
+            o2_per_nh_n: 32.0 / 7.0,
             alk_per_nh_n: 7.14,
             reference_temperature_c: 20.0,
             so_sat_mg_l: 0.0,
+            bsm1_convention: false,
         }
     }
 }
 
 impl Asm1Params {
-    /// BSM1 open-loop parameter set quoted at 15 degC (Henze et al. / BSM1
-    /// technical report, Tables 2-3). This is a public benchmark set, not a
-    /// site calibration.
-    pub fn bsm1_15c() -> Self {
+    /// Updated QSDsan/IWA ASM1 parameter set at 15 degC: heterotrophs require
+    /// S_NH as nutrient, exact 20/7 COD/NO3-N and 32/7 O2/NH4-N constants.
+    pub fn iwa_15c() -> Self {
         Self {
             y_h: 0.67,
             f_p: 0.08,
@@ -374,12 +384,25 @@ impl Asm1Params {
             k_x: 0.1,
             theta_h: 1.04,
             theta_a: 1.07,
-            cod_per_no3_n: 2.86,
-            o2_per_nh_n: 4.57,
+            cod_per_no3_n: 20.0 / 7.0,
+            o2_per_nh_n: 32.0 / 7.0,
             alk_per_nh_n: 7.14,
             reference_temperature_c: 15.0,
             so_sat_mg_l: 8.0,
+            bsm1_convention: false,
         }
+    }
+
+    /// BSM1 open-loop parameter set quoted at 15 degC (Henze et al. / BSM1
+    /// technical report, Tables 2-3), with the official BSM1 convention
+    /// (no heterotrophic S_NH limitation, 2.86/4.57 constants, 12/14
+    /// alkalinity charge). This is a public benchmark set, not site calibration.
+    pub fn bsm1_15c() -> Self {
+        let mut params = Self::iwa_15c();
+        params.cod_per_no3_n = 2.86;
+        params.o2_per_nh_n = 4.57;
+        params.bsm1_convention = true;
+        params
     }
 
     /// BSM1 15 degC calibration candidate used for the `bsm1-calibrated`
@@ -474,12 +497,23 @@ pub fn process_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64)
     let xs = state.xs.max(0.0);
     let snd = state.snd.max(0.0);
 
-    let aerobic_growth_h = mu_h * (ss / (params.k_s + ss)) * (so / (params.k_o_h + so)) * xbh;
+    // Updated IWA/QSDsan ASM1 includes S_NH nutrient limitation for
+    // heterotrophic growth. The official BSM1 convention explicitly removes
+    // it to match GPS-X and the IWA MATLAB/Simulink benchmark.
+    let nutrient_n = snh / (params.k_nh + snh);
+    let heterotroph_nutrient_n = if params.bsm1_convention {
+        1.0
+    } else {
+        nutrient_n
+    };
+    let aerobic_growth_h =
+        mu_h * (ss / (params.k_s + ss)) * (so / (params.k_o_h + so)) * heterotroph_nutrient_n * xbh;
     let anoxic_growth_h = mu_h
         * params.eta_g
         * (ss / (params.k_s + ss))
         * (params.k_o_h / (params.k_o_h + so))
         * (sno / (params.k_no + sno))
+        * heterotroph_nutrient_n
         * xbh;
     let hetero_decay = b_h * xbh;
     // Hydrolysis is carried out by heterotrophs and depends on the electron
@@ -494,7 +528,7 @@ pub fn process_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64)
         0.0
     };
     let ammonification = k_a * snd * xbh;
-    let autotrophic_growth = mu_a * (snh / (params.k_nh + snh)) * (so / (params.k_o_a + so)) * xba;
+    let autotrophic_growth = mu_a * nutrient_n * (so / (params.k_o_a + so)) * xba;
     let autotrophic_decay = b_a * xba;
 
     ProcessRates {
@@ -520,10 +554,11 @@ pub fn reaction_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64
     let decay_a = p.autotrophic_decay;
 
     // ASM1 observed rates. Units are mg/L/h except alkalinity, which is
-    // tracked as mg/L as CaCO3. The stoichiometric coefficients follow the
-    // published ASM1 matrix: growth consumes one mole of alkalinity per mole
-    // of biomass N assimilated, denitrification credits half of that, and
-    // nitrification consumes two moles per mole of NH4-N.
+    // tracked on the same charge basis as QSDsan/IWA: each charged species
+    // offset is balanced by S_ALK's charge content (-0.083259 eq/g), not by
+    // rounded stoichiometric guesses.
+    const CHARGE_NH: f64 = 0.07139440410660612;
+    const CHARGE_NO: f64 = -0.07139440410660612;
     let oxygen_for_aerobic = (1.0 - params.y_h) / params.y_h * aerobic;
     let oxygen_for_nitrification = (params.o2_per_nh_n - params.y_a) / params.y_a * autotrophic;
     let nitrate_removed = (1.0 - params.y_h) / (params.cod_per_no3_n * params.y_h) * anoxic;
@@ -541,10 +576,26 @@ pub fn reaction_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64
     } else {
         0.0
     };
-    let alkalinity_for_growth = 0.5 * params.alk_per_nh_n * params.i_xb * (aerobic + anoxic);
-    let alkalinity_for_denitrification = 0.5 * params.alk_per_nh_n * nitrate_removed;
-    let alkalinity_for_nitrification = params.alk_per_nh_n * nitrate_produced;
-    let alkalinity_for_ammonification = 0.5 * params.alk_per_nh_n * ammonification;
+    // Charge balance: every mole of net cation change is balanced by one
+    // mole of HCO3- alkalinity. Our Asm1State.salk is mg/L as CaCO3, so
+    // convert net charge equivalents directly with the CaCO3 equivalent
+    // weight 50 g/eq (this equals the 7.14 mg CaCO3/mg N two-equivalent
+    // nitrification rule and the 3.57 rule for 1 eq removal reactions).
+    // Updated IWA/QSDsan uses exact atomic-weight charges (1/14.006, ...);
+    // the BSM1 report uses rounded 14 g N/mol.
+    let alkalinity_rate = if params.bsm1_convention {
+        let q_mol = (-params.i_xb * aerobic - params.i_xb * anoxic + ammonification
+            - ammonia_for_nitrification)
+            * (1.0 / 14.0)
+            + (-nitrate_removed + nitrate_produced) * (-1.0 / 14.0);
+        q_mol * 50.0
+    } else {
+        let q_eq = (-params.i_xb * aerobic - params.i_xb * anoxic + ammonification
+            - ammonia_for_nitrification)
+            * CHARGE_NH
+            + (-nitrate_removed + nitrate_produced) * CHARGE_NO;
+        q_eq * 50.0
+    };
 
     Asm1Rates {
         si: 0.0,
@@ -559,9 +610,7 @@ pub fn reaction_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64
         snh: -params.i_xb * (aerobic + anoxic) + ammonification - ammonia_for_nitrification,
         snd: -ammonification + xnd_hydrolysis,
         xnd: (params.i_xb - params.f_p * params.i_xp) * (decay_h + decay_a) - xnd_hydrolysis,
-        salk: -alkalinity_for_growth + alkalinity_for_denitrification
-            - alkalinity_for_nitrification
-            + alkalinity_for_ammonification,
+        salk: alkalinity_rate,
     }
 }
 
@@ -600,6 +649,42 @@ mod tests {
         assert!(rates.sno < 0.0);
         assert!(rates.xbh > 0.0);
         assert!(rates.so <= 0.0);
+    }
+
+    #[test]
+    fn heterotrophic_growth_requires_ammonium_as_nutrient() {
+        // QSDsan / IWA ASM1 rate equations multiply both heterotrophic
+        // growth pathways by S_NH / (K_NH + S_NH). At S_NH = 0 neither
+        // aerobic nor anoxic heterotrophic growth may proceed.
+        let mut state = aerobic_state();
+        state.snh = 0.0;
+        let processes = process_rates(&state, &Asm1Params::default(), 20.0);
+        assert_eq!(
+            processes.aerobic_growth_h, 0.0,
+            "heterotrophs must not grow without ammonia"
+        );
+
+        let mut state = aerobic_state();
+        state.snh = 0.0;
+        state.so = 0.0;
+        state.sno = 10.0;
+        let processes = process_rates(&state, &Asm1Params::default(), 20.0);
+        assert_eq!(
+            processes.anoxic_growth_h, 0.0,
+            "anoxic heterotrophs also need ammonia"
+        );
+
+        let mut state = aerobic_state();
+        state.snh = 1.0;
+        let limited = reaction_rates(&state, &Asm1Params::default(), 20.0);
+        state.snh = 20.0;
+        let rich = reaction_rates(&state, &Asm1Params::default(), 20.0);
+        assert!(
+            limited.xbh > 0.0 && limited.xbh < rich.xbh,
+            "K_NH = 1 should limit growth at S_NH = 1, got {} vs {}",
+            limited.xbh,
+            rich.xbh
+        );
     }
 
     #[test]
@@ -667,6 +752,65 @@ mod tests {
         // -(i_XB + 1/Y_A) * rho3 (biomass N assimilation is in S_NH only).
         assert!((r.sno - rho3 / params.y_a).abs() < 1e-9);
         assert!((r.snh + (params.i_xb + 1.0 / params.y_a) * rho3).abs() < 1e-9);
+    }
+
+    #[test]
+    fn matches_qsdsan_asm1_oracle_at_typical_state() {
+        // Oracle: QSDsan 1.5.5 ASM1() defaults (identical to bsm1_15c) at
+        // state S_S=100, X_BH=1000, X_BA=200, S_O=2, S_NO=1, S_NH=20,
+        // S_ALK=200. QSDsan rates are per day; multiply ours by 24.
+        let state = Asm1State {
+            ss: 100.0,
+            xbh: 1000.0,
+            xba: 200.0,
+            so: 2.0,
+            sno: 1.0,
+            snh: 20.0,
+            salk: 200.0,
+            ..Asm1State::zeros()
+        };
+        let params = Asm1Params::iwa_15c();
+        let p = process_rates(&state, &params, 15.0);
+        for (ours, oracle) in [
+            (p.aerobic_growth_h, 3148.366784730421),
+            (p.anoxic_growth_h, 167.91289518562243),
+            (p.autotrophic_growth, 79.36507936507937),
+            (p.hetero_decay, 300.0),
+            (p.autotrophic_decay, 10.0),
+            (p.ammonification, 0.0),
+            (p.hydrolysis, 0.0),
+        ] {
+            assert!(
+                (ours * 24.0 - oracle).abs() <= 1e-9 * oracle.abs().max(1.0),
+                "process mismatch ours_day={} oracle={oracle}",
+                ours * 24.0
+            );
+        }
+        let r = reaction_rates(&state, &params, 15.0);
+        for (ours, oracle) in [
+            (r.si, 0.0),
+            (r.ss, -4949.671164053796),
+            (r.xi, 0.0),
+            (r.xs, 285.2),
+            (r.xbh, 3016.2796799160433),
+            (r.xba, 69.36507936507937),
+            (r.xp, 24.8),
+            (r.so, -2983.0388359173003),
+            (r.sno, 301.7416524879212),
+            (r.snh, -602.3394114303205),
+            (r.snd, 0.0),
+            (r.xnd, 23.312),
+            // QSDsan reports S_ALK in g C/m3/day. One g of that carbon
+            // carries 0.083259 eq (QSDsan S_ALK charge content); at the
+            // 50 g/eq CaCO3 equivalent weight this is 4.16295 mg CaCO3.
+            (r.salk, -775.2465915885124 * 50.0 * 0.08325909397453936),
+        ] {
+            assert!(
+                (ours * 24.0 - oracle).abs() <= 1e-8 * oracle.abs().max(1.0),
+                "net mismatch ours_day={} oracle={oracle}",
+                ours * 24.0
+            );
+        }
     }
 
     #[test]

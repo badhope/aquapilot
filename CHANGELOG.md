@@ -1,3 +1,12 @@
+## [0.2.39] — 2026-12-30
+
+- **Open-source benchmark, Batch 1 — QSDsan 1.5.5 / EXPOsan BSM1（只学不照搬）**：新增 `docs/OPEN-SOURCE-BENCHMARK-PLAN.md`、`docs/reference/{README,PROGRESS,qsdsan}.md`；只读克隆 QSDsan (`fbf33d4`, NCSA) 与 EXPOsan (`df66d18`, NCSA) 到仓外。
+- **ASM1**：`iwa_15c()` 加入异养好氧/缺氧氨氮营养限制、20/7、32/7 与精确电荷 S_ALK（mg CaCO3 换算 `×50 g/eq`）；`bsm1_15c()` 保留 BSM1/EXPOsan 报告约定（无氨限制、2.86/4.57、12 g C/14 g N）；新增 QSDsan oracle 测试；BSM1 Table 6 六项门控与五段剖面恢复通过。
+- **ASM2d**：`i_n_xs=0.04`、`cod_den=2.8556690726580847`；修复底物竞争分母 `SF/(SF+SA)`；沉淀线性 `k_pre*S_PO4*X_MeOH`；反应计量全面参数化 N/P/S_I/lolysis/电荷守恒并补 QSDsan oracle 测试；plant 子步任一负分量即减半、氧账按 Y_H/Y_PAO/Y_PHA 参数化。
+- **ADM1**：Hill pH 抑制、精确 pH 单位换算、Henry 常数与 Van't Hoff 温度修正（0.012479532/0.08959664/0.4203745；-4180/-14240/-19410）；GAS H2/CH4/IC 解析隐式液气传质+气相外排（pipe_resistance=5e4、P_ext=1.013）；新增 QSDsan oracle 与 10 天 CSTR 回归。BSM2 全厂参考夹具通过 `legacy_gas_transfer` 兼容路径复现 17/17 行（BSM2 `y_eff` S_NO 12.21 vs 9.19，rtol 0.3/atol 1.0）。
+- **闭环与默认值**：默认曝气负荷上限 36000→48000（等于 3×2000 m³ 好氧池满 KLa 容量）；OpenAPI 与控制台默认值及内嵌 HTML 同步（3,665,192 B）；MPC 气量≥85% 上限时切节能权重，DO 步长 0.5→0.10 mg/L、出水裕量 10%→20%，24 周期测试确认生成全厂/情景验证候选（更便宜的本地 WAS 候选优先执行）；现场通信故障集成测试按首写失败 `failed_hold`+safe-hold 语义断言（多命令回滚由 field.rs 单测覆盖）。
+- **验收**：`cargo fmt --check` PASS；`cargo clippy --workspace --all-targets --locked -- -D warnings` PASS；`cargo test --workspace --locked` **318 passed**（cli 3 / engine 8 / model 61 / service 245 / worker 1）；`web/build.py --check` PASS。版本/包/CITATION/metrics 同步 0.2.39。
+
 # Changelog
 
 ## [0.2.38] — 2026-12-30
