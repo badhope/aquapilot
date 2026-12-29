@@ -5889,15 +5889,23 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
 
   function parseCsv(text) {
     if (!text || !text.trim()) return [];
-    const rows = d3.csvParse(text.replace(/^\uFEFF/, ""), (row) => {
-      const out = {};
-      for (const key of Object.keys(row)) {
-        const raw = row[key];
-        out[key] = raw === "" || raw === undefined || raw === null ? null : Number(raw);
+    // Use csvParseRows + explicit header mapping: d3.csvParse builds row objects via
+    // new Function(), which the console's CSP (script-src without unsafe-eval) blocks.
+    const matrix = d3.csvParseRows(text.replace(/^\uFEFF/, ""));
+    if (!matrix.length) return [];
+    const header = matrix[0].map((key) => String(key).trim());
+    const rows = [];
+    for (let i = 1; i < matrix.length; i += 1) {
+      const cells = matrix[i];
+      if (!cells.length || (cells.length === 1 && cells[0] === "")) continue;
+      const row = {};
+      for (let j = 0; j < header.length; j += 1) {
+        const raw = cells[j];
+        row[header[j]] = raw === "" || raw === undefined || raw === null ? null : Number(raw);
       }
-      return out;
-    });
-    return rows.filter((row) => Number.isFinite(row.minute));
+      if (Number.isFinite(row.minute)) rows.push(row);
+    }
+    return rows;
   }
 
   function effluentOf(result) {

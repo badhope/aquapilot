@@ -1,0 +1,22 @@
+{
+  "base": "http://127.0.0.1:5203",
+  "checks": {
+    "chartSvgRendered": true,
+    "noUnsafeEvalToast": true,
+    "noSampleLoadFailureToast": true,
+    "noConsoleErrors": true,
+    "noBadHttp": true
+  },
+  "toasts": [],
+  "errors": [],
+  "badHttp": [],
+  "passed": true,
+  "charts": [
+    {
+      "w": 856,
+      "h": 230,
+      "paths": 2
+    }
+  ],
+  "experimentId": "3ce7dbf0-727d-41df-918f-1d9c11114cb6"
+}

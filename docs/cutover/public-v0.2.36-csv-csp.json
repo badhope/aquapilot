@@ -1,0 +1,22 @@
+{
+  "base": "https://5173-sparrow-k5s.on.pc.place",
+  "checks": {
+    "chartSvgRendered": true,
+    "noUnsafeEvalToast": true,
+    "noSampleLoadFailureToast": true,
+    "noConsoleErrors": true,
+    "noBadHttp": true
+  },
+  "toasts": [],
+  "errors": [],
+  "badHttp": [],
+  "passed": true,
+  "charts": [
+    {
+      "w": 856,
+      "h": 230,
+      "paths": 2
+    }
+  ],
+  "experimentId": "dff4e5b4-bbe7-44cb-a40f-fb83321d6be6"
+}
