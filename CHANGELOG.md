@@ -1,3 +1,8 @@
+## [0.2.40] — 2026-12-30
+
+- **QSDsan P1 补齐（开源对标 Batch 1 收口）**：ADM1 分菌群衰减常数 `b_su/b_aa/b_fa/b_c4/b_pro/b_ac/b_h2`（默认 0.02）替代单一 `k_dec`；新增 `Adm1StoichParams`（31 个 QSDsan 同名字段 + 8 个元素含量字段）与 `matrix()` 守恒求解器，取代硬编码 22×24 化学计量表；默认矩阵与旧常数一致，非默认参数与 QSDsan 1.5.5 oracle 11 个 `?` 项一致（1e-9），COD/N 守恒闭合。
+- **QA**：fixtures `adm1-tutorial.json` / `adm1-sludge-line.json` 同步新字段；新增 2 项 ADM1 测试；`cargo test --workspace --locked` **320 passed**（cli 3 / engine 8 / model 63 / service 245 / worker 1）；fmt/clippy `-D warnings`/web sync 通过；版本、Cargo、CITATION、metrics 同步 0.2.40。
+
 ## [0.2.39] — 2026-12-30
 
 - **Open-source benchmark, Batch 1 — QSDsan 1.5.5 / EXPOsan BSM1（只学不照搬）**：新增 `docs/OPEN-SOURCE-BENCHMARK-PLAN.md`、`docs/reference/{README,PROGRESS,qsdsan}.md`；只读克隆 QSDsan (`fbf33d4`, NCSA) 与 EXPOsan (`df66d18`, NCSA) 到仓外。

@@ -6,7 +6,7 @@
 
 | 参考项目 | 仓库 / commit | LICENSE | 批次 | 状态 | 笔记 |
 |---|---|---|---|---|---|
-| QSDsan | `github.com/QSD-Group/QSDsan` · `fbf33d4` | NCSA（宽松） | Batch 1 工艺/基准 | ✅ 本轮完成（v0.2.39） | [`qsdsan.md`](qsdsan.md) |
+| QSDsan | `github.com/QSD-Group/QSDsan` · `fbf33d4` | NCSA（宽松） | Batch 1 工艺/基准 | ✅ 已完成（P0 v0.2.39 + P1 v0.2.40） | [`qsdsan.md`](qsdsan.md) |
 | EXPOsan | `github.com/QSD-Group/EXPOsan` · `df66d18` | NCSA（已核对） | Batch 1 工艺/基准 | ◐ BSM1 约定已对照；BSM2 装配排队 | 待建 |
 | WaterTAP | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
 | wwtmodels/BSM | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
@@ -26,3 +26,16 @@
 - 不引入 Python/Java 运行时到 AquaPilot 主链路；参考项目只做 oracle、离线验证或设计参考。
 - 不复制 GPL/AGPL/商业版代码；只吸收公式、接口约定与交互设计，并按 AquaPilot 架构重写。
 - 不因为“参考项目有”就堆功能；只有能落到真实模型、真实数据或真实用户流程的能力才进入实现队列。
+
+## 能力覆盖矩阵（QSDsan，v0.2.40）
+
+| 参考能力 | AquaPilot 对应 | 覆盖状态 |
+|---|---|---|
+| ASM1 13/14 组分、异养氨限制、2.86/4.57 与精确电荷 S_ALK 双约定 | `Asm1State` / `Asm1Params::{iwa_15c,bsm1_15c}` + QSDsan oracle 测试 | ✅ 覆盖；额外有 BSM1 Table 6 门控、EKF-ASM1-CSTR、`S_N2` 等价气相 N 账 |
+| ASM2d 18 组分、底物竞争、参数化 N/P/S_I/lolysis/S_ALK、线性化学沉淀 | `Asm2dState` / `Asm2dParams` / `asm2d_plant.rs` | ✅ 覆盖；额外有 PAC 配置、三级过滤、A2O 全厂三本账、多系列、plant 正性保护 |
+| ADM1 22 过程、Hill pH、Ka/Henry Van't Hoff、液气传质、分菌群衰减、全部化学计量参数 | `Adm1State` / `Adm1Params` / `Adm1StoichParams::matrix()` | ✅ 覆盖；额外有隐式传质、pipe resistance、sludge line 闭环、BSM2 全厂 |
+| QSDsan `AnaerobicCSTR`（pipe resistance / external pressure / gas headspace） | `Adm1Config` + `apply_gas_transfer` | ✅ 覆盖；固定压强/保流/蒸气分压如需可在下一轮补充（QSDsan 的 headspace 变体） |
+| QSDsan 动态单元（CSTR/PFR、clarifier、sludge treatment） | `settler.rs` / `asm2d_plant.rs` / `bsm2_units.rs` | ✅ 核心已覆盖；更细的动态单元逐行对照列入 EXPOsan/BSM 批次 |
+| QSDsan 过程模型 PM2/ASM2d/ADM1p 接口 | 本产品聚焦 ASM1/ASM2d/ADM1/BSM；PM2 通用生化接口列为未来扩展 | ◐ 评估后不引入重型生态，保持 Rust 单二进制 |
+
+超出项：BSM1/BSM2 基准门禁、EKF 状态估计、MPC 鲁棒优化、AI 自动化闭环、工业网关与安全审计、完整 REST/UI 控制台。

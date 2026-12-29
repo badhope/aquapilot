@@ -540,6 +540,256 @@ fn solve_h_ion(state: &Adm1State, ka: &[f64; 7]) -> f64 {
     (low * high).sqrt()
 }
 
+/// QSDsan/IWA ADM1 stoichiometric parameters (all tunable fractions and
+/// yields). Defaults are identical to QSDsan `ADM1()`; `matrix()` derives
+/// the full 22 x 24 stoichiometric matrix and solves the `?` carbon/nitrogen
+/// entries from element conservation instead of hard-coding them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Adm1StoichParams {
+    pub f_ch_xc: f64,
+    pub f_pr_xc: f64,
+    pub f_li_xc: f64,
+    pub f_xi_xc: f64,
+    /// Remaining fraction to S_I is 1 - f_ch_xc - f_pr_xc - f_li_xc - f_xi_xc.
+    pub f_fa_li: f64,
+    pub f_bu_su: f64,
+    pub f_pro_su: f64,
+    pub f_ac_su: f64,
+    pub f_va_aa: f64,
+    pub f_bu_aa: f64,
+    pub f_pro_aa: f64,
+    pub f_ac_aa: f64,
+    pub f_ac_fa: f64,
+    pub f_pro_va: f64,
+    pub f_ac_va: f64,
+    pub f_ac_bu: f64,
+    pub f_ac_pro: f64,
+    pub y_su: f64,
+    pub y_aa: f64,
+    pub y_fa: f64,
+    pub y_c4: f64,
+    pub y_pro: f64,
+    pub y_ac: f64,
+    pub y_h2: f64,
+    /// Element contents (kg element per kg COD / kg measured) matching QSDsan
+    /// default ADM1 components.
+    #[serde(default = "default_adm1_n_xc")]
+    pub n_xc: f64,
+    #[serde(default = "default_adm1_n_i")]
+    pub n_i: f64,
+    #[serde(default = "default_adm1_n_aa")]
+    pub n_aa: f64,
+    #[serde(default = "default_adm1_n_bm")]
+    pub n_bm: f64,
+    #[serde(default = "default_adm1_c_xc")]
+    pub c_xc: f64,
+    #[serde(default = "default_adm1_c_i")]
+    pub c_i: f64,
+    #[serde(default = "default_adm1_c_aa")]
+    pub c_aa: f64,
+    #[serde(default = "default_adm1_c_bm")]
+    pub c_bm: f64,
+}
+
+fn default_adm1_n_xc() -> f64 {
+    0.0376
+}
+fn default_adm1_n_i() -> f64 {
+    0.06
+}
+fn default_adm1_n_aa() -> f64 {
+    0.098
+}
+fn default_adm1_n_bm() -> f64 {
+    0.08
+}
+fn default_adm1_c_xc() -> f64 {
+    0.33432
+}
+fn default_adm1_c_i() -> f64 {
+    0.36
+}
+fn default_adm1_c_aa() -> f64 {
+    0.36
+}
+fn default_adm1_c_bm() -> f64 {
+    0.3756
+}
+
+impl Default for Adm1StoichParams {
+    fn default() -> Self {
+        Self {
+            f_ch_xc: 0.2,
+            f_pr_xc: 0.2,
+            f_li_xc: 0.3,
+            f_xi_xc: 0.2,
+            f_fa_li: 0.95,
+            f_bu_su: 0.13,
+            f_pro_su: 0.27,
+            f_ac_su: 0.41,
+            f_va_aa: 0.23,
+            f_bu_aa: 0.26,
+            f_pro_aa: 0.05,
+            f_ac_aa: 0.4,
+            f_ac_fa: 0.7,
+            f_pro_va: 0.54,
+            f_ac_va: 0.31,
+            f_ac_bu: 0.8,
+            f_ac_pro: 0.57,
+            y_su: 0.1,
+            y_aa: 0.08,
+            y_fa: 0.06,
+            y_c4: 0.06,
+            y_pro: 0.04,
+            y_ac: 0.05,
+            y_h2: 0.06,
+            n_xc: default_adm1_n_xc(),
+            n_i: default_adm1_n_i(),
+            n_aa: default_adm1_n_aa(),
+            n_bm: default_adm1_n_bm(),
+            c_xc: default_adm1_c_xc(),
+            c_i: default_adm1_c_i(),
+            c_aa: default_adm1_c_aa(),
+            c_bm: default_adm1_c_bm(),
+        }
+    }
+}
+
+impl Adm1StoichParams {
+    fn carbon_fractions(&self) -> [f64; ADM1_COMPONENTS] {
+        let mut c = [0.0; ADM1_COMPONENTS];
+        c[S_SU] = 0.3753484505668963;
+        c[S_AA] = self.c_aa;
+        c[S_FA] = 0.2611119656117539;
+        c[S_VA] = 0.288729577359151;
+        c[S_BU] = 0.30027876045351704;
+        c[S_PRO] = 0.3217272433430539;
+        c[S_AC] = 0.3753484505668963;
+        c[S_CH4] = 0.18767422528344815;
+        c[S_IC] = 1.0;
+        c[S_I] = self.c_i;
+        c[X_C] = self.c_xc;
+        c[X_CH] = 0.3753484505668963;
+        c[X_PR] = self.c_aa;
+        c[X_LI] = 0.26403822039878216;
+        for index in [X_SU, X_AA, X_FA, X_C4, X_PRO, X_AC, X_H2] {
+            c[index] = self.c_bm;
+        }
+        c[X_I] = self.c_i;
+        c
+    }
+
+    fn nitrogen_fractions(&self) -> [f64; ADM1_COMPONENTS] {
+        let mut n = [0.0; ADM1_COMPONENTS];
+        n[S_AA] = self.n_aa;
+        n[S_IN] = 1.0;
+        n[S_I] = self.n_i;
+        n[X_C] = self.n_xc;
+        n[X_PR] = self.n_aa;
+        for index in [X_SU, X_AA, X_FA, X_C4, X_PRO, X_AC, X_H2] {
+            n[index] = self.n_bm;
+        }
+        n[X_I] = self.n_i;
+        n
+    }
+
+    /// Build the full 22 x 24 stoichiometric matrix. Non-keyed entries are
+    /// taken from the QSDsan/IWA process structure; S_IN and S_IC entries are
+    /// solved from exact N and C conservation.
+    pub fn matrix(&self) -> [[f64; ADM1_COMPONENTS]; ADM1_PROCESSES] {
+        let mut m = [[0.0; ADM1_COMPONENTS]; ADM1_PROCESSES];
+        let f_si_xc = 1.0 - self.f_ch_xc - self.f_pr_xc - self.f_li_xc - self.f_xi_xc;
+        m[0][X_C] = -1.0;
+        m[0][X_CH] = self.f_ch_xc;
+        m[0][X_PR] = self.f_pr_xc;
+        m[0][X_LI] = self.f_li_xc;
+        m[0][X_I] = self.f_xi_xc;
+        m[0][S_I] = f_si_xc;
+        m[1][S_SU] = 1.0;
+        m[1][X_CH] = -1.0;
+        m[2][S_AA] = 1.0;
+        m[2][X_PR] = -1.0;
+        m[3][S_SU] = 1.0 - self.f_fa_li;
+        m[3][S_FA] = self.f_fa_li;
+        m[3][X_LI] = -1.0;
+
+        let f_h2_su = 1.0 - self.f_bu_su - self.f_pro_su - self.f_ac_su;
+        m[4][S_SU] = -1.0;
+        m[4][S_BU] = (1.0 - self.y_su) * self.f_bu_su;
+        m[4][S_PRO] = (1.0 - self.y_su) * self.f_pro_su;
+        m[4][S_AC] = (1.0 - self.y_su) * self.f_ac_su;
+        m[4][S_H2] = (1.0 - self.y_su) * f_h2_su;
+        m[4][X_SU] = self.y_su;
+
+        let f_h2_aa = 1.0 - self.f_va_aa - self.f_bu_aa - self.f_pro_aa - self.f_ac_aa;
+        m[5][S_AA] = -1.0;
+        m[5][S_VA] = (1.0 - self.y_aa) * self.f_va_aa;
+        m[5][S_BU] = (1.0 - self.y_aa) * self.f_bu_aa;
+        m[5][S_PRO] = (1.0 - self.y_aa) * self.f_pro_aa;
+        m[5][S_AC] = (1.0 - self.y_aa) * self.f_ac_aa;
+        m[5][S_H2] = (1.0 - self.y_aa) * f_h2_aa;
+        m[5][X_AA] = self.y_aa;
+
+        m[6][S_FA] = -1.0;
+        m[6][S_AC] = (1.0 - self.y_fa) * self.f_ac_fa;
+        m[6][S_H2] = (1.0 - self.y_fa) * (1.0 - self.f_ac_fa);
+        m[6][X_FA] = self.y_fa;
+
+        let f_h2_va = 1.0 - self.f_pro_va - self.f_ac_va;
+        m[7][S_VA] = -1.0;
+        m[7][S_PRO] = (1.0 - self.y_c4) * self.f_pro_va;
+        m[7][S_AC] = (1.0 - self.y_c4) * self.f_ac_va;
+        m[7][S_H2] = (1.0 - self.y_c4) * f_h2_va;
+        m[7][X_C4] = self.y_c4;
+
+        m[8][S_BU] = -1.0;
+        m[8][S_AC] = (1.0 - self.y_c4) * self.f_ac_bu;
+        m[8][S_H2] = (1.0 - self.y_c4) * (1.0 - self.f_ac_bu);
+        m[8][X_C4] = self.y_c4;
+
+        m[9][S_PRO] = -1.0;
+        m[9][S_AC] = (1.0 - self.y_pro) * self.f_ac_pro;
+        m[9][S_H2] = (1.0 - self.y_pro) * (1.0 - self.f_ac_pro);
+        m[9][X_PRO] = self.y_pro;
+
+        m[10][S_AC] = -1.0;
+        m[10][S_CH4] = 1.0 - self.y_ac;
+        m[10][X_AC] = self.y_ac;
+
+        m[11][S_H2] = -1.0;
+        m[11][S_CH4] = 1.0 - self.y_h2;
+        m[11][X_H2] = self.y_h2;
+
+        for (offset, biomass) in [X_SU, X_AA, X_FA, X_C4, X_PRO, X_AC, X_H2]
+            .into_iter()
+            .enumerate()
+        {
+            m[12 + offset][X_C] = 1.0;
+            m[12 + offset][biomass] = -1.0;
+        }
+        m[19][S_H2] = -1.0;
+        m[20][S_CH4] = -1.0;
+        m[21][S_IC] = -1.0;
+
+        let c = self.carbon_fractions();
+        let n = self.nitrogen_fractions();
+        for row in m.iter_mut().take(19) {
+            row[S_IN] = 0.0;
+            let n_other: f64 = (0..ADM1_COMPONENTS)
+                .filter(|&i| i != S_IN && i != S_IC)
+                .map(|i| n[i] * row[i])
+                .sum();
+            row[S_IN] = -n_other;
+            let c_other: f64 = (0..ADM1_COMPONENTS)
+                .filter(|&i| i != S_IC && i != S_IN)
+                .map(|i| c[i] * row[i])
+                .sum();
+            row[S_IC] = -c_other;
+        }
+        m
+    }
+}
+
 /// Kinetic and physico-chemical parameters. Defaults are the IWA ADM1 values.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Adm1Params {
@@ -554,7 +804,23 @@ pub struct Adm1Params {
     pub k_m_pro: f64,
     pub k_m_ac: f64,
     pub k_m_h2: f64,
-    pub k_dec: f64,
+    /// Per-biomass first-order decay constants (QSDsan b_su..b_h2).
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_su: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_aa: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_fa: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_c4: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_pro: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_ac: f64,
+    #[serde(default = "default_adm1_b_decay")]
+    pub b_h2: f64,
+    #[serde(default)]
+    pub stoich: Adm1StoichParams,
     pub k_s_su: f64,
     pub k_s_aa: f64,
     pub k_s_fa: f64,
@@ -593,6 +859,10 @@ pub struct Adm1Params {
     pub d_h_base: [f64; 7],
 }
 
+fn default_adm1_b_decay() -> f64 {
+    0.02
+}
+
 fn default_kh_h2_dh() -> f64 {
     -4180.0
 }
@@ -619,7 +889,14 @@ impl Default for Adm1Params {
             k_m_pro: 13.0,
             k_m_ac: 8.0,
             k_m_h2: 35.0,
-            k_dec: 0.02,
+            b_su: 0.02,
+            b_aa: 0.02,
+            b_fa: 0.02,
+            b_c4: 0.02,
+            b_pro: 0.02,
+            b_ac: 0.02,
+            b_h2: 0.02,
+            stoich: Adm1StoichParams::default(),
             k_s_su: 0.5,
             k_s_aa: 0.3,
             k_s_fa: 0.4,
@@ -833,6 +1110,7 @@ pub fn simulate_adm1_with_cancel(
     let mut cod_out_kg = 0.0;
     let mut n_out_kg = 0.0;
 
+    let stoich = config.params.stoich.matrix();
     while time < days - 1e-12 {
         if cancel() {
             return Err(Adm1Error::Cancelled);
@@ -842,7 +1120,8 @@ pub fn simulate_adm1_with_cancel(
         loop {
             let rates = reaction_rates(&state, &gas, config);
             if config.legacy_gas_transfer {
-                let derivatives = derivatives_all_processes(&state, &config.feed, &rates, config);
+                let derivatives =
+                    derivatives_all_processes(&state, &config.feed, &rates, config, &stoich);
                 let new_state = integrate_state(&state, &derivatives, step);
                 if new_state
                     .values
@@ -876,7 +1155,7 @@ pub fn simulate_adm1_with_cancel(
                 break;
             }
             let derivatives =
-                derivatives_without_gas_transfer(&state, &config.feed, &rates, config);
+                derivatives_without_gas_transfer(&state, &config.feed, &rates, config, &stoich);
             let bio_state = integrate_state(&state, &derivatives, step);
             if bio_state
                 .values
@@ -1158,9 +1437,17 @@ pub fn reaction_rates(state: &Adm1State, gas: &Adm1Gas, config: &Adm1Config) -> 
         * i_in
         * i_nh3;
     r[11] = p.k_m_h2 * monod(state.values[S_H2], p.k_s_h2) * state.values[X_H2] * i_ph_h2 * i_in;
-    let decay_indices = [X_SU, X_AA, X_FA, X_C4, X_PRO, X_AC, X_H2];
-    for (offset, index) in decay_indices.into_iter().enumerate() {
-        r[12 + offset] = p.k_dec * state.values[index];
+    let decay_rates = [
+        (X_SU, p.b_su),
+        (X_AA, p.b_aa),
+        (X_FA, p.b_fa),
+        (X_C4, p.b_c4),
+        (X_PRO, p.b_pro),
+        (X_AC, p.b_ac),
+        (X_H2, p.b_h2),
+    ];
+    for (offset, (index, b)) in decay_rates.into_iter().enumerate() {
+        r[12 + offset] = b * state.values[index];
     }
 
     let rt = 0.083145 * config.temperature_k;
@@ -1199,6 +1486,7 @@ fn derivatives_all_processes(
     feed: &Adm1State,
     rates: &Adm1Rates,
     config: &Adm1Config,
+    stoich: &[[f64; ADM1_COMPONENTS]; ADM1_PROCESSES],
 ) -> [f64; ADM1_STATE_COMPONENTS] {
     let dilution = config.flow_m3_per_d / config.volume_m3;
     let mut d = [0.0; ADM1_STATE_COMPONENTS];
@@ -1208,7 +1496,7 @@ fn derivatives_all_processes(
     for process in 0..ADM1_PROCESSES {
         let rho = rates.processes[process];
         for component in 0..ADM1_COMPONENTS {
-            d[component] += ADM1_STOICH[process][component] * rho;
+            d[component] += stoich[process][component] * rho;
         }
     }
     d
@@ -1238,6 +1526,7 @@ fn derivatives_without_gas_transfer(
     feed: &Adm1State,
     rates: &Adm1Rates,
     config: &Adm1Config,
+    stoich: &[[f64; ADM1_COMPONENTS]; ADM1_PROCESSES],
 ) -> [f64; ADM1_STATE_COMPONENTS] {
     let dilution = config.flow_m3_per_d / config.volume_m3;
     let mut d = [0.0; ADM1_STATE_COMPONENTS];
@@ -1247,7 +1536,7 @@ fn derivatives_without_gas_transfer(
     for process in 0..19 {
         let rho = rates.processes[process];
         for component in 0..ADM1_COMPONENTS {
-            d[component] += ADM1_STOICH[process][component] * rho;
+            d[component] += stoich[process][component] * rho;
         }
     }
     d
@@ -1276,6 +1565,119 @@ mod tests {
             let n_sum: f64 = row.iter().enumerate().map(|(i, v)| n_factors[i] * v).sum();
             assert!(cod_sum.abs() < 1.0e-12, "COD row {row_index} sum {cod_sum}");
             assert!(n_sum.abs() < 1.0e-12, "N row {row_index} sum {n_sum}");
+        }
+    }
+
+    #[test]
+    fn parameterized_stoichiometry_matches_qsdsan_default_and_modified_sets() {
+        let default = Adm1StoichParams::default().matrix();
+        for row in 0..ADM1_PROCESSES {
+            for col in 0..ADM1_COMPONENTS {
+                assert!(
+                    (default[row][col] - ADM1_STOICH[row][col]).abs() < 1.0e-9,
+                    "default stoich ({row},{col}) {} vs {}",
+                    default[row][col],
+                    ADM1_STOICH[row][col]
+                );
+            }
+        }
+        // Non-default QSDsan 1.5.5 oracle: same partial-fraction changes as
+        // `tests` in docs/reference/qsdsan.md; ? entries re-solved by QSDsan.
+        let modified = Adm1StoichParams {
+            f_ch_xc: 0.25,
+            f_pr_xc: 0.15,
+            f_li_xc: 0.25,
+            f_xi_xc: 0.2,
+            f_fa_li: 0.9,
+            f_bu_su: 0.10,
+            f_pro_su: 0.25,
+            f_ac_su: 0.5,
+            f_va_aa: 0.2,
+            f_bu_aa: 0.25,
+            f_pro_aa: 0.05,
+            f_ac_aa: 0.42,
+            f_ac_fa: 0.65,
+            f_pro_va: 0.5,
+            f_ac_va: 0.35,
+            f_ac_bu: 0.75,
+            f_ac_pro: 0.6,
+            y_su: 0.12,
+            y_aa: 0.09,
+            y_fa: 0.07,
+            y_c4: 0.07,
+            y_pro: 0.05,
+            y_ac: 0.06,
+            y_h2: 0.07,
+            ..Adm1StoichParams::default()
+        }
+        .matrix();
+        for (row, col, expected) in [
+            (0, S_IC, -0.0055266677),
+            (0, S_IN, 0.0019),
+            (3, S_IC, -0.0084973937),
+            (4, S_IC, 0.0679186079),
+            (4, S_IN, -0.0096),
+            (5, S_IC, 0.0472370315),
+            (5, S_IN, 0.0908),
+            (6, S_IC, 0.0079218272),
+            (6, S_IN, -0.0056),
+            (10, S_IC, 0.1763986788),
+            (11, S_IC, -0.2008290295),
+        ] {
+            assert!(
+                (modified[row][col] - expected).abs() < 1.0e-9,
+                "modified ({row},{col}) {} vs QSDsan {expected}",
+                modified[row][col]
+            );
+        }
+        for (row_index, row) in modified.iter().enumerate().take(19) {
+            let cod_sum: f64 = row
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| ![S_IC, S_IN].contains(i))
+                .map(|(_, v)| *v)
+                .sum();
+            assert!(
+                cod_sum.abs() < 1.0e-12,
+                "modified COD row {row_index}: {cod_sum}"
+            );
+        }
+    }
+
+    #[test]
+    fn per_biomass_decay_constants_are_independent() {
+        let params = Adm1Params {
+            b_su: 0.01,
+            b_aa: 0.015,
+            b_fa: 0.02,
+            b_c4: 0.025,
+            b_pro: 0.03,
+            b_ac: 0.04,
+            b_h2: 0.05,
+            ..Adm1Params::default()
+        };
+        let mut config = tutorial_config();
+        config.params = params;
+        let rates = reaction_rates(&config.initial, &config.initial_gas, &config);
+        for (offset, (index, b)) in [
+            (X_SU, 0.01),
+            (X_AA, 0.015),
+            (X_FA, 0.02),
+            (X_C4, 0.025),
+            (X_PRO, 0.03),
+            (X_AC, 0.04),
+            (X_H2, 0.05),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let expected = b * config.initial.values[index];
+            assert!(
+                (rates.processes[12 + offset] - expected).abs() < 1.0e-15,
+                "decay process {} = {} vs {expected}",
+                12 + offset,
+                rates.processes[12 + offset]
+            );
         }
     }
 

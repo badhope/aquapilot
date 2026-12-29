@@ -120,3 +120,11 @@
 ### 4.5 本轮未做 / 下一轮
 - EXPOsan BSM2 全厂装配逐行对照（BSM2 组装、控制、评价函数），WaterTAP、wwtmodels/BSM、BSM2-Python 全厂、Batch 2–6。
 - ADM1 按菌群衰减常数拆分（P1 #7）与 ADM1 化学计量参数化（P1 #8）、ASM1 S_N2（P2 #9）。
+
+## 5. v0.2.40 补齐 QSDsan P1 剩余参数化能力
+
+- **ADM1 分菌群衰减常数**：`Adm1Params` 由单一 `k_dec` 拆为 `b_su/b_aa/b_fa/b_c4/b_pro/b_ac/b_h2`（默认均 0.02，与 QSDsan 一致），`reaction_rates` 的 7 个 decay 过程分别使用对应常数；`adm1-tutorial.json`、`adm1-sludge-line.json` 夹具同步字段；新增独立衰减常数测试。
+- **ADM1 化学计量参数化**：新增 `Adm1StoichParams`（31 个 QSDsan `_stoichio_params` 同名字段 + `n_xc/n_i/n_aa/n_bm/c_xc/c_i/c_aa/c_bm` 元素含量），`Adm1StoichParams::matrix()` 生成 22×24 矩阵，S_IN/S_IC 的 `?` 项由精确 N/C 元素守恒求解，不再依赖硬编码矩阵；`simulate_adm1` 每个模拟只构建一次矩阵并贯穿正常/legacy 气相传质路径。新增测试：默认矩阵与旧 `ADM1_STOICH` 常数一致（1e-9）；非默认参数矩阵与 QSDsan 1.5.5 oracle 的 11 个 S_IC/S_IN 值一致（1e-9）；默认/非默认矩阵 COD 守恒闭合。
+- **ASM2d S_ALK 参数化**：`alk_from_charge` 已由电荷守恒从参数化 N/P/S_A/PP 计量推导（v0.2.39 已落地，本轮核对无硬编码残留）。
+- 验收：`cargo fmt --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked` **320 passed**（cli 3 / engine 8 / model 63 / service 245 / worker 1）。
+- QSDsan 剩余仅 P2 记录项：ASM1 S_N2 状态（我们有气相反硝化 N 账本等价能力）、正性保护 cap（我们保留显式保护并已文档化）；能力覆盖矩阵见 `docs/reference/README.md`。
