@@ -2,12 +2,13 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.30 发布证据](docs/V2-v0.2.30.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.31 发布证据](docs/V2-v0.2.31.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.30 发布证据](docs/V2-v0.2.30.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.31 发布证据](docs/V2-v0.2.31.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
+- **生态替换 III（v0.2.31）。** 又有 4 组手写基础实现换成成熟开源库：研究配置 Patch 改用 `json-patch` 的 RFC 7396 `merge`（删除本地递归 `merge_patch`）；Argon2 盐改用 `SaltString::generate(OsRng)`，会话令牌改用 `rand_core` 的 32 字节系统随机数（256 位熵）；CLI MCP 幂等键改用 `uuid` 标准 UUIDv4；MPC 稠密矩阵转 CSC 交给 Clarabel 自带 `CscMatrix::from`，不再手写 `colptr/rowval/nzval` 循环。298 项测试；release 二进制 30,823,992 字节（+0.24%）。
 - **深度审计与安全收口（v0.2.30）。** 逐模块复查后修复 6 个真实边界问题：CSV 导入改用 `csv` 原生注释/空行处理，不再按行预切分破坏 RFC 4180 引号内换行；MQTT 通配符匹配按规范补齐 `a/#` 匹配父级 `a` 与 `$SYS` 保护；实验 worker 在取消检查回调里每 5 秒刷新运行心跳，长时单步模型（ADM1、泥线、耦合闭环）不再被看门狗误报卡死；人工确认回滚改用确认时实时点位值并拒绝重复点位目标；工单合并重复备件行后重新校验 100 万总量上限；备份临时文件改用 UUID 避免同秒并发冲突。同时把最后两处 `unsafe libc`（实例锁 `flock`、原子重命名 `renameat2`）替换为 `rustix` 安全 API 并移除直接 `libc` 依赖。298 项测试；release 二进制 30,749,104 字节（+0.11%）。
 - **开发生态加固（v0.2.29）。** 用成熟开源库替换手写基础实现：标定线性代数与 12 状态 EKF 改用 `nalgebra`，UTC/RFC 3339 研究时间改用 `time`，URL/本地模型端点判定改用 `url`（修复 `127.0.0.1.evil.example` 等仿冒域名被误判为本机的问题），邮箱校验改用 `email_address`，每主体限流改用 `governor` GCRA 并定期清理过期键，MQTT PEM 证书与指纹解析改用 `rustls-pki-types` + `hex`。294 项测试；release 二进制 30,715,824 字节（+0.23%）。
 - **Gzip 压缩 + ETag 缓存（v0.2.28）。** 2.67 MB 的单文件控制台通过 `tower-http` 协商 `Accept-Encoding: gzip`（`Content-Encoding: gzip`、`Vary: accept-encoding`，2,670,127 → 1,330,606 字节，-50.2%；剩余体积主要是已压缩的内联 WebP 贴图），并用 `ETag` / `If-None-Match` 做重新校验（`304`、空响应体、`Cache-Control: public, max-age=0, must-revalidate`），二次访问不再重复下载整页。JSON API 同样启用 gzip（`/api/openapi.json` 62,256 → 10,835 字节），SSE（`text/event-stream`）保持不压缩以确保增量推送。无需新增环境变量，界面不变；release 二进制 30,645,680 字节。
@@ -46,7 +47,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.30 深度审计与安全收口：CSV 改用 `csv` 原生注释/空行处理保留引号内换行，MQTT 通配符按规范补齐父级与 `$SYS` 语义，worker 每 5 秒刷新运行心跳避免长模型被误判卡死，人工确认回滚改用实时点位值并拒绝重复点位目标，工单备件合并行复查 100 万上限，备份临时文件改用 UUID 防并发冲突，并用 `rustix` 安全 API 替换最后两处 `unsafe libc`（移除直接 `libc` 依赖）。完成 298 项测试、fmt/clippy/audit、全套质量门与桌面/移动/账号/公网浏览器复验；release 二进制 30,749,104 字节，见 [`docs/V2-v0.2.30.md`](docs/V2-v0.2.30.md)。上一版见 [`docs/V2-v0.2.29.md`](docs/V2-v0.2.29.md)。
+v0.2.31 生态替换 III：研究配置 Patch 改用 `json-patch` RFC 7396 `merge`，Argon2 盐与会话令牌改用 `rand_core` OsRng（32 字节 / 256 位熵），CLI MCP 幂等键改用 `uuid` UUIDv4，MPC 矩阵组装改用 Clarabel `CscMatrix::from`。完成 298 项测试、fmt/clippy/audit、覆盖探测与桌面/移动/账号/公网浏览器复验；release 二进制 30,823,992 字节，见 [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md)。上一版见 [`docs/V2-v0.2.30.md`](docs/V2-v0.2.30.md)。
 
 ## 仓库结构
 

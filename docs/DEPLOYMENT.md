@@ -41,6 +41,7 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
   revalidate with `304` and an empty body. No env flag is required. If your
   reverse proxy already compresses upstream, leave it enabled or disable one
   layer — double compression is avoided by the `Content-Encoding` check.
+- Ecosystem replacements III (v0.2.31): study config patches use `json-patch` RFC 7396 merge; Argon2 salts use `SaltString::generate(OsRng)` and session tokens use 32 OS-random bytes via `rand_core`; CLI MCP request IDs use `uuid::Uuid::new_v4()`; MPC dense-to-CSC conversion uses Clarabel `CscMatrix::from`. No env var or API contract change.
 - Deep audit hardening (v0.2.30): CSV import uses the `csv` crate's native comment/blank-line handling (RFC 4180 multiline quoted fields preserved), MQTT wildcards match spec parent/`$SYS` rules, the experiment worker refreshes its running heartbeat every 5 s during long single-step models, manual-confirm rollback uses live pre-write values and rejects duplicate point targets, maintenance orders re-check the merged spare-part cap, backup temp files use UUID names, and file locking/atomic rename use safe `rustix` APIs with no direct `libc` dependency. No env var or API contract change.
 - Ecosystem hardening (v0.2.29): URL/local-model endpoint classification uses `url`,
   email validation uses `email_address`, per-subject rate limiting uses `governor`
@@ -77,11 +78,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.30 .
+docker build -t aquapilot:v0.2.31 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.30
+  aquapilot:v0.2.31
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

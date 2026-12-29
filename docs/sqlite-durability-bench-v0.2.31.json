@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-12-29T00:50:04.911771+00:00",
+  "binary": "rust-v2/target/release/aquapilot-v2",
+  "binary_sha256": "0d2c3b2f0310ae86950c40cf41f6ad3c018f2e06680cae7f7170c7334d51e983",
+  "method": "loopback HTTP: POST /api/v1/spare-parts per-write latency; concurrent GET /api/v1/spare-parts throughput",
+  "modes": {
+    "normal": {
+      "configured_mode": "normal",
+      "observed_health_mode": "normal",
+      "writes": {
+        "count": 50,
+        "errors": 0,
+        "mean_ms": 0.351,
+        "p50_ms": 0.323,
+        "p95_ms": 0.481,
+        "max_ms": 0.965
+      },
+      "reads": {
+        "threads": 8,
+        "requests": 240,
+        "errors": 0,
+        "elapsed_seconds": 0.104,
+        "requests_per_second": 2314.6
+      }
+    },
+    "full": {
+      "configured_mode": "full",
+      "observed_health_mode": "full",
+      "writes": {
+        "count": 50,
+        "errors": 0,
+        "mean_ms": 2.491,
+        "p50_ms": 2.37,
+        "p95_ms": 3.085,
+        "max_ms": 3.614
+      },
+      "reads": {
+        "threads": 8,
+        "requests": 240,
+        "errors": 0,
+        "elapsed_seconds": 0.122,
+        "requests_per_second": 1965.3
+      }
+    },
+    "extra": {
+      "configured_mode": "extra",
+      "observed_health_mode": "extra",
+      "writes": {
+        "count": 50,
+        "errors": 0,
+        "mean_ms": 2.451,
+        "p50_ms": 2.406,
+        "p95_ms": 2.857,
+        "max_ms": 2.957
+      },
+      "reads": {
+        "threads": 8,
+        "requests": 240,
+        "errors": 0,
+        "elapsed_seconds": 0.123,
+        "requests_per_second": 1945.2
+      }
+    }
+  },
+  "ratios_vs_normal": {
+    "full_write_p50": 7.34,
+    "extra_write_p50": 7.45
+  },
+  "notes": "Absolute numbers depend on host CPU/disk/filesystem fsync behavior; compare modes on the same host. This is not a production capacity certification."
+}

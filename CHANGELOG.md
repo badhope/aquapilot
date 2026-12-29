@@ -1,6 +1,30 @@
 # Changelog
 
-## [0.2.30] — 2026-12-29
+## [0.2.31] — 2026-12-29
+
+### Ecosystem replacements III: `json-patch` merge, `rand_core` OsRng salts/tokens, `uuid` MCP IDs and Clarabel `CscMatrix::from`
+
+- **Study config merge (`study.rs`)**: removed handwritten recursive `merge_patch` (~20 lines); `config_patch` now calls `json_patch::merge` from `json-patch 6.0.0` (`default-features = false`, RFC 7396). Extended existing test with non-object replacement. Adds `json-patch` + `jsonptr` lock entries.
+- **Password salt + session token (`accounts.rs`)**: Argon2 salt now `SaltString::generate(&mut OsRng)` (direct `rand_core 0.6` + `getrandom`) instead of `SaltString::encode_b64(Uuid::new_v4().as_bytes())`; session tokens now take 32 bytes from `OsRng.fill_bytes` → hex (`aqs_...`, 256 bits entropy) instead of concatenating two UUIDv4 values. Test asserts two hashes of the same password differ and both verify.
+- **CLI MCP request IDs (`aquapilot-cli/src/mcp.rs`)**: replaced `uuid_like()` (UNIX nanosecond hex) with `uuid::Uuid::new_v4()`; added direct `uuid = { version = "1", features = ["v4"] }` to the CLI crate (crate already in lock via service).
+- **MPC CSC assembly (`mpc.rs`)**: replaced hand-built `colptr/rowval/nzval` loops in `dense_rows_to_csc` / `dense_matrix_to_csc` with Clarabel's `CscMatrix::from(rows)`; all 4 MPC tests pass.
+- **Kept after review**: MQTT matcher (spec edge cases + `rumqttc::matches` `$SYS`/non-ASCII issues), Markdown escaping, Prometheus text export, local endpoint classification; calibration LM stays on nalgebra-wrapped domain code to preserve numeric parity.
+- **Version**: bumped `0.2.31` in workspace `Cargo.toml`, `Cargo.lock`, `CITATION.cff`, `metrics.rs`, `scripts/cutover_gate_v3.py`, `scripts/rollback_drill.py`; front end unchanged (2,670,127 B); HTTP/OpenAPI still **73 paths / 34 POST / 43 read**. Release binary `30,749,104 → 30,823,992 B` (+74,888 B, +0.244%).
+
+### Verification
+
+- `cargo fmt --all -- --check` PASS; `cargo clippy --locked --workspace --all-targets -- -D warnings` PASS; `cargo test --locked --workspace` **298 passed, 0 failed** (cli 3 / engine 8 / model 51 / service 235 / worker 1); `web/build.py --check` PASS; `cargo audit` exit 0 (2 allowed unmaintained warnings; MQTT `rustls-webpki` exceptions unchanged).
+- llvm-cov: lines **84.63%** (38,630/45,645), functions **78.19%** (2,473/3,163), regions **84.49%** (44,904/53,147).
+- Release binary: `30,823,992` bytes, mtime `2026-12-29 08:44:19.388879000 +0800`, sha256 `0d2c3b2f0310ae86950c40cf41f6ad3c018f2e06680cae7f7170c7334d51e983`, health `0.2.31`.
+- Doctor (fresh DB, 23 tables): database/sqlite_durability/ai/gateway pass, local auth disabled warn; gateway config schema valid.
+- Probes: auth PASS (73 paths / 34 POST / 43 read, metrics contains 0.2.31); accounts PASS (guest read-only, register 201 operator, duplicate 409, wrong password 401, logout current session only, registration disabled 403); compression PASS (2,670,127 → 1,330,606 B, -50.17%, 304/0 B, OpenAPI 62,256 → 10,835 B); local-model E2E PASS (experiment `8e1da78c-e464-4bee-9ca9-ac338e43bf41` succeeded, local `qwen2.5:7b`, degraded=false); rollback drill PASS (experiment `a464fc43-713b-4d28-9a55-fd9e80514df7`, backup 299,008 B, restored succeeded).
+- Coverage matrix 11/11 (11.358 s); journeys 5/5 (1.658 s); soak smoke 60.023 s, 30/30 submitted accepted & succeeded, 0 failures, max RSS 14,592 KiB / max FD 14.
+- Accelerated-equivalent soak 44.492 s: 24/24 batches, 369/360 cycles, 33/33 runs, 24/24 estimation, 30 submissions (12 accepted / 18 queue_full 429, 0 failures), 4 faults × 3/3 verified, 3 restarts, max RSS 28,696 KiB / max FD 14, `completed_24h=false`; cutover gate developer **5/5 PASS**, site_owner 0/3 `PENDING_SITE_DATA`, verdict **NO-GO**, standards ledger aligned 7 / partial 6 / gap 5.
+- SQLite durability benchmark: normal p50 0.323 ms / p95 0.481 ms / read 2314.6 RPS; full p50 2.370 ms (7.34×) / p95 3.085 / read 1965.3 RPS; extra p50 2.406 ms (7.45×) / p95 2.857 / read 1945.2 RPS; 0 write/read errors.
+- UI acceptance PASS 1600×950 + 390×844 (8/8 tabs, 0 errors, 0 overflow; `v2-ui-v0.2.31-{desktop,mobile}-default-rules.png`); accounts browser audit PASS (username `e2e_05502141`: guest read-only, register auto-login, 10 min ASM2d `已完成`, logout, wrong-password inline error, email login, mobile dialog 353/390; 0 console/bad HTTP errors, 1 expected 401).
+- Public deploy on PC Place `sparrow-k5s` verified: health `0.2.31` `ok=true`; gzip 1,330,606 B decompressed sha256 matches local `web/index.html`; ETag `"659b005139f5bf696d62e60aa65cc914"`; `If-None-Match` → 304 / 0 B / 1.04 s; public browser login → run 10 min ASM2d `生态替换版公网验收` → `已完成` → logout passed with 0 console/HTTP errors (`public-v0.2.31-browser-acceptance.json`); `pre-v0.2.31.sqlite` (352,256 B, 600) retained, old `.prev` / `pre-v0.2.30.sqlite` cleaned.
+
+## [0.2.30] — 2026-12-29 — 2026-12-29
 
 ### Deep audit & safety hardening: RFC 4180 CSV, MQTT wildcards, worker heartbeat, live rollback values, spare-part cap and safe `rustix` file APIs
 

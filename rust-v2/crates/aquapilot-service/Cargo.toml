@@ -38,6 +38,8 @@ url = "2.5"
 time = { version = "0.3", features = ["formatting"] }
 email_address = { version = "0.3", default-features = false, features = ["std"] }
 governor = { version = "0.10", default-features = false, features = ["std", "dashmap"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+json-patch = { version = "6", default-features = false }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

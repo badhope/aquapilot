@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.30（2026-12-29，全仓深度审计与安全收口）**：
+> **当前版本 v0.2.31（2026-12-29，生态替换 III：JSON Merge Patch / CSPRNG 盐与令牌 / MCP UUID / Clarabel CSC）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.31`；前端 `web/index.html` 未改（2,670,127 B）。
+> - **内部替换**：研究配置 Patch 改用 `json-patch` 的 RFC 7396 `merge`；Argon2 盐改用 `SaltString::generate(OsRng)`，会话令牌改用 32 字节系统随机数；CLI MCP 幂等键改用 `uuid::Uuid::new_v4()`；MPC 矩阵转 CSC 改用 Clarabel `CscMatrix::from`。无新增/删除路由、环境变量或请求/响应字段。
+> - 说明与证据见 `docs/V2-v0.2.31.md`。
+>
+> **v0.2.30（2026-12-29，全仓深度审计与安全收口）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.30`；前端 `web/index.html` 未改（2,670,127 B）。
 > - **边界修复**：CSV 导入改用 `csv` 原生注释/空行处理，RFC 4180 引号字段中的换行不再被按行预切分破坏；MQTT 主题匹配补齐 `a/#` 匹配父级 `a` 与 `$SYS` 通配符保护；长时单步模型（ADM1/泥线/耦合闭环）运行期间每 5 秒刷新运行心跳，`/api/health` 不再误报 watchdog 卡死；人工确认回滚改用确认时实时点位值并拒绝同一确认中的重复点位命令；工单合并重复备件行后重新校验 100 万总量上限；备份临时文件使用 UUID 唯一名；实例锁与原子重命名改用 `rustix` 安全 API，移除直接 `libc` 依赖。无新增/删除路由或环境变量。
 > - 说明与证据见 `docs/V2-v0.2.30.md`。

@@ -1542,42 +1542,17 @@ fn normalized_vector_for_outcome(
 }
 
 fn dense_rows_to_csc(rows: &[Vec<f64>]) -> CscMatrix<f64> {
-    let m = rows.len();
-    let n = rows.first().map(Vec::len).unwrap_or(0);
-    let mut colptr = Vec::with_capacity(n + 1);
-    let mut rowval = Vec::new();
-    let mut nzval = Vec::new();
-    colptr.push(0);
-    for j in 0..n {
-        for (i, row) in rows.iter().enumerate() {
-            let value = row[j];
-            if value != 0.0 {
-                rowval.push(i);
-                nzval.push(value);
-            }
-        }
-        colptr.push(rowval.len());
-    }
-    CscMatrix::new(m, n, colptr, rowval, nzval)
+    // Clarabel's standard dense-row conversion builds the sorted CSC arrays.
+    CscMatrix::from(rows)
 }
 
 fn dense_matrix_to_csc(matrix: &DMatrix<f64>) -> CscMatrix<f64> {
-    let (rows, cols) = matrix.shape();
-    let mut colptr = Vec::with_capacity(cols + 1);
-    let mut rowval = Vec::new();
-    let mut nzval = Vec::new();
-    colptr.push(0);
-    for j in 0..cols {
-        for i in 0..rows {
-            let value = matrix[(i, j)];
-            if value != 0.0 {
-                rowval.push(i);
-                nzval.push(value);
-            }
-        }
-        colptr.push(rowval.len());
-    }
-    CscMatrix::new(rows, cols, colptr, rowval, nzval)
+    // Convert the nalgebra matrix to row slices and reuse Clarabel's conversion
+    // instead of hand-assembling colptr/rowval/nzval.
+    let rows = (0..matrix.nrows())
+        .map(|row| (0..matrix.ncols()).map(|col| matrix[(row, col)]).collect())
+        .collect::<Vec<Vec<f64>>>();
+    CscMatrix::from(&rows)
 }
 
 #[cfg(test)]

@@ -9,10 +9,10 @@ use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::http::StatusCode;
 use email_address::{EmailAddress, Options};
+use rand_core::{OsRng, RngCore};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 
 use crate::error::{ApiError, FieldError};
 use crate::store::UserRecord;
@@ -129,11 +129,9 @@ fn valid_email(email: &str) -> bool {
 }
 
 pub fn hash_password(password: &str) -> Result<String, ApiError> {
-    // UUIDv4 bytes come from the OS RNG; encode_b64 gives the PHC salt without
-    // needing the optional rand_core/getrandom feature on password-hash.
-    let salt = SaltString::encode_b64(Uuid::new_v4().as_bytes()).map_err(|_| {
-        ApiError::internal("PASSWORD_HASH_FAILED", "could not generate password salt")
-    })?;
+    // Use password-hash's standard PHC salt generator backed by the OS RNG
+    // instead of hand-feeding UUID bytes into encode_b64.
+    let salt = SaltString::generate(&mut OsRng);
     Argon2::default()
         .hash_password(password.as_bytes(), &salt)
         .map(|hash| hash.to_string())
@@ -155,7 +153,10 @@ pub fn verify_password(password: &str, encoded_hash: &str) -> bool {
 /// Generate a fresh opaque session token. The raw token is returned to the
 /// caller once; persistence stores only its SHA-256 digest.
 pub fn new_session_token() -> (String, String) {
-    let raw = format!("aqs_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    // 32 random bytes from the OS CSPRNG (256 bits of entropy), rendered as hex.
+    let mut bytes = [0u8; 32];
+    OsRng.fill_bytes(&mut bytes);
+    let raw = format!("aqs_{}", hex::encode(bytes));
     let digest = session_token_hash(&raw);
     (raw, digest)
 }
@@ -252,8 +253,14 @@ mod tests {
     #[test]
     fn password_hash_round_trip_and_rejects_wrong_password() {
         let hash = hash_password("correct horse battery staple").expect("hash");
+        let second = hash_password("correct horse battery staple").expect("second hash");
         assert!(hash.starts_with("$argon2"));
+        assert_ne!(
+            hash, second,
+            "fresh random salt must produce distinct PHC hashes"
+        );
         assert!(verify_password("correct horse battery staple", &hash));
+        assert!(verify_password("correct horse battery staple", &second));
         assert!(!verify_password("wrong password", &hash));
         assert!(!verify_password("anything", "not-a-phc-string"));
     }

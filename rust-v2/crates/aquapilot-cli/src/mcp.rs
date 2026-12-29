@@ -167,7 +167,7 @@ impl McpServer {
                     .cloned()
                     .ok_or_else(|| "arguments.request is required".to_owned())?;
                 let key = match args.get("idempotency_key") {
-                    None | Some(Value::Null) => format!("mcp-{}", uuid_like()),
+                    None | Some(Value::Null) => format!("mcp-{}", uuid::Uuid::new_v4()),
                     Some(value) => value
                         .as_str()
                         .filter(|value| !value.is_empty())
@@ -189,7 +189,7 @@ impl McpServer {
                 };
                 self.post(
                     "/api/v1/ai/explain",
-                    &format!("mcp-ai-{}", uuid_like()),
+                    &format!("mcp-ai-{}", uuid::Uuid::new_v4()),
                     &json!({"experiment_id":id,"question":question}),
                 )
             }
@@ -260,7 +260,7 @@ impl McpServer {
                     .cloned()
                     .ok_or_else(|| "arguments.request is required".to_owned())?;
                 let key = match args.get("idempotency_key") {
-                    None | Some(Value::Null) => format!("mcp-study-{}", uuid_like()),
+                    None | Some(Value::Null) => format!("mcp-study-{}", uuid::Uuid::new_v4()),
                     Some(value) => value
                         .as_str()
                         .filter(|value| !value.is_empty())
@@ -376,15 +376,6 @@ fn required_id(args: &Value, field: &str) -> Result<String, String> {
 
 fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
-}
-
-fn uuid_like() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    format!("{nanos:x}")
 }
 
 fn tools() -> Vec<Value> {

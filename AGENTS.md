@@ -64,7 +64,7 @@ cd rust-v2
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo audit                            # accepted upstream exceptions: rust-v2/.cargo/audit.toml + SECURITY.md
-cargo test --locked --workspace         # 298 tests in v0.2.30
+cargo test --locked --workspace         # 298 tests in v0.2.31
 cargo build --locked --release -p aquapilot-cli
 ```
 
@@ -121,4 +121,4 @@ and run CI's `build.py --check`. The generated file has three `<script>` blocks
 - Safety/field/gateway: `field.rs`, `field_watchdog.rs`, `industrial.rs`, `gateway.rs`, `opcua.rs`, `assets.rs` (asset state machine, N+1 standby failover, ESD pre-state restore + plant ESD, design-life health wear, runtime/calendar preventive maintenance, work-order start/cancel/priority/assignee/overdue lifecycle, spare-parts inventory/consumption, reliability metrics, field interlock)
 - Persistence: `store.rs`
 - UI: `aquapilot-service/web/index.html`
-- Latest release evidence: `docs/V2-v0.2.30.md`
+- Latest release evidence: `docs/V2-v0.2.31.md`

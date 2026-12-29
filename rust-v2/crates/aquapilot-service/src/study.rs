@@ -276,7 +276,8 @@ impl StudyRequest {
                     .clone()
                     .unwrap_or_else(|| base_config.clone());
                 if let Some(patch) = &variant.config_patch {
-                    merge_patch(&mut config, patch);
+                    // RFC 7396 JSON Merge Patch semantics via the `json-patch` crate.
+                    json_patch::merge(&mut config, patch);
                 }
                 if let Some(controls) = &variant.controls {
                     if !apply_controls(&mut config, controls) {
@@ -524,24 +525,6 @@ pub(crate) fn apply_controls(config: &mut Value, controls: &StudyControls) -> bo
         pac["dose_mg_l"] = json!(dose);
     }
     true
-}
-
-fn merge_patch(target: &mut Value, patch: &Value) {
-    match (target, patch) {
-        (Value::Object(target), Value::Object(patch)) => {
-            for (key, value) in patch {
-                if value.is_null() {
-                    target.remove(key);
-                } else {
-                    merge_patch(
-                        target.entry(key.clone()).or_insert_with(|| Value::Null),
-                        value,
-                    );
-                }
-            }
-        }
-        (target, patch) => *target = patch.clone(),
-    }
 }
 
 fn replicate_for(child: &ExperimentRecord) -> i64 {
@@ -1159,8 +1142,12 @@ mod tests {
     #[test]
     fn merge_patch_is_recursive_and_null_deletes() {
         let mut target = json!({"a": {"b": 1, "c": 2}, "d": 3});
-        merge_patch(&mut target, &json!({"a": {"b": 9, "c": null}, "e": 4}));
+        json_patch::merge(&mut target, &json!({"a": {"b": 9, "c": null}, "e": 4}));
         assert_eq!(target, json!({"a": {"b": 9}, "d": 3, "e": 4}));
+        // RFC 7396: a non-object patch replaces the whole target.
+        let mut replaced = json!({"old": 1});
+        json_patch::merge(&mut replaced, &json!([1, 2, 3]));
+        assert_eq!(replaced, json!([1, 2, 3]));
     }
 
     #[test]

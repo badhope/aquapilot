@@ -2,11 +2,11 @@
 
 This repository tracks only a curated set of images:
 
-- `v2-ui-v0.2.30-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.30; UI unchanged from v0.2.29).
-- `v2-ui-v0.2.30-desktop-guest.png` — guest read-only banner and read-only launch state.
-- `v2-ui-v0.2.30-desktop-register.png` — account dialog register tab (username/email/password, no email code).
-- `v2-ui-v0.2.30-mobile-account-dialog.png` — mobile signed-in account dialog (390×844, no overflow).
-- `aquapilot-sparrow-v0.2.30-public.png` — public PC Place deployment (v0.2.30) after logging in and running a 10 min ASM2d experiment over gzip.
+- `v2-ui-v0.2.31-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.31; UI unchanged from v0.2.30).
+- `v2-ui-v0.2.31-desktop-guest.png` — guest read-only banner and read-only launch state.
+- `v2-ui-v0.2.31-desktop-register.png` — account dialog register tab (username/email/password, no email code).
+- `v2-ui-v0.2.31-mobile-account-dialog.png` — mobile signed-in account dialog (390×844, no overflow).
+- `aquapilot-sparrow-v0.2.31-public.png` — public PC Place deployment (v0.2.31) after logging in and running a 10 min ASM2d experiment over gzip.
 - `01-overview.jpg` … `11-scorecard.jpg` — curated promotional concept images.
 
 Historical verification screenshots and a wider

@@ -1,0 +1,92 @@
+{
+  "version": "0.2.31",
+  "expected_version": "0.2.31",
+  "anonymous_auth_required": {
+    "accounts_enabled": true,
+    "guest_read": true,
+    "registration_enabled": true,
+    "required": true,
+    "role": "guest",
+    "user": null
+  },
+  "anonymous_experiments_get": 200,
+  "anonymous_experiments_post": 401,
+  "anonymous_ai_explain_post": 401,
+  "invalid_register": {
+    "status": 422,
+    "errors": 3
+  },
+  "register": {
+    "status": 201,
+    "username": "probe_8505271838",
+    "email": "probe_8505271838@example.com",
+    "role": "operator",
+    "token_prefix": "aqs_",
+    "leaks_hash_or_password": false
+  },
+  "duplicates": {
+    "username_status": 409,
+    "username_code": "USERNAME_TAKEN",
+    "email_status": 409,
+    "email_code": "EMAIL_TAKEN"
+  },
+  "account_auth_required": {
+    "accounts_enabled": true,
+    "guest_read": true,
+    "registration_enabled": true,
+    "required": true,
+    "role": "operator",
+    "user": {
+      "created_at": 1798505271,
+      "email": "probe_8505271838@example.com",
+      "email_verified": false,
+      "id": "97f98d78-234b-4ac2-9769-5c5e0175f111",
+      "last_login_at": 1798505271,
+      "role": "operator",
+      "username": "probe_8505271838"
+    }
+  },
+  "account_me": [
+    200,
+    {
+      "role": "operator",
+      "subject": "user:97f98d78-234b-4ac2-9769-5c5e0175f111#probe_8505271838",
+      "user": {
+        "created_at": 1798505271,
+        "email": "probe_8505271838@example.com",
+        "email_verified": false,
+        "id": "97f98d78-234b-4ac2-9769-5c5e0175f111",
+        "last_login_at": 1798505271,
+        "role": "operator",
+        "username": "probe_8505271838"
+      }
+    }
+  ],
+  "account_ai_explain": 404,
+  "wrong_login": {
+    "status": 401,
+    "code": "INVALID_CREDENTIALS"
+  },
+  "login": {
+    "status": 200,
+    "token_differs": true
+  },
+  "logout": {
+    "status": 200,
+    "revoked": true,
+    "after_role": "guest",
+    "other_session_me": 200
+  },
+  "openapi": {
+    "status": 200,
+    "paths_present": true,
+    "register_security": [],
+    "login_security": []
+  },
+  "registration_disabled": {
+    "status": 403,
+    "code": "REGISTRATION_DISABLED",
+    "guest_read": 200
+  },
+  "passed": true
+}
