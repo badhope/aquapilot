@@ -109,7 +109,7 @@
     <div>
       <span class="render-kicker">RENDER PIPELINE · GPU ADAPTIVE</span>
       <h3 id="render-title">渲染与画质</h3>
-      <p class="hint">低档与旧版完全一致；检测到显卡后自动拉高，也可以用高/极致手动拉满分辨率、阴影、AO 与抗锯齿。</p>
+      <p class="hint">低档保持旧版渲染上限；检测到显卡后自动拉高，也可以用高/极致手动拉满分辨率、阴影、AO、抗锯齿与电影化高级特效。物理层由离线 cannon-es 刚体引擎驱动。</p>
     </div>
     <button class="account-close" id="render-close" type="button" aria-label="关闭渲染与画质设置">×</button>
   </div>
@@ -125,7 +125,7 @@
 
   <div class="render-presets" id="render-presets" role="radiogroup" aria-label="画质预设">
     <button class="render-preset" type="button" data-render-mode="auto"><span class="rp-top"><b>自动</b><em id="render-auto-hint">智能</em></span><small id="render-auto-desc">按 GPU 与设备自动选择，当前 → 低</small></button>
-    <button class="render-preset" type="button" data-render-mode="low"><span class="rp-top"><b>低</b><em>兼容下限</em></span><small>与旧版一致：1–1.6× 像素比、1024 阴影、无 AO/抗锯齿</small></button>
+    <button class="render-preset" type="button" data-render-mode="low"><span class="rp-top"><b>低</b><em>兼容下限</em></span><small>旧版渲染上限：1–1.6× 像素比、1024 阴影、无 AO/抗锯齿；轻量物理浮球</small></button>
     <button class="render-preset" type="button" data-render-mode="medium"><span class="rp-top"><b>均衡</b><em>核显</em></span><small>2× 像素比、2048 阴影、FXAA、1.25× 几何细分</small></button>
     <button class="render-preset" type="button" data-render-mode="high"><span class="rp-top"><b>高</b><em>独显推荐</em></span><small>SSAO + FXAA、1.5× 超采样（上限 3×）、2048 阴影、1.5× 几何</small></button>
     <button class="render-preset" type="button" data-render-mode="ultra"><span class="rp-top"><b>极致</b><em>拉满上限</em></span><small>GTAO + SMAA、2× 超采样（上限 3.5×）、4096 阴影、16× 各向异性</small></button>
@@ -136,6 +136,27 @@
     <div><span>内部渲染</span><b id="render-live-res">—</b></div>
     <div><span>实时帧率</span><b id="render-live-fps">—</b></div>
     <div><span>Draw / 三角</span><b id="render-live-stats">—</b></div>
+  </div>
+
+  <div class="render-fx" id="render-fx">
+    <div class="render-fx-head">
+      <div>
+        <span class="render-kicker">PHYSICS · CANNON-ES + CINEMATIC FX</span>
+        <b>物理引擎与高级效果</b>
+      </div>
+      <span class="render-fx-chip" id="render-fx-chip">跟随档位</span>
+    </div>
+    <div class="render-fx-grid">
+      <div class="render-fx-card"><span>物理引擎</span><b id="physics-engine">cannon-es 0.20.0</b><em id="physics-stats">刚体 — · 碰撞 —</em></div>
+      <div class="render-fx-card"><span>高级效果</span><b id="render-fx-summary">—</b><em id="render-fx-detail">—</em></div>
+    </div>
+    <div class="render-fx-actions">
+      <button class="btn ghost" id="physics-drop" type="button">投放浮球 +3</button>
+      <button class="btn ghost" id="physics-impulse" type="button">脉冲扰动</button>
+      <button class="btn ghost" id="physics-reset" type="button">重置浮球</button>
+      <label class="render-fx-toggle" for="render-fx-cinematic"><input id="render-fx-cinematic" type="checkbox"><span>电影化特效</span></label>
+    </div>
+    <p class="hint">双击任意反应池或二沉池可向该池投放一枚示踪浮球；脉冲扰动会给全部刚体一个切向冲量并触发水花涟漪。</p>
   </div>
 
   <details class="advanced-box render-advanced" id="render-advanced">
@@ -864,6 +885,7 @@
 <script>/*__AQUAPILOT_VENDOR_CYTOSCAPE_JS__*/</script>
 <script>/*__AQUAPILOT_APP_JS__*/</script>
 <script>/*__AQUAPILOT_VENDOR_THREE_JS__*/</script>
+<script>/*__AQUAPILOT_VENDOR_CANNON_JS__*/</script>
 <script>/*__AQUAPILOT_SCENE3D_JS__*/</script>
 </body>
 </html>

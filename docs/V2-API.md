@@ -1,5 +1,10 @@
 # AquaPilot V2 Rust 服务 API
-> **当前版本 v0.2.34（2026-12-29，GPU 自适应渲染画质上限 / 官方 SSAO·GTAO·SMAA·FXAA 后期通道）**：
+> **当前版本 v0.2.35（2026-12-29，cannon-es 真实刚体物理引擎 + 电影化高级特效）**：
+> - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.35`；前端控制台 3,537,472 B（新增离线 cannon-es 0.20.0 刚体物理与 `AquaPhysics` API、电影化 ShaderPass、水体 Fresnel、体积光束与物理/特效面板；gzip 1,609,146 B，ETag `"c144968e44f5cd67c3d29610f26aec4c"`）。
+> - **纯客户端物理与特效配置**：浮球、浮力、碰撞、脉冲、水花均在浏览器端运行；画质/电影化覆盖 `fxOverride` 存于 `localStorage["aquapilot-render-quality-v1"]`，不新增/修改任何路由、环境变量、请求或响应字段；`/api/openapi.json` raw 62,256 B / gzip 10,835 B，仍为 73 paths。`window.AquaPhysics`（`getState/drop/impulse/reset/simulate`）为纯前端调试 API，不是 HTTP 接口。
+> - 说明与证据见 `docs/V2-v0.2.35.md`。
+>
+> **v0.2.34（2026-12-29，GPU 自适应渲染画质上限 / 官方 SSAO·GTAO·SMAA·FXAA 后期通道）**：
 > - **HTTP/OpenAPI 契约不变**：仍为 **73 paths / 34 POST / 43 read**，鉴权/RBAC、游客只读、RFC 9457 错误、SSE 与 gzip/ETag 行为均不变；`/api/metrics` 版本 `0.2.34`；前端控制台 3,378,684 B（新增 GPU 自适应渲染画质引擎与渲染面板，离线 Three.js r160 补齐官方 SSAO/GTAO/SMAA/FXAA；gzip 1,561,286 B，ETag `"e88ca0e57600fe65fd9d56fe504edf08"`）。
 > - **纯客户端渲染配置**：画质档位/高级参数/帧率保护存于浏览器 `localStorage["aquapilot-render-quality-v1"]`，不新增/修改任何路由、环境变量、请求或响应字段；`/api/openapi.json` raw 62,256 B / gzip 10,835 B，仍为 73 paths。
 > - 说明与证据见 `docs/V2-v0.2.34.md`。

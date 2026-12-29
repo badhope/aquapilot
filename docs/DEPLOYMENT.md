@@ -41,6 +41,7 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
   revalidate with `304` and an empty body. No env flag is required. If your
   reverse proxy already compresses upstream, leave it enabled or disable one
   layer — double compression is avoided by the `Content-Encoding` check.
+- Real rigid-body physics & cinematic FX (v0.2.35): offline `cannon-es 0.20.0` (`vendor-cannon.js`, MIT) runs 12/15/18/24 buoyancy tracers across 6 pools on low/medium/high/ultra, with double-click pool drops, impulse button, splash ripples/droplets, camera kick and water surge; high/ultra (or manual checkbox) enable a cinematic `ShaderPass`, Fresnel water shader and animated volumetric beams. No env var or API contract change; physics/FX prefs are client-local (`fxOverride` in `aquapilot-render-quality-v1`). Console 3,537,472 B, gzip 1,609,146 B, ETag `"c144968e44f5cd67c3d29610f26aec4c"`; release binary 32,567,864 B; public backup `data/pre-v0.2.35.sqlite` 786,432 B.
 - GPU adaptive render quality ladder (v0.2.34): the browser console adds `auto / low / medium / high / ultra / custom` quality (low = v0.2.33 ceiling; ultra = 2× DPR up to 3.5×, 36 MP cap, 4096 shadows, GTAO + SMAA, 16× anisotropy, 1.8× geometry, 2× particles), GPU auto-detection, frame-rate guard, local persistence and a render dialog. Offline Three.js r160 bundle now includes official SSAO/GTAO/SMAA/ShaderPass/FXAA addons (console 3,378,684 B, gzip 1,561,286 B, ETag `"e88ca0e57600fe65fd9d56fe504edf08"`). No env var or API contract change; all settings are client-local.
 - Daylight industrial console, knowledge graph & tiered navigation (v0.2.33): default UI is now a bright industrial theme with daylight 3D scenes; the console bundles offline `Cytoscape.js 3.33.1` for the live process/knowledge graph, splits AI / industrial / benchmark tabs into 10 subviews, folds advanced AI fields, and adds a `Ctrl/⌘+K` command palette, copy summary/ID, compact mode, back-to-top and mobile graph quick-locate (console 3,216,537 B, gzip 1,499,139 B, ETag `"0e92cd2755104f026337a6cbb50037c4"`). No env var or API contract change.
 - Ecosystem & robustness IV (v0.2.32): sensor noise uses `rand` ChaCha12 + `rand_distr` Normal; LLM choice JSON extraction uses `serde_json` streaming; Content-Type validation uses `mime`; the offline console bundles `d3-dsv 3.0.1` for CSV parsing (console 2,673,530 B, gzip 1,332,655 B). No env var or API contract change.
@@ -81,11 +82,11 @@ export AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token
 ## 3. Docker
 
 ```bash
-docker build -t aquapilot:v0.2.34 .
+docker build -t aquapilot:v0.2.35 .
 docker run --rm -p 127.0.0.1:5173:5173 \
   -v aquapilot-data:/data \
   -e AQUAPILOT_TOKENS='viewer-token:viewer,operator-token:operator,admin-token:admin' \
-  aquapilot:v0.2.34
+  aquapilot:v0.2.35
 ```
 
 The image builds with `cargo build --locked --release`, runs as non-root UID

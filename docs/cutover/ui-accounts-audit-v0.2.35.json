@@ -1,0 +1,68 @@
+{
+  "username": "e2e_24765556",
+  "passed": true,
+  "guestBanner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+  "guestRole": {
+    "accounts_enabled": true,
+    "guest_read": true,
+    "registration_enabled": true,
+    "required": true,
+    "role": "guest",
+    "user": null
+  },
+  "accountBtnGuest": {
+    "text": "登录 / 注册",
+    "visible": true
+  },
+  "setTokenHidden": true,
+  "guestLaunchDisabled": true,
+  "guestLaunchState": "登录后可用",
+  "guestPresets": 9,
+  "guestReadOnlyUi": "ok",
+  "bannerOpensAccountDialog": "ok",
+  "registerHintNoVerify": "ok",
+  "registerClientValidation": "ok · 密码需为 8–128 个字符。",
+  "accountBtnLogged": {
+    "text": "账号 · e2e_24765556",
+    "visible": true
+  },
+  "bannerHiddenAfterLogin": true,
+  "launchEnabled": true,
+  "registerAutoLogin": "ok · 账号 · e2e_24765556",
+  "sessionStored": true,
+  "sessionPersisted": "ok",
+  "reloadKeepsLogin": "ok",
+  "runStatuses": [
+    "已完成"
+  ],
+  "accountCanRunExperiment": "ok · [\"已完成\"]",
+  "signedInBox": {
+    "visible": true,
+    "name": "e2e_24765556",
+    "email": "e2e_24765556@example.com",
+    "formsHidden": true
+  },
+  "signedInDialog": "ok · {\"visible\":true,\"name\":\"e2e_24765556\",\"email\":\"e2e_24765556@example.com\",\"formsHidden\":true}",
+  "afterLogout": {
+    "banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+    "btn": "登录 / 注册",
+    "launchDisabled": true,
+    "tokenGone": true
+  },
+  "logoutReturnsGuest": "ok · {\"banner\":\"游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。\",\"btn\":\"登录 / 注册\",\"launchDisabled\":true,\"tokenGone\":true}",
+  "loginWrongPasswordInline": "ok · 操作失败：账号名/邮箱或密码不正确",
+  "loginByEmailWorks": "ok",
+  "mobile": {
+    "vw": 390,
+    "sw": 390,
+    "left": 19,
+    "right": 372,
+    "width": 353
+  },
+  "mobileDialogFits": "ok · {\"vw\":390,\"sw\":390,\"left\":19,\"right\":372,\"width\":353}",
+  "expectedWrongLogin401Count": 1,
+  "consoleErrors": [],
+  "badResponses": [],
+  "noConsoleErrors": "ok · []",
+  "noBadHttp": "ok · []"
+}

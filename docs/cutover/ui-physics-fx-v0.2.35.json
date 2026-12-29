@@ -1,0 +1,197 @@
+{
+  "base": "http://127.0.0.1:5203",
+  "desktop": {
+    "checks": {
+      "settled": {
+        "steps": 154,
+        "collisions": 2,
+        "splashes": 12
+      },
+      "low": {
+        "loaded": true,
+        "engine": "cannon-es",
+        "version": "0.20.0",
+        "scene": "hero",
+        "bodies": 12,
+        "target": 12,
+        "pools": 6,
+        "maxDy": 0.05730666383782368,
+        "collisions": 2,
+        "gravity": -9.82,
+        "fx": {
+          "cinematic": false,
+          "auto": false,
+          "waterFxOn": 0,
+          "beams": 3,
+          "beamsOn": 0
+        },
+        "passes": {
+          "cinematic": false,
+          "ssao": false,
+          "gtao": false,
+          "fxaa": false,
+          "smaa": false
+        },
+        "resolved": "low"
+      },
+      "dialog": {
+        "open": true,
+        "inViewport": true,
+        "docOverflow": false,
+        "engine": "cannon-es 0.20.0",
+        "stats": "hero · 刚体 12/12 · 池 6 · 碰撞 2 · 涟漪 0",
+        "summary": "基础模式 · 物理浮球开启，电影化后期关闭",
+        "chip": "跟随档位",
+        "buttons": true,
+        "checkbox": true,
+        "panelVisible": true
+      },
+      "buttons": {
+        "bodiesAfterDrop": 15,
+        "dropsAfterDrop": 15,
+        "impulses": 1,
+        "splashes": 27,
+        "ripples": 15,
+        "camKick": 0.55
+      },
+      "dblclick": {
+        "before": 15,
+        "after": 16,
+        "drops": 16,
+        "point": {
+          "x": 448,
+          "y": 512
+        }
+      },
+      "high": {
+        "resolved": "high",
+        "bodies": 18,
+        "target": 18,
+        "fx": {
+          "supported": true,
+          "engine": "cannon-es 0.20.0",
+          "cinematic": true,
+          "auto": true,
+          "override": null,
+          "waterFx": true,
+          "beams": true,
+          "grade": true,
+          "physicsBodies": 18
+        },
+        "passes": {
+          "cinematic": true,
+          "ssao": true,
+          "gtao": false,
+          "fxaa": true,
+          "smaa": false
+        },
+        "waterMats": 6,
+        "waterFxOn": 6,
+        "beams": 3,
+        "beamsOn": 3
+      },
+      "toggle": {
+        "off": {
+          "cinematic": false,
+          "override": false,
+          "pass": false,
+          "waterFxOn": 0,
+          "beamsOn": 0
+        },
+        "on": {
+          "cinematic": true,
+          "override": true,
+          "pass": true,
+          "waterFxOn": 6,
+          "beamsOn": 3
+        }
+      },
+      "ultra": {
+        "resolved": "ultra",
+        "bodies": 24,
+        "target": 24,
+        "effective": {
+          "pixelRatio": 1.8,
+          "shadowSize": 4096,
+          "detail": 1.8
+        },
+        "fx": {
+          "supported": true,
+          "engine": "cannon-es 0.20.0",
+          "cinematic": true,
+          "auto": true,
+          "override": null,
+          "waterFx": true,
+          "beams": true,
+          "grade": true,
+          "physicsBodies": 24
+        },
+        "passes": {
+          "cinematic": true,
+          "ssao": false,
+          "gtao": true,
+          "fxaa": false,
+          "smaa": true
+        },
+        "waterMats": 6,
+        "waterFxOn": 6,
+        "beams": 3,
+        "beamsOn": 3
+      },
+      "topology": {
+        "scene": "topo",
+        "bodies": 24,
+        "pools": 6,
+        "enabled": true
+      },
+      "reset": {
+        "resolved": "low",
+        "mode": "auto",
+        "bodies": 12,
+        "cinematic": false,
+        "override": null,
+        "pass": false,
+        "waterFxOn": 0
+      }
+    },
+    "errors": [],
+    "badHttp": []
+  },
+  "mobile": {
+    "checks": {
+      "dialog": {
+        "open": true,
+        "width": 353,
+        "left": 19,
+        "right": 372,
+        "vw": 390,
+        "inViewport": true,
+        "docOverflow": false,
+        "scrollable": true,
+        "panelVisible": true,
+        "engine": "cannon-es 0.20.0"
+      },
+      "impulse": {
+        "impulses": 1,
+        "splashes": 24,
+        "ripples": 12
+      }
+    },
+    "errors": [],
+    "badHttp": []
+  },
+  "passed": true,
+  "checks": {
+    "loadedOk": true,
+    "lowOk": true,
+    "dialogOk": true,
+    "buttonsOk": true,
+    "dblclickOk": true,
+    "highOk": true,
+    "toggleOk": true,
+    "ultraOk": true,
+    "topologyOk": true,
+    "resetOk": true,
+    "mobileOk": true
+  }
+}

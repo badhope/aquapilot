@@ -2427,6 +2427,21 @@ html.compact .page-head h2{letter-spacing:-.01em}
 .render-live>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .render-live span{font-size:10.5px;color:#6a848d;letter-spacing:.04em}
 .render-live b{font-size:12px;color:#102d39;font-family:var(--mono);white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.render-fx{margin:12px 0 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f7fbfb}
+.render-fx-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.render-fx-head b{display:block;margin-top:2px;font-size:13.5px;color:#102d39}
+.render-fx-chip{flex:none;padding:3px 8px;border-radius:999px;background:#e5f3f1;color:#0f766e;font-size:11px;font-weight:700;white-space:nowrap}
+.render-fx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.render-fx-card{display:flex;flex-direction:column;gap:2px;min-width:0;padding:8px 10px;border:1px solid #d7e8e6;border-radius:10px;background:#fff}
+.render-fx-card span{font-size:10.5px;color:#6a848d;letter-spacing:.04em}
+.render-fx-card b{font-size:12px;color:#0f5f59;font-family:var(--mono);line-height:1.45;overflow-wrap:anywhere}
+.render-fx-card em{font-style:normal;font-size:11px;color:#5d7884;line-height:1.5;overflow-wrap:anywhere}
+.render-fx-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}
+.render-fx-actions .btn{height:30px;padding:0 11px;font-size:12px}
+.render-fx-toggle{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid #d4e8e4;border-radius:9px;background:#f2f9f8;font-size:12px;color:#2c4b56;cursor:pointer}
+.render-fx-toggle input{accent-color:#0f766e;width:15px;height:15px}
+.render-fx>.hint{margin:8px 0 0;font-size:11px;line-height:1.55;color:#6a848d}
+.render-fx-actions .btn:disabled{opacity:.45;cursor:not-allowed}
 .render-advanced{margin:12px 0 0;border:1px solid var(--line);border-radius:12px;background:#fbfdfd;padding:0 12px}
 .render-advanced summary{padding:10px 0;font-size:13px;font-weight:700;color:#173a47;cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .render-advanced summary .hint{font-weight:400;font-size:11.5px;color:#6a848d}
@@ -2458,6 +2473,9 @@ html.compact .page-head h2{letter-spacing:-.01em}
   .render-preset{min-height:0;padding:8px 10px}
   .render-preset small{font-size:10.5px}
   .render-live{grid-template-columns:1fr 1fr;gap:6px}
+  .render-fx-grid{grid-template-columns:1fr}
+  .render-fx-head .render-kicker{font-size:9.5px;letter-spacing:.05em}
+  .render-fx-actions .btn{flex:1 1 92px}
   .render-actions .btn{flex:1}
   .render-foot-note{order:3;flex-basis:100%}
 }

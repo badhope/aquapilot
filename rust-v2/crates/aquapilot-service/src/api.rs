@@ -6261,6 +6261,22 @@ mod tests {
         assert!(html.contains("SMAAPass"));
         assert!(html.contains("FXAAShader"));
         assert!(html.contains("window.AquaPost="));
+        // v0.2.35: real cannon-es rigid-body physics (tracer buoys, buoyancy,
+        // collisions, impulse, ripples/splashes) + tiered cinematic FX.
+        assert!(html.contains("window.AquaPhysics ="));
+        assert!(html.contains("var CANNON="));
+        assert!(html.contains("cannon-es 0.20.0"));
+        assert!(html.contains("function buildPlantPhysics("));
+        assert!(html.contains("function stepPlantPhysics("));
+        assert!(html.contains("function physicsImpulse("));
+        assert!(html.contains("function spawnSplash("));
+        assert!(html.contains("id=\"render-fx-cinematic\""));
+        assert!(html.contains("id=\"physics-drop\""));
+        assert!(html.contains("id=\"physics-impulse\""));
+        assert!(html.contains("id=\"physics-reset\""));
+        assert!(html.contains("const CINE_SHADER"));
+        assert!(html.contains("uFx"));
+        assert!(html.contains("window.CANNON"));
         assert!(
             !html.contains("window.prompt("),
             "token entry must use the inline dialog, not a blocking prompt"

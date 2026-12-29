@@ -6172,7 +6172,9 @@
       { group: "工具", label: "回到顶部", hint: "平滑滚动回页面顶部", keywords: "top scroll 顶部", run: () => window.scrollTo({ top: 0, behavior: "smooth" }) },
       { group: "工具", label: "复制当前实验摘要", hint: state.exp ? "复制当前实验状态与出水指标" : "当前没有实验（可在结果页运行后使用）", keywords: "copy summary 摘要 复制", run: () => { copyExpSummary(); } },
       { group: "工具", label: "复制当前实验 ID", hint: state.exp ? "复制当前实验 ID" : "当前没有实验", keywords: "copy id 复制", run: () => { copyExpId(); } },
-      { group: "工具", label: "渲染与画质设置", hint: "GPU 自适应：分辨率 / 阴影 / SSAO / GTAO / 抗锯齿 / 泛光", keywords: "render quality graphics gpu 画质 渲染 清晰 帧率 抗锯齿 阴影", run: () => openRenderDialog() },
+      { group: "工具", label: "渲染与画质设置", hint: "GPU 自适应：分辨率 / 阴影 / SSAO / GTAO / 抗锯齿 / 泛光 / 物理与特效", keywords: "render quality graphics gpu 画质 渲染 清晰 帧率 抗锯齿 阴影", run: () => openRenderDialog() },
+      { group: "工具", label: "投放示踪浮球", hint: "cannon-es 物理引擎向池体投放 3 枚示踪浮球", keywords: "physics buoy cannon 物理 浮球 示踪 投放", run: () => { const r = window.AquaPhysics?.drop?.(3); toast(r?.ok ? `已投放示踪浮球（当前 ${r.bodies} 枚刚体）` : "物理引擎尚未就绪", r?.ok ? "info" : "warn"); } },
+      { group: "工具", label: "物理脉冲扰动", hint: "给池内刚体切向冲量并触发水花与涟漪", keywords: "physics impulse 物理 脉冲 扰动 水花 涟漪", run: () => { const r = window.AquaPhysics?.impulse?.(1); toast(r?.ok ? "已施加池体脉冲冲量" : "物理引擎尚未就绪", r?.ok ? "info" : "warn"); } },
       { group: "工具", label: "打开 API 文档", hint: "在新标签页查看 OpenAPI / Swagger", keywords: "api swagger openapi 文档", run: () => window.open("/api/docs", "_blank", "noopener") },
       { group: "快捷入口", label: "新建实验", hint: "去运行实验页开始一次新实验", keywords: "new experiment 运行 新建", run: () => { switchTab("run"); $("#exp-name")?.focus(); } },
       { group: "快捷入口", label: "导入数据集并体检", hint: "去基准标定的数据体检分区", keywords: "dataset csv import 数据", run: () => { switchTab("bench"); switchBenchSub("data"); requestAnimationFrame(() => $("#ds-csv")?.focus()); } },
@@ -6356,6 +6358,24 @@
     setRenderOutput("render-bloom-threshold-out", renderNum(v.bloomThreshold, 2));
     setRenderOutput("render-env-out", renderNum(v.envIntensity, 2));
     setRenderOutput("render-exposure-out", renderNum(v.exposure, 2));
+    syncFxDialog(st);
+  }
+  function syncFxDialog(st) {
+    const p = window.AquaPhysics?.getState?.();
+    const fx = (st && st.fx) || (p && p.fx) || {};
+    const engine = document.getElementById("physics-engine");
+    if (engine) engine.textContent = p?.loaded ? `${p.engine} ${p.version}` : "cannon-es 未加载";
+    const stats = document.getElementById("physics-stats");
+    if (stats) stats.textContent = p ? `${p.scene || "—"} · 刚体 ${p.bodies}/${p.targetBodies} · 池 ${p.pools} · 碰撞 ${p.collisions} · 涟漪 ${p.ripples}` : "等待 3D 场景初始化";
+    const chip = document.getElementById("render-fx-chip");
+    if (chip) chip.textContent = fx.override === null || fx.override === undefined ? "跟随档位" : (fx.cinematic ? "手动开启" : "手动关闭");
+    const sum = document.getElementById("render-fx-summary");
+    if (sum) sum.textContent = fx.cinematic ? "已开启 · 体积光束 + 水体高光 + 电影调色" : "基础模式 · 物理浮球开启，电影化后期关闭";
+    const detail = document.getElementById("render-fx-detail");
+    if (detail) detail.textContent = fx.cinematic ? "体积光束 · 水体 Fresnel/高光 · 暗角/颗粒/色散调色" : "低/均衡档保持轻量；切到高/极致或手动勾选启用";
+    const cb = document.getElementById("render-fx-cinematic");
+    if (cb && document.activeElement !== cb) cb.checked = Boolean(fx.cinematic);
+    [document.getElementById("physics-drop"), document.getElementById("physics-impulse"), document.getElementById("physics-reset")].forEach((b) => { if (b) b.disabled = !(p && p.loaded); });
   }
   function syncRenderQualityUI(st) {
     syncRenderFab(st || renderApi()?.getState?.() || null);
@@ -6442,6 +6462,35 @@
       if (!api) return;
       const st = api.setAdaptive(Boolean(event.target.checked));
       syncRenderQualityUI(st);
+    });
+    $("#physics-drop")?.addEventListener("click", () => {
+      const r = window.AquaPhysics?.drop?.(3);
+      if (!r?.ok) { toast("物理引擎尚未就绪", "warn"); return; }
+      toast(`已投放示踪浮球（当前 ${r.bodies} 枚刚体）`, "info");
+      syncRenderDialog(renderApi()?.getState?.() || null);
+    });
+    $("#physics-impulse")?.addEventListener("click", () => {
+      const r = window.AquaPhysics?.impulse?.(1);
+      if (!r?.ok) { toast("物理引擎尚未就绪", "warn"); return; }
+      toast("已施加池体脉冲冲量，查看浮球碰撞与水花涟漪", "info");
+      syncRenderDialog(renderApi()?.getState?.() || null);
+    });
+    $("#physics-reset")?.addEventListener("click", () => {
+      const r = window.AquaPhysics?.reset?.();
+      if (!r?.ok) { toast("物理引擎尚未就绪", "warn"); return; }
+      toast("已重置全部示踪浮球", "info");
+      syncRenderDialog(renderApi()?.getState?.() || null);
+    });
+    $("#render-fx-cinematic")?.addEventListener("change", (event) => {
+      const api = renderApi();
+      if (!api?.setFx) return;
+      const st = api.setFx(Boolean(event.target.checked));
+      syncRenderQualityUI(st);
+      toast(event.target.checked ? "已开启电影化高级特效" : "已关闭电影化高级特效", "info");
+    });
+    window.addEventListener("aquapilot:physics", (event) => {
+      const dialog = $("#render-dialog");
+      if (dialog && dialog.open) syncFxDialog(renderApi()?.getState?.() || null);
     });
     window.addEventListener("aquapilot:render", (event) => syncRenderQualityUI(event.detail));
     window.addEventListener("aquapilot:renderstats", (event) => syncRenderQualityUI(event.detail));

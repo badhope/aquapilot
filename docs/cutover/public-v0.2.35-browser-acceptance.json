@@ -1,0 +1,113 @@
+{
+  "base": "https://5173-sparrow-k5s.on.pc.place",
+  "checks": {
+    "guest": {
+      "version": "v0.2.35",
+      "hasVersion": true,
+      "banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+      "bannerVisible": true,
+      "launchDisabled": true,
+      "accountBtn": "登录 / 注册",
+      "light": true
+    },
+    "detail": {
+      "guestOk": true,
+      "physicsOk": true,
+      "dialogOk": true,
+      "impulseOk": true,
+      "graphOk": true,
+      "loginOk": true,
+      "runOk": true,
+      "logoutOk": true
+    }
+  },
+  "errors": [],
+  "badHttp": [],
+  "passed": true,
+  "guest": {
+    "version": "v0.2.35",
+    "hasVersion": true,
+    "banner": "游客只读模式：可以浏览只读内容；登录或注册后即可运行实验、编排工艺与使用 AI 闭环。",
+    "bannerVisible": true,
+    "launchDisabled": true,
+    "accountBtn": "登录 / 注册",
+    "light": true
+  },
+  "low": {
+    "loaded": true,
+    "engine": "cannon-es",
+    "version": "0.20.0",
+    "bodies": 12,
+    "target": 12,
+    "pools": 6,
+    "maxDy": 0.038985957564487306,
+    "gpu": "software",
+    "software": true,
+    "resolved": "low",
+    "fx": {
+      "supported": true,
+      "engine": "cannon-es 0.20.0",
+      "cinematic": false,
+      "auto": false,
+      "override": null,
+      "waterFx": false,
+      "beams": false,
+      "grade": false,
+      "physicsBodies": 12
+    }
+  },
+  "dialog": {
+    "open": true,
+    "inViewport": true,
+    "docOverflow": false,
+    "engine": "cannon-es 0.20.0",
+    "stats": "hero · 刚体 12/12 · 池 6 · 碰撞 2 · 涟漪 0",
+    "fxSummary": "基础模式 · 物理浮球开启，电影化后期关闭",
+    "chip": "跟随档位",
+    "liveMode": "自动 → 低",
+    "liveRes": "1262×478 · ×1.00"
+  },
+  "afterImpulse": {
+    "impulses": 1,
+    "splashes": 24,
+    "ripples": 12,
+    "collisions": 2
+  },
+  "graph": {
+    "nodes": 32,
+    "edges": 35,
+    "stats": "32 节点35 关系7 知识/策略",
+    "nums": [
+      [
+        "节点",
+        32
+      ],
+      [
+        "关系",
+        35
+      ],
+      [
+        "知识",
+        7
+      ]
+    ]
+  },
+  "login": {
+    "accountBtn": "账号 · live_98460294",
+    "bannerHidden": true,
+    "launchEnabled": true,
+    "dialogOpen": false
+  },
+  "run": {
+    "statuses": [
+      "已完成"
+    ],
+    "expId": "dff4e5b4-bbe7-44cb-a40f-fb83321d6be6",
+    "expName": "物理引擎版公网验收"
+  },
+  "guestRestored": {
+    "bannerVisible": true,
+    "launchDisabled": true,
+    "accountBtn": "登录 / 注册"
+  }
+}

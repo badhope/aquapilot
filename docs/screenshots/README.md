@@ -2,17 +2,19 @@
 
 This repository tracks only a curated set of images:
 
-- `v2-ui-v0.2.34-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.34, light console with render-quality FAB).
-- `v2-ui-v0.2.34-render-dialog.png` — GPU adaptive render-quality dialog: GPU diagnostics, 5 presets and live resolution/FPS/Draw stats (software WebGL auto→low).
-- `v2-ui-v0.2.34-render-custom.png` — custom mode via advanced `<details>` parameters (geometry detail changed to 1.25×; scene rebuilt with 73,194 hero vertices).
-- `v2-ui-v0.2.34-render-high.png` — high preset: SSAO + FXAA, 2048 shadows, 1.5× pixel ratio (1833×717), 1.5× geometry.
-- `v2-ui-v0.2.34-render-ultra.png` — ultra preset: GTAO + SMAA, 4096 shadows, 16× anisotropy, 2× pixel ratio (2444×956), 1.8× geometry.
-- `v2-ui-v0.2.34-mobile-render-dialog.png` — mobile 390×844 render-quality dialog (353 px wide, no document overflow, internal scroll).
-- `v2-ui-v0.2.34-desktop-graph.png` — AI-loop process knowledge graph (Cytoscape.js) with live process chain, controls, KPIs, eight AI stages and knowledge entries.
-- `v2-ui-v0.2.34-desktop-guest.png` — guest read-only banner and read-only launch state.
-- `v2-ui-v0.2.34-desktop-register.png` — account dialog register tab (username/email/password, no email code).
-- `v2-ui-v0.2.34-mobile-account-dialog.png` — mobile signed-in account dialog (390×844, no overflow).
-- `aquapilot-sparrow-v0.2.34-public.png` — public PC Place deployment (v0.2.34) render-quality dialog over gzip with software-renderer auto→low.
+- `v2-ui-v0.2.35-{desktop,mobile}-default-rules.png` — default (no-account) acceptance screenshots for the current release (v0.2.35, light console with physics tracers and render-quality/FX FAB).
+- `v2-ui-v0.2.35-physics-low.png` — low/auto hero: 12 cannon-es tracer buoys settled in the 5 reactors + clarifier (lightweight physics, cinematic FX off).
+- `v2-ui-v0.2.35-physics-dialog.png` — `#render-dialog` with the new 「物理引擎与高级效果」 panel: `cannon-es 0.20.0`, live `hero · 刚体 12/12 · 池 6`, FX status, drop/impulse/reset buttons and cinematic checkbox.
+- `v2-ui-v0.2.35-physics-impulse.png` — after「脉冲扰动」: buoyant bodies kicked, splash rings/droplets, camera kick and water surge (dialog closed).
+- `v2-ui-v0.2.35-fx-high.png` — high preset: SSAO + FXAA + cinematic grade/vignette/grain + enhanced Fresnel water + 3 volumetric beams + 18 buoyancy tracers.
+- `v2-ui-v0.2.35-fx-ultra.png` — ultra preset: GTAO + SMAA + 4096 shadows + 1.8× geometry + full cinematic FX + 24 tracers.
+- `v2-ui-v0.2.35-physics-topology.png` — topology scene with its own cannon-es world (24 bodies / 6 pools under ultra).
+- `v2-ui-v0.2.35-mobile-physics-dialog.png` — mobile 390×844 physics/FX panel (353 px wide, no document overflow, internal scroll).
+- `v2-ui-v0.2.35-desktop-graph.png` — AI-loop process knowledge graph (Cytoscape.js) with live process chain, controls, KPIs, eight AI stages and knowledge entries.
+- `v2-ui-v0.2.35-desktop-guest.png` — guest read-only banner and read-only launch state.
+- `v2-ui-v0.2.35-desktop-register.png` — account dialog register tab (username/email/password, no email code).
+- `v2-ui-v0.2.35-mobile-account-dialog.png` — mobile signed-in account dialog (390×844, no overflow).
+- `aquapilot-sparrow-v0.2.35-public.png` — public PC Place deployment (v0.2.35) physics/FX panel with `cannon-es 0.20.0` over gzip (software WebGL auto→low).
 - `01-overview.jpg` … `11-scorecard.jpg` — curated promotional concept images.
 
 Historical verification screenshots and a wider

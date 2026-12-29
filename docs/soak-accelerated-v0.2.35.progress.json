@@ -1,0 +1,117 @@
+{
+  "schema": "aquapilot.soak.v3.progress",
+  "requested_duration_seconds": 60.0,
+  "started_at_unix": 1798525052,
+  "elapsed_seconds": 58.866,
+  "updated_at_unix": 1798525110,
+  "completed_24h": false,
+  "phase": "finalizing",
+  "binary": "/home/user/Doubao/chats/38455916662454018/aquapilot/rust-v2/target/release/aquapilot-v2",
+  "db_path": "/tmp/aquapilot-soak-v3-y0q4p_su/aquapilot.sqlite",
+  "service_log": "/tmp/aquapilot-soak-v3-y0q4p_su/service.log",
+  "cycles": {
+    "submitted": 33,
+    "succeeded": 33,
+    "failed": 0,
+    "last_cycle_id": "4be6db66-0e78-40c7-886e-7debb38fac50"
+  },
+  "ai_totals": {
+    "executed_actions": 278,
+    "guardrail_blocks": 88,
+    "guardrail_fallbacks": 0,
+    "estimation_blocks": 3,
+    "mpc_candidates_generated": 297,
+    "mpc_executed": 3,
+    "strategy_executed": 0,
+    "llm_cycles": 278,
+    "fallback_cycles": 3,
+    "degraded_runs": 3,
+    "cycles_executed_total": 369,
+    "decision_steps_total": 2952,
+    "field_write_runs": 0,
+    "simulation_only_runs": 33
+  },
+  "estimation": {
+    "submitted": 24,
+    "succeeded": 24,
+    "failed": 0
+  },
+  "experiments": {
+    "submitted": 30,
+    "accepted_202": 12,
+    "replayed_200": 0,
+    "queue_full_429": 18,
+    "request_failures": 0,
+    "cancelled_after_fault": 10
+  },
+  "request_failures": 0,
+  "health_failures": 0,
+  "max_rss_kb": 31928,
+  "max_open_fds": 14,
+  "db_bytes": 20242512,
+  "restarts": 3,
+  "faults": {
+    "llm_timeout": {
+      "triggered": true,
+      "verified": true,
+      "verified_count": 3,
+      "attempts": 3,
+      "detail": {
+        "run_id": "98c03dda-7f13-4fb2-8ce0-d5107751d589",
+        "status": "succeeded",
+        "degraded": true,
+        "llm_cycles": 0,
+        "fallback_cycles": 1,
+        "fallback_reason": "http://127.0.0.1:41737/v1/chat/completions: Network Error: Network Error: Error encountered in the status line: timed out reading response",
+        "latency_ms": 2268.0,
+        "llm_timeout_seconds": 2,
+        "mock_delay_seconds": 4.0
+      }
+    },
+    "sensor_fault": {
+      "triggered": true,
+      "verified": true,
+      "verified_count": 3,
+      "attempts": 3,
+      "detail": {
+        "run_id": "15a0326f-b5ed-45da-8f44-ba69a26af8f0",
+        "status": "succeeded",
+        "estimation_blocks": 1,
+        "executed_actions": 0,
+        "zero_violation_execution": true,
+        "sensor_fault": "do offline",
+        "latency_ms": 255.7
+      }
+    },
+    "queue_full": {
+      "triggered": true,
+      "verified": true,
+      "verified_count": 3,
+      "attempts": 3,
+      "detail": {
+        "queue_capacity": 4,
+        "burst": 10,
+        "accepted_this_fault": 4,
+        "queue_full_429_total": 18,
+        "cancelled_after_fault_total": 10,
+        "queue_active_after_drain": 0
+      }
+    },
+    "service_restart": {
+      "triggered": true,
+      "verified": true,
+      "verified_count": 3,
+      "attempts": 3,
+      "detail": {
+        "restarts": 3,
+        "previous_cycle_id": "15a0326f-b5ed-45da-8f44-ba69a26af8f0",
+        "previous_cycle_persisted_succeeded": true,
+        "post_restart_run_id": "4be6db66-0e78-40c7-886e-7debb38fac50",
+        "post_restart_status": "succeeded",
+        "post_restart_latency_ms": 255.5
+      }
+    }
+  },
+  "service_alive": false,
+  "note": "final checkpoint"
+}
