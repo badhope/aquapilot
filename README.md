@@ -52,7 +52,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.36 release (CSP-safe `d3.csvParseRows` sample parsing fixing the results trend chart, 299 tests, local + public `ui_csv_csp_v2.js` 5/5 PASS, gzip/ETag + public deployment evidence, and the 89 s 1080p promo film) plus artifact hashes, see [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md). Previous releases: [`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md), [`docs/V2-v0.2.34.md`](docs/V2-v0.2.34.md), [`docs/V2-v0.2.33.md`](docs/V2-v0.2.33.md), [`docs/V2-v0.2.32.md`](docs/V2-v0.2.32.md), [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md).
+For the v0.2.36 release (CSP-safe `d3.csvParseRows` sample parsing fixing the results trend chart, 299 tests, local + public `ui_csv_csp_v2.js` 5/5 PASS, gzip/ETag + public deployment evidence, and the 163 s workflow-first 1080p promo film) plus artifact hashes, see [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md). Previous releases: [`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md), [`docs/V2-v0.2.34.md`](docs/V2-v0.2.34.md), [`docs/V2-v0.2.33.md`](docs/V2-v0.2.33.md), [`docs/V2-v0.2.32.md`](docs/V2-v0.2.32.md), [`docs/V2-v0.2.31.md`](docs/V2-v0.2.31.md).
 
 ## Repository layout
 
