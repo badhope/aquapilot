@@ -28,6 +28,7 @@ pub mod bsm2_tea;
 pub mod calibration;
 pub mod data;
 pub mod doctor;
+pub mod electro_np;
 pub mod error;
 pub mod estimation;
 pub mod field;

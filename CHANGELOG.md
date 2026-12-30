@@ -1,3 +1,9 @@
+## [0.2.47] — 2026-12-30
+
+- **WaterTAP ElectroNP 零阶单元（BSM2P/electroNP 对标第一块）**：新增 `electro_np.rs`，实现 P/N 去除（0.98/0.30）、水回收 0.99、电耗 0.044 kWh/kg P、MgCl2 0.388 kg/kg P，以及 WaterTAP `cost_electroNP` 资本/电耗/MgCl2/产品收益/维护/年化成本（USD_2020）。
+- **新基准报告**：`electro-np-polishing`，2 个门控行对齐 WaterTAP `test_BSM2_electroNP_no_bioP.py` 的 treated flow 与 PO4 输出；6 个 info 行展示回收量、MgCl2、电耗、资本/运营/年化成本。
+- **边界**：ElectroNP 单元级完成；完整 BSM2P（mASM2d + ADM1p）全厂耦合仍在计划书 B1-E1/B1-T3，未虚报。
+- **测试**：新增 3 个 electroNP 单测 + 1 个报告门控测试；`cargo test --workspace --locked` **354 passed**（cli 3 / engine 8 / model 63 / service 279 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.46] — 2026-12-30
 
 - **WaterTAP TEA 明细化**：`bsm2-full-plant` 新增 10 个 TEA 行：`tea.capex.reactors/primary_clarifier/secondary_clarifier/thickener/dewatering/anaerobic_digester`、`tea.opex.electricity/maintenance`、`tea.capital_recovery_factor`。

@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.47-electro-np.png` — v0.2.47 ElectroNP benchmark report expanded: 2 gated WaterTAP test rows (treated flow / PO4) + P recovery/MgCl2/electricity/capital/OPEX/annualized rows; partial-scope badge because full BSM2P ADM1p coupling remains.
+- `v2-ui-v0.2.47-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.46-bsm2-tea-detail.png` — v0.2.46 BSM2 report expanded with per-unit TEA rows (`tea.capex.*` 6 units, `tea.opex.electricity/maintenance`, `tea.capital_recovery_factor`); console 0 error.
 - `v2-ui-v0.2.46-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.45-bsm2.png` — v0.2.45 benchmark overview (version visible, BSM2 report + dynamic influent CLI release; console 0 error).

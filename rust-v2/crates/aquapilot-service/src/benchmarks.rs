@@ -970,6 +970,103 @@ pub fn bsm2_units_report() -> BenchmarkReport {
 /// Build the locked benchmark reports once. The BSM2 reports are
 /// deterministic simulations (30 d waterline + 200 d unit reference); caching
 /// avoids re-running them on every `GET /api/v1/benchmarks` or standards read.
+fn electro_np_report() -> BenchmarkReport {
+    use crate::electro_np::{evaluate_electro_np, ElectroNpInput, ElectroNpParams};
+    // Public WaterTAP BSM2 electroNP test outputs: treated flow 0.002679481
+    // m3/s (231.5071584 m3/d) and treated PO4 0.1386836 mg/L. Feed is the
+    // inverse of the documented ZO split (P removal 0.98, water treated 0.99).
+    let treated_flow_s = 0.002679481_f64;
+    let treated_flow_d = treated_flow_s * 86400.0;
+    let feed_flow = treated_flow_d / 0.99;
+    let p_in = 0.1386836 * 0.99 / 0.02;
+    let result = evaluate_electro_np(
+        &ElectroNpInput {
+            flow_m3_d: feed_flow,
+            p_in_mg_l: p_in,
+            n_in_mg_l: 25.0,
+        },
+        &ElectroNpParams::default(),
+    );
+    let mut items = vec![
+        item_abs_rel(
+            "electroNP.treated_flow_m3_d",
+            treated_flow_d,
+            result.treated_flow_m3_d,
+            "m3/d",
+            1.0e-4,
+            0.0,
+            true,
+            "WaterTAP test_BSM2_electroNP_no_bioP.py treated.flow_vol 0.002679481 m3/s × 86400",
+        ),
+        item_abs_rel(
+            "electroNP.treated_PO4_mg_l",
+            0.1386836,
+            result.p_treated_mg_l,
+            "mg P/L",
+            1.0e-4,
+            0.0,
+            true,
+            "WaterTAP test_BSM2_electroNP_no_bioP.py treated S_PO4 0.1386836 mg/L",
+        ),
+        info(
+            "electroNP.P_recovery_kg_d",
+            result.p_recovered_kg_d,
+            "kg P/d",
+            "ElectroNP byproduct phosphorus = feed P × 0.98 removal",
+        ),
+        info(
+            "electroNP.MgCl2_kg_d",
+            result.mgcl2_kg_d,
+            "kg/d",
+            "WaterTAP ElectroNP MgCl2 dosage 0.388 kg/kg recovered P",
+        ),
+        info(
+            "electroNP.electricity_kwh_d",
+            result.electricity_kwh_d,
+            "kWh/d",
+            "WaterTAP ElectroNP energy intensity 0.044 kWh/kg recovered P",
+        ),
+        info(
+            "electroNP.capital_cost_usd",
+            result.capital_cost_usd,
+            "USD_2020",
+            "WaterTAP cost_electroNP: TIC 2.0 × HRT 1.3333 h × feed m3/h × 1000 USD/m3",
+        ),
+        info(
+            "electroNP.net_operating_cost_usd_yr",
+            result.net_operating_cost_usd_yr,
+            "USD_2020/yr",
+            "Electricity + MgCl2 + 3% maintenance - P salt product credit (90% utilization)",
+        ),
+        info(
+            "electroNP.total_annualized_cost_usd_yr",
+            result.total_annualized_cost_usd_yr,
+            "USD_2020/yr",
+            "Capital × 10%/yr CRF + net operating cost",
+        ),
+    ];
+    let failed = items.iter().filter(|row| row.passed == Some(false)).count();
+    let gated = items.iter().filter(|row| row.passed.is_some()).count();
+    items.retain(|row| row.metric.starts_with("electroNP."));
+    BenchmarkReport {
+        id: "electro-np-polishing".to_owned(),
+        title: "ElectroNP zero-order P/N removal + WaterTAP cost".to_owned(),
+        status: if failed == 0 && gated > 0 { "pass".to_owned() } else { "fail".to_owned() },
+        official_parity: false,
+        official_parameter_set: true,
+        reference_aligned: Some(failed == 0 && gated > 0),
+        scope_complete: false,
+        scope: "WaterTAP electroNP_ZO zero-order unit: P/N split, electricity/MgCl2 demand, capital/operating/annualized cost (USD_2020); 2 gated rows against WaterTAP BSM2 electroNP test outputs".to_owned(),
+        reference: "WaterTAP watertap/flowsheets/electroNP/tests/test_BSM2_electroNP_no_bioP.py + costing/unit_models/electroNP.py + unit_models/electroNP_ZO.py".to_owned(),
+        missing_modules: vec!["Full BSM2P (mASM2d + ADM1p) plant-wide coupling is still tracked in the benchmark plan".to_owned()],
+        items,
+        notes: vec![
+            "Feed flow/PO4 is reconstructed from the public WaterTAP ZO split to reproduce treated flow and PO4; this is a unit parity gate, not a full-plant BSM2P benchmark.".to_owned(),
+            "Cost conventions: TIC=2.0, CRF=0.1, 3% maintenance, 0.07 USD/kWh, 0.9 utilization, MgCl2 0.0786 USD/kg, P product credit 0.07 USD/kg.".to_owned(),
+        ],
+    }
+}
+
 fn build_benchmark_reports() -> Vec<BenchmarkReport> {
     vec![
         bsm1_report(
@@ -989,6 +1086,7 @@ fn build_benchmark_reports() -> Vec<BenchmarkReport> {
         bsm2_full_plant_report(),
         bsm2_waterline_report(),
         bsm2_units_report(),
+        electro_np_report(),
     ]
 }
 
@@ -1007,6 +1105,29 @@ mod tests {
             .into_iter()
             .find(|report| report.id == id)
             .expect("report id")
+    }
+
+    #[test]
+    fn electro_np_report_passes_watertap_unit_gates() {
+        let report = report("electro-np-polishing");
+        assert_eq!(report.status, "pass");
+        assert!(!report.official_parity);
+        assert!(!report.scope_complete);
+        assert_eq!(report.reference_aligned, Some(true));
+        let gated = report
+            .items
+            .iter()
+            .filter(|item| item.passed.is_some())
+            .count();
+        assert_eq!(gated, 2);
+        let failed: Vec<&str> = report
+            .items
+            .iter()
+            .filter(|item| item.passed == Some(false))
+            .map(|item| item.metric.as_str())
+            .collect();
+        assert!(failed.is_empty(), "failed ElectroNP rows: {failed:?}");
+        assert!(report.missing_modules.iter().any(|m| m.contains("BSM2P")));
     }
 
     #[test]
