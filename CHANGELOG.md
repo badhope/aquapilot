@@ -1,3 +1,9 @@
+## [0.2.43] — 2026-12-30
+
+- **官方 BSM2 动态评价统计（wwtmodels/BSM `perf_plant_bsm2.m` 对标）**：新增 `bsm2_stats.rs`，实现 `percentile_linear/percentile95`（线性插值，与 numpy linear 一致）、`flow_weighted_average_stream`（流量加权浓度 + 时间平均流量）、`violation_stats`（严格超限样本数、连续违规段数 occasions、违规天数上限截断、百分比、最大超标量）与 `evaluate_bsm2_series`（SNH/TN/TSS/COD/BOD5 95 分位 + 五项限值违规统计）。
+- **真实序列接入**：`bsm2_plant::simulate_bsm2_closed_loop_series` 在 60 d 默认 PI DO 闭环运行中每 0.25 d 采集出水；`bsm2-full-plant` 报告新增 `dynamic.*` 行（SNH/TN/TSS/COD/BOD5 的 p95、总氮违规天数/百分比/次数、流量加权平均流量）。
+- **边界**：`dynamic.*` 是恒定进水 60 d 闭环序列的统计自检，不是官方 609 d 动态进水 55 周评价；后者与 LEQUIA fuzzy 风险模块继续排队，不虚报。
+- **测试**：新增 5 个 `bsm2_stats` 单测（numpy 95 分位 oracle、违规 occasion/day/percent、流量加权、series 汇总、空序列）；`cargo test --workspace --locked` **335 passed**（cli 3 / engine 8 / model 63 / service 260 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.42] — 2026-12-30
 
 - **WaterTAP BSM2 TEA（Batch 1）**：新增 `bsm2_tea.rs`，按 WaterTAP `costing/unit_models` 的 6 条资本成本相关性实现 CSTR/曝气池、初沉池、圆形二沉池、重力浓缩池、离心脱水、厌氧消化池资本成本（CPI-U 统一折到 USD_2020）；按 WaterTAPCosting 默认约定实现 TIC、维护/人工/药剂 3%/yr、电耗 0.07 USD/kWh × 90% 利用率、WACC 9.307%/30 yr/CRF=0.1、年化成本、LCOW 与单位能耗。

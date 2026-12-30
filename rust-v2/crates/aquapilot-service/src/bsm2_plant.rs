@@ -925,6 +925,66 @@ pub fn simulate_bsm2_full_plant(
     }
 }
 
+/// Closed-loop BSM2 waterline trajectory sampled for time-series evaluation
+/// (95th percentiles, violation days/occasions, flow-weighted averages).
+#[derive(Debug, Clone)]
+pub struct Bsm2ClosedLoopSeries {
+    pub streams: Vec<Bsm2Stream>,
+    pub final_do4: f64,
+    pub final_kla4_d_inv: f64,
+}
+
+/// Run the default PI DO controller on the BSM2 waterline and collect
+/// effluent streams every `sample_interval_days`.
+pub fn simulate_bsm2_closed_loop_series(
+    base: &PlantTopology,
+    days: f64,
+    sample_interval_days: f64,
+) -> Bsm2ClosedLoopSeries {
+    let raw = bsm2_constant_influent();
+    let temp_c = raw[TEMP];
+    let primary = primary_clarifier_steady(&raw, 60.0);
+    let q_po_d = primary.overflow[Q];
+    let topology = build_waterline_topology(base, &primary.overflow, q_po_d);
+    let config = SimulationConfig {
+        dt_min: 1.0,
+        duration_min: days * 1440.0,
+    };
+    let params = Asm1Params::bsm1_15c();
+    let mut simulator = Simulator::new(&topology, config, params).expect("BSM2 simulator");
+    let mut controller = Bsm2OxygenController::new();
+    let dt_d = 1.0 / 1440.0;
+    let steps = (days * 1440.0).round() as usize;
+    let sample_steps = ((sample_interval_days * 1440.0).round() as usize).max(1);
+    let mut streams = Vec::new();
+    for step in 0..steps {
+        let do4 = simulator.reactor_so(3).unwrap_or(0.0);
+        let kla4_d = controller.update(do4, dt_d);
+        let kla4_h = kla4_d / 24.0;
+        simulator.set_reactor_kla_h(2, kla4_h);
+        simulator.set_reactor_kla_h(3, kla4_h);
+        simulator.set_reactor_kla_h(4, 0.5 * kla4_h);
+        simulator.step().expect("step BSM2 closed-loop simulation");
+        if (step + 1).is_multiple_of(sample_steps) {
+            let snapshot = simulator.snapshot();
+            streams.push(engine_effluent_stream(&snapshot.effluent, temp_c));
+        }
+    }
+    let snapshot = simulator.snapshot();
+    if streams.is_empty() || !steps.is_multiple_of(sample_steps) {
+        streams.push(engine_effluent_stream(&snapshot.effluent, temp_c));
+    }
+    Bsm2ClosedLoopSeries {
+        streams,
+        final_do4: snapshot
+            .reactors
+            .get(3)
+            .map(|reactor| reactor.dissolved_oxygen)
+            .unwrap_or(0.0),
+        final_kla4_d_inv: controller.actuator,
+    }
+}
+
 /// Closed-loop default DO controller check on the BSM2 waterline using the
 /// public BSM2 PI constants and 1-minute sensor/actuator time constants.
 pub fn simulate_bsm2_closed_loop_controller(

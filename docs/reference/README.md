@@ -9,7 +9,7 @@
 | QSDsan | `github.com/QSD-Group/QSDsan` · `fbf33d4` | NCSA（宽松） | Batch 1 工艺/基准 | ✅ 已完成（P0 v0.2.39 + P1 v0.2.40） | [`qsdsan.md`](qsdsan.md) |
 | EXPOsan | `github.com/QSD-Group/EXPOsan` · `df66d18` | NCSA（已核对） | Batch 1 工艺/基准 | ✅ BSM1 约定 + BSM2 全厂/评价已对照（v0.2.41） | [`bsm2.md`](bsm2.md) |
 | WaterTAP | `github.com/watertap-org/WaterTAP` · `091dccd` | BSD-3 风格（已核对） | Batch 1 | ✅ BSM2 TEA/costing 已落地（v0.2.42） | [`watertap.md`](watertap.md) |
-| wwtmodels/BSM | `github.com/wwtmodels/Benchmark-Simulation-Models` · `4695b14` | 无独立 LICENSE（发布包含学术协议） | Batch 1 | ◐ 官方公式已核对；动态/风险后续 | [`wwtmodels-bsm.md`](wwtmodels-bsm.md) |
+| wwtmodels/BSM | `github.com/wwtmodels/Benchmark-Simulation-Models` · `4695b14` | 无独立 LICENSE（发布包含学术协议） | Batch 1 | ✅ 官方评价公式 + 动态统计已落地（v0.2.43）；风险 fuzzy 后续 | [`wwtmodels-bsm.md`](wwtmodels-bsm.md) |
 | BSM2-Python | `github.com/FAU-EVT/bsm2-python` · `0.0.19` 源码 | BSD-3-Clause（已核对） | Batch 1 | ✅ 评价指标/ADM2ASM 接口已对齐（v0.2.41） | [`bsm2.md`](bsm2.md) |
 | diffsol / SUNDIALS / procr | 待克隆/评估 | 待核对 | Batch 2 数值 | 排队 | 待建 |
 | do-mpc / acados / IDAES / pyPESTO | 待克隆 | 待核对 | Batch 3 控制/估计 | 排队 | 待建 |

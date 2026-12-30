@@ -16,3 +16,10 @@
 | 消化池热需求、CH4 质量换算、出水限值（COD 100/TN 18/NH4 4/TSS 30/BOD5 10） | `heat_demand_step`、`gas_production`、`violation_step` | `digester_heat_demand_kwh_d`、`methane_mass_kg_d`、`effluent_limit_violations` | ✅ |
 | ADM2ASM 电荷平衡 S_ALK（VFAs/IC/IN/NO3/NH4 酸碱分布，pKa 温度修正） | `adm1_bsm2.py::adm2asm` lines 1324-1335 | `bsm2_plant::adm_to_asm_effluent` | ✅ 替换硬编码 4.0；并接入 snapshot 的真实 CH4 流量 |
 | 609 天动态进水/动态仿真、BSM2P（mASM2d + ADM1p 除磷全厂） | `bsm2/system.py::_create_bsm2p`、`dyninfluent_bsm2.csv` | 本产品以恒定进水稳态与可配置工况为核心；动态进水回放与 BSM2P 作为后续场景批次 | ◐ 记录为后续，不伪装已覆盖 |
+
+
+## v0.2.43 追加：官方动态评价统计
+
+- 对照官方 `perf_plant_bsm2.m`（245–609 d，55 周评价窗口）：`prctile(...,95)` 对 SNH/TN/TSS；违规按“严格大于限值”的样本计数，违规天数 `min(total_time, count*sample_time)`，百分比 `min(100, days/total*100)`，occasions = 连续违规段数。
+- AquaPilot 落地 `bsm2_stats.rs`：`percentile_linear`、`flow_weighted_average_stream`、`violation_stats`、`evaluate_bsm2_series`；新增 `simulate_bsm2_closed_loop_series` 每 6 h 采集 60 d 闭环恒定进水出水，报告输出 `dynamic.SNH_p95/TN_p95/TSS_p95/COD_p95/BOD5_p95` 与 total-N 违规天数/百分比/次数、`dynamic.flow_weighted_q`。
+- 边界：这是真实模型运行上的统计自检，不是官方 609 天动态进水的 55 周评价；官方动态进水与 LEQUIA fuzzy 风险模块仍列后续，`dynamic.*` 行为 info 行不冒充门控。

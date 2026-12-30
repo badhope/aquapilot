@@ -471,7 +471,7 @@ pub fn bsm2_waterline_report() -> BenchmarkReport {
 /// reactors, ten-layer Takacs clarifier, thickener, ADM1 digester, dewatering,
 /// recycle storage, default DO controller check and OCI energy accounting.
 pub fn bsm2_full_plant_report() -> BenchmarkReport {
-    use crate::bsm2_plant::{simulate_bsm2_closed_loop_controller, simulate_bsm2_full_plant};
+    use crate::bsm2_plant::simulate_bsm2_full_plant;
     use aquapilot_model::bsm2_units::{
         Q as BQ, SALK as BSALK, SI as BSI, SNH as BSNH, SNO as BSNO, SO as BSO, SS as BSS,
         TEMP as BTEMP, TSS as BTSS, XBA as BXBA, XBH as BXBH, XI as BXI, XND as BXND, XP as BXP,
@@ -525,11 +525,11 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
             ));
         }
     }
-    let closed = simulate_bsm2_closed_loop_controller(&topology, 60.0);
+    let closed = crate::bsm2_plant::simulate_bsm2_closed_loop_series(&topology, 60.0, 0.25);
     items.push(item_abs_rel(
         "controller.DO4",
         2.0,
-        closed.1,
+        closed.final_do4,
         "mg O2/L",
         0.5,
         0.0,
@@ -622,6 +622,66 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         "kg TSS/d",
         "Dewatered cake solids used as TEA sludge output",
     ));
+    let series_stats = crate::bsm2_stats::evaluate_bsm2_series(
+        &closed.streams,
+        0.25,
+        60.0,
+        &Asm1Params::bsm1_15c(),
+    );
+    items.push(info(
+        "dynamic.SNH_p95",
+        series_stats.snh_p95,
+        "mg N/L",
+        "95th percentile of 60-day closed-loop constant-influent series (0.25 d samples); official perf_plant_bsm2.m uses the same percentile convention on the 245-609 d dynamic run",
+    ));
+    items.push(info(
+        "dynamic.TN_p95",
+        series_stats.tn_p95,
+        "mg N/L",
+        "95th percentile total N (COD/TKN/NO3/BOD5/TSS weighted hard quantities)",
+    ));
+    items.push(info(
+        "dynamic.TSS_p95",
+        series_stats.tss_p95,
+        "mg TSS/L",
+        "95th percentile effluent TSS",
+    ));
+    items.push(info(
+        "dynamic.COD_p95",
+        series_stats.cod_p95,
+        "mg COD/L",
+        "95th percentile total COD",
+    ));
+    items.push(info(
+        "dynamic.BOD5_p95",
+        series_stats.bod5_p95,
+        "mg BOD5/L",
+        "95th percentile BOD5",
+    ));
+    items.push(info(
+        "dynamic.totalN_violation_days",
+        series_stats.total_n.violation_days,
+        "d",
+        "Strict >18 mg N/L exceedance time (count × 0.25 d, capped at 60 d)",
+    ));
+    items.push(info(
+        "dynamic.totalN_violation_percent",
+        series_stats.total_n.percent_time,
+        "%",
+        "Percent of 60-day evaluation window with total N > 18 mg/L",
+    ));
+    items.push(info(
+        "dynamic.totalN_occasions",
+        series_stats.total_n.occasions as f64,
+        "episodes",
+        "Number of contiguous violation episodes for total N",
+    ));
+    items.push(info(
+        "dynamic.flow_weighted_q",
+        series_stats.flow_weighted_avg[aquapilot_model::bsm2_units::Q],
+        "m3/d",
+        "Time-average flow of the 60-day sampled series",
+    ));
     items.push(info(
         "energy.aeration",
         result.energy.aeration_kwh_d,
@@ -681,7 +741,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         official_parameter_set: true,
         reference_aligned: Some(all_pass),
         scope_complete: all_pass,
-        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI) + WaterTAP-correlated TEA (capex/opex/annualized/LCOW/SEC); 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
+        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI) + WaterTAP-correlated TEA (capex/opex/annualized/LCOW/SEC) + official-style 95th percentile/violation stats on a 60 d closed-loop series; 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
         reference: "bsm2-python 0.0.19 BSD-3 / public Matlab BSM2 steady-state y_eff (np.allclose rtol=0.3, atol=1.0) and BSM2 evaluation criteria".to_owned(),
         missing_modules: Vec::new(),
         items,
@@ -690,6 +750,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
             format!("Full-plant recycle closure: external recycle {:.1} m3/d, primary underflow {:.1} m3/d, thickener underflow {:.1} m3/d, dewatering cake {:.1} m3/d.", result.flows.external_recycle_m3_d, result.flows.primary_underflow_m3_d, result.flows.thickener_underflow_m3_d, result.flows.dewatering_cake_m3_d),
             format!("ADM1 digester pH {:.2}; biogas {:.1} m3/d; dewatered cake {:.1} kg TSS/d.", result.digester_ph, result.digester_biogas_m3_d, result.energy.sludge_cake_kg_d),
             "The bundled constant-influent steady-state fixture aligns to the public BSM2 steady-state test; 609-day dynamic influent replay is a separate long-horizon scenario.".to_owned(),
+            "Dynamic statistics (dynamic.*) are computed from a 60 d closed-loop constant-influent series sampled every 0.25 d; they exercise the official perf_plant_bsm2.m 95th-percentile/violation conventions but are not the 609 d official dynamic influent evaluation.".to_owned(),
             "This is a deterministic benchmark, not site calibration or third-party certification.".to_owned(),
         ],
     }

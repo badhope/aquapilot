@@ -21,6 +21,7 @@ pub mod automation;
 pub mod benchmarks;
 pub mod bsm2_eval;
 pub mod bsm2_plant;
+pub mod bsm2_stats;
 pub mod bsm2_tea;
 pub mod calibration;
 pub mod data;

@@ -10,9 +10,9 @@
 |---|---|---|
 | EQI/IQI 权重与公式、出水限值（COD 100/TN 18/NH4 4/TSS 30/BOD5 10） | `bsm2_eval::advanced_quantities`、`influent_quality_index`、`effluent_quality_index`、`effluent_limit_violations` | ✅ 已对齐（v0.2.41，oracle 对 bsm2-python） |
 | OCI 公式与能耗权重 `PF_*` / `ME_AD` | `bsm2_eval::operational_cost_index`、`Bsm2PerformanceWeights` | ✅ 已对齐 |
-| 55 周（245–609 d）动态评价：流量加权平均、违规次数/时长/百分比、95 分位 | 当前仅恒定稳态评价；动态进水回放列入后续场景 | ◐ 已记录，不虚报 |
+| 55 周（245–609 d）动态评价：流量加权平均、违规次数/时长/百分比、95 分位 | `bsm2_stats::{percentile_linear,flow_weighted_average_stream,violation_stats,evaluate_bsm2_series}`（v0.2.43）；BSM2 报告新增 `dynamic.*` 行，基于 60 d 闭环恒定进水每 6 h 采样自检 | ✅ 统计能力已落地；609 d 官方动态进水回放仍未导入（明确标注） |
 | Risk estimation package（LEQUIA 专家规则 + fuzzy FIS：N 缺乏膨胀、低 DO 膨胀、低 F/M 膨胀、浮渣/起泥等） | 尚未落地；计划抽象为可解释风险指标（F/M、SRT、BOD5/N、SS/XS、DO、SNO）并接入评价/告警 | ◐ 后续风险模块 |
-| 609 天动态进水（`dyninfluent_bsm2` / `dynsludge_bsm2` 20 MB） | 不入仓；后续做压缩分片或可配置导入 | ◐ |
+| 609 天动态进水（`dyninfluent_bsm2` / `dynsludge_bsm2` 20 MB） | 不入仓；官方 55 周动态进水回放与 risk fuzzy 仍列后续 | ◐ |
 | 恒定进水/初沉/二沉/浓缩/脱水/ADM1 官方参考值 | 已有 `fixtures/reference/bsm2-python/` 及 `bsm2_units` 门控 | ✅ |
 
 ## 本版结论
