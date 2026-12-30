@@ -930,6 +930,7 @@ pub fn simulate_bsm2_full_plant(
 #[derive(Debug, Clone)]
 pub struct Bsm2ClosedLoopSeries {
     pub streams: Vec<Bsm2Stream>,
+    pub risk_inputs: Vec<crate::bsm2_risk::Bsm2RiskInputs>,
     pub final_do4: f64,
     pub final_kla4_d_inv: f64,
 }
@@ -957,6 +958,7 @@ pub fn simulate_bsm2_closed_loop_series(
     let steps = (days * 1440.0).round() as usize;
     let sample_steps = ((sample_interval_days * 1440.0).round() as usize).max(1);
     let mut streams = Vec::new();
+    let mut risk_inputs = Vec::new();
     for step in 0..steps {
         let do4 = simulator.reactor_so(3).unwrap_or(0.0);
         let kla4_d = controller.update(do4, dt_d);
@@ -968,14 +970,21 @@ pub fn simulate_bsm2_closed_loop_series(
         if (step + 1).is_multiple_of(sample_steps) {
             let snapshot = simulator.snapshot();
             streams.push(engine_effluent_stream(&snapshot.effluent, temp_c));
+            risk_inputs.push(crate::bsm2_risk::Bsm2RiskInputs::from_snapshot(
+                &snapshot, &raw,
+            ));
         }
     }
     let snapshot = simulator.snapshot();
     if streams.is_empty() || !steps.is_multiple_of(sample_steps) {
         streams.push(engine_effluent_stream(&snapshot.effluent, temp_c));
+        risk_inputs.push(crate::bsm2_risk::Bsm2RiskInputs::from_snapshot(
+            &snapshot, &raw,
+        ));
     }
     Bsm2ClosedLoopSeries {
         streams,
+        risk_inputs,
         final_do4: snapshot
             .reactors
             .get(3)

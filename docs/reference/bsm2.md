@@ -23,3 +23,9 @@
 - 对照官方 `perf_plant_bsm2.m`（245–609 d，55 周评价窗口）：`prctile(...,95)` 对 SNH/TN/TSS；违规按“严格大于限值”的样本计数，违规天数 `min(total_time, count*sample_time)`，百分比 `min(100, days/total*100)`，occasions = 连续违规段数。
 - AquaPilot 落地 `bsm2_stats.rs`：`percentile_linear`、`flow_weighted_average_stream`、`violation_stats`、`evaluate_bsm2_series`；新增 `simulate_bsm2_closed_loop_series` 每 6 h 采集 60 d 闭环恒定进水出水，报告输出 `dynamic.SNH_p95/TN_p95/TSS_p95/COD_p95/BOD5_p95` 与 total-N 违规天数/百分比/次数、`dynamic.flow_weighted_q`。
 - 边界：这是真实模型运行上的统计自检，不是官方 609 天动态进水的 55 周评价；官方动态进水与 LEQUIA fuzzy 风险模块仍列后续，`dynamic.*` 行为 info 行不冒充门控。
+
+
+## v0.2.44 追加：LEQUIA 风险模块
+
+- 通用 Mamdani FIS 引擎落地 `fuzzy.rs`，六类官方风险 FIS（N 缺乏、低 DO、低 F/M 膨胀、低 F/M 浮渣、高 RBOM 浮渣、起泥）落地 `bsm2_risk.rs`；`overall = max(bulking, foaming, rising)`。
+- `Bsm2ClosedLoopSeries` 增加 `risk_inputs`，BSM2 报告新增 `risk.*` 平均值/严重占比/最长严重段；`risk.rising_mean` 使用末池 XBH 近似底部 XBH，明确文档化。

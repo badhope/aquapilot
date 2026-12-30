@@ -1,3 +1,11 @@
+## [0.2.44] — 2026-12-30
+
+- **官方 BSM2 风险模块（wwtmodels/BSM `perf_risk_bsm2.m` 对标）**：
+  - 新增 `fuzzy.rs`：通用确定性 Mamdani 模糊推理引擎（tri/trap MF、min AND、min implication、max aggregation、centroid 2001 点网格）与指数平滑 `exponential_smooth`（`alpha=1-dt/T`，3 d/0.0833 d）。
+  - 新增 `bsm2_risk_fis.rs` + `bsm2_risk.rs`：按公开规则重建的六类 FIS（N 缺乏膨胀、低 DO 膨胀、低 F/M 膨胀、低 F/M 浮渣、高 RBOM 浮渣、起泥）；从模拟快照提取 `BOD5/N`、`F/M_COD`、`F/M_BOD5`、`SRT`、`SS/XS`、DO5/SNO5/末池 XBH 等指标；输出 bulking/foaming/overall=max 风险摘要（平均、严重占比、任何风险占比、最长严重段）。
+  - BSM2 报告新增 `risk.nutrient_deficiency_mean`、`risk.low_do_bulking_mean`、`risk.low_fm_bulking_mean`、`risk.low_fm_foaming_mean`、`risk.high_rbom_foaming_mean`、`risk.rising_mean`、`risk.overall_mean`、`risk.overall_severe_percent`、`risk.overall_max_severe_days`。
+- **边界**：起泥风险比值用末池 XBH 代替二沉池底部 XBH（公开 snapshot 不含底部 XBH 组分）；风险摘要来自 60 d 恒定进水闭环 series，不是 609 d 官方动态进水；官方 `.fis` 文件不入仓，仅用 Rust 数据表重建。
+- **测试**：新增 4 个 fuzzy 引擎单测（含独立 Python 网格 oracle）与 4 个 risk 单测（阈值摘要、空序列、高低负荷风险、rising ratio）；`cargo test --workspace --locked` **343 passed**（cli 3 / engine 8 / model 63 / service 268 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.43] — 2026-12-30
 
 - **官方 BSM2 动态评价统计（wwtmodels/BSM `perf_plant_bsm2.m` 对标）**：新增 `bsm2_stats.rs`，实现 `percentile_linear/percentile95`（线性插值，与 numpy linear 一致）、`flow_weighted_average_stream`（流量加权浓度 + 时间平均流量）、`violation_stats`（严格超限样本数、连续违规段数 occasions、违规天数上限截断、百分比、最大超标量）与 `evaluate_bsm2_series`（SNH/TN/TSS/COD/BOD5 95 分位 + 五项限值违规统计）。

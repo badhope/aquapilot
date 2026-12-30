@@ -676,6 +676,61 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         "episodes",
         "Number of contiguous violation episodes for total N",
     ));
+    let risk = crate::bsm2_risk::evaluate_bsm2_risk_series(&closed.risk_inputs, 0.25, 60.0);
+    items.push(info(
+        "risk.nutrient_deficiency_mean",
+        risk.nutrient_deficiency.average,
+        "-",
+        "LEQUIA fuzzy N-deficiency bulking risk (BOD5/N) on 60-day closed-loop series; exponential 3 d smoothing",
+    ));
+    items.push(info(
+        "risk.low_do_bulking_mean",
+        risk.low_do_bulking.average,
+        "-",
+        "LEQUIA fuzzy low-DO bulking risk (F/M_COD, DO5) on 60-day closed-loop series",
+    ));
+    items.push(info(
+        "risk.low_fm_bulking_mean",
+        risk.low_fm_bulking.average,
+        "-",
+        "LEQUIA fuzzy low-F/M bulking risk (max of reactor-1 SS/SRT and F/M_BOD5/SRT FIS)",
+    ));
+    items.push(info(
+        "risk.low_fm_foaming_mean",
+        risk.low_fm_foaming.average,
+        "-",
+        "LEQUIA fuzzy low-F/M foaming risk (F/M_BOD5, SRT)",
+    ));
+    items.push(info(
+        "risk.high_rbom_foaming_mean",
+        risk.high_rbom_foaming.average,
+        "-",
+        "LEQUIA fuzzy high-RBOM foaming risk (max of F/M_BOD5/SS-XS and SRT/SS-XS FIS)",
+    ));
+    items.push(info(
+        "risk.rising_mean",
+        risk.rising.average,
+        "-",
+        "LEQUIA fuzzy rising-sludge risk (SNO5, rising ratio proxy with final-reactor XBH; 0.0833 d smoothing)",
+    ));
+    items.push(info(
+        "risk.overall_mean",
+        risk.overall.average,
+        "-",
+        "Overall settling risk = max(bulking, foaming, rising) per official perf_risk_bsm2.m",
+    ));
+    items.push(info(
+        "risk.overall_severe_percent",
+        risk.overall.severe_percent,
+        "%",
+        "Percentage of 60-day series with overall risk > 0.8",
+    ));
+    items.push(info(
+        "risk.overall_max_severe_days",
+        risk.overall.max_severe_days,
+        "d",
+        "Longest contiguous interval with overall risk > 0.8",
+    ));
     items.push(info(
         "dynamic.flow_weighted_q",
         series_stats.flow_weighted_avg[aquapilot_model::bsm2_units::Q],
@@ -741,7 +796,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         official_parameter_set: true,
         reference_aligned: Some(all_pass),
         scope_complete: all_pass,
-        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI) + WaterTAP-correlated TEA (capex/opex/annualized/LCOW/SEC) + official-style 95th percentile/violation stats on a 60 d closed-loop series; 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
+        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI) + WaterTAP-correlated TEA (capex/opex/annualized/LCOW/SEC) + official-style 95th percentile/violation stats + LEQUIA fuzzy settling-risk summary on a 60 d closed-loop series; 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
         reference: "bsm2-python 0.0.19 BSD-3 / public Matlab BSM2 steady-state y_eff (np.allclose rtol=0.3, atol=1.0) and BSM2 evaluation criteria".to_owned(),
         missing_modules: Vec::new(),
         items,
@@ -750,7 +805,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
             format!("Full-plant recycle closure: external recycle {:.1} m3/d, primary underflow {:.1} m3/d, thickener underflow {:.1} m3/d, dewatering cake {:.1} m3/d.", result.flows.external_recycle_m3_d, result.flows.primary_underflow_m3_d, result.flows.thickener_underflow_m3_d, result.flows.dewatering_cake_m3_d),
             format!("ADM1 digester pH {:.2}; biogas {:.1} m3/d; dewatered cake {:.1} kg TSS/d.", result.digester_ph, result.digester_biogas_m3_d, result.energy.sludge_cake_kg_d),
             "The bundled constant-influent steady-state fixture aligns to the public BSM2 steady-state test; 609-day dynamic influent replay is a separate long-horizon scenario.".to_owned(),
-            "Dynamic statistics (dynamic.*) are computed from a 60 d closed-loop constant-influent series sampled every 0.25 d; they exercise the official perf_plant_bsm2.m 95th-percentile/violation conventions but are not the 609 d official dynamic influent evaluation.".to_owned(),
+            "Dynamic statistics (dynamic.*) and LEQUIA settling-risk summaries (risk.*) are computed from a 60 d closed-loop constant-influent series sampled every 0.25 d; they exercise the official perf_plant_bsm2.m / perf_risk_bsm2.m conventions but are not the 609 d official dynamic influent evaluation.".to_owned(),
             "This is a deterministic benchmark, not site calibration or third-party certification.".to_owned(),
         ],
     }
