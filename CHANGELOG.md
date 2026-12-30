@@ -1,3 +1,9 @@
+## [0.2.49] — 2026-12-30
+
+- **Batch 2 求解器 spike（B2-N1）**：克隆核对 diffsol（MIT，`5f49ac1`）与 SUNDIALS（BSD-3，`312fc0f`）许可证/功能；procr 目标仓未找到、仅记录 crates.io 早期存在，不引入。新增 `docs/reference/solvers.md`。
+- **自适应 RK45 spike**：`aquapilot-engine/src/adaptive.rs` 实现 Dormand-Prince 5(4) 自适应步长/误差控制（不接入生产路径）；ASM1 批式 24 h 实测：固定 RK4 `dt=1e-3h` 24000 步/约 54–68 ms → RK45 124 步（9 拒绝、799 RHS）/约 0.57–0.70 ms，最大相对误差 `9.562e-6`。
+- **结论**：ASM1 低刚性场景 v0.2.50 接可选显式自适应；ADM1/全厂刚性走 diffsol 或自研隐式自适应（Rosenbrock/BDF），SUNDIALS 不引 C 依赖，procr 不引入。
+- **测试**：engine 8→10（RK45 线性衰减 + ASM1 批式 spike）；workspace **364 passed**（cli 3 / engine 10 / model 71 / service 279 / worker 1）。
 ## [0.2.48] — 2026-12-30
 
 - **QSDsan P2 收口（B1-Q1/Q2/Q3）**：

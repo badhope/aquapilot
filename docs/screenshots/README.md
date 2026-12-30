@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.49-bench.png` — v0.2.49 version/benchmark regression after solver spike (6 reports intact, 4/6 通过, 2/6 部分, 3D labels correct).
+- `v2-ui-v0.2.49-bench-mobile.png` — mobile 390×844 benchmark regression (no overflow, 0 console error).
 - `v2-ui-v0.2.48-bench-six-pillars.png` — v0.2.48 benchmark hero 3D scene now renders all 6 reports (BSM1 official/legacy, BSM2 full/waterline/units, ElectroNP) with dynamic 3D·VERIFY 4/6 and readout 通过 4 / 部分 2 / 未过 0.
 - `v2-ui-v0.2.48-bench-mobile.png` — mobile 390×844 benchmark regression (no overflow, 0 console error).
 - `v2-ui-v0.2.47-electro-np.png` — v0.2.47 ElectroNP benchmark report expanded: 2 gated WaterTAP test rows (treated flow / PO4) + P recovery/MgCl2/electricity/capital/OPEX/annualized rows; partial-scope badge because full BSM2P ADM1p coupling remains.

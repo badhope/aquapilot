@@ -1,3 +1,4 @@
+pub mod adaptive;
 pub mod compile;
 pub mod error;
 pub mod sim;
