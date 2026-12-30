@@ -2,6 +2,8 @@
 
 更新：2026-12-30；基线 v0.2.42，本轮交付 v0.2.43。
 
+> 全部未完成条目、验收标准与后续版本队列见 [`../OPEN-SOURCE-BENCHMARK-PLAN.md`](../OPEN-SOURCE-BENCHMARK-PLAN.md) 第 6–8 节；后续按该队列自主推进。
+
 | 批次 | 参考项目 | 克隆 | 逐行对照 | P0 落地 | 验收 | 备注 |
 |---|---|---|---|---|---|---|
 | Batch 1 | QSDsan `fbf33d4` | ✅ `../aquapilot-refs/QSDsan`（NCSA） | ✅ ASM1 / ASM2d / ADM1 已逐行比对 | ✅ ASM1 双约定、ASM2d 竞争分母/线性沉淀/守恒计量、ADM1 Hill pH/Henry+Van't Hoff/隐式气液传质、分菌群衰减、全化学计量参数化 | ✅ v0.2.40 63 model tests + QSDsan oracle；workspace 320 tests | 详见 [`qsdsan.md`](qsdsan.md) |
