@@ -1,3 +1,8 @@
+- `v2-ui-v0.2.52-all-tabs-desktop.png` — v0.2.52 all 9 main tabs desktop 1600×1000 contact sheet (run, results, topology, studies, AI, estimation, benchmark, industrial, ML), 0 console error.
+- `v2-ui-v0.2.52-all-tabs-mobile.png` — all 9 tabs mobile 390×844 contact sheet, no horizontal overflow, 0 console error.
+- `v2-ui-v0.2.52-ai.png` — AI 闭环 desktop full screenshot.
+- `v2-ui-v0.2.52-mobile-bench-clean.png` — mobile benchmark hero after hiding overlapping 3D labels (only selected pillar label shows).
+- `v2-ui-v0.2.52-mobile-est-clean.png` — mobile estimation hero after hiding overlapping sensor labels (only anomalous/selected shows); tab highlight now switches instantly.
 - `v2-ui-v0.2.51-cal-uncertainty.png` — v0.2.51 自动标定页新增「计算不确定性：profile 置信区间 + MCMC 收敛诊断」开关，桌面 1600×1000，0 console error。
 - `v2-ui-v0.2.51-cal-mobile.png` — 移动端 390×844 标定页截图，无横向溢出。
 - `v2-ui-v0.2.50-bench.png` — v0.2.50 version/benchmark regression after AdaptiveRk45 solver option (6 reports 4/6 通过, 2/6 部分, 0 console error).

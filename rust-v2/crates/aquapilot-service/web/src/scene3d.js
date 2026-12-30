@@ -3194,7 +3194,8 @@
           const st = S.statuses[key] || (S.has ? "ok" : "idle");
           const bad = !["ok", "idle"].includes(st);
           const text = st === "idle" ? "待命" : (EST_STATUS[st] || st);
-          return { html: `<span class="sl-name">${name}</span><em class="${bad ? "bad" : ""}">${text}</em>`, active: bad || (ui.estPin && ui.estPin.kind === "sensor" && ui.estPin.sensor === key), hiddenWhenNarrow: false };
+          const active = bad || (ui.estPin && ui.estPin.kind === "sensor" && ui.estPin.sensor === key);
+          return { html: `<span class="sl-name">${name}</span><em class="${bad ? "bad" : ""}">${text}</em>`, active, hiddenWhenNarrow: !active };
         },
       });
       S.nodes.push({ key, name, sub, orb, orbMat, ring, ringMat, halo, lineMat, line, hit, group: g, angle: a });
@@ -3212,6 +3213,7 @@
       if (!info) return;
       setLabelHTML(L.el, info.html);
       L.el.classList.toggle("active", Boolean(info.active));
+      L.hidden = Boolean(info.hiddenWhenNarrow) && S.w < 720;
     });
     S.nodes.forEach((N, i) => {
       const st = S.statuses[N.key] || (est.has ? "ok" : "idle");
@@ -3300,10 +3302,11 @@
         el, anchorObj: g, offset: V3(0, maxH + 0.45 + (i % 2) * 0.26, 0), kind: "bar", index: i, rightPad: 120, topPad: 28, bottomPad: 26,
         getHTML: () => {
           const b = S.bars[i];
-          if (!b) return { html: `<span class="bl-name">等待报告</span>`, active: false, hiddenWhenNarrow: false };
+          if (!b) return { html: `<span class="bl-name">等待报告</span>`, active: false, hiddenWhenNarrow: true };
+          const active = ui.benchSelected === b.id;
           const pct = Math.round(b.ratio * 100);
           const st = b.status === "pass" ? "通过" : b.status === "fail" ? "未过" : "部分";
-          return { html: `<span class="bl-name">${esc(b.label)}</span><em class="${b.status}">${st} · ${b.passed}/${b.gated}</em><i>${pct}%</i>`, active: ui.benchSelected === b.id, hiddenWhenNarrow: false };
+          return { html: `<span class="bl-name">${esc(b.label)}</span><em class="${b.status}">${st} · ${b.passed}/${b.gated}</em><i>${pct}%</i>`, active, hiddenWhenNarrow: !active };
         },
       });
       S.slots.push({ g, core, coreMat, cap, glow, hit, x, z, h: 0.1, target: 0.1 });
@@ -3336,6 +3339,7 @@
       if (!info) return;
       setLabelHTML(L.el, info.html);
       L.el.classList.toggle("active", Boolean(info.active));
+      L.hidden = Boolean(info.hiddenWhenNarrow) && S.w < 720;
     });
   }
 
