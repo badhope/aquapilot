@@ -1,3 +1,10 @@
+## [0.2.50] — 2026-12-30
+
+- **B2-N2 可选自适应求解器（ASM1）**：`Simulator` 新增 `SolverMode::AdaptiveRk45`（Dormand-Prince 5(4)，每外层步内自适应，DO 含 KLa 项并夹在饱和值内），默认 `FixedStep` 逐位不变；CLI `simulate --solver fixed|adaptive`。
+- **实测**：单好氧池 60 min 粗步 `dt_min=1.0` vs 细参考 `dt_min=0.05`，固定步误差 `9.017e-4` → RK45 `3.873e-5`（约 23× 更准）。
+- **B2-N3 批量并行**：新增 `simulate_batch_ordered`（std 线程、输入顺序确定），6 个 case 与串行结果一致；service study worker 尚未切换（留 Batch 5/性能轮）。
+- **边界**：ADM1/全厂刚性路径未改；diffsol 隐式接入与全厂 BSM2 回归仍待后续。
+- **测试**：engine 10→12；workspace **366 passed**（cli 3 / engine 12 / model 71 / service 279 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.49] — 2026-12-30
 
 - **Batch 2 求解器 spike（B2-N1）**：克隆核对 diffsol（MIT，`5f49ac1`）与 SUNDIALS（BSD-3，`312fc0f`）许可证/功能；procr 目标仓未找到、仅记录 crates.io 早期存在，不引入。新增 `docs/reference/solvers.md`。

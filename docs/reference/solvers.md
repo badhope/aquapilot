@@ -30,3 +30,13 @@
 3. **SUNDIALS**：BSD-3 但为 C/CMake 依赖，与“轻量、国内环境优先、纯 Rust 可部署”取向不一致；仅作算法对照，不引入生产。
 4. **procr**：仓库地址未确认、版本过早，不引入；其 ASM1/Takacs API 可作后续命名参考。
 5. 本轮未改生产路径；下一步 v0.2.50 按上述结论做隐式刚性自适应 + 可选配置、全回归与性能对比。
+
+
+## v0.2.50 — B2-N2 可选自适应求解器接入（ASM1）
+
+- `Simulator` 新增 `SolverMode { FixedStep, AdaptiveRk45 }` 与 `set_solver_mode` / `solver_mode`；默认仍是 `FixedStep`，原有路径逐位不变。
+- `AdaptiveRk45` 在每个外层层步内对 13 组分 ASM1 反应器做 Dormand-Prince 5(4) 自适应积分（`rtol=1e-5, atol=1e-6, max_dt=dt_h`），DO 含 `KLa*(S_O_sat - S_O)` 项并夹在 `[0, S_O_sat]`；澄清池/控制器仍保持原算子分裂。
+- CLI：`aquapilot-v2 simulate <topology> --solver fixed|adaptive` 可选（默认 fixed）。
+- 实测（单好氧池 60 min，粗固定步 `dt_min=1.0` vs 细参考 `dt_min=0.05`）：固定步最大相对误差 `9.017e-4`，RK45 自适应 `3.873e-5`（约 23× 更准）。
+- 批量：`simulate_batch_ordered(topology, cases, solver_mode, workers)` 提供 std-only 并行批量（固定输入顺序），6 个不同时长 case 顺序/结果与串行一致；尚未替换 service study worker 的队列执行路径（后续 Batch 5/性能轮接入）。
+- 边界：ADM1/全厂刚性求解器仍走原隐式/算子分裂路径；diffsol 隐式算法接入与 BSM2 全回归待后续（B2-N2 的刚性部分）。

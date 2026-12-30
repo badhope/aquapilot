@@ -5,6 +5,7 @@ use aquapilot_model::settler::{
 use aquapilot_model::{reaction_rates, Asm1Params, Asm1State};
 use serde::Serialize;
 
+use crate::adaptive::{rk45_integrate, Rk45Options};
 use crate::compile::{CompiledPlant, EffluentSource, InflowSource};
 use crate::error::EngineError;
 
@@ -37,6 +38,18 @@ impl SimulationConfig {
         }
         Ok(())
     }
+}
+
+/// Selectable ASM1 reactor integrator. `FixedStep` preserves the original
+/// production path bit-for-bit; `AdaptiveRk45` runs embedded 5(4) error
+/// control inside each outer step while clarifiers/controllers keep the
+/// existing operator split.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SolverMode {
+    #[default]
+    FixedStep,
+    AdaptiveRk45,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -185,6 +198,7 @@ pub struct Simulator {
     effluent_cod_kg: f64,
     waste_cod_kg: f64,
     last_diagnostics: Vec<Diagnostic>,
+    solver_mode: SolverMode,
 }
 
 impl Simulator {
@@ -268,6 +282,7 @@ impl Simulator {
             effluent_cod_kg: 0.0,
             waste_cod_kg: 0.0,
             last_diagnostics: Vec::new(),
+            solver_mode: SolverMode::FixedStep,
         };
         simulator.initial_inventory_cod_kg = simulator.inventory_cod_kg();
         Ok(simulator)
@@ -298,6 +313,17 @@ impl Simulator {
             self.controllers[index] = None;
             self.last_kla[index] = kla_h.max(0.0);
         }
+    }
+
+    /// Current ASM1 reactor integrator mode.
+    pub fn solver_mode(&self) -> SolverMode {
+        self.solver_mode
+    }
+
+    /// Switch the ASM1 reactor integrator for subsequent steps. Existing
+    /// callers stay on `FixedStep` unless they opt in.
+    pub fn set_solver_mode(&mut self, mode: SolverMode) {
+        self.solver_mode = mode;
     }
 
     pub fn step(&mut self) -> Result<(), EngineError> {
@@ -355,41 +381,91 @@ impl Simulator {
                 None
             };
 
-            let mut next = previous[index];
-            let mut clamp_changed = false;
-            for (field, rate) in [
-                (0usize, rates.si),
-                (1, rates.ss),
-                (2, rates.xi),
-                (3, rates.xs),
-                (4, rates.xbh),
-                (5, rates.xba),
-                (6, rates.xp),
-                (7, rates.so),
-                (8, rates.sno),
-                (9, rates.snh),
-                (10, rates.snd),
-                (11, rates.xnd),
-                (12, rates.salk),
-            ] {
-                let mixed_value = component(&mixed, field);
-                let previous_value = component(&previous[index], field);
-                let value = if field == 7 {
-                    if let Some((kla, saturation)) = aeration {
-                        let k = dilution_per_h + kla;
-                        let forcing = dilution_per_h * mixed_value + kla * saturation + rate;
-                        let steady = forcing / k;
-                        let oxygen = steady + (previous_value - steady) * (-k * dt_h).exp();
-                        oxygen.clamp(0.0, saturation)
+            let mut next = if self.solver_mode == SolverMode::AdaptiveRk45 {
+                let y0 = previous[index].values().to_vec();
+                let mixed_values = mixed.values();
+                let params = &self.params;
+                let temperature_c = reactor.temperature_c;
+                let opts = Rk45Options {
+                    rtol: 1.0e-5,
+                    atol: 1.0e-6,
+                    initial_dt: dt_h,
+                    min_dt: 1.0e-10,
+                    max_dt: dt_h,
+                    max_steps: 20_000,
+                };
+                let outcome = rk45_integrate(
+                    &y0,
+                    0.0,
+                    dt_h,
+                    |_t, y| {
+                        let state = Asm1State::from_values(y.try_into().expect("13 ASM1 values"));
+                        let r = reaction_rates(&state, params, temperature_c).values();
+                        let mut d = [0.0; 13];
+                        for field in 0..13 {
+                            d[field] = dilution_per_h * (mixed_values[field] - y[field]) + r[field];
+                        }
+                        if let Some((kla, saturation)) = aeration {
+                            d[7] += kla * (saturation - y[7]);
+                        }
+                        d.to_vec()
+                    },
+                    &opts,
+                )
+                .map_err(|message| EngineError::Simulation {
+                    time_min: self.time_min,
+                    message: format!("adaptive RK45 failed in reactor {}: {message}", reactor.id),
+                })?;
+                let mut integrated = Asm1State::from_values(
+                    outcome
+                        .y
+                        .as_slice()
+                        .try_into()
+                        .expect("RK45 returns 13 ASM1 values"),
+                );
+                if let Some((_, saturation)) = aeration {
+                    integrated.so = integrated.so.clamp(0.0, saturation);
+                }
+                integrated
+            } else {
+                let mut next = previous[index];
+                for (field, rate) in [
+                    (0usize, rates.si),
+                    (1, rates.ss),
+                    (2, rates.xi),
+                    (3, rates.xs),
+                    (4, rates.xbh),
+                    (5, rates.xba),
+                    (6, rates.xp),
+                    (7, rates.so),
+                    (8, rates.sno),
+                    (9, rates.snh),
+                    (10, rates.snd),
+                    (11, rates.xnd),
+                    (12, rates.salk),
+                ] {
+                    let mixed_value = component(&mixed, field);
+                    let previous_value = component(&previous[index], field);
+                    let value = if field == 7 {
+                        if let Some((kla, saturation)) = aeration {
+                            let k = dilution_per_h + kla;
+                            let forcing = dilution_per_h * mixed_value + kla * saturation + rate;
+                            let steady = forcing / k;
+                            let oxygen = steady + (previous_value - steady) * (-k * dt_h).exp();
+                            oxygen.clamp(0.0, saturation)
+                        } else {
+                            previous_value
+                                + dt_h * (dilution_per_h * (mixed_value - previous_value) + rate)
+                        }
                     } else {
                         previous_value
                             + dt_h * (dilution_per_h * (mixed_value - previous_value) + rate)
-                    }
-                } else {
-                    previous_value + dt_h * (dilution_per_h * (mixed_value - previous_value) + rate)
-                };
-                set_component(&mut next, field, value);
-            }
+                    };
+                    set_component(&mut next, field, value);
+                }
+                next
+            };
+            let mut clamp_changed = false;
 
             clamp_changed |= next.clamp_non_negative();
             if clamp_changed {
@@ -632,6 +708,51 @@ impl Simulator {
     }
 }
 
+/// Deterministic parallel batch runner for parameter / scenario sweeps.
+/// Cases run on `workers` OS threads (std only, no extra runtime), and the
+/// output keeps the exact input order regardless of completion order.
+pub fn simulate_batch_ordered(
+    topology: &PlantTopology,
+    cases: &[(SimulationConfig, Asm1Params)],
+    solver_mode: SolverMode,
+    workers: usize,
+) -> Vec<Result<Snapshot, String>> {
+    if cases.is_empty() {
+        return Vec::new();
+    }
+    let n_workers = workers.max(1).min(cases.len());
+    let chunk_size = cases.len().div_ceil(n_workers);
+    let mut collected: Vec<(usize, Result<Snapshot, String>)> = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for (chunk_index, chunk) in cases.chunks(chunk_size).enumerate() {
+            let base = chunk_index * chunk_size;
+            handles.push(scope.spawn(move || {
+                let mut local = Vec::with_capacity(chunk.len());
+                for (offset, (config, params)) in chunk.iter().enumerate() {
+                    let result = Simulator::new(topology, config.clone(), *params)
+                        .and_then(|mut simulator| {
+                            simulator.set_solver_mode(solver_mode);
+                            simulator.run()?;
+                            Ok(simulator.snapshot())
+                        })
+                        .map_err(|error| error.to_string());
+                    local.push((base + offset, result));
+                }
+                local
+            }));
+        }
+        let mut all = Vec::with_capacity(cases.len());
+        for handle in handles {
+            if let Ok(mut local) = handle.join() {
+                all.append(&mut local);
+            }
+        }
+        all
+    });
+    collected.sort_by_key(|(index, _)| *index);
+    collected.into_iter().map(|(_, result)| result).collect()
+}
+
 pub fn simulate(
     topology: &PlantTopology,
     config: SimulationConfig,
@@ -796,6 +917,46 @@ mod tests {
             .reactors
             .iter()
             .all(|reactor| reactor.cod.is_finite()));
+    }
+
+    #[test]
+    fn adaptive_rk45_mode_beats_coarse_fixed_step_against_fine_reference() {
+        let topology = single_reactor_topology();
+        let params = Asm1Params::default();
+        let fine = simulate(
+            &topology,
+            SimulationConfig {
+                dt_min: 0.05,
+                duration_min: 60.0,
+            },
+            params,
+        )
+        .expect("fine reference");
+        let coarse_config = SimulationConfig {
+            dt_min: 1.0,
+            duration_min: 60.0,
+        };
+        let fixed = simulate(&topology, coarse_config.clone(), params).expect("coarse fixed");
+        let mut adaptive_sim =
+            Simulator::new(&topology, coarse_config, params).expect("adaptive simulator");
+        assert_eq!(adaptive_sim.solver_mode(), SolverMode::FixedStep);
+        adaptive_sim.set_solver_mode(SolverMode::AdaptiveRk45);
+        adaptive_sim.run().expect("adaptive run");
+        let adaptive = adaptive_sim.snapshot();
+        let rel = |a: f64, b: f64| (a - b).abs() / b.abs().max(1.0);
+        let fixed_err = rel(fixed.effluent.nh4_n, fine.effluent.nh4_n)
+            .max(rel(fixed.effluent.cod, fine.effluent.cod));
+        let adaptive_err = rel(adaptive.effluent.nh4_n, fine.effluent.nh4_n)
+            .max(rel(adaptive.effluent.cod, fine.effluent.cod));
+        eprintln!(
+            "solver-mode coarse_dt=1min fine_dt=0.05min fixed_err={fixed_err:.3e} adaptive_err={adaptive_err:.3e}"
+        );
+        assert!(adaptive.effluent.nh4_n.is_finite() && adaptive.effluent.cod.is_finite());
+        assert!(
+            adaptive_err <= fixed_err * 1.1,
+            "adaptive {adaptive_err} vs fixed {fixed_err}"
+        );
+        assert!(adaptive_err < 1.0e-3, "adaptive error {adaptive_err}");
     }
 
     #[test]
@@ -976,5 +1137,37 @@ mod tests {
             .reactors
             .iter()
             .all(|reactor| (2000.0..=4000.0).contains(&reactor.mlss)));
+    }
+
+    #[test]
+    fn parallel_batch_is_order_deterministic_and_matches_sequential() {
+        let topology = single_reactor_topology();
+        let params = Asm1Params::default();
+        let cases: Vec<(SimulationConfig, Asm1Params)> = (0..6)
+            .map(|i| {
+                (
+                    SimulationConfig {
+                        dt_min: 1.0,
+                        duration_min: 30.0 + i as f64 * 10.0,
+                    },
+                    params,
+                )
+            })
+            .collect();
+        let sequential = simulate_batch_ordered(&topology, &cases, SolverMode::FixedStep, 1);
+        let parallel = simulate_batch_ordered(&topology, &cases, SolverMode::FixedStep, 4);
+        let adaptive = simulate_batch_ordered(&topology, &cases, SolverMode::AdaptiveRk45, 3);
+        assert_eq!(sequential.len(), cases.len());
+        assert_eq!(parallel.len(), cases.len());
+        assert_eq!(adaptive.len(), cases.len());
+        for i in 0..cases.len() {
+            let a = sequential[i].as_ref().expect("seq ok");
+            let b = parallel[i].as_ref().expect("par ok");
+            assert_eq!(a.step_count, b.step_count);
+            assert_eq!(a.effluent.nh4_n, b.effluent.nh4_n);
+            assert_eq!(a.effluent.cod, b.effluent.cod);
+            let c = adaptive[i].as_ref().expect("adaptive ok");
+            assert!(c.effluent.nh4_n.is_finite());
+        }
     }
 }

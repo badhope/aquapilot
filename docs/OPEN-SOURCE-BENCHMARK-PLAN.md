@@ -197,7 +197,7 @@
 | v0.2.47 | BSM2P 磷回收：ADM1p + mASM2d + 全厂/electroNP 对照 | B1-E1, B1-E2, B1-T3, B1-P3, B1-P2 | P 账/全厂门控；参考对照；截图 |
 | v0.2.48 ✅ | QSDsan P2 收口：S_N2 显式状态、AnaerobicCSTR 变体（固定顶空/水蒸气/retain/pH_ctrl/algebraic_h2）、统一过程接口 | B1-Q1, B1-Q2, B1-Q3 | QSDsan oracle 不回归；新增 8 个变体/trait 测试，workspace 362 passed |
 | v0.2.49 ✅ | Batch 2 数值求解器 spike（diffsol/SUNDIALS/procr）：克隆/许可证核对 + RK45 自适应 spike（124 步 vs 24000 步） | B2-N1 | 基准报告 + 采纳结论写入 `docs/reference/solvers.md`；未改生产路径 |
-| v0.2.50 | 自适应刚性 ODE/DAE 求解器接入（按 spike 结果） | B2-N2, B2-N3 | 全回归 + 精度/性能对比 |
+| v0.2.50 ◐ | 自适应求解器接入：ASM1 可选 RK45（23×精度）+ 并行批量 runner；ADM1/全厂刚性隐式与 study worker 并行待后续 | B2-N2（ASM1）, B2-N3（引擎层） | engine 12 测试；固定/并行/自适应全回归通过 |
 | v0.2.51 | Batch 3 控制/估计：MPC 鲁棒增强 + pyPESTO 不确定性/profile | B3-C1, B3-C2, B3-C4 | 约束/闭环测试、oracle、标定报告 |
 | v0.2.52 | Batch 3 收尾：IDAES 约束/初始化 + 估计器增强 | B3-C3, B3-C5 | 故障注入/回归 |
 | v0.2.53 | Batch 4 ML：CV + 超参搜索/剪枝 | B4-M1, B4-M2, B4-M3 | 可复现实验 + UI/API |

@@ -6,6 +6,6 @@ pub mod sim;
 pub use compile::{CompiledPlant, CompiledReactor, EffluentSource, Incoming, InflowSource};
 pub use error::EngineError;
 pub use sim::{
-    simulate, Diagnostic, EffluentSnapshot, MassBalance, ReactorSnapshot, SimulationConfig,
-    Simulator, Snapshot,
+    simulate, simulate_batch_ordered, Diagnostic, EffluentSnapshot, MassBalance, ReactorSnapshot,
+    SimulationConfig, Simulator, Snapshot, SolverMode,
 };

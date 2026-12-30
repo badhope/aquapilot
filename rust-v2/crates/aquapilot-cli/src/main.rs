@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use aquapilot_domain::PlantTopology;
-use aquapilot_engine::{CompiledPlant, SimulationConfig, Simulator};
+use aquapilot_engine::{CompiledPlant, SimulationConfig, Simulator, SolverMode};
 use aquapilot_model::adm1::{simulate_adm1, Adm1Config};
 use aquapilot_model::adm1_sludge::{simulate_sludge_line, SludgeLineConfig};
 use aquapilot_model::asm2d::Asm2dParams;
@@ -34,6 +34,23 @@ enum ParamSet {
     Bsm1,
     /// BSM1-calibrated candidate (eta_h = 0.6); pair with bsm1-calibrated fixture.
     Bsm1Cal,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum SolverArg {
+    /// Original fixed-step ASM1 reactor integrator (default, bit-compatible).
+    Fixed,
+    /// Embedded Dormand-Prince RK45 adaptive reactor integrator.
+    Adaptive,
+}
+
+impl SolverArg {
+    fn solver_mode(self) -> SolverMode {
+        match self {
+            Self::Fixed => SolverMode::FixedStep,
+            Self::Adaptive => SolverMode::AdaptiveRk45,
+        }
+    }
 }
 
 impl ParamSet {
@@ -142,6 +159,9 @@ enum Command {
         /// Kinetic parameter set.
         #[arg(long, value_enum, default_value_t = ParamSet::Default)]
         params: ParamSet,
+        /// ASM1 reactor integrator: fixed (default) or adaptive RK45.
+        #[arg(long, value_enum, default_value_t = SolverArg::Fixed)]
+        solver: SolverArg,
     },
     /// Parse an official BSM2 dynamic-influent text file and summarize a window
     /// (default 245-609 d, the official 55-week evaluation window).
@@ -506,6 +526,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             out,
             json,
             params,
+            solver,
         } => {
             let plant = load_topology(&topology)?;
             let config = SimulationConfig {
@@ -513,6 +534,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 duration_min: minutes,
             };
             let mut simulator = Simulator::new(&plant, config, params.params())?;
+            simulator.set_solver_mode(solver.solver_mode());
             simulator.run()?;
             let snapshot = simulator.snapshot();
             if json {
