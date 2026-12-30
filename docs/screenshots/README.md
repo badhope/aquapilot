@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.45-bsm2.png` — v0.2.45 benchmark overview (version visible, BSM2 report + dynamic influent CLI release; console 0 error).
+- `v2-ui-v0.2.45-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.44-bsm2-risk.png` — v0.2.44 BSM2 report expanded with LEQUIA settling-risk rows: N-deficiency, low-DO, low-F/M bulking, low-F/M/high-RBOM foaming, rising, overall risk mean/severe percent/max severe days.
 - `v2-ui-v0.2.44-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.43-bsm2-dynamic.png` — v0.2.43 BSM2 report expanded with official-style `dynamic.*` rows: SNH/TN/TSS/COD/BOD5 p95, total-N violation days/percent/occasions, flow-weighted mean flow.

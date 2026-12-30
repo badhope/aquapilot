@@ -143,6 +143,21 @@ enum Command {
         #[arg(long, value_enum, default_value_t = ParamSet::Default)]
         params: ParamSet,
     },
+    /// Parse an official BSM2 dynamic-influent text file and summarize a window
+    /// (default 245-609 d, the official 55-week evaluation window).
+    Bsm2DynamicInfluent {
+        /// Path to dyninfluent_bsm2.txt (22 whitespace-separated columns).
+        input: PathBuf,
+        /// Window start day (default 245, official BSM2 evaluation start).
+        #[arg(long, default_value_t = 245.0)]
+        start_day: f64,
+        /// Window end day (default 609, official BSM2 evaluation end).
+        #[arg(long, default_value_t = 609.0)]
+        end_day: f64,
+        /// Optional output path for summary JSON.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     /// Run the ADM1 anaerobic digester CSTR from a JSON configuration.
     Adm1 {
         /// Path to the ADM1 configuration JSON file.
@@ -543,6 +558,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(path) = out {
                 std::fs::write(&path, serde_json::to_string_pretty(&snapshot)?)?;
                 eprintln!("snapshot written to {}", path.display());
+            }
+        }
+        Command::Bsm2DynamicInfluent {
+            input,
+            start_day,
+            end_day,
+            out,
+        } => {
+            let text = std::fs::read_to_string(&input).map_err(|error| {
+                std::io::Error::other(format!("read {}: {error}", input.display()))
+            })?;
+            let samples = aquapilot_service::bsm2_dynamic::parse_dynamic_influent(&text).map_err(
+                |error| std::io::Error::other(format!("parse dynamic influent: {error}")),
+            )?;
+            let summary =
+                aquapilot_service::bsm2_dynamic::evaluate_window(&samples, start_day, end_day)
+                    .map_err(|error| {
+                        std::io::Error::other(format!("evaluate dynamic influent: {error}"))
+                    })?;
+            let json = serde_json::to_string_pretty(&summary)?;
+            println!("{json}");
+            if let Some(out) = out {
+                std::fs::write(out, format!("{json}\n"))?;
             }
         }
         Command::Adm1 {

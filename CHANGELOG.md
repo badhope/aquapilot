@@ -1,3 +1,9 @@
+## [0.2.45] — 2026-12-30
+
+- **官方 BSM2 动态进水文件导入与 55 周窗口评价（B1-W1 进水侧）**：新增 `bsm2_dynamic.rs`，解析官方 `dyninfluent_bsm2.txt` 22 列格式，支持 # 注释/空行并精确报错；`slice_window` 按 245–609 d 切片；`evaluate_window` 输出流量加权平均流、流量/COD/TN/SNH/TSS 的 95 分位、平均 IQI。
+- **CLI**：`aquapilot-v2 bsm2-dynamic-influent <input> --start-day 245 --end-day 609 --out summary.json`；用官方 20 MB `dyninfluent_bsm2.txt` 实测 58465 样本、窗口 34945 样本、`mean_flow=20668.4 m3/d`、`flow_p95=35213.3`、`IQI=74782.5 kg pollution units/d`。
+- **边界**：仅完成动态进水解析/窗口统计；609 d 全厂动态仿真耦合仍待引擎支持时变进水（记录在计划书 B1-E3/B1-P1）。
+- **测试**：新增 3 个 `bsm2_dynamic` 单测（解析合法/非法、245–609 切片、窗口汇总）；`cargo test --workspace --locked` **346 passed**（cli 3 / engine 8 / model 63 / service 271 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.44] — 2026-12-30
 
 - **官方 BSM2 风险模块（wwtmodels/BSM `perf_risk_bsm2.m` 对标）**：
