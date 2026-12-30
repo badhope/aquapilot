@@ -12,6 +12,7 @@ pub mod asm2d_parallel;
 pub mod asm2d_plant;
 pub mod asm2d_sludge;
 pub mod bsm2_units;
+pub mod process_model;
 pub mod settler;
 
 use serde::{Deserialize, Serialize};
@@ -433,6 +434,12 @@ pub struct Asm1Rates {
     pub snd: f64,
     pub xnd: f64,
     pub salk: f64,
+    /// QSDsan ASM1 14th component `S_N2` (dinitrogen, mg N/L): produced by
+    /// anoxic heterotrophic growth from the nitrate removed. Kept separate
+    /// from the canonical 13-value ASM1 vector so existing BSM1/BSM2 fixtures
+    /// stay bit-compatible; use `values_14()` or `advance_sn2()` for the
+    /// explicit 14-component view.
+    pub s_n2: f64,
 }
 
 impl Asm1Rates {
@@ -440,6 +447,15 @@ impl Asm1Rates {
         [
             self.si, self.ss, self.xi, self.xs, self.xbh, self.xba, self.xp, self.so, self.sno,
             self.snh, self.snd, self.xnd, self.salk,
+        ]
+    }
+
+    /// Explicit 14-component rate vector with QSDsan `S_N2` appended after
+    /// the canonical 13 ASM1 rates.
+    pub fn values_14(&self) -> [f64; 14] {
+        [
+            self.si, self.ss, self.xi, self.xs, self.xbh, self.xba, self.xp, self.so, self.sno,
+            self.snh, self.snd, self.xnd, self.salk, self.s_n2,
         ]
     }
 
@@ -460,6 +476,7 @@ impl Asm1Rates {
             snd: values[10],
             xnd: values[11],
             salk: values[12],
+            s_n2: 0.0,
         }
     }
 }
@@ -611,7 +628,43 @@ pub fn reaction_rates(state: &Asm1State, params: &Asm1Params, temperature_c: f64
         snd: -ammonification + xnd_hydrolysis,
         xnd: (params.i_xb - params.f_p * params.i_xp) * (decay_h + decay_a) - xnd_hydrolysis,
         salk: alkalinity_rate,
+        // QSDsan ASM1 anoxic growth: S_N2 = 7/20*(1-Y_H)/Y_H*rho_anox,
+        // equivalent to nitrate_removed with cod_per_no3_n = 20/7.
+        s_n2: nitrate_removed,
     }
+}
+
+/// Explicit 14-component ASM1 state view adding QSDsan `S_N2` (mg N/L).
+/// The base 13-component `Asm1State` remains the integration vector; this
+/// wrapper lets callers track N2 production without altering legacy parity.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Asm1State14 {
+    pub base: Asm1State,
+    pub s_n2: f64,
+}
+
+impl Asm1State14 {
+    pub fn new(base: Asm1State, s_n2: f64) -> Self {
+        Self { base, s_n2 }
+    }
+
+    /// `d(S_N2)/dt` in mg N/L/h at the given base state.
+    pub fn sn2_rate(&self, params: &Asm1Params, temperature_c: f64) -> f64 {
+        reaction_rates(&self.base, params, temperature_c).s_n2
+    }
+
+    /// Advance the explicit S_N2 state by one forward-Euler step (helper
+    /// used by process-model adapters; the full plant still integrates the
+    /// 13-component vector and derives S_N2 from the same rate).
+    pub fn advance_sn2(&mut self, params: &Asm1Params, temperature_c: f64, dt_h: f64) {
+        self.s_n2 = (self.s_n2 + self.sn2_rate(params, temperature_c) * dt_h).max(0.0);
+    }
+}
+
+/// Convenience function returning the QSDsan ASM1 `S_N2` production rate
+/// (mg N/L/h); zero under aerobic conditions, positive under anoxic growth.
+pub fn sn2_rate(state: &Asm1State, params: &Asm1Params, temperature_c: f64) -> f64 {
+    reaction_rates(state, params, temperature_c).s_n2
 }
 
 #[cfg(test)]
@@ -891,5 +944,51 @@ mod tests {
     fn rates_are_finite_for_typical_state() {
         let rates = reaction_rates(&aerobic_state(), &Asm1Params::default(), 25.0);
         assert!(rates.values().iter().all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn asm1_sn2_rate_matches_qsdsan_anoxic_stoichiometry() {
+        let params = Asm1Params::default();
+        let anoxic = Asm1State {
+            ss: 80.0,
+            xbh: 1200.0,
+            sno: 8.0,
+            snh: 15.0,
+            salk: 200.0,
+            ..Asm1State::zeros()
+        };
+        let rates = reaction_rates(&anoxic, &params, 20.0);
+        let expected_anoxic_growth = process_rates(&anoxic, &params, 20.0).anoxic_growth_h;
+        assert!(rates.s_n2 > 0.0);
+        assert!(
+            (rates.s_n2 - 0.35 * (1.0 - params.y_h) / params.y_h * expected_anoxic_growth).abs()
+                < 1.0e-10
+        );
+        let strict_aerobic = Asm1State {
+            so: 2.0,
+            sno: 0.0,
+            ..aerobic_state()
+        };
+        assert_eq!(reaction_rates(&strict_aerobic, &params, 20.0).s_n2, 0.0);
+        assert_eq!(rates.values_14()[13], rates.s_n2);
+    }
+
+    #[test]
+    fn asm1_state14_tracks_sn2_without_changing_base13() {
+        let params = Asm1Params::default();
+        let base = Asm1State {
+            ss: 80.0,
+            xbh: 1200.0,
+            sno: 8.0,
+            snh: 15.0,
+            salk: 200.0,
+            ..Asm1State::zeros()
+        };
+        let mut state14 = Asm1State14::new(base, 18.0);
+        let rate = state14.sn2_rate(&params, 20.0);
+        state14.advance_sn2(&params, 20.0, 0.5);
+        assert!((state14.s_n2 - (18.0 + rate * 0.5)).abs() < 1.0e-10);
+        assert_eq!(state14.base, base);
+        assert_eq!(sn2_rate(&base, &params, 20.0), rate);
     }
 }

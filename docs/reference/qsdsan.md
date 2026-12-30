@@ -128,3 +128,16 @@
 - **ASM2d S_ALK 参数化**：`alk_from_charge` 已由电荷守恒从参数化 N/P/S_A/PP 计量推导（v0.2.39 已落地，本轮核对无硬编码残留）。
 - 验收：`cargo fmt --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings`、`cargo test --workspace --locked` **320 passed**（cli 3 / engine 8 / model 63 / service 245 / worker 1）。
 - QSDsan 剩余仅 P2 记录项：ASM1 S_N2 状态（我们有气相反硝化 N 账本等价能力）、正性保护 cap（我们保留显式保护并已文档化）；能力覆盖矩阵见 `docs/reference/README.md`。
+
+
+## v0.2.48 P2 收口（B1-Q1/Q2/Q3）
+
+- **ASM1 `S_N2`**：QSDsan `create_asm1_cmps` 的 14 组分中 `S_N2` 用于闭合氮质量平衡；本产品新增 `Asm1Rates.s_n2`（=阴氧生长脱硝氮 `nitrate_removed`，对应 `7/20*(1-Y_H)/Y_H*rho_anox`）、`values_14()`、`Asm1State14` 与 `sn2_rate()`。原有 13 组分向量/BSM1 门控保持不变。
+- **`AnaerobicCSTR` 变体**：逐项对照 QSDsan `_anaerobic_reactor.py` 落地 config 开关：
+  - `fixed_headspace_pressure` + `headspace_pressure_bar`：按理想气体由产气速率计算 `q_gas`（QSDsan `f_q_gas_fixed_P_headspace`）；
+  - `include_water_vapor`：总压含 Antoine 饱和水蒸气压，干气压 = 总压 - 水蒸气分压（QSDsan `p_vapor`）；
+  - `retained_components` + `retained_fraction`：出水项乘 `(1-f_retn)`（QSDsan `_f_retain`/`fraction_retain`）；
+  - `ph_ctrl`：动力学与气液传质固定 pH（QSDsan `pH_ctrl`）；
+  - `algebraic_h2`：每步解 S_h2 的流+生物零点并冻结其生物导数（QSDsan Newton 求解的 Rust 二分实现）。
+  - 默认全部关闭，原 ADM1 教程与 BSM2 结果不变。
+- **统一过程模型接口**：新增 `process_model::ProcessModel`（`id`/`component_ids`/`rates`），`Asm1Process`（14 组分含 S_N2）、`Asm2dProcess`（18 状态）、`Adm1Process`（液+气状态）通过 trait 调用并与直接速率函数逐值一致；不引入 Python/Pyomo。

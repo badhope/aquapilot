@@ -18276,7 +18276,8 @@ void main() {
   function benchShortLabel(id) {
     return ({
       "bsm1-official": "BSM1 官方", "bsm2-full-plant": "BSM2 全厂", "bsm2-waterline": "BSM2 水线",
-      "bsm2-units": "BSM2 单元", "bsm1-calibrated": "BSM1 旧", "adm1": "ADM1", "iwa-asm2d": "ASM2d",
+      "bsm2-units": "BSM2 单元", "bsm1-calibrated": "BSM1 旧", "electro-np-polishing": "ElectroNP",
+      "adm1": "ADM1", "iwa-asm2d": "ASM2d",
     })[id] || String(id || "").slice(0, 9);
   }
 
@@ -18284,7 +18285,7 @@ void main() {
     const s = bridge()?.state;
     const payload = s?.benchmarks;
     if (!payload || !Array.isArray(payload.benchmarks) || !payload.benchmarks.length) return { has: false, bars: [], version: null };
-    const bars = payload.benchmarks.slice(0, 5).map((r) => {
+    const bars = payload.benchmarks.slice(0, 6).map((r) => {
       const items = Array.isArray(r.items) ? r.items : [];
       const gated = items.filter((it) => it.passed !== null && it.passed !== undefined);
       const passed = gated.filter((it) => it.passed === true).length;
@@ -21302,11 +21303,14 @@ void main() {
     const key = new T.DirectionalLight(0xffffff, 2.55); key.position.set(5, 10, 8); scene.add(key);
     const rim = new T.DirectionalLight(0x8fc5ff, 0.55); rim.position.set(-8, 5, -6); scene.add(rim);
     makePedestal(scene, { radius: 2.8, glow: 0x4cf0ff });
-    // 5 pillar fixtures
+    // 6 pillar fixtures (BSM1 x2 + BSM2 x3 + ElectroNP); spacing tuned so the
+    // wider row stays on the pedestal and inside the camera frustum.
     const maxH = 2.15;
-    for (let i = 0; i < 5; i += 1) {
-      const x = (i - 2) * 1.16;
-      const z = Math.abs(i - 2) * 0.16 - 0.12;
+    const nPillars = 6;
+    for (let i = 0; i < nPillars; i += 1) {
+      const mid = (nPillars - 1) / 2;
+      const x = (i - mid) * 0.96;
+      const z = Math.abs(i - mid) * 0.14 - 0.1;
       const g = new T.Group();
       g.position.set(x, 0.25, z);
       scene.add(g);

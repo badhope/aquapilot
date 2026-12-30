@@ -195,7 +195,7 @@
 | v0.2.45 | 官方 BSM2 动态评价 II：609 d 动态进水导入器 + 55 周评价窗口（245–609 d）与 95 分位/违规/风险完整摘要；必要时压缩分片外部 fixture | B1-E3, B1-W1, B1-W2, B1-P1, B1-W3, B1-W4 | 609 d 跑通；55 周报告与官方公式一致；截图/API/导出 |
 | v0.2.46 | WaterTAP TEA 明细 + scaling/条件数诊断 | B1-T1, B1-T2 | 细化 TEA 分解与 scaling 诊断输出、测试、截图 |
 | v0.2.47 | BSM2P 磷回收：ADM1p + mASM2d + 全厂/electroNP 对照 | B1-E1, B1-E2, B1-T3, B1-P3, B1-P2 | P 账/全厂门控；参考对照；截图 |
-| v0.2.48 | QSDsan P2 收口：S_N2 显式状态、AnaerobicCSTR 变体、统一过程接口 | B1-Q1, B1-Q2, B1-Q3 | QSDsan oracle 不回归；新增变体测试 |
+| v0.2.48 ✅ | QSDsan P2 收口：S_N2 显式状态、AnaerobicCSTR 变体（固定顶空/水蒸气/retain/pH_ctrl/algebraic_h2）、统一过程接口 | B1-Q1, B1-Q2, B1-Q3 | QSDsan oracle 不回归；新增 8 个变体/trait 测试，workspace 362 passed |
 | v0.2.49 | Batch 2 数值求解器 spike（diffsol/SUNDIALS/procr） | B2-N1 | 基准报告 + 采纳结论；不改生产回退风险 |
 | v0.2.50 | 自适应刚性 ODE/DAE 求解器接入（按 spike 结果） | B2-N2, B2-N3 | 全回归 + 精度/性能对比 |
 | v0.2.51 | Batch 3 控制/估计：MPC 鲁棒增强 + pyPESTO 不确定性/profile | B3-C1, B3-C2, B3-C4 | 约束/闭环测试、oracle、标定报告 |

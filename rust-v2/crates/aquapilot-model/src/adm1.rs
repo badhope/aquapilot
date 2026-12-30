@@ -1050,6 +1050,37 @@ pub struct Adm1Config {
     /// corrected Henry/Van't Hoff implicit liquid-gas transfer.
     #[serde(default)]
     pub legacy_gas_transfer: bool,
+    /// QSDsan `AnaerobicCSTR.fixed_headspace_P`: hold total headspace pressure
+    /// at `headspace_pressure_bar` and compute q_gas from gas production via
+    /// the ideal gas law instead of the pipe-resistance overflow law.
+    #[serde(default)]
+    pub fixed_headspace_pressure: bool,
+    /// Fixed headspace total pressure (bar), used when
+    /// `fixed_headspace_pressure` is true. Defaults to external pressure 1.013.
+    #[serde(default = "default_external_pressure_bar")]
+    pub headspace_pressure_bar: f64,
+    /// QSDsan `p_vapor`: include saturated water-vapour partial pressure in
+    /// the headspace pressure balance (dry-gas pressure = total - p_vapor).
+    #[serde(default)]
+    pub include_water_vapor: bool,
+    /// QSDsan `AnaerobicCSTR.ph_ctrl`: when set, hold pH constant in kinetic
+    /// and gas-transfer calculations instead of solving the charge balance.
+    #[serde(default)]
+    pub ph_ctrl: Option<f64>,
+    /// QSDsan `AnaerobicCSTR.algebraic_h2`: solve S_h2 by setting its
+    /// biological + flow derivative to zero at every step, then exclude S_h2
+    /// from the explicit biological integrator (gas transfer still acts).
+    #[serde(default)]
+    pub algebraic_h2: bool,
+    /// QSDsan `fraction_retain` (default 0.95 in QSDsan). Only components in
+    /// `retained_components` are retained; outflow is multiplied by
+    /// `1 - retained_fraction` (QSDsan `(Q*S*(1-f_rtn))`).
+    #[serde(default)]
+    pub retained_fraction: f64,
+    /// Component indices (0..24, ADM1 order) retained in the reactor, e.g.
+    /// biomass X_SU..X_H2 indices 12..=18.
+    #[serde(default)]
+    pub retained_components: Vec<usize>,
     pub feed: Adm1State,
     pub initial: Adm1State,
     pub initial_gas: Adm1Gas,
@@ -1070,6 +1101,50 @@ pub enum Adm1Error {
     InvalidConfig,
     #[error("simulation cancelled")]
     Cancelled,
+}
+
+/// Solve QSDsan `algebraic_h2` steady condition: flow + biological
+/// derivative of S_h2 equals zero, with gas transfer handled separately.
+fn solve_algebraic_h2(state: &Adm1State, gas: &Adm1Gas, config: &Adm1Config) -> f64 {
+    let stoich = config.params.stoich.matrix();
+    let dilution = config.flow_m3_per_d / config.volume_m3;
+    let retained = retention_fraction(config, S_H2);
+    let residual = |h2: f64| -> f64 {
+        let mut trial = *state;
+        trial.values[S_H2] = h2.max(0.0);
+        let rates = reaction_rates(&trial, gas, config);
+        let mut d = dilution * (config.feed.values[S_H2] - h2 * (1.0 - retained));
+        for (process, row) in stoich.iter().take(19).enumerate() {
+            d += row[S_H2] * rates.processes[process];
+        }
+        d
+    };
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    let mut f_hi = residual(hi);
+    for _ in 0..8 {
+        if f_hi <= 0.0 {
+            break;
+        }
+        hi *= 4.0;
+        f_hi = residual(hi);
+    }
+    if f_hi > 0.0 {
+        return hi;
+    }
+    let f_lo = residual(lo);
+    if f_lo <= 0.0 {
+        return lo;
+    }
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if residual(mid) > 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
 }
 
 pub fn simulate_adm1(
@@ -1118,6 +1193,9 @@ pub fn simulate_adm1_with_cancel(
         let remaining = days - time;
         let mut step = dt_days.min(remaining);
         loop {
+            if config.algebraic_h2 {
+                state.values[S_H2] = solve_algebraic_h2(&state, &gas, config);
+            }
             let rates = reaction_rates(&state, &gas, config);
             if config.legacy_gas_transfer {
                 let derivatives =
@@ -1166,7 +1244,8 @@ pub fn simulate_adm1_with_cancel(
                 step *= 0.5;
                 continue;
             }
-            let (new_state, new_gas, net_kmol) = apply_gas_transfer(&bio_state, &gas, config, step);
+            let (new_state, new_gas, net_kmol) =
+                apply_gas_transfer(&bio_state, &gas, config, step, &rates);
             if (new_state
                 .values
                 .iter()
@@ -1197,7 +1276,9 @@ pub fn simulate_adm1_with_cancel(
     }
 
     let effluent = state;
-    let ph = effluent.ph(&config.params, config.temperature_k);
+    let ph = config
+        .ph_ctrl
+        .unwrap_or_else(|| effluent.ph(&config.params, config.temperature_k));
     let final_cod = effluent.cod();
     let final_n = effluent.nitrogen();
     let cod_input = config.feed.cod() * config.flow_m3_per_d * days;
@@ -1302,24 +1383,59 @@ fn clamp_state(mut state: Adm1State) -> Adm1State {
 ///   G1 = (G0 + h*kLa/conv*rho) / (1 + h*k_out)
 /// Returns the updated liquid state, gas state, and net kmol/m3_liq moved
 /// from liquid to gas for H2, CH4 and IC respectively.
+/// Saturated water-vapour pressure (bar) from Antoine equation, matching
+/// QSDsan `components.H2O.Psat(T)` used by `AnaerobicCSTR.p_vapor`.
+pub fn water_vapor_pressure_bar(temperature_k: f64) -> f64 {
+    let tc = (temperature_k - 273.15).clamp(-50.0, 100.0);
+    let mmhg = 10.0_f64.powf(8.07131 - 1730.63 / (233.426 + tc));
+    mmhg / 750.061683
+}
+
+fn retention_fraction(config: &Adm1Config, index: usize) -> f64 {
+    if config.retained_components.contains(&index) {
+        config.retained_fraction.clamp(0.0, 0.999_999)
+    } else {
+        0.0
+    }
+}
+
 fn apply_gas_transfer(
     state: &Adm1State,
     gas: &Adm1Gas,
     config: &Adm1Config,
     step: f64,
+    rates: &Adm1Rates,
 ) -> (Adm1State, Adm1Gas, [f64; 3]) {
     let p = &config.params;
     let ratio = config.gas_volume_ratio.max(1e-9);
     let rt = 0.083145 * config.temperature_k;
     let [kh_h2, kh_ch4, kh_co2] = p.henry_constants(config.temperature_k);
     let v_gas = ratio * config.volume_m3;
-    let pressure_bar = gas.total().max(0.0) / ratio * rt;
-    let q_gas = (config.pipe_resistance_m3_per_d_bar
-        * (pressure_bar - config.external_pressure_bar))
-        .max(0.0);
+    let p_vapor = if config.include_water_vapor {
+        water_vapor_pressure_bar(config.temperature_k)
+    } else {
+        0.0
+    };
+    let pressure_bar = gas.total().max(0.0) / ratio * rt + p_vapor;
+    let q_gas = if config.fixed_headspace_pressure {
+        let p_dry = (config.headspace_pressure_bar - p_vapor).max(0.0);
+        let gas_production_kmol_m3_d =
+            (rates.processes[19] / 16.0 + rates.processes[20] / 64.0 + rates.processes[21] / 12.0)
+                .max(0.0);
+        if p_dry > 1.0e-12 {
+            rt / p_dry * config.volume_m3 * gas_production_kmol_m3_d
+        } else {
+            0.0
+        }
+    } else {
+        (config.pipe_resistance_m3_per_d_bar * (pressure_bar - config.external_pressure_bar))
+            .max(0.0)
+    };
     let k_out = if v_gas > 1e-12 { q_gas / v_gas } else { 0.0 };
 
-    let ph = state.ph(p, config.temperature_k);
+    let ph = config
+        .ph_ctrl
+        .unwrap_or_else(|| state.ph(p, config.temperature_k));
     let h_ion = 10.0_f64.powf(-ph);
     let ka_co2 = p.ka(config.temperature_k)[2];
     let beta_ic = h_ion / (ka_co2 + h_ion);
@@ -1371,7 +1487,9 @@ fn clamp_gas(mut gas: Adm1Gas) -> Adm1Gas {
 /// (H2, CH4) or kg C (IC) per m3 per day.
 pub fn reaction_rates(state: &Adm1State, gas: &Adm1Gas, config: &Adm1Config) -> Adm1Rates {
     let p = &config.params;
-    let ph = state.ph(p, config.temperature_k);
+    let ph = config
+        .ph_ctrl
+        .unwrap_or_else(|| state.ph(p, config.temperature_k));
     let h = 10.0_f64.powf(-ph);
     let ka = p.ka(config.temperature_k);
 
@@ -1491,13 +1609,17 @@ fn derivatives_all_processes(
     let dilution = config.flow_m3_per_d / config.volume_m3;
     let mut d = [0.0; ADM1_STATE_COMPONENTS];
     for i in 0..ADM1_STATE_COMPONENTS {
-        d[i] = dilution * (feed.values[i] - state.values[i]);
+        let retained = retention_fraction(config, i);
+        d[i] = dilution * (feed.values[i] - state.values[i] * (1.0 - retained));
     }
     for process in 0..ADM1_PROCESSES {
         let rho = rates.processes[process];
         for component in 0..ADM1_COMPONENTS {
             d[component] += stoich[process][component] * rho;
         }
+    }
+    if config.algebraic_h2 {
+        d[S_H2] = 0.0;
     }
     d
 }
@@ -1531,7 +1653,8 @@ fn derivatives_without_gas_transfer(
     let dilution = config.flow_m3_per_d / config.volume_m3;
     let mut d = [0.0; ADM1_STATE_COMPONENTS];
     for i in 0..ADM1_STATE_COMPONENTS {
-        d[i] = dilution * (feed.values[i] - state.values[i]);
+        let retained = retention_fraction(config, i);
+        d[i] = dilution * (feed.values[i] - state.values[i] * (1.0 - retained));
     }
     for process in 0..19 {
         let rho = rates.processes[process];
@@ -1539,11 +1662,19 @@ fn derivatives_without_gas_transfer(
             d[component] += stoich[process][component] * rho;
         }
     }
+    if config.algebraic_h2 {
+        d[S_H2] = 0.0;
+    }
     d
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) fn tutorial_config_for_tests() -> Adm1Config {
+    tests::tutorial_config()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1681,7 +1812,7 @@ mod tests {
         }
     }
 
-    fn tutorial_config() -> Adm1Config {
+    pub(crate) fn tutorial_config() -> Adm1Config {
         let mut feed = Adm1State::default();
         for (i, value) in [
             0.01, 0.001, 0.001, 0.001, 0.001, 0.001, 0.001, 1.0e-8, 1.0e-5, 0.48, 0.14, 0.02, 2.0,
@@ -1717,6 +1848,13 @@ mod tests {
             pipe_resistance_m3_per_d_bar: 5.0e4,
             external_pressure_bar: 1.013,
             legacy_gas_transfer: false,
+            fixed_headspace_pressure: false,
+            headspace_pressure_bar: 1.013,
+            include_water_vapor: false,
+            ph_ctrl: None,
+            algebraic_h2: false,
+            retained_fraction: 0.0,
+            retained_components: Vec::new(),
             feed,
             initial,
             initial_gas: Adm1Gas {
@@ -1864,5 +2002,69 @@ mod tests {
             "CO2 fraction {}",
             snapshot.co2_fraction
         );
+    }
+
+    #[test]
+    fn water_vapor_pressure_matches_saturation_at_35c() {
+        let p = water_vapor_pressure_bar(35.0 + 273.15);
+        assert!(p > 0.055 && p < 0.058, "p_vapor at 35C = {p} bar");
+        let cold = water_vapor_pressure_bar(25.0 + 273.15);
+        assert!(cold > 0.030 && cold < 0.034, "p_vapor at 25C = {cold} bar");
+    }
+
+    #[test]
+    fn anaerobic_cstr_fixed_headspace_and_vapor_variants_are_finite() {
+        let base = tutorial_config();
+        let mut fixed = base.clone();
+        fixed.fixed_headspace_pressure = true;
+        fixed.headspace_pressure_bar = 1.013;
+        fixed.include_water_vapor = true;
+        let snapshot = simulate_adm1(&fixed, 2.0, 0.002).expect("fixed headspace");
+        assert!(snapshot.biogas_m3_per_d.is_finite() && snapshot.biogas_m3_per_d >= 0.0);
+        assert!(snapshot.effluent.values.iter().all(|v| v.is_finite()));
+        // Fixed-headspace gas outflow follows ideal-gas production; it must
+        // differ from the pipe-resistance baseline while remaining bounded.
+        let baseline = simulate_adm1(&base, 2.0, 0.002).expect("baseline");
+        assert!(
+            (snapshot.biogas_m3_per_d - baseline.biogas_m3_per_d).abs() > 1.0e-6,
+            "fixed headspace q_gas {} vs baseline {}",
+            snapshot.biogas_m3_per_d,
+            baseline.biogas_m3_per_d
+        );
+    }
+
+    #[test]
+    fn anaerobic_cstr_ph_control_and_retention_variants_take_effect() {
+        let mut controlled = tutorial_config();
+        controlled.ph_ctrl = Some(7.2);
+        let snapshot = simulate_adm1(&controlled, 1.0, 0.002).expect("pH ctrl");
+        assert!((snapshot.ph - 7.2).abs() < 1.0e-12);
+        let free = simulate_adm1(&tutorial_config(), 1.0, 0.002).expect("free pH");
+        assert!((snapshot.ph - free.ph).abs() > 1.0e-6);
+
+        let mut retained = tutorial_config();
+        retained.retained_components = (X_SU..=X_H2).collect();
+        retained.retained_fraction = 0.95;
+        let kept = simulate_adm1(&retained, 2.0, 0.002).expect("retained biomass");
+        let control = simulate_adm1(&tutorial_config(), 2.0, 0.002).expect("control");
+        let biomass = |s: &Adm1State| -> f64 { s.values[X_SU..=X_H2].iter().sum() };
+        assert!(
+            biomass(&kept.effluent) > biomass(&control.effluent),
+            "retained biomass {} vs control {}",
+            biomass(&kept.effluent),
+            biomass(&control.effluent)
+        );
+    }
+
+    #[test]
+    fn anaerobic_cstr_algebraic_h2_variant_is_finite_and_positive() {
+        let mut config = tutorial_config();
+        config.algebraic_h2 = true;
+        let snapshot = simulate_adm1(&config, 2.0, 0.002).expect("algebraic h2");
+        assert!(snapshot.effluent.values.iter().all(|v| v.is_finite()));
+        assert!(snapshot.effluent.values[S_H2] >= 0.0);
+        assert!(snapshot.gas_ch4_kmol > 0.0);
+        let baseline = simulate_adm1(&tutorial_config(), 2.0, 0.002).expect("baseline");
+        assert!((snapshot.effluent.values[S_H2] - baseline.effluent.values[S_H2]).abs() > 1.0e-10);
     }
 }

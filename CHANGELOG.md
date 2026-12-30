@@ -1,3 +1,11 @@
+## [0.2.48] — 2026-12-30
+
+- **QSDsan P2 收口（B1-Q1/Q2/Q3）**：
+  - ASM1 增加 QSDsan 第 14 组分 `S_N2` 显式速率/状态视图：`Asm1Rates.s_n2`、`values_14()`、`Asm1State14`、`sn2_rate()`；阴氧生长产 N2 与 QSDsan 的 `7/20*(1-Y_H)/Y_H*rho_anox` 对齐，13 组分原有向量和 BSM1/BSM2 路径保持不变。
+  - `Adm1Config` 增加 `AnaerobicCSTR` 变体开关（默认全部关闭，不改变现有 ADM1/BSM2 数值）：`fixed_headspace_pressure` + `headspace_pressure_bar`、`include_water_vapor` + Antoine 饱和水蒸气压 `water_vapor_pressure_bar()`、`retained_components` + `retained_fraction`、`ph_ctrl`、`algebraic_h2`（每步二分求 S_h2 生物+流项零点，积分器冻结 S_h2 生物导数）。
+  - 新增统一 Rust 过程模型接口 `process_model::ProcessModel`（id/component_ids/rates），`Asm1Process`、`Asm2dProcess`、`Adm1Process` 均通过 trait 调用并与直接速率函数逐值一致；不引入 Python/Pyomo 运行时。
+- **UI 修复**：基准页 3D 柱体从硬编码 5 根改为 6 根，补 `ElectroNP` 标签；`3D·VERIFY` 与底部统计改为动态 `4/6 通过`。
+- **测试**：model 63→71（新增 8 个：S_N2 化学计量/状态14、水蒸气压、固定顶空、pH 控制/保留组分、algebraic_h2、trait 2 个）；`cargo test --workspace --locked` **362 passed**（cli 3 / engine 8 / model 71 / service 279 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.47] — 2026-12-30
 
 - **WaterTAP ElectroNP 零阶单元（BSM2P/electroNP 对标第一块）**：新增 `electro_np.rs`，实现 P/N 去除（0.98/0.30）、水回收 0.99、电耗 0.044 kWh/kg P、MgCl2 0.388 kg/kg P，以及 WaterTAP `cost_electroNP` 资本/电耗/MgCl2/产品收益/维护/年化成本（USD_2020）。

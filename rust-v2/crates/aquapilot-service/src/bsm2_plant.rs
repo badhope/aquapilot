@@ -819,6 +819,13 @@ pub fn simulate_bsm2_full_plant(
             pipe_resistance_m3_per_d_bar: 5.0e4,
             external_pressure_bar: 1.013,
             legacy_gas_transfer: true,
+            fixed_headspace_pressure: false,
+            headspace_pressure_bar: 1.013,
+            include_water_vapor: false,
+            ph_ctrl: None,
+            algebraic_h2: false,
+            retained_fraction: 0.0,
+            retained_components: Vec::new(),
             feed: feed_state,
             initial: bsm2_digester_initial(),
             initial_gas: Adm1Gas {
