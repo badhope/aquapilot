@@ -2,9 +2,9 @@
 
 **AI 全程自动化的污水处理数字孪生与工业过程控制平台** —— 确定性工艺模型、可审计的 AI 闭环与可交互 3D 运行控制台，全部收敛在一个 Rust 单二进制服务里。
 
-[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.38 发布证据](docs/V2-v0.2.52.md)
+[English](README.md) · [V2 API](docs/V2-API.md) · [界面说明](docs/V2-UI.md) · [AI 自动化路线图](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.38 发布证据](docs/V2-v0.2.53.md)
 
-> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.38 发布证据](docs/V2-v0.2.52.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
+> **当前实现只有 Rust V2。** 已冻结的 TypeScript V1 原型及其旧版只读监控 API 已在 v0.2.13 删除，详见 [v0.2.38 发布证据](docs/V2-v0.2.53.md)。`docs/` 下更早的文档只作历史存档，不再代表当前实现。
 
 ## 核心能力
 
@@ -54,7 +54,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-v0.2.38 GPU 设备自适应：MLP 支持 CUDA（可选 `ml-cuda` feature）/ macOS Metal，自动探测设备并在不可用时降级 CPU，通过设备状态条、toast、任务徽标、详情警示框与报告明确告知原因；OpenAPI 89 paths / 41 POST / 55 read（+1），308 项测试，fmt/clippy/audit/auth probe/本地与公网浏览器验收通过；公网 `sparrow-k5s` 已升级 v0.2.38 并保留 `pre-v0.2.38.sqlite` 备份，见 [`docs/V2-v0.2.52.md`](docs/V2-v0.2.52.md)。上一版见 [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md)，更早见 [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md)、[`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md)。
+v0.2.38 GPU 设备自适应：MLP 支持 CUDA（可选 `ml-cuda` feature）/ macOS Metal，自动探测设备并在不可用时降级 CPU，通过设备状态条、toast、任务徽标、详情警示框与报告明确告知原因；OpenAPI 89 paths / 41 POST / 55 read（+1），308 项测试，fmt/clippy/audit/auth probe/本地与公网浏览器验收通过；公网 `sparrow-k5s` 已升级 v0.2.38 并保留 `pre-v0.2.38.sqlite` 备份，见 [`docs/V2-v0.2.53.md`](docs/V2-v0.2.53.md)。上一版见 [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md)，更早见 [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md)、[`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md)。
 
 ## 仓库结构
 

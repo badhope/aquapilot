@@ -1180,6 +1180,8 @@ fn select_mpc_policy(
             chemical_weight: 0.05,
             sludge_weight: 0.02,
             move_weight: 0.20,
+            terminal_effluent_weight: 0.0,
+            terminal_limit_scale: 1.0,
         },
         "energy" => MpcObjective {
             effluent_weight: 1.2,
@@ -1187,6 +1189,8 @@ fn select_mpc_policy(
             chemical_weight: 0.10,
             sludge_weight: 0.05,
             move_weight: 0.20,
+            terminal_effluent_weight: 0.0,
+            terminal_limit_scale: 1.0,
         },
         _ => MpcObjective::default(),
     };

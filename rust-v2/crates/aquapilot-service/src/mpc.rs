@@ -174,6 +174,18 @@ pub struct MpcObjective {
     /// Weight on normalized control moves.
     #[serde(default = "default_move_weight")]
     pub move_weight: f64,
+    /// Extra multiplier on terminal-stage effluent weights (0 = disabled;
+    /// terminal effluent weight = effluent_weight * (1 + this value)).
+    #[serde(default)]
+    pub terminal_effluent_weight: f64,
+    /// Scale on terminal-stage effluent margin constraints in (0.5..=1.0);
+    /// 1.0 keeps the nominal margin, 0.8 tightens the terminal margin by 20%.
+    #[serde(default = "default_terminal_limit_scale")]
+    pub terminal_limit_scale: f64,
+}
+
+fn default_terminal_limit_scale() -> f64 {
+    1.0
 }
 
 fn default_effluent_weight() -> f64 {
@@ -200,6 +212,8 @@ impl Default for MpcObjective {
             chemical_weight: default_chemical_weight(),
             sludge_weight: default_sludge_weight(),
             move_weight: default_move_weight(),
+            terminal_effluent_weight: 0.0,
+            terminal_limit_scale: 1.0,
         }
     }
 }
@@ -279,6 +293,10 @@ impl MpcRequest {
             ("chemical_weight", self.objective.chemical_weight),
             ("sludge_weight", self.objective.sludge_weight),
             ("move_weight", self.objective.move_weight),
+            (
+                "terminal_effluent_weight",
+                self.objective.terminal_effluent_weight,
+            ),
         ] {
             if !value.is_finite() || value < 0.0 || value > 1.0e4 {
                 errors.push(field(
@@ -287,6 +305,15 @@ impl MpcRequest {
                     "objective weights must be finite and within [0, 10000]",
                 ));
             }
+        }
+        if !self.objective.terminal_limit_scale.is_finite()
+            || !(0.5..=1.0).contains(&self.objective.terminal_limit_scale)
+        {
+            errors.push(field(
+                "objective.terminal_limit_scale",
+                "RANGE",
+                "objective.terminal_limit_scale must be within [0.5, 1.0]",
+            ));
         }
         if self.objective.effluent_weight
             + self.objective.energy_weight
@@ -696,7 +723,19 @@ pub fn solve(request: &MpcRequest) -> Result<MpcResponse, String> {
                 row[k * n_u + j] = coeff;
                 constant -= coeff * u0[j];
             }
-            add_squared_term(&mut p, &mut q, &row, constant, *weight);
+            let terminal_multiplier =
+                if k + 1 == stages && i < 6 && request.objective.terminal_effluent_weight > 0.0 {
+                    1.0 + request.objective.terminal_effluent_weight
+                } else {
+                    1.0
+                };
+            add_squared_term(
+                &mut p,
+                &mut q,
+                &row,
+                constant,
+                *weight * terminal_multiplier,
+            );
         }
     }
     for k in 0..stages {
@@ -759,8 +798,13 @@ pub fn solve(request: &MpcRequest) -> Result<MpcResponse, String> {
                 .map(|j| (k * n_u + j, gains[i][j]))
                 .collect();
             coeffs.push((slack, -1.0));
-            let bound =
-                EFFLUENT_MARGIN - base_vec[i] + (0..n_u).map(|j| gains[i][j] * u0[j]).sum::<f64>();
+            let margin_scale = if k + 1 == stages {
+                request.objective.terminal_limit_scale
+            } else {
+                1.0
+            };
+            let bound = EFFLUENT_MARGIN * margin_scale - base_vec[i]
+                + (0..n_u).map(|j| gains[i][j] * u0[j]).sum::<f64>();
             add_ineq(&coeffs, bound);
         }
     }
@@ -1175,6 +1219,8 @@ pub fn pareto_presets() -> Vec<(&'static str, MpcObjective)> {
                 chemical_weight: 0.05,
                 sludge_weight: 0.02,
                 move_weight: 0.20,
+                terminal_effluent_weight: 0.0,
+                terminal_limit_scale: 1.0,
             },
         ),
         ("balanced", MpcObjective::default()),
@@ -1186,6 +1232,8 @@ pub fn pareto_presets() -> Vec<(&'static str, MpcObjective)> {
                 chemical_weight: 0.15,
                 sludge_weight: 0.10,
                 move_weight: 0.30,
+                terminal_effluent_weight: 0.0,
+                terminal_limit_scale: 1.0,
             },
         ),
         (
@@ -1196,6 +1244,8 @@ pub fn pareto_presets() -> Vec<(&'static str, MpcObjective)> {
                 chemical_weight: 0.70,
                 sludge_weight: 0.05,
                 move_weight: 0.20,
+                terminal_effluent_weight: 0.0,
+                terminal_limit_scale: 1.0,
             },
         ),
     ]
@@ -1571,6 +1621,33 @@ mod tests {
             initial_controls: None,
             scenarios: default_scenarios(),
         }
+    }
+
+    #[test]
+    fn terminal_constraint_parameters_validate_and_solve() {
+        let mut request = fixture_request();
+        request.objective.terminal_limit_scale = 0.8;
+        request.objective.terminal_effluent_weight = 1.0;
+        request
+            .validate()
+            .expect("terminal parameters should validate");
+        let response = solve(&request).expect("terminal-constrained solve");
+        assert_eq!(response.qp.stages, 2);
+        request.objective.terminal_limit_scale = 0.2;
+        let errors = request
+            .validate()
+            .expect_err("terminal scale below 0.5 must fail");
+        assert!(errors
+            .iter()
+            .any(|error| error.field == "objective.terminal_limit_scale"));
+        request.objective.terminal_limit_scale = 0.8;
+        request.objective.terminal_effluent_weight = -1.0;
+        let errors = request
+            .validate()
+            .expect_err("negative terminal weight must fail");
+        assert!(errors
+            .iter()
+            .any(|error| error.field == "objective.terminal_effluent_weight"));
     }
 
     #[test]

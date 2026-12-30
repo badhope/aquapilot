@@ -1,3 +1,10 @@
+## [0.2.53] — 2026-12-31
+
+- **最终收口计划**：新增 `docs/FINAL-CLOSURE-PLAN.md`，把 Batch 1–7 与 X1–X6 所有剩余项合并为唯一清单（Wave A–G），不再逐版本等待确认。
+- **B3-C1 控制参考对照**：只读 clone `do-mpc`（LGPL-3.0）与 `acados`（BSD-2-Clause）到仓库外 refs；新增 `docs/reference/control.md` 能力对照与不引入 Python/C 运行时结论。
+- **B3-C2 终端 MPC**：`MpcObjective` 新增 `terminal_effluent_weight`（默认 0，终端阶段出水权重倍增）与 `terminal_limit_scale`（默认 1.0，范围 0.5–1.0，终端阶段软约束裕度缩放）；默认数值逐项不变。
+- **测试**：新增 `terminal_constraint_parameters_validate_and_solve`（合法求解 + 非法 scale/负权重拒绝）；service 282→283；workspace **370 passed**（cli 3 / engine 12 / model 71 / service 283 / worker 1）。
+- **边界**：本版只收口 Wave A 的 B3-C1/B3-C2；B3-C3/B3-C5、Batch 4–7、609 d 全厂/BSM2P、release/公网部署仍在 `docs/FINAL-CLOSURE-PLAN.md` 待做清单。
 ## [0.2.52] — 2026-12-30
 
 - **全界面巡检（9 个主 tab × 桌面/移动端）**：运行实验、实验结果、工艺编排、批量研究、AI 闭环、状态估计、基准标定、工业网关、ML 实验室全部真实启动截图；0 console error、桌面与 390×844 移动端均无横向溢出。
