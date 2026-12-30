@@ -8,8 +8,8 @@
 |---|---|---|---|---|---|
 | QSDsan | `github.com/QSD-Group/QSDsan` · `fbf33d4` | NCSA（宽松） | Batch 1 工艺/基准 | ✅ 已完成（P0 v0.2.39 + P1 v0.2.40） | [`qsdsan.md`](qsdsan.md) |
 | EXPOsan | `github.com/QSD-Group/EXPOsan` · `df66d18` | NCSA（已核对） | Batch 1 工艺/基准 | ✅ BSM1 约定 + BSM2 全厂/评价已对照（v0.2.41） | [`bsm2.md`](bsm2.md) |
-| WaterTAP | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
-| wwtmodels/BSM | 待克隆 | 待核对 | Batch 1 | 排队 | 待建 |
+| WaterTAP | `github.com/watertap-org/WaterTAP` · `091dccd` | BSD-3 风格（已核对） | Batch 1 | ✅ BSM2 TEA/costing 已落地（v0.2.42） | [`watertap.md`](watertap.md) |
+| wwtmodels/BSM | `github.com/wwtmodels/Benchmark-Simulation-Models` · `4695b14` | 无独立 LICENSE（发布包含学术协议） | Batch 1 | ◐ 官方公式已核对；动态/风险后续 | [`wwtmodels-bsm.md`](wwtmodels-bsm.md) |
 | BSM2-Python | `github.com/FAU-EVT/bsm2-python` · `0.0.19` 源码 | BSD-3-Clause（已核对） | Batch 1 | ✅ 评价指标/ADM2ASM 接口已对齐（v0.2.41） | [`bsm2.md`](bsm2.md) |
 | diffsol / SUNDIALS / procr | 待克隆/评估 | 待核对 | Batch 2 数值 | 排队 | 待建 |
 | do-mpc / acados / IDAES / pyPESTO | 待克隆 | 待核对 | Batch 3 控制/估计 | 排队 | 待建 |
@@ -52,3 +52,13 @@
 | 消化池热需求、甲烷质量、出水限值超标判定 | `bsm2_eval::{digester_heat_demand_kwh_d,methane_mass_kg_d,effluent_limit_violations}` | ✅ |
 | ADM2ASM 电荷平衡 S_ALK | `bsm2_plant::adm_to_asm_effluent`（pKa 温度修正、VFAs/IC/IN 平衡） | ✅ 替换硬编码 |
 | 609 天动态进水、BSM2P 全厂 | 后续场景批次 | ◐ 明确记录，不虚报 |
+
+
+## 能力覆盖矩阵（WaterTAP，v0.2.42）
+
+| 参考能力 | AquaPilot 对应 | 覆盖状态 |
+|---|---|---|
+| BSM2 flowsheet 五池 ASM1 + 初沉/二沉/浓缩/脱水/ADM1 | `bsm2_plant.rs` / `bsm2_units.rs` | ✅ 已有，超出：全厂外回流闭合、18 门控、IQI/EQI/OCI、MPC/自动化 |
+| 6 项 WaterTAP 设备资本成本相关性（CSTR/初沉/二沉/浓缩/脱水/AD） | `bsm2_tea::{cstr,primary_clarifier,circular_clarifier,thickener,centrifuge,anaerobic_digester}_capital_cost_usd` | ✅ 公式 oracle 测试 1e-3 USD |
+| WaterTAPCosting OPEX/annualization/LCOW/SEC | `bsm2_tea::{Bsm2TeaParams,evaluate_bsm2_tea}` | ✅ TIC/维护/电耗/利用率/WACC/CRF 全落地；BSM2 报告 6 行 |
+| BSM2 scaling 诊断、BSM2-P/electroNP、膜法/RO/ED/MD/IX | 后续 Batch 2/场景扩展；膜法域外不采纳 | ◐/❌ 已记录边界，不虚报 |

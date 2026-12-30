@@ -582,6 +582,46 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         "kg CH4/d",
         "Methane mass at 35 C / 1.013 bar from ADM1 snapshot CH4 flow",
     ));
+    let tea = crate::bsm2_tea::evaluate_bsm2_tea(
+        &crate::bsm2_tea::Bsm2TeaInputs::from_result(&result),
+        &crate::bsm2_tea::Bsm2TeaParams::default(),
+    );
+    items.push(info(
+        "tea.total_capital_cost_usd",
+        tea.capital.total_capital_cost_usd,
+        "USD_2020",
+        "WaterTAP-correlated BSM2 capital cost: 5 CSTR/aeration tanks + primary/secondary clarifiers + thickener + centrifuge dewatering + anaerobic digester, TIC=2.0, CPI-U to USD_2020",
+    ));
+    items.push(info(
+        "tea.total_operating_cost_usd_yr",
+        tea.operating.total_operating_cost_usd_year,
+        "USD_2020/yr",
+        "WaterTAPCosting OPEX: electricity (0.07 USD/kWh × 90% utilization) + 3%/yr maintenance-labor-chemical",
+    ));
+    items.push(info(
+        "tea.total_annualized_cost_usd_yr",
+        tea.operating.total_annualized_cost_usd_year,
+        "USD_2020/yr",
+        "Total capital × CRF(10%/yr) + operating cost",
+    ));
+    items.push(info(
+        "tea.lcow_usd_per_m3",
+        tea.operating.lcow_usd_per_m3,
+        "USD_2020/m3",
+        "Levelized cost of water: total annualized cost / (treated flow × 365 × 0.9)",
+    ));
+    items.push(info(
+        "tea.specific_energy_kwh_per_m3",
+        tea.operating.specific_energy_kwh_per_m3,
+        "kWh/m3",
+        "Annual plant electricity / annual treated water volume",
+    ));
+    items.push(info(
+        "tea.sludge_cake_kg_d",
+        tea.sludge_cake_kg_d,
+        "kg TSS/d",
+        "Dewatered cake solids used as TEA sludge output",
+    ));
     items.push(info(
         "energy.aeration",
         result.energy.aeration_kwh_d,
@@ -641,7 +681,7 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         official_parameter_set: true,
         reference_aligned: Some(all_pass),
         scope_complete: all_pass,
-        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI); 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
+        scope: "BSM2 full-plant constant-influent steady state: primary clarifier + 5 ASM1 reactors + 10-layer Takacs clarifier + thickener + ADM1 digester + dewatering + recycle storage + default PI DO controller + OCI energy + BSM2 IQI/EQI/OCI evaluation criteria (bsm2-python oracle for IQI) + WaterTAP-correlated TEA (capex/opex/annualized/LCOW/SEC); 80 d waterline, 1 min step, recycled thickener overflow/storage bypass".to_owned(),
         reference: "bsm2-python 0.0.19 BSD-3 / public Matlab BSM2 steady-state y_eff (np.allclose rtol=0.3, atol=1.0) and BSM2 evaluation criteria".to_owned(),
         missing_modules: Vec::new(),
         items,

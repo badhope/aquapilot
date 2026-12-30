@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.42-bsm2-tea.png` — v0.2.42 BSM2 report expanded with WaterTAP-correlated TEA rows: capital $19,645,392, OPEX $692,215/yr, annualized $2,656,754/yr, LCOW $0.392/m3, SEC $0.217 kWh/m3; console 0 error.
+- `v2-ui-v0.2.42-bsm2-mobile.png` — mobile 390×844 benchmark view after TEA rows added (no horizontal overflow, console 0 error).
 - `v2-ui-v0.2.41-bsm2-benchmark.png` — v0.2.41 benchmark tab: BSM2 full-plant expanded card (18/18 gated rows, 3D benchmark bars, corrected BSM2 scope copy).
 - `v2-ui-v0.2.41-bsm2-evaluation.png` — BSM2 evaluation rows in the live report: `evaluation.iqi` (gated vs bsm2-python oracle), `evaluation.eqi`, `evaluation.oci`, TSS production, heat demand, methane production, energy rows.
 - `v2-ui-v0.2.41-bsm2-mobile.png` — mobile 390×844 benchmark view after compacting the floating graphics FAB (no horizontal overflow; desktop/mobile console errors = 0).

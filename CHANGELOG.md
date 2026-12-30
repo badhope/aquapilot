@@ -1,3 +1,9 @@
+## [0.2.42] — 2026-12-30
+
+- **WaterTAP BSM2 TEA（Batch 1）**：新增 `bsm2_tea.rs`，按 WaterTAP `costing/unit_models` 的 6 条资本成本相关性实现 CSTR/曝气池、初沉池、圆形二沉池、重力浓缩池、离心脱水、厌氧消化池资本成本（CPI-U 统一折到 USD_2020）；按 WaterTAPCosting 默认约定实现 TIC、维护/人工/药剂 3%/yr、电耗 0.07 USD/kWh × 90% 利用率、WACC 9.307%/30 yr/CRF=0.1、年化成本、LCOW 与单位能耗。
+- **基准报告**：`bsm2-full-plant` 新增 6 个 TEA 行（总资本、年运营成本、年化总成本、LCOW、单位能耗、泥饼干固体）；既有 18 个门控保持全通过。
+- **测试**：新增 4 个 TEA 单测（资本公式独立 Python oracle、OPEX/CRF/LCOW/SEC oracle、零流量有界、全厂结果输入提取）；`cargo test --workspace --locked` **330 passed**（cli 3 / engine 8 / model 63 / service 255 / worker 1）；未新增/改 18 个 BSM2 门控。
+- **文档**：新增 `docs/reference/watertap.md`、`docs/reference/wwtmodels-bsm.md`；更新 `PROGRESS.md`、`reference/README.md`、`docs/V2-v0.2.42.md`。
 ## [0.2.41] — 2026-12-30
 
 - **BSM2 评价标准（EXPOsan / bsm2-python 0.0.19 对标，Batch 1）**：新增 `bsm2_eval` 模块，落地 `advanced_quantities`（TKN/TN/COD/BOD5/BOD5e/XTSS）、IQI/EQI（含 bypass 流量加权）、OCI、泵送/曝气/混合能耗、消化池热需求、甲烷质量换算和出水限值超标判定；默认权重与限值对齐 `plantperformanceinit_bsm2.py`。
