@@ -1,3 +1,12 @@
+## [0.2.51] — 2026-12-30
+
+- **B3-C4 参数不确定性（profile likelihood + MCMC）**：新增 `uncertainty.rs`：
+  - `profile_likelihood_1d`：单参数 SSE/卡方 profile 扫描，χ²1 95% 阈值 3.841，线性插值置信端点；到参数边界未穿越标为不可辨识/边界受限；
+  - `metropolis_chains`：确定性随机游走 Metropolis-Hastings 多链采样，输出接受率、Gelman-Rubin R-hat、自相关 ESS、95% 等尾可信区间；
+  - 标定报告新增 `uncertainty`：始终输出 Laplace 95% CI；请求 `uncertainty: true` 时追加**真实仿真 SSE profile** 与基于 FIM 二次后验的 Laplace MCMC 诊断；`CalibrationRequest` / `AutoCalibrationRequest` 均支持该开关；
+  - 标定 UI 增加「计算不确定性」勾选项，报告展示 Laplace CI、profile 置信区间与 MCMC 诊断（接受率/R-hat/ESS）。
+- **测试**：新增 3 个 uncertainty 单测（解析 χ² 区间、边界不可辨识、2D 正态后验 MCMC 均值/方差/R-hat/ESS），标定恢复测试启用 uncertainty 并断言论文级字段；service 279→282；workspace **369 passed**（cli 3 / engine 12 / model 71 / service 282 / worker 1）。
+- **边界**：B3-C1/C2 的 MPC 鲁棒/软约束/时间上限已有实现但对照报告 `control.md` 尚未补齐；B3-C3/C5 估计器/IDAES 未做。
 ## [0.2.50] — 2026-12-30
 
 - **B2-N2 可选自适应求解器（ASM1）**：`Simulator` 新增 `SolverMode::AdaptiveRk45`（Dormand-Prince 5(4)，每外层步内自适应，DO 含 KLa 项并夹在饱和值内），默认 `FixedStep` 逐位不变；CLI `simulate --solver fixed|adaptive`。

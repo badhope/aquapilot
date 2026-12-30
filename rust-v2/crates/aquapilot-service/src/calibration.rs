@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 
 use crate::data::{csv_text, parse_normalized, SampleRow};
 use crate::store::{CalibrationJobRecord, Store};
+use crate::uncertainty::{metropolis_chains, profile_likelihood_1d, McmcOptions};
 
 const BSM1_FIXTURE: &str = include_str!("../../../fixtures/bsm1-official.json");
 const DEFAULT_PARAMETERS: &[&str] = &["mu_h", "k_s", "b_h", "mu_a"];
@@ -40,6 +41,10 @@ pub struct CalibrationRequest {
     pub max_iterations: Option<usize>,
     #[serde(default)]
     pub initial_parameters: HashMap<String, f64>,
+    /// Run nonlinear profile-likelihood scans and Laplace-posterior MCMC
+    /// diagnostics in addition to the always-present Laplace CI.
+    #[serde(default)]
+    pub uncertainty: bool,
 }
 
 fn default_model() -> String {
@@ -56,6 +61,8 @@ pub struct AutoCalibrationRequest {
     pub threshold_pct: Option<f64>,
     #[serde(default)]
     pub parameters: Vec<String>,
+    #[serde(default)]
+    pub uncertainty: bool,
 }
 
 /// Mean absolute normalized residual of the current official BSM1 parameter
@@ -820,6 +827,88 @@ pub fn run_calibration(
         }));
     }
 
+    let laplace_ci95: Vec<Value> = (0..specs.len())
+        .map(|index| {
+            let half = 1.959_963_984_540_054 * posterior_std[index];
+            json!({
+                "key": specs[index].key,
+                "estimate": values[index],
+                "lower": (values[index] - half).max(specs[index].min),
+                "upper": (values[index] + half).min(specs[index].max),
+                "std": posterior_std[index],
+            })
+        })
+        .collect();
+    let mut uncertainty = json!({
+        "laplace_ci95": laplace_ci95,
+        "profile_likelihood": Value::Null,
+        "mcmc_laplace": Value::Null,
+        "note": "Laplace CI from regularized FIM posterior covariance; enable `uncertainty: true` for nonlinear profile scans and MCMC diagnostics.",
+    });
+    if request.uncertainty {
+        let mut profiles = serde_json::Map::new();
+        for (index, spec) in specs.iter().enumerate() {
+            let mut eval = |candidate_value: f64| -> Result<f64, String> {
+                if cancel() {
+                    return Err("__cancelled__".to_owned());
+                }
+                let mut candidate = values.clone();
+                candidate[index] = candidate_value;
+                let candidate_residuals =
+                    builder.residuals(&topology, &params_at(&candidate), cancel)?;
+                Ok(candidate_residuals.iter().map(|value| value * value).sum())
+            };
+            let profile = profile_likelihood_1d(
+                values[index],
+                (spec.min, spec.max),
+                3.841_458_820_694_134,
+                &mut eval,
+            )
+            .map_err(|message| CalibrationRunError {
+                cancelled: message == "__cancelled__",
+                message,
+            })?;
+            profiles.insert(
+                spec.key.to_owned(),
+                serde_json::to_value(profile).unwrap_or(Value::Null),
+            );
+        }
+        let dim = specs.len();
+        let proposal_sigma: Vec<f64> = posterior_std
+            .iter()
+            .map(|std| (std * 2.38 / (dim as f64).sqrt()).max(1.0e-12))
+            .collect();
+        let log_posterior = |delta: &[f64]| -> f64 {
+            let mut quad = 0.0;
+            for i in 0..dim {
+                for j in 0..dim {
+                    quad += delta[i] * fim[i][j] * delta[j];
+                }
+            }
+            -0.5 * quad / sigma_squared
+        };
+        let mcmc_options = McmcOptions {
+            chains: 2,
+            steps: 4_000,
+            burn_in: 1_000,
+            proposal_scale: 2.38,
+            seed: 0xCA11_B4A7_0000_0001,
+        };
+        let mcmc = metropolis_chains(
+            log_posterior,
+            &vec![0.0; dim],
+            &proposal_sigma,
+            &mcmc_options,
+        )
+        .ok();
+        uncertainty = json!({
+            "laplace_ci95": uncertainty["laplace_ci95"],
+            "profile_likelihood": Value::Object(profiles),
+            "mcmc_laplace": mcmc,
+            "note": "Profile likelihood uses real simulation SSE scans (95% chi-square 3.841); MCMC samples the quadratic Laplace posterior derived from FIM/sigma^2 (diagnostics R-hat/ESS, not a full nonlinear MCMC).",
+        });
+    }
+
     let predictions = builder
         .predict_rows(&topology, &params_at(&values), cancel)
         .map_err(|message| CalibrationRunError {
@@ -910,6 +999,7 @@ pub fn run_calibration(
         "fim_scaling": fim_scaling,
         "correlation_matrix": correlation,
         "strong_correlation_pairs": strong_pairs,
+        "uncertainty": uncertainty,
         "posterior": {
             "sigma_squared": sigma_squared,
             "degrees_of_freedom": degrees,
@@ -1131,9 +1221,32 @@ mod tests {
             parameters: vec!["mu_h".to_owned(), "mu_a".to_owned()],
             max_iterations: Some(8),
             initial_parameters: HashMap::new(),
+            uncertainty: true,
         };
         let result = run_calibration(&request, &normalized, &|| false).expect("calibration");
         assert_eq!(result["auto_applied"], false);
+        assert_eq!(
+            result["uncertainty"]["laplace_ci95"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(
+            result["uncertainty"]["profile_likelihood"]["mu_h"]["points"]
+                .as_array()
+                .unwrap()
+                .len()
+                >= 3
+        );
+        assert!(
+            result["uncertainty"]["profile_likelihood"]["mu_h"]["best_objective"]
+                .as_f64()
+                .unwrap()
+                .is_finite()
+        );
+        assert!(result["uncertainty"]["mcmc_laplace"]["rhat"].is_array());
+        assert!(result["uncertainty"]["mcmc_laplace"]["ess"].is_array());
         assert_eq!(result["requires_approval"], true);
         assert_eq!(result["production_parameters_changed"], false);
         let params = result["parameters"].as_array().expect("parameters");
@@ -1167,6 +1280,7 @@ mod tests {
             parameters: vec!["y_h".to_owned()],
             max_iterations: None,
             initial_parameters: HashMap::new(),
+            uncertainty: false,
         };
         let rows = vec![SampleRow {
             minute: 60.0,
@@ -1190,6 +1304,7 @@ mod tests {
             parameters: vec!["mu_h".to_owned()],
             max_iterations: None,
             initial_parameters: HashMap::new(),
+            uncertainty: false,
         };
         let error = run_calibration(&request, &rows, &|| true).expect_err("cancelled");
         assert!(error.cancelled);

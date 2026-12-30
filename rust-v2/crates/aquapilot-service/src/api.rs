@@ -2350,6 +2350,7 @@ async fn auto_calibration(
         parameters: request.parameters.clone(),
         max_iterations: Some(8),
         initial_parameters: HashMap::new(),
+        uncertainty: request.uncertainty,
     };
     validate_calibration_request(&calibration)?;
     let request_json = serde_json::to_string(&calibration)

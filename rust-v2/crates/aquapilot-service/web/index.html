@@ -3446,6 +3446,7 @@ html.compact .page-head h2{letter-spacing:-.01em}
         <div class="field"><label for="cal-name">任务名称（可选）</label><input id="cal-name" class="control" maxlength="120" placeholder="例如：出水 NH4 偏差标定"></div>
         <div class="field"><label>默认参数（BSM1）</label><div class="tag">mu_h · k_s · b_h · mu_a</div><span class="field-hint">有界 Levenberg–Marquardt + 弱正则；输出可辨识性判断</span></div>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0 2px;cursor:pointer"><input id="cal-uncertainty" type="checkbox"><span>计算不确定性：profile 置信区间 + MCMC 收敛诊断（更慢，默认关闭）</span></label>
       <div class="btn-row" style="margin-top:14px">
         <button class="btn amber" id="cal-auto" type="button">AI 检查偏差并自动触发</button>
         <button class="btn primary" id="cal-create" type="button">直接排队标定</button>
@@ -9550,6 +9551,30 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
         <span class="ai-badge ${cls}">${esc(identLabel(ident))}</span>
       </div>`;
     }).join("");
+    const unc = result?.uncertainty;
+    const ciRows = Array.isArray(unc?.laplace_ci95) ? unc.laplace_ci95.map((c) => `<div class="bench-row">
+      <span class="mono">${esc(c.key)}</span>
+      <span class="mono">${fmt(c.estimate, 4)}</span>
+      <span class="mono">95% CI ${fmt(c.lower, 4)} – ${fmt(c.upper, 4)}</span>
+      <span class="bench-pill info">±${fmt(c.std, 4)}</span>
+    </div>`).join("") : "";
+    const profiles = unc?.profile_likelihood && typeof unc.profile_likelihood === "object" ? Object.entries(unc.profile_likelihood) : [];
+    const profileRows = profiles.map(([key, pr]) => {
+      const bounded = pr.identifiable ? "可辨识" : "边界受限/弱可辨识";
+      const lo = pr.lower == null ? "边界" : fmt(pr.lower, 4);
+      const hi = pr.upper == null ? "边界" : fmt(pr.upper, 4);
+      return `<div class="bench-row">
+        <span class="mono">${esc(key)}</span>
+        <span class="mono">profile 95% CI ${lo} – ${hi}</span>
+        <span class="bench-pill ${pr.identifiable ? "pass" : "partial"}">${bounded}</span>
+        <span class="mono">${esc((pr.points || []).length)} 点</span>
+      </div>`;
+    }).join("");
+    const mcmc = unc?.mcmc_laplace;
+    const mcmcBlock = mcmc ? `<div class="ai-goal"><b>Laplace MCMC 诊断：</b>接受率 ${fmt((mcmc.acceptance_rate || 0) * 100, 1)}% · 最大 R-hat ${fmt(Math.max(...(mcmc.rhat || [1])), 3)} · 最小 ESS ${fmt(Math.min(...(mcmc.ess || [0])), 0)}（${esc(mcmc.chains || 0)} 链 × ${esc(mcmc.steps || 0)} 步）</div>` : "";
+    const uncertaintyBlock = unc ? `<details ${profiles.length ? "open" : ""}><summary class="hint" style="margin:0;cursor:pointer">参数不确定性（Laplace CI${profiles.length ? " / profile 置信区间 / MCMC" : ""}）</summary>
+      <div class="bench-items">${ciRows}${profileRows}</div>${mcmcBlock}
+    </details>` : "";
     const objective = result?.objective || {};
     const fim = result?.fim || {};
     const residualSummary = result?.residual_summary || {};
@@ -9574,6 +9599,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
         <div class="ai-stat"><span>可辨识参数</span><b>${params.filter((p) => p.identifiability === "identifiable").length} / ${params.length}<small>相对标准差 ≤ 25%</small></b></div>
       </div>
       <div class="bench-items">${paramRows}</div>
+      ${uncertaintyBlock}
       <div class="ai-goal"><b>强相关参数对（|r|≥0.95）：</b>${esc(pairsText)}</div>
       <div class="ai-goal"><b>AI 建议：</b>${esc(calRecommendationZh(result.recommendation) || "—")}</div>
       <div class="ai-badge warn">auto_applied=${esc(result.auto_applied)} · requires_approval=${esc(result.requires_approval)} · production_parameters_changed=${esc(result.production_parameters_changed)}</div>
@@ -9657,7 +9683,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
       let job;
       if (auto) {
         const threshold = Math.max(0, Math.min(1000, num($("#cal-threshold").value, 15)));
-        const body = {dataset_id: datasetId, threshold_pct: threshold};
+        const body = {dataset_id: datasetId, threshold_pct: threshold, uncertainty: Boolean($("#cal-uncertainty")?.checked)};
         if (name) body.name = name;
         const response = await api("/api/v1/calibrations/auto", {method: "POST", body: JSON.stringify(body)});
         if (!response.triggered) {
@@ -9672,6 +9698,7 @@ var Xr=function(e){if(!(this instanceof Xr))return new Xr(e);this.id="Thenable/1
           dataset_id: datasetId,
           model: "bsm1",
           parameters: [],
+          uncertainty: Boolean($("#cal-uncertainty")?.checked),
         };
         job = await api("/api/v1/calibrations", {method: "POST", body: JSON.stringify(body)});
         toast("标定任务已排队（仅仿真候选，不会自动替换生产参数）");

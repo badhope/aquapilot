@@ -748,6 +748,7 @@
         <div class="field"><label for="cal-name">任务名称（可选）</label><input id="cal-name" class="control" maxlength="120" placeholder="例如：出水 NH4 偏差标定"></div>
         <div class="field"><label>默认参数（BSM1）</label><div class="tag">mu_h · k_s · b_h · mu_a</div><span class="field-hint">有界 Levenberg–Marquardt + 弱正则；输出可辨识性判断</span></div>
       </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:8px 0 2px;cursor:pointer"><input id="cal-uncertainty" type="checkbox"><span>计算不确定性：profile 置信区间 + MCMC 收敛诊断（更慢，默认关闭）</span></label>
       <div class="btn-row" style="margin-top:14px">
         <button class="btn amber" id="cal-auto" type="button">AI 检查偏差并自动触发</button>
         <button class="btn primary" id="cal-create" type="button">直接排队标定</button>

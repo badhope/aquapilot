@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.51-cal-uncertainty.png` — v0.2.51 自动标定页新增「计算不确定性：profile 置信区间 + MCMC 收敛诊断」开关，桌面 1600×1000，0 console error。
+- `v2-ui-v0.2.51-cal-mobile.png` — 移动端 390×844 标定页截图，无横向溢出。
 - `v2-ui-v0.2.50-bench.png` — v0.2.50 version/benchmark regression after AdaptiveRk45 solver option (6 reports 4/6 通过, 2/6 部分, 0 console error).
 - `v2-ui-v0.2.50-bench-mobile.png` — mobile 390×844 regression (no overflow, 0 console error).
 - `v2-ui-v0.2.49-bench.png` — v0.2.49 version/benchmark regression after solver spike (6 reports intact, 4/6 通过, 2/6 部分, 3D labels correct).

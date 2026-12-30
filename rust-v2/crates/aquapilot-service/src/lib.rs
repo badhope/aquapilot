@@ -49,6 +49,7 @@ pub mod server;
 pub mod standards;
 pub mod store;
 pub mod study;
+pub mod uncertainty;
 pub mod watchdog;
 pub mod worker;
 pub mod workflow;
