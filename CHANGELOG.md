@@ -1,3 +1,8 @@
+## [0.2.46] — 2026-12-30
+
+- **WaterTAP TEA 明细化**：`bsm2-full-plant` 新增 10 个 TEA 行：`tea.capex.reactors/primary_clarifier/secondary_clarifier/thickener/dewatering/anaerobic_digester`、`tea.opex.electricity/maintenance`、`tea.capital_recovery_factor`。
+- **scaling/条件数诊断（WaterTAP `scale_system` 对标）**：新增 `scaling.rs`，实现 max-abs 行/列均衡 + nalgebra SVD 条件数/rank/改善倍数/缩放因子；标定报告新增 `fim_scaling` 字段，自动诊断 Fisher 信息矩阵条件数。
+- **测试**：新增 4 个 scaling 单测；`cargo test --workspace --locked` **350 passed**（cli 3 / engine 8 / model 63 / service 275 / worker 1）；桌面/移动端截图 0 console error。
 ## [0.2.45] — 2026-12-30
 
 - **官方 BSM2 动态进水文件导入与 55 周窗口评价（B1-W1 进水侧）**：新增 `bsm2_dynamic.rs`，解析官方 `dyninfluent_bsm2.txt` 22 列格式，支持 # 注释/空行并精确报错；`slice_window` 按 245–609 d 切片；`evaluate_window` 输出流量加权平均流、流量/COD/TN/SNH/TSS 的 95 分位、平均 IQI。

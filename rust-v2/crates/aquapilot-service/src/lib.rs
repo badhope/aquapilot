@@ -42,6 +42,7 @@ pub mod opcua;
 mod openapi;
 pub mod planning;
 pub mod runner;
+pub mod scaling;
 pub mod security;
 pub mod server;
 pub mod standards;

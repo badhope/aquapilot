@@ -1,3 +1,5 @@
+- `v2-ui-v0.2.46-bsm2-tea-detail.png` — v0.2.46 BSM2 report expanded with per-unit TEA rows (`tea.capex.*` 6 units, `tea.opex.electricity/maintenance`, `tea.capital_recovery_factor`); console 0 error.
+- `v2-ui-v0.2.46-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.45-bsm2.png` — v0.2.45 benchmark overview (version visible, BSM2 report + dynamic influent CLI release; console 0 error).
 - `v2-ui-v0.2.45-bsm2-mobile.png` — mobile 390×844 benchmark view (no overflow, console 0 error).
 - `v2-ui-v0.2.44-bsm2-risk.png` — v0.2.44 BSM2 report expanded with LEQUIA settling-risk rows: N-deficiency, low-DO, low-F/M bulking, low-F/M/high-RBOM foaming, rising, overall risk mean/severe percent/max severe days.

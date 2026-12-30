@@ -870,6 +870,7 @@ pub fn run_calibration(
         )
     };
 
+    let fim_scaling = crate::scaling::diagnose_matrix_scaling(&fim).ok();
     Ok(json!({
         "model": "bsm1",
         "dataset_id": request.dataset_id,
@@ -906,6 +907,7 @@ pub fn run_calibration(
             "matrix": fim,
             "note": "Fisher information = J^T J of data residuals at the calibrated candidate; unregularized",
         },
+        "fim_scaling": fim_scaling,
         "correlation_matrix": correlation,
         "strong_correlation_pairs": strong_pairs,
         "posterior": {

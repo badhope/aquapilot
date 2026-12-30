@@ -617,6 +617,60 @@ pub fn bsm2_full_plant_report() -> BenchmarkReport {
         "Annual plant electricity / annual treated water volume",
     ));
     items.push(info(
+        "tea.capex.reactors",
+        tea.capital.reactors_usd,
+        "USD_2020",
+        "5 CSTR/aeration tanks capital cost",
+    ));
+    items.push(info(
+        "tea.capex.primary_clarifier",
+        tea.capital.primary_clarifier_usd,
+        "USD_2020",
+        "Primary clarifier capital cost",
+    ));
+    items.push(info(
+        "tea.capex.secondary_clarifier",
+        tea.capital.secondary_clarifier_usd,
+        "USD_2020",
+        "Circular secondary clarifier capital cost",
+    ));
+    items.push(info(
+        "tea.capex.thickener",
+        tea.capital.thickener_usd,
+        "USD_2020",
+        "Gravity sludge thickener capital cost",
+    ));
+    items.push(info(
+        "tea.capex.dewatering",
+        tea.capital.dewatering_usd,
+        "USD_2020",
+        "Centrifuge dewatering capital cost",
+    ));
+    items.push(info(
+        "tea.capex.anaerobic_digester",
+        tea.capital.anaerobic_digester_usd,
+        "USD_2020",
+        "Anaerobic digester capital cost",
+    ));
+    items.push(info(
+        "tea.opex.electricity",
+        tea.operating.electricity_cost_usd_year,
+        "USD_2020/yr",
+        "Electricity cost at 0.07 USD/kWh × 90% utilization",
+    ));
+    items.push(info(
+        "tea.opex.maintenance",
+        tea.operating.maintenance_labor_chemical_usd_year,
+        "USD_2020/yr",
+        "Maintenance-labor-chemical cost at 3%/yr of aggregate capital cost",
+    ));
+    items.push(info(
+        "tea.capital_recovery_factor",
+        tea.operating.capital_recovery_factor,
+        "1/yr",
+        "CRF from WACC 9.307% and 30-year plant life",
+    ));
+    items.push(info(
         "tea.sludge_cake_kg_d",
         tea.sludge_cake_kg_d,
         "kg TSS/d",
