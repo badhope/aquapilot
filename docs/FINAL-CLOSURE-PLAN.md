@@ -68,7 +68,7 @@
 | ID | 能力 | 落点 | 完成门禁 |
 |---|---|---|---|
 | B6-I1 | 组态图元、报警列表/确认/抑制、趋势图与历史回看 | `industrial.rs`、UI | 状态机测试 + 真实截图 |
-| B6-I2 | AAS 资产模型导出/导入（BaSyx/Ditto）与设备—资产—测点映射 | `assets.rs`、`standards.rs` | AAS JSON 校验与导出测试 | 导出/解析已完成（aas.rs + API）；导入写回/UI 待接 |
+| B6-I2 | AAS 资产模型导出/导入（BaSyx/Ditto）与设备—资产—测点映射 | `assets.rs`、`standards.rs` | AAS JSON 校验与导出测试 | 导出/解析/预校验 API 已完成；导入落库/UI 待接 |
 | B6-I3 | MQTT topic 映射、Webhook/OPC UA browse/subscription 与 DWSIM 接口评估 | `gateway.rs`、`opcua.rs` | 回环集成测试、安全审计不回归 |
 | B6-I4 | SWaT/WADI 异常检测验证（切片/注入、precision/recall/F1/延迟） | `analysis.rs`、ML/工业页 | 公开数据导入与指标测试，不入仓大数据 |
 | B6-I5 | 告警—资产—控制联锁：定位设备、维护工单、ESD 状态回读 | `assets.rs`、`gateway.rs`、UI | 端到端测试 + 截图 |

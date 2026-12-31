@@ -1,3 +1,9 @@
+## [0.2.56] — 2026-12-31
+
+- **B6-I2 AAS 导入预校验**：`aas.rs` 新增 `parse_bundle`，按 submodel 引用 id 配对 shell/submodel，拒绝数量不一致、悬空引用或畸形子模型。
+- **API**：新增 `POST /api/v1/assets/aas/validate`（Viewer 只读，不写库），合法返回 `{valid:true,count,assets}`，非法返回 `{valid:false,count:0,error}`。
+- **测试**：新增 `bundle_roundtrip_matches_shells`；service 290→291；workspace **378 passed**（cli 3 / engine 12 / model 71 / service 291 / worker 1）。
+- **边界**：AAS 导入写回数据库/设备资产映射 UI 仍未做。
 ## [0.2.55] — 2026-12-31
 
 - **B6-I2 AAS 资产模型导出（第一阶段）**：新增 `aas.rs`，按 AAS 3.0 风格生成 `AssetAdministrationShell` + `PlantAsset` 子模型（name/kind/pointId/control/status/healthPct/runtimeHours/critical/maintenanceDueHours/faultCode），提供 `export_bundle` 与 `parse_asset_shell` 往返校验。

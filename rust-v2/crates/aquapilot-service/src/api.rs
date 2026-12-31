@@ -183,6 +183,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/auth/logout", post(auth_logout))
         .route("/api/v1/assets", get(list_assets).post(create_asset))
         .route("/api/v1/assets/aas", get(export_assets_aas))
+        .route("/api/v1/assets/aas/validate", post(validate_assets_aas))
         .route("/api/v1/assets/esd", post(plant_esd_control))
         .route("/api/v1/assets/{id}", get(get_asset))
         .route("/api/v1/assets/{id}/aas", get(get_asset_aas))
@@ -690,6 +691,29 @@ async fn export_assets_aas(
     state.authorize(&headers, Role::Viewer)?;
     let records = state.store.list_assets().map_err(to_api_error)?;
     Ok(Json(crate::aas::export_bundle(&records)))
+}
+
+async fn validate_assets_aas(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    state.authorize(&headers, Role::Viewer)?;
+    let value: Value = parse_request_json(&body, "AAS bundle").map_err(|_| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_AAS_BUNDLE",
+            "AAS bundle must be a JSON object",
+            "could not parse AAS bundle JSON",
+        )
+    })?;
+    match crate::aas::parse_bundle(&value) {
+        Ok(assets) => Ok(Json(
+            json!({"valid": true, "count": assets.len(), "assets": assets}),
+        )),
+        Err(detail) => Ok(Json(json!({"valid": false, "count": 0, "error": detail}))),
+    }
 }
 
 async fn get_asset_aas(

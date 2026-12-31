@@ -120,6 +120,48 @@ pub fn parse_asset_shell(value: &Value) -> Result<ParsedAssetShell, String> {
     })
 }
 
+/// Parse an exported bundle back into shells. Shell/submodel pairs are matched
+/// by reference id, and mismatched counts or dangling references are rejected.
+pub fn parse_bundle(value: &Value) -> Result<Vec<ParsedAssetShell>, String> {
+    let shells = value
+        .get("assetAdministrationShells")
+        .and_then(Value::as_array)
+        .ok_or("missing assetAdministrationShells")?;
+    let submodels = value
+        .get("submodels")
+        .and_then(Value::as_array)
+        .ok_or("missing submodels")?;
+    if shells.len() != submodels.len() {
+        return Err(format!(
+            "shell/submodel count mismatch: {} vs {}",
+            shells.len(),
+            submodels.len()
+        ));
+    }
+    let mut parsed = Vec::with_capacity(shells.len());
+    for shell in shells {
+        let reference = shell
+            .get("submodels")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(|item| item.get("keys"))
+            .and_then(Value::as_array)
+            .and_then(|keys| keys.first())
+            .and_then(|key| key.get("value"))
+            .and_then(Value::as_str)
+            .ok_or("shell has no submodel reference id")?;
+        let submodel = submodels
+            .iter()
+            .find(|candidate| candidate.get("id").and_then(Value::as_str) == Some(reference))
+            .ok_or_else(|| format!("dangling submodel reference {reference}"))?;
+        parsed.push(parse_asset_shell(&json!({
+            "assetAdministrationShell": shell,
+            "submodel": submodel,
+        }))?);
+    }
+    Ok(parsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +226,17 @@ mod tests {
             2
         );
         assert_eq!(bundle["submodels"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn bundle_roundtrip_matches_shells() {
+        let bundle = export_bundle(&[asset("a1"), asset("a2")]);
+        let parsed = parse_bundle(&bundle).expect("parse bundle");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].id_short, "a1");
+        assert_eq!(parsed[1].id_short, "a2");
+        let mut broken = bundle.clone();
+        broken["submodels"].as_array_mut().unwrap().pop();
+        assert!(parse_bundle(&broken).is_err());
     }
 }
