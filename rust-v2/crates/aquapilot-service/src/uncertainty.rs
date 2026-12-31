@@ -2,6 +2,9 @@
 //! profile likelihood confidence intervals and deterministic Metropolis-Hastings
 //! MCMC diagnostics (R-hat / ESS / credible intervals). Pure Rust, no Python.
 
+use rand::rngs::StdRng;
+use rand::{RngExt, SeedableRng};
+use rand_distr::{Distribution, Normal};
 use serde::Serialize;
 
 /// One evaluated point of a profile likelihood scan (SSE / chi-square objective).
@@ -137,25 +140,6 @@ pub struct McmcStats {
     pub note: String,
 }
 
-struct Rng(u64);
-impl Rng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-    fn uniform(&mut self) -> f64 {
-        ((self.next_u64() >> 11) as f64) / ((1u64 << 53) as f64)
-    }
-    fn normal(&mut self) -> f64 {
-        let u1 = self.uniform().max(1.0e-300);
-        let u2 = self.uniform();
-        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
-    }
-}
-
 fn quantile(sorted: &[f64], q: f64) -> f64 {
     if sorted.is_empty() {
         return f64::NAN;
@@ -185,12 +169,15 @@ where
     if dim == 0 || options.chains < 2 || options.steps <= options.burn_in + 10 {
         return Err("invalid MCMC dimensions/options".to_owned());
     }
+    let standard_normal =
+        Normal::new(0.0_f64, 1.0).map_err(|error| format!("unit normal: {error}"))?;
     let mut samples: Vec<Vec<Vec<f64>>> = Vec::with_capacity(options.chains);
-    let mut acceptance_total = 0.0;
     for chain in 0..options.chains {
-        let mut rng = Rng(options
-            .seed
-            .wrapping_add((chain as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)));
+        let mut rng = StdRng::seed_from_u64(
+            options
+                .seed
+                .wrapping_add((chain as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+        );
         let mut current = start.to_vec();
         let mut current_lp = log_posterior(&current);
         if !current_lp.is_finite() {
@@ -201,15 +188,16 @@ where
             let proposal: Vec<f64> = current
                 .iter()
                 .enumerate()
-                .map(|(i, value)| value + proposal_sigma[i] * rng.normal())
+                .map(|(i, value)| value + proposal_sigma[i] * standard_normal.sample(&mut rng))
                 .collect();
             let proposal_lp = log_posterior(&proposal);
-            if proposal_lp.is_finite() && (proposal_lp - current_lp).exp() > rng.uniform() {
+            if proposal_lp.is_finite()
+                && (proposal_lp - current_lp).exp() > rng.random_range(0.0_f64..1.0)
+            {
                 current = proposal;
                 current_lp = proposal_lp;
                 if step >= options.burn_in {
                     kept.push(current.clone());
-                    acceptance_total += 1.0;
                 }
             } else if step >= options.burn_in {
                 kept.push(current.clone());
@@ -228,7 +216,6 @@ where
     } else {
         0.0
     };
-    let _ = acceptance_total;
     let mut mean = vec![0.0; dim];
     let mut std = vec![0.0; dim];
     let mut low = vec![0.0; dim];
