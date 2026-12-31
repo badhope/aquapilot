@@ -702,6 +702,29 @@ fn symmetrize(matrix: &mut Mat12) {
     *matrix = (*matrix + transposed) * 0.5;
 }
 
+/// Project an ASM1 state vector onto physical bounds: all states non-negative,
+/// DO in `[0, so_sat]`, non-finite values reset to zero. Returns the number of
+/// components that had to be corrected (useful for constraint diagnostics).
+fn project_state_bounds(state: &mut Vec12, so_sat: f64) -> usize {
+    let mut corrected = 0usize;
+    for index in 0..STATE_COUNT {
+        if !state[index].is_finite() || state[index] < 0.0 {
+            state[index] = 0.0;
+            corrected += 1;
+        }
+    }
+    let saturation = so_sat.max(0.0);
+    if state[7] > saturation {
+        state[7] = saturation;
+        corrected += 1;
+    }
+    if state[7] < 0.0 {
+        state[7] = 0.0;
+        corrected += 1;
+    }
+    corrected
+}
+
 struct Ekf {
     model: CstrModel,
     x: Vec12,
@@ -779,13 +802,7 @@ impl Ekf {
     }
 
     fn clamp_state(&mut self) {
-        for index in 0..STATE_COUNT {
-            if !self.x[index].is_finite() || self.x[index] < 0.0 {
-                self.x[index] = 0.0;
-            }
-        }
-        let saturation = self.model.so_sat_mg_l;
-        self.x[7] = self.x[7].clamp(0.0, saturation);
+        project_state_bounds(&mut self.x, self.model.so_sat_mg_l);
     }
 
     fn std(&self, index: usize) -> f64 {
@@ -1915,6 +1932,21 @@ mod tests {
         assert!(fields.contains(&"duration_min"));
         assert!(fields.contains(&"sample_every_min"));
         assert!(fields.iter().any(|field| field.starts_with("faults[0]")));
+    }
+
+    #[test]
+    fn state_projection_counts_and_clamps_violations() {
+        let mut state = Vec12::zeros();
+        state[0] = -3.0;
+        state[1] = f64::NAN;
+        state[7] = 99.0;
+        state[8] = 2.0;
+        let corrected = project_state_bounds(&mut state, 8.0);
+        assert_eq!(corrected, 3);
+        assert_eq!(state[0], 0.0);
+        assert_eq!(state[1], 0.0);
+        assert_eq!(state[7], 8.0);
+        assert_eq!(state[8], 2.0);
     }
 
     #[test]
