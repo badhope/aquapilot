@@ -182,8 +182,10 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/auth/me", get(auth_me))
         .route("/api/v1/auth/logout", post(auth_logout))
         .route("/api/v1/assets", get(list_assets).post(create_asset))
+        .route("/api/v1/assets/aas", get(export_assets_aas))
         .route("/api/v1/assets/esd", post(plant_esd_control))
         .route("/api/v1/assets/{id}", get(get_asset))
+        .route("/api/v1/assets/{id}/aas", get(get_asset_aas))
         .route("/api/v1/assets/{id}/transition", post(transition_asset))
         .route("/api/v1/assets/{id}/runtime", post(add_asset_runtime))
         .route("/api/v1/assets/{id}/orders", post(create_asset_order))
@@ -679,6 +681,29 @@ async fn get_asset(
 ) -> Result<Json<Value>, ApiError> {
     state.authorize(&headers, Role::Viewer)?;
     Ok(Json(assets::asset_detail_payload(&state.store, &id)?))
+}
+
+async fn export_assets_aas(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let records = state.store.list_assets().map_err(to_api_error)?;
+    Ok(Json(crate::aas::export_bundle(&records)))
+}
+
+async fn get_asset_aas(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_asset(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ApiError::not_found(format!("asset `{id}` not found")))?;
+    Ok(Json(crate::aas::asset_shell(&record)))
 }
 
 async fn create_asset(
