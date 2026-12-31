@@ -1,6 +1,6 @@
 # AquaPilot 开源对标笔记索引
 
-总计划见 [`../OPEN-SOURCE-BENCHMARK-PLAN.md`](../OPEN-SOURCE-BENCHMARK-PLAN.md)。
+总计划见 [`../FINAL-CLOSURE-PLAN.md`](../FINAL-CLOSURE-PLAN.md)。
 
 参考仓不进入本仓库：只读浅克隆放在仓库外 `../aquapilot-refs/<repo>`。本目录只放原创分析、映射表、差距清单和验收记录，不复制上游代码。
 

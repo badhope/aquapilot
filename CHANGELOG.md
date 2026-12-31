@@ -1,3 +1,14 @@
+## [0.2.54] — 2026-12-31
+
+- **计划收口与旧文档清理**：`docs/OPEN-SOURCE-BENCHMARK-PLAN.md` 原内容合并至 `docs/FINAL-CLOSURE-PLAN.md`，旧文件改为唯一跳转页；`docs/reference/README.md`、`PROGRESS.md` 和 README 版本标签同步（清除 README 里残留的 v0.2.38/旧计划引用）。
+- **B4-M2/M4/M6 MLOps 核心算法**：新增 `mlops.rs`（纯 Rust，无 Python）：
+  - K 折、分层 K 折、时间序列 expanding folds（确定性种子，无未来泄漏）；
+  - fold 指标汇总：均值、样本标准差、95% 置信区间；
+  - 漂移诊断：基线 decile PSI（epsilon 1e-4）、两样本 KS、均值漂移百分比、`drifted` 判定（PSI≥0.25 或 KS≥0.20）；
+  - `ModelCard` 结构与 Markdown 输出。
+- **参考对照**：新增 `docs/reference/mlops.md`（MLflow/DVC/Optuna/scikit-learn/Evidently/MLRun 许可证与能力落点）。
+- **测试**：新增 4 个 `mlops` 单测；service 283→287；workspace **374 passed**（cli 3 / engine 12 / model 71 / service 287 / worker 1）。
+- **边界**：API/UI 接线、Optuna 式超参搜索/剪枝、lineage/alias、自动预处理仍未完成，不计入 Batch 4 完成。
 ## [0.2.53] — 2026-12-31
 
 - **最终收口计划**：新增 `docs/FINAL-CLOSURE-PLAN.md`，把 Batch 1–7 与 X1–X6 所有剩余项合并为唯一清单（Wave A–G），不再逐版本等待确认。
