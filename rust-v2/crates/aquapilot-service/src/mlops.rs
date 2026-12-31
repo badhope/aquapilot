@@ -2,6 +2,9 @@
 //! metric aggregation with confidence intervals, drift diagnostics (PSI / KS /
 //! mean shift) and model-card metadata. Pure Rust; no Python runtime.
 
+use rand::rngs::StdRng;
+use rand::seq::SliceRandom;
+use rand::SeedableRng;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,31 +32,10 @@ pub struct DriftReport {
     pub note: String,
 }
 
-struct Rng(u64);
-impl Rng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-    fn below(&mut self, upper: usize) -> usize {
-        if upper <= 1 {
-            0
-        } else {
-            (self.next_u64() % upper as u64) as usize
-        }
-    }
-}
-
 fn shuffled_indices(n: usize, seed: u64) -> Vec<usize> {
     let mut indices: Vec<usize> = (0..n).collect();
-    let mut rng = Rng(seed);
-    for i in (1..n).rev() {
-        let j = rng.below(i + 1);
-        indices.swap(i, j);
-    }
+    let mut rng = StdRng::seed_from_u64(seed);
+    indices.shuffle(&mut rng);
     indices
 }
 
@@ -105,11 +87,9 @@ pub fn stratified_kfold_indices(
     for class_indices in by_class.values_mut() {
         class_indices.sort_unstable();
         // Internal deterministic shuffle of each class before round-robin.
-        let mut rng = Rng(seed ^ (cursor as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        for i in (1..class_indices.len()).rev() {
-            let j = rng.below(i + 1);
-            class_indices.swap(i, j);
-        }
+        let mut rng =
+            StdRng::seed_from_u64(seed ^ (cursor as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        class_indices.shuffle(&mut rng);
         for sample in class_indices.iter() {
             test_folds[cursor % k].push(*sample);
             cursor += 1;
