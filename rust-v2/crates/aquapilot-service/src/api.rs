@@ -278,6 +278,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/datasets/public", get(get_public_dataset))
         .route("/api/v1/datasets/{id}", get(get_dataset))
         .route("/api/v1/ml/device", get(get_ml_device))
+        .route("/api/v1/ml/drift", post(ml_drift_report))
         .route(
             "/api/v1/ml/datasets",
             get(list_ml_datasets).post(create_ml_dataset),
@@ -665,6 +666,49 @@ async fn openapi() -> Json<Value> {
     // the large JSON tree once instead of re-allocating ~1k lines per request.
     static CACHE: OnceLock<Value> = OnceLock::new();
     Json(CACHE.get_or_init(openapi_document).clone())
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct MlDriftRequest {
+    expected: Vec<f64>,
+    actual: Vec<f64>,
+}
+
+async fn ml_drift_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Viewer)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: MlDriftRequest = parse_request_json(&body, "ML drift request")?;
+    if request.expected.is_empty() || request.actual.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_REQUEST_BODY",
+            "expected and actual must be non-empty arrays",
+            "drift arrays must contain at least one finite number",
+        ));
+    }
+    if request.expected.len() > 20_000 || request.actual.len() > 20_000 {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_REQUEST_BODY",
+            "expected and actual arrays must not exceed 20000 values",
+            "drift array too large",
+        ));
+    }
+    let report =
+        crate::mlops::drift_report(&request.expected, &request.actual).map_err(|detail| {
+            ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_REQUEST_BODY",
+                "drift inputs must be finite numbers",
+                detail,
+            )
+        })?;
+    Ok(Json(json!(report)))
 }
 
 async fn list_assets(

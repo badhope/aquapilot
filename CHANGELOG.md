@@ -1,3 +1,7 @@
+## [0.2.57] — 2026-12-31
+
+- **B4-M4 漂移检测 API**：新增 `POST /api/v1/ml/drift`（Viewer 鉴权 + 限流），请求 `{expected:[...], actual:[...]}`（各 ≤20000 个有限数值），返回 `mlops::drift_report` 的 PSI / KS 统计量 / 均值漂移百分比 / drifted 判定 / 说明；空数组、超限或非有限值返回 422。
+- **测试**：复用 mlops 漂移/稳定/边界单测；workspace 378 测试保持全绿。
 ## [0.2.56] — 2026-12-31
 
 - **B6-I2 AAS 导入预校验**：`aas.rs` 新增 `parse_bundle`，按 submodel 引用 id 配对 shell/submodel，拒绝数量不一致、悬空引用或畸形子模型。
