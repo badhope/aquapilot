@@ -289,6 +289,10 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/ml/runs", get(list_ml_runs).post(create_ml_run))
         .route("/api/v1/ml/runs/{id}", get(get_ml_run))
         .route("/api/v1/ml/runs/{id}/report.md", get(get_ml_run_report))
+        .route(
+            "/api/v1/ml/runs/{id}/model-card",
+            get(get_ml_run_model_card),
+        )
         .route("/api/v1/ml/runs/{id}/predict", post(predict_ml_run))
         .route("/api/v1/ml/runs/{id}/promote", post(promote_ml_run))
         .route(
@@ -4011,6 +4015,54 @@ async fn get_ml_run(
         .map_err(to_api_error)?
         .ok_or_else(|| ml_run_not_found(&id))?;
     Ok(Json(ml::run_view(&record)))
+}
+
+async fn get_ml_run_model_card(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state.authorize(&headers, Role::Viewer)?;
+    let record = state
+        .store
+        .get_ml_run(&id)
+        .map_err(to_api_error)?
+        .ok_or_else(|| ml_run_not_found(&id))?;
+    let dataset_hash = state
+        .store
+        .get_ml_dataset(&record.dataset_id)
+        .ok()
+        .flatten()
+        .map(|dataset| dataset.sha256)
+        .unwrap_or_default();
+    let features: Vec<String> = serde_json::from_str(&record.features_json).unwrap_or_default();
+    let metrics: Value = record
+        .metrics_json
+        .as_deref()
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_else(|| json!({}));
+    let hyperparameters: Value =
+        serde_json::from_str(&record.params_json).unwrap_or_else(|_| json!({}));
+    let training_note = match (&record.error, record.status.as_str()) {
+        (Some(error), _) => format!("run {} failed: {error}", record.id),
+        (None, status) => format!(
+            "run {} status={status}; AquaPilot synthetic/real dataset run",
+            record.id
+        ),
+    };
+    let card = crate::mlops::ModelCard {
+        model_name: record.model_name.clone(),
+        model_kind: record.model_kind.clone(),
+        dataset_id: record.dataset_id.clone(),
+        dataset_hash,
+        features,
+        target: record.target.clone(),
+        metrics,
+        hyperparameters,
+        training_note,
+    };
+    let markdown = card.to_markdown();
+    Ok(Json(json!({"card": card, "markdown": markdown})))
 }
 
 async fn get_ml_run_report(

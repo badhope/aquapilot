@@ -1,3 +1,7 @@
+## [0.2.58] — 2026-12-31
+
+- **B4-M6 模型卡 API**：新增 `GET /api/v1/ml/runs/{id}/model-card`（Viewer），从 run 的 features/target/kind/dataset sha256/metrics/params/status/error 生成 `mlops::ModelCard` 与 Markdown 文本，返回 `{card, markdown}`；数据集已删除时 hash 留空不报错。
+- 测试：workspace 378 保持全绿；fmt/clippy/web-check 全绿。
 ## [0.2.57] — 2026-12-31
 
 - **B4-M4 漂移检测 API**：新增 `POST /api/v1/ml/drift`（Viewer 鉴权 + 限流），请求 `{expected:[...], actual:[...]}`（各 ≤20000 个有限数值），返回 `mlops::drift_report` 的 PSI / KS 统计量 / 均值漂移百分比 / drifted 判定 / 说明；空数组、超限或非有限值返回 422。
