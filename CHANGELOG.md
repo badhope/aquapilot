@@ -1,3 +1,8 @@
+## [0.2.63] — 2027-01-01
+
+- **连续减半搜索闭环**：`mlops.rs` 新增 `successive_halving_search`，按 `HalvingRung` 调度逐轮评估候选（资源递增）、每轮按分数确定性排序剪枝至 1 个；拒绝空范围、非法范围、0 trials 与非有限分数；新增 `successive_halving_search_keeps_best_and_respects_schedule` 单测（8→4→2→1 共 15 次评估，最优 x 接近 0.3）。
+- 测试：mlops 8→9 通过。
+- 边界：trial 持久化、最优模型自动注册、HTTP API/UI 待做。
 ## [0.2.62] — 2027-01-01
 
 - **搜索报告**：`mlops.rs` 新增 `search_report_markdown`，输出 trial 总数、最佳 trial 与按最佳优先排序的参数/得分 Markdown 表；新增 `search_report_puts_best_first` 单测。

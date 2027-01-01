@@ -614,3 +614,100 @@ mod search_report_tests {
         assert!(!search_report_markdown(&ranges, &[]).contains("Best trial"));
     }
 }
+
+/// Successive-halving search: sample `initial_trials` candidates once, then
+/// evaluate survivors with growing resource budgets and prune after each round.
+/// `eval(params, resource)` returns the score to maximise. Returned trials hold
+/// their final score (best last-round survivor ranked by `best_trial`).
+pub fn successive_halving_search<F>(
+    ranges: &[ParamRange],
+    initial_trials: usize,
+    min_resource: f64,
+    reduction_factor: f64,
+    seed: u64,
+    mut eval: F,
+) -> Result<Vec<SearchTrial>, String>
+where
+    F: FnMut(&std::collections::BTreeMap<String, f64>, f64) -> Result<f64, String>,
+{
+    if ranges.is_empty() {
+        return Err("search needs at least one range".to_owned());
+    }
+    for range in ranges {
+        if !range.min.is_finite() || !range.max.is_finite() || range.min >= range.max {
+            return Err(format!(
+                "invalid range for {}: min must be < max",
+                range.name
+            ));
+        }
+    }
+    let schedule = successive_halving_schedule(initial_trials, min_resource, reduction_factor)?;
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut candidates: Vec<SearchTrial> = (0..initial_trials)
+        .map(|id| {
+            let params = ranges
+                .iter()
+                .map(|r| (r.name.clone(), rng.random_range(r.min..=r.max)))
+                .collect();
+            SearchTrial {
+                id,
+                params,
+                score: f64::NEG_INFINITY,
+            }
+        })
+        .collect();
+    for (round, rung) in schedule.iter().enumerate() {
+        let survivors = rung.trials;
+        let resource = rung.resource_per_trial;
+        for trial in candidates.iter_mut().take(survivors) {
+            let score = eval(&trial.params, resource)?;
+            if !score.is_finite() {
+                return Err(format!("trial {} returned non-finite score", trial.id));
+            }
+            trial.score = score;
+        }
+        candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+        candidates.truncate(survivors);
+        if round + 1 < schedule.len() && candidates.len() <= 1 {
+            break;
+        }
+    }
+    Ok(candidates)
+}
+
+#[cfg(test)]
+mod halving_search_tests {
+    use super::*;
+
+    #[test]
+    fn successive_halving_search_keeps_best_and_respects_schedule() {
+        let ranges = vec![ParamRange {
+            name: "x".to_owned(),
+            min: -1.0,
+            max: 1.0,
+        }];
+        let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let eval_calls = std::rc::Rc::clone(&calls);
+        let eval =
+            |p: &std::collections::BTreeMap<String, f64>, resource: f64| -> Result<f64, String> {
+                eval_calls.set(eval_calls.get() + 1);
+                if resource < 2.0 {
+                    return Err("resource below minimum".to_owned());
+                }
+                Ok(-(p["x"] - 0.3).powi(2))
+            };
+        let out = successive_halving_search(&ranges, 8, 2.0, 2.0, 11, eval).expect("search");
+        assert_eq!(out.len(), 1);
+        assert_eq!(calls.get(), 8 + 4 + 2 + 1);
+        let best = &out[0];
+        assert!(
+            (best.params["x"] - 0.3).abs() < 0.5,
+            "x={}",
+            best.params["x"]
+        );
+        let eval2 = |_p: &std::collections::BTreeMap<String, f64>,
+                     _r: f64|
+         -> Result<f64, String> { Ok(0.0) };
+        assert!(successive_halving_search(&ranges, 0, 2.0, 2.0, 11, eval2).is_err());
+    }
+}
