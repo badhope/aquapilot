@@ -51,7 +51,7 @@
 | B4-M3 | 随机/TPE 超参搜索、剪枝早停、试验记录、最优模型回注册表 | `ml.rs`、`workflow` | 可复现、剪枝生效、耗时上限 | 进行中（mlops 连续减半/剪枝/随机搜索/报告/减半搜索闭环已完成） |
 | B4-M4 | 特征/预测漂移（PSI/KS/均值漂移）告警报告 | `ml.rs`、API/UI | 漂移/稳定数据集测试 + 界面 | 核心算法 + `POST /api/v1/ml/drift` 已完成；UI 待接 |
 | B4-M5 | 数据集哈希、模型 alias/lineage（父实验/数据版本/特征 schema） | `ml.rs`、store | lineage API 测试 + UI 截图 |
-| B4-M6 | 自动预处理（缺失/标准化/编码）、特征重要性、模型卡 JSON/Markdown | `ml.rs` | 端到端训练/推理 + 模型卡字段 | ModelCard + `GET /runs/{id}/model-card` 已完成；预处理/特征重要性/UI 待接 |
+| B4-M6 | 自动预处理（缺失/标准化/编码）、特征重要性、模型卡 JSON/Markdown | `ml.rs` | 端到端训练/推理 + 模型卡字段 | 进行中：ModelCard + 模型卡 API + 预处理/特征重要性核心已完成；训练接线/UI 待做 |
 
 ### Batch 5 — DAG 编排与节点编辑器 UX（全部待做）
 

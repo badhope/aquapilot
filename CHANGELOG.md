@@ -1,3 +1,8 @@
+## [0.2.64] — 2027-01-01
+
+- **B4-M6 预处理/特征重要性核心**：`mlops.rs` 新增 `median_impute`（列中位数缺失填充，空列补 0）、`standardize`（z-score，常量列 scale=1）、`permutation_importance`（固定种子逐列置换、均值下降）；2 个单测。
+- 测试：mlops 9→11 通过。
+- 边界：预处理/重要性尚未接入训练流水线、特征 schema 与 UI。
 ## [0.2.63] — 2027-01-01
 
 - **连续减半搜索闭环**：`mlops.rs` 新增 `successive_halving_search`，按 `HalvingRung` 调度逐轮评估候选（资源递增）、每轮按分数确定性排序剪枝至 1 个；拒绝空范围、非法范围、0 trials 与非有限分数；新增 `successive_halving_search_keeps_best_and_respects_schedule` 单测（8→4→2→1 共 15 次评估，最优 x 接近 0.3）。

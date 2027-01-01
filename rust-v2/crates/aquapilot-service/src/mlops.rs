@@ -711,3 +711,132 @@ mod halving_search_tests {
         assert!(successive_halving_search(&ranges, 0, 2.0, 2.0, 11, eval2).is_err());
     }
 }
+
+/// Column-wise median imputation (NaN treated as missing); empty column -> 0.0.
+pub fn median_impute(rows: &mut [Vec<f64>]) -> Vec<f64> {
+    let cols = rows.first().map_or(0, Vec::len);
+    let mut medians = Vec::with_capacity(cols);
+    for col in 0..cols {
+        let mut values: Vec<f64> = rows
+            .iter()
+            .map(|r| r[col])
+            .filter(|v| v.is_finite())
+            .collect();
+        let median = if values.is_empty() {
+            0.0
+        } else {
+            values.sort_by(|a, b| a.total_cmp(b));
+            let mid = values.len() / 2;
+            if values.len() % 2 == 0 {
+                (values[mid - 1] + values[mid]) / 2.0
+            } else {
+                values[mid]
+            }
+        };
+        for row in rows.iter_mut() {
+            if !row[col].is_finite() {
+                row[col] = median;
+            }
+        }
+        medians.push(median);
+    }
+    medians
+}
+
+/// Z-score standardisation; constant columns get scale 1.0 (centred to 0).
+pub fn standardize(rows: &mut [Vec<f64>]) -> Vec<(f64, f64)> {
+    let cols = rows.first().map_or(0, Vec::len);
+    let n = rows.len() as f64;
+    let mut stats = Vec::with_capacity(cols);
+    for col in 0..cols {
+        let mean = rows.iter().map(|r| r[col]).sum::<f64>() / n.max(1.0);
+        let var = rows.iter().map(|r| (r[col] - mean).powi(2)).sum::<f64>() / n.max(1.0);
+        let scale = if var > 1e-12 { var.sqrt() } else { 1.0 };
+        for row in rows.iter_mut() {
+            row[col] = (row[col] - mean) / scale;
+        }
+        stats.push((mean, scale));
+    }
+    stats
+}
+
+/// Deterministic permutation importance: shuffle one column at a time using
+/// `seed` and report the mean absolute score drop (baseline - permuted).
+pub fn permutation_importance<F>(
+    features: &[Vec<f64>],
+    targets: &[f64],
+    seed: u64,
+    scoring: F,
+) -> Result<Vec<f64>, String>
+where
+    F: Fn(&[Vec<f64>], &[f64]) -> Result<f64, String>,
+{
+    if features.is_empty() || targets.len() != features.len() {
+        return Err("features/targets must be non-empty and aligned".to_owned());
+    }
+    let cols = features[0].len();
+    if cols == 0 {
+        return Err("features need at least one column".to_owned());
+    }
+    if features.iter().any(|r| r.len() != cols) {
+        return Err("ragged feature matrix".to_owned());
+    }
+    let baseline = scoring(features, targets)?;
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut importances = Vec::with_capacity(cols);
+    for col in 0..cols {
+        let mut shuffled = features.to_vec();
+        let mut column: Vec<f64> = shuffled.iter().map(|r| r[col]).collect();
+        for i in (1..column.len()).rev() {
+            let j = rng.random_range(0..=i);
+            column.swap(i, j);
+        }
+        for (row, value) in shuffled.iter_mut().zip(column) {
+            row[col] = value;
+        }
+        let permuted = scoring(&shuffled, targets)?;
+        importances.push(baseline - permuted);
+    }
+    Ok(importances)
+}
+
+#[cfg(test)]
+mod preprocess_tests {
+    use super::*;
+
+    #[test]
+    fn median_impute_and_standardize_are_stable() {
+        let mut rows = vec![vec![1.0, f64::NAN], vec![3.0, 4.0], vec![5.0, 8.0]];
+        let medians = median_impute(&mut rows);
+        assert_eq!(medians, vec![3.0, 6.0]);
+        assert_eq!(rows[0][1], 6.0);
+        let stats = standardize(&mut rows);
+        assert!((stats[0].0 - 3.0).abs() < 1e-9);
+        let mean: f64 = rows.iter().map(|r| r[0]).sum::<f64>() / 3.0;
+        assert!(mean.abs() < 1e-9);
+        let mut constant = vec![vec![2.0, 0.0], vec![2.0, 0.0]];
+        let st = standardize(&mut constant);
+        assert_eq!(st[0].1, 1.0);
+        assert_eq!(constant[0][0], 0.0);
+    }
+
+    #[test]
+    fn permutation_importance_ranks_informative_feature_higher() {
+        let features: Vec<Vec<f64>> = (0..40)
+            .map(|i| vec![i as f64, if i % 2 == 0 { 1.0 } else { 0.0 }])
+            .collect();
+        let targets: Vec<f64> = features.iter().map(|r| 2.0 * r[0]).collect();
+        let score = |rows: &[Vec<f64>], ys: &[f64]| -> Result<f64, String> {
+            let mse = rows
+                .iter()
+                .zip(ys)
+                .map(|(r, y)| (2.0 * r[0] - y).powi(2))
+                .sum::<f64>()
+                / ys.len() as f64;
+            Ok(-mse)
+        };
+        let imp = permutation_importance(&features, &targets, 3, score).expect("importance");
+        assert!(imp[0] > imp[1], "importance {imp:?}");
+        assert!(permutation_importance(&features[..1], &targets, 3, score).is_err());
+    }
+}
