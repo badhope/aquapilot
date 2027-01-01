@@ -279,6 +279,7 @@ pub fn build_router_with(store: Store, security: Security, watchdog: Option<Watc
         .route("/api/v1/datasets/{id}", get(get_dataset))
         .route("/api/v1/ml/device", get(get_ml_device))
         .route("/api/v1/ml/drift", post(ml_drift_report))
+        .route("/api/v1/ml/cv", post(ml_cv_folds))
         .route(
             "/api/v1/ml/datasets",
             get(list_ml_datasets).post(create_ml_dataset),
@@ -713,6 +714,82 @@ async fn ml_drift_report(
             )
         })?;
     Ok(Json(json!(report)))
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct MlCvRequest {
+    n: usize,
+    k: usize,
+    #[serde(default)]
+    seed: u64,
+    #[serde(default)]
+    labels: Option<Vec<usize>>,
+    #[serde(default)]
+    strategy: Option<String>,
+}
+
+async fn ml_cv_folds(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
+    check_json_content_type(&headers)?;
+    let auth = state.authorize(&headers, Role::Viewer)?;
+    state.security.check_rate(&auth.rate_subject)?;
+    let request: MlCvRequest = parse_request_json(&body, "ML CV request")?;
+    if request.n == 0 || request.n > 10_000 {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_REQUEST_BODY",
+            "n must be within 1..=10000",
+            "invalid CV sample count",
+        ));
+    }
+    if let Some(labels) = &request.labels {
+        if labels.len() != request.n {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_REQUEST_BODY",
+                "labels length must equal n",
+                "labels/sample count mismatch",
+            ));
+        }
+    }
+    let strategy = request.strategy.as_deref().unwrap_or("kfold");
+    let folds = match strategy {
+        "kfold" => crate::mlops::kfold_indices(request.n, request.k, request.seed),
+        "stratified" => {
+            let labels = request.labels.as_deref().ok_or_else(|| {
+                ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "INVALID_REQUEST_BODY",
+                    "stratified strategy requires labels",
+                    "missing labels for stratified k-fold",
+                )
+            })?;
+            crate::mlops::stratified_kfold_indices(labels, request.k, request.seed)
+        }
+        "time_series" => crate::mlops::time_series_folds(request.n, request.k),
+        other => {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_REQUEST_BODY",
+                "strategy must be kfold, stratified, or time_series",
+                format!("unknown CV strategy {other}"),
+            ))
+        }
+    }
+    .map_err(|detail| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_REQUEST_BODY",
+            "invalid CV parameters",
+            detail,
+        )
+    })?;
+    Ok(Json(
+        json!({"strategy": strategy, "n": request.n, "k": request.k, "seed": request.seed, "folds": folds}),
+    ))
 }
 
 async fn list_assets(

@@ -47,7 +47,7 @@
 | ID | 能力 | 落点 | 完成门禁 |
 |---|---|---|---|
 | B4-M1 | MLflow/DVC/Optuna/sklearn/Evidently/MLRun 许可证与能力覆盖矩阵 | `docs/reference/mlops.md` | 每项采纳/不采纳结论与落点 | 文档已完成 |
-| B4-M2 | K 折/分层/时间序列 CV、重复种子、指标汇总与置信区间（sklearn oracle） | `ml.rs` | 单测 + UI 训练报告 | 核心算法已完成（mlops.rs）；API/UI 待接 |
+| B4-M2 | K 折/分层/时间序列 CV、重复种子、指标汇总与置信区间（sklearn oracle） | `ml.rs` | 单测 + UI 训练报告 | 核心算法 + `POST /api/v1/ml/cv` 划分接口已完成；训练报告/UI 待接 |
 | B4-M3 | 随机/TPE 超参搜索、剪枝早停、试验记录、最优模型回注册表 | `ml.rs`、`workflow` | 可复现、剪枝生效、耗时上限 |
 | B4-M4 | 特征/预测漂移（PSI/KS/均值漂移）告警报告 | `ml.rs`、API/UI | 漂移/稳定数据集测试 + 界面 | 核心算法 + `POST /api/v1/ml/drift` 已完成；UI 待接 |
 | B4-M5 | 数据集哈希、模型 alias/lineage（父实验/数据版本/特征 schema） | `ml.rs`、store | lineage API 测试 + UI 截图 |

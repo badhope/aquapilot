@@ -1,3 +1,7 @@
+## [0.2.59] — 2027-01-01
+
+- **B4-M2 CV API**：新增 `POST /api/v1/ml/cv`（Viewer 鉴权 + 限流），支持 `kfold`、`stratified`（需 labels）、`time_series` 三种划分，返回 `strategy/n/k/seed/folds`；n 限 1..=10000，非法参数 422。
+- 复用 `mlops.rs` 4 个既有单测；workspace 378 passed 保持。
 ## [0.2.58] — 2026-12-31
 
 - **B4-M6 模型卡 API**：新增 `GET /api/v1/ml/runs/{id}/model-card`（Viewer），从 run 的 features/target/kind/dataset sha256/metrics/params/status/error 生成 `mlops::ModelCard` 与 Markdown 文本，返回 `{card, markdown}`；数据集已删除时 hash 留空不报错。
