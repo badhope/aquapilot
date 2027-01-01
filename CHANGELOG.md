@@ -1,3 +1,8 @@
+## [0.2.60] — 2027-01-01
+
+- **B4-M3 超参搜索核心（剪枝/连续减半）**：`mlops.rs` 新增 `successive_halving_schedule`（trials/min_resource/reduction_factor 生成逐轮资源与候选数）、`top_k_indices`（确定性降序择优，同分保持索引序）、`prune_trials`（按比例剪枝，至少保留 1 个）；新增 2 个单测。
+- 测试：mlops 4→6；workspace **380 passed**（cli 3 / engine 12 / model 71 / service 293 / worker 1）；`fmt --check` 通过。
+- 边界：随机/TPE 搜索循环、trial 持久化、最优模型自动注册与 UI 尚未接入。
 ## [0.2.59] — 2027-01-01
 
 - **B4-M2 CV API**：新增 `POST /api/v1/ml/cv`（Viewer 鉴权 + 限流），支持 `kfold`、`stratified`（需 labels）、`time_series` 三种划分，返回 `strategy/n/k/seed/folds`；n 限 1..=10000，非法参数 422。

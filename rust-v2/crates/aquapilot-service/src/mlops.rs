@@ -363,3 +363,89 @@ mod tests {
         assert!(md.contains("Model Card · mlp") && md.contains("r2"));
     }
 }
+
+/// One rung of a successive-halving hyperparameter search: keep `trials`
+/// candidates and give each `resource_per_trial` units (epochs/rows).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HalvingRung {
+    pub trials: usize,
+    pub resource_per_trial: f64,
+}
+
+/// Deterministic successive-halving schedule: start with `trials` candidates
+/// at `min_resource`, divide trial count by `reduction_factor` (rounding up,
+/// at least 1), and multiply resource by the same factor until 1 trial remains.
+pub fn successive_halving_schedule(
+    trials: usize,
+    min_resource: f64,
+    reduction_factor: f64,
+) -> Result<Vec<HalvingRung>, String> {
+    if trials == 0 || !min_resource.is_finite() || min_resource <= 0.0 {
+        return Err("successive halving needs trials>=1 and min_resource>0".to_owned());
+    }
+    if !reduction_factor.is_finite() || reduction_factor <= 1.0 {
+        return Err("successive halving reduction_factor must be > 1".to_owned());
+    }
+    let mut rungs = Vec::new();
+    let mut active = trials;
+    let mut resource = min_resource;
+    loop {
+        rungs.push(HalvingRung {
+            trials: active,
+            resource_per_trial: resource,
+        });
+        if active <= 1 {
+            break;
+        }
+        active = ((active as f64) / reduction_factor).ceil().max(1.0) as usize;
+        resource *= reduction_factor;
+    }
+    Ok(rungs)
+}
+
+/// Indices of the best `keep` scores (higher is better; ties keep index order).
+pub fn top_k_indices(scores: &[f64], keep: usize) -> Result<Vec<usize>, String> {
+    if keep == 0 || keep > scores.len() || scores.iter().any(|v| !v.is_finite()) {
+        return Err("top_k requires finite scores and 1<=keep<=len".to_owned());
+    }
+    let mut order: Vec<usize> = (0..scores.len()).collect();
+    order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b)));
+    order.truncate(keep);
+    Ok(order)
+}
+
+/// Prune a trial population to `max(1, ceil(len * keep_ratio))` survivors.
+pub fn prune_trials(scores: &[f64], keep_ratio: f64) -> Result<Vec<usize>, String> {
+    if scores.is_empty() || !keep_ratio.is_finite() || !(0.0..=1.0).contains(&keep_ratio) {
+        return Err("prune_trials requires non-empty scores and keep_ratio in [0,1]".to_owned());
+    }
+    let keep = ((scores.len() as f64) * keep_ratio).ceil().max(1.0) as usize;
+    top_k_indices(scores, keep.min(scores.len()))
+}
+
+#[cfg(test)]
+mod halving_tests {
+    use super::*;
+
+    #[test]
+    fn halving_schedule_reaches_single_trial() {
+        let rungs = successive_halving_schedule(8, 4.0, 2.0).expect("schedule");
+        assert_eq!(rungs.len(), 4);
+        assert_eq!(rungs[0].trials, 8);
+        assert_eq!(rungs[0].resource_per_trial, 4.0);
+        assert_eq!(rungs[3].trials, 1);
+        assert_eq!(rungs[3].resource_per_trial, 32.0);
+        assert!(successive_halving_schedule(0, 1.0, 2.0).is_err());
+        assert!(successive_halving_schedule(4, 1.0, 1.0).is_err());
+    }
+
+    #[test]
+    fn top_k_and_prune_are_deterministic() {
+        let scores = [0.5, 0.9, 0.7, 0.9, 0.1];
+        assert_eq!(top_k_indices(&scores, 2).unwrap(), vec![1, 3]);
+        let survivors = prune_trials(&scores, 0.5).unwrap();
+        assert_eq!(survivors, vec![1, 3, 2]);
+        assert!(top_k_indices(&scores, 0).is_err());
+        assert!(prune_trials(&scores, 1.5).is_err());
+    }
+}
