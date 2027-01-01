@@ -26,6 +26,7 @@ pub mod bsm2_plant;
 pub mod bsm2_risk;
 pub mod bsm2_stats;
 pub mod bsm2_tea;
+pub mod bsm2p;
 pub mod calibration;
 pub mod data;
 pub mod doctor;

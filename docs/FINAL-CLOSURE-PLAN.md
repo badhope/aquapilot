@@ -17,7 +17,7 @@
 
 | ID | 剩余能力 | 落点 | 完成门禁 | 状态 |
 |---|---|---|---|---|
-| B1-E1 | BSM2P：ADM1p 的 P/S/Fe 化学计量与沉淀；mASM2d 生物除磷；BSM2P 全厂装配 | `aquapilot-model`、`bsm2_plant.rs` | EXPOsan/WaterTAP P 公共值对照、P 账闭合、`bsm2p-full-plant` 报告门控 | 待做 |
+| B1-E1 | BSM2P：ADM1p 的 P/S/Fe 化学计量与沉淀；mASM2d 生物除磷；BSM2P 全厂装配 | `aquapilot-model`、`bsm2_plant.rs` | EXPOsan/WaterTAP P 公共值对照、P 账闭合、`bsm2p-full-plant` 报告门控 | 进行中：`bsm2p.rs` 铁盐投加/生物除磷账/P 闭合账核心与单测完成；ADM1p/mASM2d 全状态与全厂装配待做 |
 | B1-E2 | BSM1P/BSM2P 子流程诊断系统（或文档化不适用） | `bsm2_plant.rs`、`docs/reference/bsm2.md` | 子流程单测或明确不适用结论 | 待做 |
 | B1-P3 | BSM2P 与能耗模型合并验收 | 同上 | 与 B1-E1 同门控 | 待做 |
 | B1-E3/B1-W1/B1-P1 | 609 d 动态进水回放全厂耦合（245–609 d，55 周评价，dry/rain/influent） | `bsm2_dynamic.rs`、`benchmarks.rs` | 外部 fixture 哈希校验、全厂动态闭环耗时/误差门禁、55 周统计与官方字段一致 | 待做（目前只完成进水解析 CLI 与 60 d 恒定进水） |

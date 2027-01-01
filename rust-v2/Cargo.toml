@@ -11,7 +11,7 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "MIT"
-version = "0.2.67"
+version = "0.2.68"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

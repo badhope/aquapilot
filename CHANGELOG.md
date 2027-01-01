@@ -1,3 +1,7 @@
+## [0.2.68] — 2027-01-01
+
+- **B1-E1/P 化学除磷与生物除磷核心**：新增 `bsm2p.rs`：`ferric_chloride_dose`（按 PO4-P 去除量、Fe:P 摩尔比与商品浓度计算 FeCl3 溶液投加）、`simulate_bio_p_balance`（厌氧释放/好氧吸收/剩余污泥/出水 P 守恒）、`phosphorus_ledger`（全厂 P 账闭合差）；2 个单测通过。
+- 边界：ADM1p 完整 P/S/Fe 化学计量与 mASM2d 全状态、BSM2P 全厂装配未接。
 ## [0.2.67] — 2027-01-01
 
 - **B1-P2 能源管理核心**：新增 `energy.rs`：`chp_dispatch`（沼气 CHP 发电/产热、额定功率封顶与余气放散）、`biogas_storage_step`（储气柜充放/溢散/缺口守恒）、`compressor_power_kw`（多变压缩功率）、`blower_power_kw`（鼓风机功率）、`select_aeration_option`（按需氧量在扩散器方案中选最低功耗，不放松需氧）；3 个单测通过。
