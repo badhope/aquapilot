@@ -38,6 +38,7 @@ pub mod fuzzy;
 pub mod gateway;
 pub mod industrial;
 pub mod metrics;
+pub mod mhe;
 pub mod ml;
 pub mod mlops;
 pub mod mpc;

@@ -40,7 +40,7 @@
 | B3-C1 | do-mpc/acados 许可证与能力测绘；对照 MPC 约束/鲁棒/QP 结构 | `docs/reference/control.md` | 基准对比表与采纳结论 | v0.2.53 已完成 |
 | B3-C2 | 终端约束/终端成本（在已有扰动情景、软约束、5 s 时间上限基础上） | `mpc.rs` | 终端参数校验与闭环测试，现有 MPC 回归不降级 | v0.2.53 已完成 |
 | B3-C3 | IDAES DAE 代数约束与初始化流程对照，改进估计/标定约束 | `estimation.rs`、`calibration.rs` | 约束测试与初始化回归 | 进行中：EKF 状态统一投影 + 违反计数测试已完成；标定/DAE 初始化对照待做 |
-| B3-C5 | 约束 MHE/多噪声模型/传感器故障联合估计 | `estimation.rs` | 故障注入回归，EKF 现有能力不回归 | 待做 |
+| B3-C5 | 约束 MHE/多噪声模型/传感器故障联合估计 | `estimation.rs` | 故障注入回归，EKF 现有能力不回归 | 进行中：`mhe.rs` 约束 MHE + 偏置联合估计核心已完成；多噪声/故障切换与 API 接线待做 |
 
 ### Batch 4 — ML 实验室与 MLOps（全部待做）
 

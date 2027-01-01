@@ -1,3 +1,8 @@
+## [0.2.66] — 2027-01-01
+
+- **B3-C5 约束 MHE 核心**：新增 `mhe.rs`，`solve_constrained_mhe` 联合估计初始状态与传感器偏置，最小化量测残差 + 偏置/先验正则，支持状态/偏置盒约束，投影梯度求解；新增单测（无噪系统恢复 x0=1.5 与 bias=5.0、紧约束下投影生效、量测长度不匹配拒绝）。
+- 测试：定向 `mhe::` 1 个测试通过。
+- 边界：多噪声模型/故障切换接入 API 与 UI 尚未做。
 ## [0.2.65] — 2027-01-01
 
 - **B5-D5 核心**：`workflow.rs` 新增 `export_workflow_definition`（校验后规范 JSON）、`import_workflow_definition`（JSON 解析+结构/无环校验）、`diff_workflow_definitions`（节点增删改与边增删）；`definition_roundtrip_tests` 覆盖往返、差异、环路与坏 JSON 拒绝。
