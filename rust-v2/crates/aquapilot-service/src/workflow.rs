@@ -1232,3 +1232,151 @@ mod tests {
         assert_eq!(run_rec.stage, "champion");
     }
 }
+
+/// B5-D5: export a validated workflow definition as canonical pretty JSON.
+pub fn export_workflow_definition(def: &WorkflowDefinition) -> Result<String, String> {
+    let raw = serde_json::to_value(def).map_err(|e| e.to_string())?;
+    let parsed = parse_definition(&raw).map_err(|errs| {
+        errs.iter()
+            .map(|e| format!("{}: {}", e.field, e.detail))
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    topological_order(&parsed.nodes, &parsed.edges)?;
+    serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())
+}
+
+/// B5-D5: import a workflow definition from JSON text (template round-trip).
+pub fn import_workflow_definition(raw: &str) -> Result<WorkflowDefinition, Vec<FieldError>> {
+    let value: Value = serde_json::from_str(raw).map_err(|e| {
+        vec![FieldError {
+            field: "definition".to_owned(),
+            code: "invalid_json".to_owned(),
+            detail: e.to_string(),
+        }]
+    })?;
+    let def = parse_definition(&value)?;
+    topological_order(&def.nodes, &def.edges).map_err(|e| {
+        vec![FieldError {
+            field: "definition.edges".to_owned(),
+            code: "cycle".to_owned(),
+            detail: e,
+        }]
+    })?;
+    Ok(def)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WorkflowDiff {
+    pub added_nodes: Vec<String>,
+    pub removed_nodes: Vec<String>,
+    pub changed_nodes: Vec<String>,
+    pub added_edges: Vec<String>,
+    pub removed_edges: Vec<String>,
+}
+
+/// B5-D5: structural diff between two workflow versions.
+pub fn diff_workflow_definitions(
+    old: &WorkflowDefinition,
+    new: &WorkflowDefinition,
+) -> WorkflowDiff {
+    use std::collections::BTreeMap;
+    let old_nodes: BTreeMap<&str, &NodeDef> =
+        old.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let new_nodes: BTreeMap<&str, &NodeDef> =
+        new.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let mut added_nodes = Vec::new();
+    let mut removed_nodes = Vec::new();
+    let mut changed_nodes = Vec::new();
+    for (id, node) in &new_nodes {
+        match old_nodes.get(id) {
+            None => added_nodes.push((*id).to_owned()),
+            Some(prev) => {
+                let same = prev.kind == node.kind
+                    && prev.label == node.label
+                    && (prev.x - node.x).abs() < 1e-9
+                    && (prev.y - node.y).abs() < 1e-9
+                    && prev.params == node.params;
+                if !same {
+                    changed_nodes.push((*id).to_owned());
+                }
+            }
+        }
+    }
+    for id in old_nodes.keys() {
+        if !new_nodes.contains_key(id) {
+            removed_nodes.push((*id).to_owned());
+        }
+    }
+    let edge_key = |e: &EdgeDef| format!("{}->{}", e.from, e.to);
+    let old_edges: std::collections::BTreeSet<String> = old.edges.iter().map(edge_key).collect();
+    let new_edges: std::collections::BTreeSet<String> = new.edges.iter().map(edge_key).collect();
+    WorkflowDiff {
+        added_nodes,
+        removed_nodes,
+        changed_nodes,
+        added_edges: new_edges.difference(&old_edges).cloned().collect(),
+        removed_edges: old_edges.difference(&new_edges).cloned().collect(),
+    }
+}
+
+#[cfg(test)]
+mod definition_roundtrip_tests {
+    use super::*;
+
+    fn sample() -> WorkflowDefinition {
+        WorkflowDefinition {
+            nodes: vec![
+                NodeDef {
+                    id: "load".to_owned(),
+                    kind: "data.load".to_owned(),
+                    label: "加载".to_owned(),
+                    x: 1.0,
+                    y: 2.0,
+                    params: json!({"days": 30}),
+                },
+                NodeDef {
+                    id: "audit".to_owned(),
+                    kind: "audit.log".to_owned(),
+                    label: "审计".to_owned(),
+                    x: 3.0,
+                    y: 4.0,
+                    params: json!({}),
+                },
+            ],
+            edges: vec![EdgeDef {
+                from: "load".to_owned(),
+                to: "audit".to_owned(),
+            }],
+        }
+    }
+
+    #[test]
+    fn export_import_roundtrip_and_diff() {
+        let def = sample();
+        let text = export_workflow_definition(&def).expect("export");
+        let back = import_workflow_definition(&text).expect("import");
+        assert_eq!(back.nodes.len(), 2);
+        assert_eq!(back.edges.len(), 1);
+        assert_eq!(back.nodes[0].params, json!({"days": 30}));
+
+        let mut next = sample();
+        next.nodes[0].params = json!({"days": 60});
+        next.nodes.push(NodeDef {
+            id: "train".to_owned(),
+            kind: "model.train".to_owned(),
+            label: "训练".to_owned(),
+            x: 5.0,
+            y: 6.0,
+            params: json!({}),
+        });
+        let diff = diff_workflow_definitions(&def, &next);
+        assert_eq!(diff.changed_nodes, vec!["load".to_owned()]);
+        assert_eq!(diff.added_nodes, vec!["train".to_owned()]);
+        assert!(diff.removed_nodes.is_empty());
+
+        let cycle = r#"{"nodes":[{"id":"a","type":"data.load","x":0,"y":0,"params":{}},{"id":"b","type":"audit.log","x":1,"y":0,"params":{}}],"edges":[{"from":"a","to":"b"},{"from":"b","to":"a"}]}"#;
+        assert!(import_workflow_definition(cycle).is_err());
+        assert!(import_workflow_definition("not json").is_err());
+    }
+}

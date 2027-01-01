@@ -1,3 +1,8 @@
+## [0.2.65] — 2027-01-01
+
+- **B5-D5 核心**：`workflow.rs` 新增 `export_workflow_definition`（校验后规范 JSON）、`import_workflow_definition`（JSON 解析+结构/无环校验）、`diff_workflow_definitions`（节点增删改与边增删）；`definition_roundtrip_tests` 覆盖往返、差异、环路与坏 JSON 拒绝。
+- 测试：定向 1 个新测试通过。
+- 边界：模板导入导出 HTTP API 与 UI 版本对比未接。
 ## [0.2.64] — 2027-01-01
 
 - **B4-M6 预处理/特征重要性核心**：`mlops.rs` 新增 `median_impute`（列中位数缺失填充，空列补 0）、`standardize`（z-score，常量列 scale=1）、`permutation_importance`（固定种子逐列置换、均值下降）；2 个单测。
