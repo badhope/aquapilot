@@ -542,3 +542,75 @@ mod search_tests {
         assert!(random_search(&ranges, 0, 7, eval).is_err());
     }
 }
+
+/// Markdown report for a completed hyperparameter search: best trial first,
+/// then a compact table of all trials.
+pub fn search_report_markdown(ranges: &[ParamRange], trials: &[SearchTrial]) -> String {
+    let mut out = String::from("# Hyperparameter Search Report\n\n");
+    out.push_str(&format!(
+        "- Trials: {}\n- Parameters: {}\n",
+        trials.len(),
+        ranges.len()
+    ));
+    if let Some(best) = best_trial(trials) {
+        out.push_str(&format!(
+            "- Best trial: #{} (score {:.6})\n\n",
+            best.id, best.score
+        ));
+        out.push_str("| trial | score | params |\n|---|---|---|\n");
+        for trial in [best]
+            .into_iter()
+            .chain(trials.iter().filter(|t| t.id != best.id))
+        {
+            let params = ranges
+                .iter()
+                .filter_map(|r| {
+                    trial
+                        .params
+                        .get(&r.name)
+                        .map(|v| format!("{}={v:.4}", r.name))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            out.push_str(&format!(
+                "| {} | {:.6} | {} |\n",
+                trial.id, trial.score, params
+            ));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod search_report_tests {
+    use super::*;
+
+    #[test]
+    fn search_report_puts_best_first() {
+        let ranges = vec![ParamRange {
+            name: "lr".to_owned(),
+            min: 0.001,
+            max: 0.1,
+        }];
+        let trials = vec![
+            SearchTrial {
+                id: 0,
+                params: [("lr".to_owned(), 0.1)].into(),
+                score: 0.5,
+            },
+            SearchTrial {
+                id: 1,
+                params: [("lr".to_owned(), 0.01)].into(),
+                score: 0.9,
+            },
+        ];
+        let md = search_report_markdown(&ranges, &trials);
+        assert!(md.starts_with("# Hyperparameter Search Report"));
+        assert!(md.contains("Best trial: #1"));
+        let best_pos = md.find("| 1 |").expect("best row");
+        let other_pos = md.find("| 0 |").expect("other row");
+        assert!(best_pos < other_pos);
+        assert!(md.contains("lr=0.0100"));
+        assert!(!search_report_markdown(&ranges, &[]).contains("Best trial"));
+    }
+}

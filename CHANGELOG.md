@@ -1,3 +1,8 @@
+## [0.2.62] — 2027-01-01
+
+- **搜索报告**：`mlops.rs` 新增 `search_report_markdown`，输出 trial 总数、最佳 trial 与按最佳优先排序的参数/得分 Markdown 表；新增 `search_report_puts_best_first` 单测。
+- 测试：mlops 7→8 通过。
+- 边界：trial 持久化、最优自动注册、API/UI 仍未接入。
 ## [0.2.61] — 2027-01-01
 
 - **B4-M3 随机搜索循环**：`mlops.rs` 新增 `ParamRange`、`SearchTrial`、`random_search`（种子可复现、参数边界校验、trial 数上限 10000、非有限分数拒绝）与 `best_trial`（同分取小 id）；新增 `random_search_is_reproducible_and_finds_best` 单测。
