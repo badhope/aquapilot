@@ -21,7 +21,7 @@
 | B1-E2 | BSM1P/BSM2P 子流程诊断系统（或文档化不适用） | `bsm2_plant.rs`、`docs/reference/bsm2.md` | 子流程单测或明确不适用结论 | 待做 |
 | B1-P3 | BSM2P 与能耗模型合并验收 | 同上 | 与 B1-E1 同门控 | 待做 |
 | B1-E3/B1-W1/B1-P1 | 609 d 动态进水回放全厂耦合（245–609 d，55 周评价，dry/rain/influent） | `bsm2_dynamic.rs`、`benchmarks.rs` | 外部 fixture 哈希校验、全厂动态闭环耗时/误差门禁、55 周统计与官方字段一致 | 待做（目前只完成进水解析 CLI 与 60 d 恒定进水） |
-| B1-P2 | 能源管理：CHP、沼气储罐、压缩机、需氧/曝气优化 | `energy.rs`、MPC 成本 | 能源场景单测/对比，不降低出水约束 | 待做 |
+| B1-P2 | 能源管理：CHP、沼气储罐、压缩机、需氧/曝气优化 | `energy.rs`、MPC 成本 | 能源场景单测/对比，不降低出水约束 | 进行中：`energy.rs` CHP/储气/压缩机/曝气优化核心与单测完成；全厂/MPC 接线待做 |
 | B1-W3/B1-W4 | 动态/风险导出 schema（CSV/JSON）与 55 周时间序列/95 分位/告警热区 UI | API、`app.js`、`app.css` | 导出字段测试、桌面+移动端真实截图 | 待做 |
 | B1-WT | 统一 BSM2 全厂基准版本化证据页（恒定 + 动态 55 周 + 风险 + TEA 一页汇总） | `benchmarks.rs`、docs | `bsm2-full-plant`/动态/风险/成本全过 + 截图 | 待做 |
 | B1-T4 | 膜法/RO/NF/ED/MD/IX 域外扩展 | — | 已记录不采纳结论，不占主线 | 不采纳 |
