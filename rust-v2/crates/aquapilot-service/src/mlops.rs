@@ -4,7 +4,7 @@
 
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
-use rand::SeedableRng;
+use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -447,5 +447,98 @@ mod halving_tests {
         assert_eq!(survivors, vec![1, 3, 2]);
         assert!(top_k_indices(&scores, 0).is_err());
         assert!(prune_trials(&scores, 1.5).is_err());
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ParamRange {
+    pub name: String,
+    pub min: f64,
+    pub max: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SearchTrial {
+    pub id: usize,
+    pub params: std::collections::BTreeMap<String, f64>,
+    pub score: f64,
+}
+
+/// Deterministic seeded random search over bounded numeric hyperparameters.
+/// `eval` returns a score to maximise; results keep trial id order, and the
+/// best trial is the highest score (ties keep lower id).
+pub fn random_search<F>(
+    ranges: &[ParamRange],
+    trials: usize,
+    seed: u64,
+    mut eval: F,
+) -> Result<Vec<SearchTrial>, String>
+where
+    F: FnMut(&std::collections::BTreeMap<String, f64>) -> Result<f64, String>,
+{
+    if ranges.is_empty() || trials == 0 || trials > 10_000 {
+        return Err("random_search needs 1..=10000 trials and at least one range".to_owned());
+    }
+    for range in ranges {
+        if !range.min.is_finite() || !range.max.is_finite() || range.min >= range.max {
+            return Err(format!(
+                "invalid range for {}: min must be < max",
+                range.name
+            ));
+        }
+    }
+    let mut rng = StdRng::seed_from_u64(seed);
+    let mut results = Vec::with_capacity(trials);
+    for id in 0..trials {
+        let mut params = std::collections::BTreeMap::new();
+        for range in ranges {
+            let value = rng.random_range(range.min..=range.max);
+            params.insert(range.name.clone(), value);
+        }
+        let score = eval(&params)?;
+        if !score.is_finite() {
+            return Err(format!("trial {id} returned non-finite score"));
+        }
+        results.push(SearchTrial { id, params, score });
+    }
+    Ok(results)
+}
+
+/// Best trial by score (maximise); ties keep the lower trial id.
+pub fn best_trial(trials: &[SearchTrial]) -> Option<&SearchTrial> {
+    trials
+        .iter()
+        .max_by(|a, b| a.score.total_cmp(&b.score).then(b.id.cmp(&a.id)))
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn random_search_is_reproducible_and_finds_best() {
+        let ranges = vec![
+            ParamRange {
+                name: "x".to_owned(),
+                min: -2.0,
+                max: 2.0,
+            },
+            ParamRange {
+                name: "y".to_owned(),
+                min: -2.0,
+                max: 2.0,
+            },
+        ];
+        let eval = |p: &std::collections::BTreeMap<String, f64>| {
+            let x = p["x"];
+            let y = p["y"];
+            Ok(-((x - 0.5).powi(2) + (y + 0.25).powi(2)))
+        };
+        let first = random_search(&ranges, 200, 7, eval).expect("search");
+        let second = random_search(&ranges, 200, 7, eval).expect("search");
+        assert_eq!(first, second);
+        let best = best_trial(&first).expect("best");
+        assert!(best.score > -0.05, "best score {}", best.score);
+        assert!(random_search(&ranges, 0, 7, eval).is_err());
     }
 }

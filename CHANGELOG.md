@@ -1,3 +1,8 @@
+## [0.2.61] — 2027-01-01
+
+- **B4-M3 随机搜索循环**：`mlops.rs` 新增 `ParamRange`、`SearchTrial`、`random_search`（种子可复现、参数边界校验、trial 数上限 10000、非有限分数拒绝）与 `best_trial`（同分取小 id）；新增 `random_search_is_reproducible_and_finds_best` 单测。
+- 测试：mlops 6→7 通过。
+- 边界：trial 持久化、最优模型自动注册、API/UI 尚未接入。
 ## [0.2.60] — 2027-01-01
 
 - **B4-M3 超参搜索核心（剪枝/连续减半）**：`mlops.rs` 新增 `successive_halving_schedule`（trials/min_resource/reduction_factor 生成逐轮资源与候选数）、`top_k_indices`（确定性降序择优，同分保持索引序）、`prune_trials`（按比例剪枝，至少保留 1 个）；新增 2 个单测。
