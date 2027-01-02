@@ -13,6 +13,7 @@
 pub mod accounts;
 pub mod ai;
 pub mod analysis;
+pub mod anomaly;
 pub use benchmarks::{benchmark_reports, BenchmarkItem, BenchmarkReport};
 pub mod aas;
 pub mod api;

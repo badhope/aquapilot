@@ -2,9 +2,9 @@
 
 **AI-full-automation wastewater treatment digital twin and industrial process control platform** — deterministic process models, an auditable AI closed loop, and an interactive 3D operations console in one Rust single binary.
 
-[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.68 release evidence](docs/V2-v0.2.68.md)
+[中文](README.zh-CN.md) · [V2 API](docs/V2-API.md) · [UI](docs/V2-UI.md) · [AI automation plan](docs/V2-AI-AUTOMATION-PLAN.md) · [v0.2.69 release evidence](docs/V2-v0.2.69.md)
 
-> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.68 release evidence](docs/V2-v0.2.68.md). Historical documents under `docs/` remain for provenance only.
+> **Current implementation: Rust V2 only.** The frozen TypeScript V1 prototype and its legacy read-only monitoring API were removed in v0.2.13; see [v0.2.69 release evidence](docs/V2-v0.2.69.md). Historical documents under `docs/` remain for provenance only.
 
 ## What it does
 
@@ -54,7 +54,7 @@ cargo test --workspace
 ./target/release/aquapilot-v2 backup --db ./aquapilot.sqlite --out ./aquapilot-backup.sqlite
 ```
 
-For the v0.2.38 release (device-adaptive MLP GPU acceleration via optional CUDA feature / automatic macOS Metal, GPU capability endpoint, explicit CPU fallback across API/UI/report/badges; OpenAPI 89 paths / 41 POST / 55 read; 308 tests; fmt/clippy/audit/auth probe/local + public browser acceptance; public `sparrow-k5s` upgraded with `pre-v0.2.38.sqlite` backup) plus artifact hashes, see [`docs/V2-v0.2.68.md`](docs/V2-v0.2.68.md). Previous releases: [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md), [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md), [`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md).
+For the v0.2.38 release (device-adaptive MLP GPU acceleration via optional CUDA feature / automatic macOS Metal, GPU capability endpoint, explicit CPU fallback across API/UI/report/badges; OpenAPI 89 paths / 41 POST / 55 read; 308 tests; fmt/clippy/audit/auth probe/local + public browser acceptance; public `sparrow-k5s` upgraded with `pre-v0.2.38.sqlite` backup) plus artifact hashes, see [`docs/V2-v0.2.69.md`](docs/V2-v0.2.69.md). Previous releases: [`docs/V2-v0.2.37.md`](docs/V2-v0.2.37.md), [`docs/V2-v0.2.36.md`](docs/V2-v0.2.36.md), [`docs/V2-v0.2.35.md`](docs/V2-v0.2.35.md).
 
 ## Repository layout
 

@@ -1,3 +1,7 @@
+## [0.2.69] — 2027-01-02
+
+- **B6-I4 异常检测评价核心**：新增 `anomaly.rs`：`evaluate_pointwise`（TP/FP/TN/FN、precision/recall/F1，除零安全）、`evaluate_events`（按连续异常段计事件，容忍窗口内报警计检出、记录平均检出延迟与误报事件数）；2 个单测通过。
+- 边界：SWaT/WADI 公开数据导入与工业页 UI 未接。
 ## [0.2.68] — 2027-01-01
 
 - **B1-E1/P 化学除磷与生物除磷核心**：新增 `bsm2p.rs`：`ferric_chloride_dose`（按 PO4-P 去除量、Fe:P 摩尔比与商品浓度计算 FeCl3 溶液投加）、`simulate_bio_p_balance`（厌氧释放/好氧吸收/剩余污泥/出水 P 守恒）、`phosphorus_ledger`（全厂 P 账闭合差）；2 个单测通过。
