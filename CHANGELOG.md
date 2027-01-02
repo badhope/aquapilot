@@ -1,3 +1,7 @@
+## [0.2.71] — 2027-01-02
+
+- **B5-D1/B5-D3 连带交付**：`workflow.rs` 新增 `RetryPolicy`/`retry_delay_ms`（指数退避封顶）、`run_with_retries`（仅瞬时错误重试、永久错误立即停、记录每次错误）、`backfill_windows`（非重叠区间与幂等 key）；`policy_tests` 2 个单测通过。
+- 边界：执行器接线、持久化状态与调度器/UI 待做。
 ## [0.2.70] — 2027-01-02
 
 - **B6-I1 报警状态机核心**：新增 `alarm.rs`：Active/Acknowledged/Cleared/Suppressed 状态迁移（重复触发不重复入历史、确认/清除前置条件、抑制窗口过期恢复）、`replay_conditions` 回放；2 个单测通过。

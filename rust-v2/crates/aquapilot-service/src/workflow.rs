@@ -1380,3 +1380,167 @@ mod definition_roundtrip_tests {
         assert!(import_workflow_definition("not json").is_err());
     }
 }
+
+/// B5-D1: bounded exponential retry policy for workflow nodes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RetryPolicy {
+    pub max_attempts: usize,
+    pub base_delay_ms: u64,
+    pub max_delay_ms: u64,
+    pub multiplier: f64,
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            max_attempts: 3,
+            base_delay_ms: 250,
+            max_delay_ms: 10_000,
+            multiplier: 2.0,
+        }
+    }
+}
+
+/// Delay before retry number `attempt` (1-based) with deterministic cap.
+pub fn retry_delay_ms(policy: &RetryPolicy, attempt: usize) -> Result<u64, String> {
+    if policy.max_attempts == 0
+        || policy.max_attempts > 20
+        || !policy.multiplier.is_finite()
+        || policy.multiplier < 1.0
+        || policy.base_delay_ms > policy.max_delay_ms
+    {
+        return Err("invalid retry policy".to_owned());
+    }
+    if attempt == 0 {
+        return Err("retry attempt is 1-based".to_owned());
+    }
+    let scaled = policy.base_delay_ms as f64 * policy.multiplier.powi((attempt - 1) as i32);
+    Ok((scaled.min(policy.max_delay_ms as f64)) as u64)
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RetryOutcome<T> {
+    pub value: T,
+    pub attempts: usize,
+    pub errors: Vec<String>,
+}
+
+/// B5-D1: run an idempotent node closure with bounded retries. `should_retry`
+/// decides whether an error is transient; permanent errors stop immediately.
+pub fn run_with_retries<T, F, R>(
+    policy: &RetryPolicy,
+    mut op: F,
+    mut should_retry: R,
+) -> Result<RetryOutcome<T>, String>
+where
+    F: FnMut(usize) -> Result<T, String>,
+    R: FnMut(&str) -> bool,
+{
+    retry_delay_ms(policy, 1)?;
+    let mut errors = Vec::new();
+    for attempt in 1..=policy.max_attempts {
+        match op(attempt) {
+            Ok(value) => {
+                return Ok(RetryOutcome {
+                    value,
+                    attempts: attempt,
+                    errors,
+                })
+            }
+            Err(err) => {
+                let retry = attempt < policy.max_attempts && should_retry(&err);
+                errors.push(err);
+                if !retry {
+                    return Err(errors.join(" | "));
+                }
+            }
+        }
+    }
+    Err(errors.join(" | "))
+}
+
+/// B5-D3: non-overlapping interval windows for backfill; deterministic keys
+/// (`start-step`) make re-running the same range idempotent.
+pub fn backfill_windows(
+    start_step: u64,
+    end_step: u64,
+    interval_steps: u64,
+) -> Result<Vec<(u64, u64, String)>, String> {
+    if interval_steps == 0 || start_step >= end_step {
+        return Err("backfill requires interval > 0 and start < end".to_owned());
+    }
+    let mut windows = Vec::new();
+    let mut cur = start_step;
+    while cur < end_step {
+        let next = cur.saturating_add(interval_steps).min(end_step);
+        windows.push((cur, next, format!("{cur}-{next}")));
+        cur = next;
+    }
+    Ok(windows)
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn retry_policy_stops_on_permanent_error_and_retries_transient() {
+        let policy = RetryPolicy {
+            max_attempts: 4,
+            base_delay_ms: 100,
+            max_delay_ms: 250,
+            multiplier: 2.0,
+        };
+        assert_eq!(retry_delay_ms(&policy, 1).unwrap(), 100);
+        assert_eq!(retry_delay_ms(&policy, 2).unwrap(), 200);
+        assert_eq!(retry_delay_ms(&policy, 3).unwrap(), 250);
+        assert!(retry_delay_ms(&policy, 0).is_err());
+
+        let mut calls = 0;
+        let out = run_with_retries(
+            &policy,
+            |attempt| {
+                calls += 1;
+                if attempt < 3 {
+                    Err("timeout".to_owned())
+                } else {
+                    Ok(42)
+                }
+            },
+            |e| e == "timeout",
+        )
+        .expect("retry");
+        assert_eq!(out.value, 42);
+        assert_eq!(out.attempts, 3);
+        assert_eq!(calls, 3);
+        assert_eq!(out.errors.len(), 2);
+
+        let mut permanent_calls = 0;
+        let err = run_with_retries(
+            &policy,
+            |_| -> Result<(), String> {
+                permanent_calls += 1;
+                Err("bad config".to_owned())
+            },
+            |e| e != "bad config",
+        )
+        .expect_err("permanent");
+        assert!(err.contains("bad config"));
+        assert_eq!(permanent_calls, 1);
+    }
+
+    #[test]
+    fn backfill_windows_cover_range_without_overlap() {
+        let windows = backfill_windows(0, 100, 30).expect("backfill");
+        assert_eq!(windows.len(), 4);
+        assert_eq!(windows[0], (0, 30, "0-30".to_owned()));
+        assert_eq!(windows[3], (90, 100, "90-100".to_owned()));
+        for pair in windows.windows(2) {
+            assert_eq!(pair[0].1, pair[1].0);
+        }
+        let again = backfill_windows(0, 100, 30).expect("backfill");
+        assert_eq!(windows, again);
+        assert!(backfill_windows(5, 5, 10).is_err());
+        assert!(backfill_windows(0, 10, 0).is_err());
+    }
+}
