@@ -1544,3 +1544,148 @@ mod policy_tests {
         assert!(backfill_windows(0, 10, 0).is_err());
     }
 }
+
+/// B5-D2: static port types for each node kind. A node accepts only the
+/// listed input payloads and emits its output payload(s). `audit.log` is
+/// polymorphic and accepts any single payload.
+pub fn node_ports(kind: &str) -> Option<(&'static [&'static str], &'static [&'static str])> {
+    match kind {
+        "data.load" => Some((&[], &["dataset"])),
+        "data.split" => Some((&["dataset"], &["split"])),
+        "model.train" => Some((&["split"], &["model"])),
+        "model.evaluate" => Some((&["model"], &["metrics"])),
+        "control.gate" => Some((&["metrics"], &["metrics"])),
+        "model.register" => Some((&["model", "metrics"], &["registered_model"])),
+        "audit.log" => Some((
+            &["dataset", "split", "model", "metrics", "registered_model"],
+            &["audit"],
+        )),
+        _ => None,
+    }
+}
+
+/// B5-D2: validate that every edge connects an output payload type to a
+/// compatible input payload type and that each non-source node's required
+/// inputs are present. Returns human-readable violations (empty = valid).
+pub fn validate_typed_ports(nodes: &[NodeDef], edges: &[EdgeDef]) -> Vec<String> {
+    use std::collections::HashMap;
+    let kinds: HashMap<&str, &str> = nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n.kind.as_str()))
+        .collect();
+    let mut violations = Vec::new();
+    for n in nodes {
+        if node_ports(&n.kind).is_none() {
+            violations.push(format!("node {}: unknown node type {}", n.id, n.kind));
+        }
+    }
+    for e in edges {
+        let Some(&from_kind) = kinds.get(e.from.as_str()) else {
+            violations.push(format!(
+                "edge {}->{}: references a missing node",
+                e.from, e.to
+            ));
+            continue;
+        };
+        let Some(&to_kind) = kinds.get(e.to.as_str()) else {
+            violations.push(format!(
+                "edge {}->{}: references a missing node",
+                e.from, e.to
+            ));
+            continue;
+        };
+        let Some((_, outs)) = node_ports(from_kind) else {
+            continue;
+        };
+        let Some((ins, _)) = node_ports(to_kind) else {
+            continue;
+        };
+        let compatible = outs.iter().any(|out| ins.contains(out));
+        if !compatible {
+            violations.push(format!(
+                "edge {}->{}: {} output {:?} incompatible with {} input {:?}",
+                e.from, e.to, from_kind, outs, to_kind, ins
+            ));
+        }
+    }
+    for n in nodes {
+        let Some((required, _)) = node_ports(&n.kind) else {
+            continue;
+        };
+        if required.is_empty() {
+            continue;
+        }
+        let mut available: Vec<&str> = Vec::new();
+        for e in edges.iter().filter(|e| e.to == n.id) {
+            if let Some(kind) = kinds.get(e.from.as_str()) {
+                if let Some((_, outs)) = node_ports(kind) {
+                    available.extend(outs.iter().copied());
+                }
+            }
+        }
+        if !required.iter().any(|req| available.contains(req)) {
+            violations.push(format!(
+                "node {}: missing compatible input (needs one of {:?})",
+                n.id, required
+            ));
+        }
+    }
+    violations
+}
+
+#[cfg(test)]
+mod typed_port_tests {
+    use super::*;
+
+    fn node(id: &str, kind: &str) -> NodeDef {
+        NodeDef {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            label: String::new(),
+            x: 0.0,
+            y: 0.0,
+            params: json!({}),
+        }
+    }
+    fn edge(from: &str, to: &str) -> EdgeDef {
+        EdgeDef {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        }
+    }
+
+    #[test]
+    fn typed_ports_accept_valid_chain_and_reject_mismatch() {
+        let nodes = vec![
+            node("load", "data.load"),
+            node("split", "data.split"),
+            node("train", "model.train"),
+            node("eval", "model.evaluate"),
+            node("register", "model.register"),
+            node("audit", "audit.log"),
+        ];
+        let edges = vec![
+            edge("load", "split"),
+            edge("split", "train"),
+            edge("train", "eval"),
+            edge("eval", "register"),
+            edge("train", "register"),
+            edge("register", "audit"),
+        ];
+        assert_eq!(validate_typed_ports(&nodes, &edges), Vec::<String>::new());
+
+        // data.load emits dataset; model.train only accepts split -> reject.
+        let bad = vec![edge("load", "train")];
+        let violations = validate_typed_ports(&nodes[..3].to_vec(), &bad);
+        assert!(violations.iter().any(|v| v.contains("incompatible")));
+        assert!(violations
+            .iter()
+            .any(|v| v.contains("missing compatible input")));
+
+        // Missing edge target and unknown node kind are reported.
+        let v2 = validate_typed_ports(&[node("x", "bogus")], &[edge("x", "ghost")]);
+        assert_eq!(v2.len(), 2);
+        assert!(v2.iter().any(|e| e.contains("unknown node type")));
+        assert!(v2.iter().any(|e| e.contains("missing node")));
+    }
+}
