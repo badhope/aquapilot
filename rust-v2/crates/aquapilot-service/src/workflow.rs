@@ -1689,3 +1689,85 @@ mod typed_port_tests {
         assert!(v2.iter().any(|e| e.contains("missing node")));
     }
 }
+
+/// B5-D1: deterministic step-result cache keyed by workflow/node/attempt digest;
+/// re-running a node with the same cache key returns the cached output.
+#[derive(Debug, Clone, Default)]
+pub struct StepCache {
+    entries: std::collections::BTreeMap<String, Value>,
+}
+
+impl StepCache {
+    pub fn key(workflow_id: &str, node_id: &str, definition_hash: &str) -> String {
+        format!("{workflow_id}:{node_id}:{definition_hash}")
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.entries.get(key)
+    }
+
+    pub fn insert(&mut self, key: impl Into<String>, value: Value) {
+        self.entries.insert(key.into(), value);
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+/// B5-D1: plan a resumed run — already-completed node ids are skipped and the
+/// remaining nodes are returned in the original topological order. Completed
+/// ids not present in the definition are ignored.
+pub fn resume_remaining(
+    order: &[String],
+    completed: &std::collections::BTreeSet<String>,
+) -> Vec<String> {
+    order
+        .iter()
+        .filter(|id| !completed.contains(*id))
+        .cloned()
+        .collect()
+}
+
+#[cfg(test)]
+mod cache_resume_tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn step_cache_reuses_result_and_resume_skips_completed() {
+        let mut cache = StepCache::default();
+        let key = StepCache::key("wf1", "train", "abc123");
+        assert!(cache.get(&key).is_none());
+        cache.insert(key.clone(), json!({"model_id": "m-1"}));
+        assert_eq!(
+            cache.get(&key).expect("cached"),
+            &json!({"model_id": "m-1"})
+        );
+        assert_eq!(cache.len(), 1);
+        assert_ne!(key, StepCache::key("wf1", "train", "def456"));
+
+        let order: Vec<String> = ["load", "split", "train", "eval", "register"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let mut completed = BTreeSet::new();
+        completed.insert("load".to_string());
+        completed.insert("split".to_string());
+        completed.insert("ghost".to_string());
+        assert_eq!(
+            resume_remaining(&order, &completed),
+            vec![
+                "train".to_string(),
+                "eval".to_string(),
+                "register".to_string()
+            ]
+        );
+        let all: BTreeSet<String> = order.iter().cloned().collect();
+        assert!(resume_remaining(&order, &all).is_empty());
+    }
+}

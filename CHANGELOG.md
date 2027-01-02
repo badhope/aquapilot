@@ -1,3 +1,7 @@
+## [0.2.77] — 2027-01-02
+
+- **B5-D1 缓存/恢复核心**：`workflow.rs` 新增 `StepCache`（workflow/node/definition hash 键、结果缓存）与 `resume_remaining`（按拓扑顺序跳过已完成节点）；`cache_resume_tests` 单测通过。
+- 边界：worker 执行器接线与超时控制未做。
 ## [0.2.76] — 2027-01-02
 
 - **B3-C3 DAE 初始化/标定边界诊断核心**：新增 `dae_init.rs`：`consistent_initialize`（盒约束阻尼 Newton + 线搜索求解 F(z)=0，返回残差/迭代/收敛状态）、`diagnose_parameter_bounds`（标定参数触下/上界诊断）；2 个单测通过。
