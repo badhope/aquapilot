@@ -1007,3 +1007,57 @@ mod lineage_tests {
         assert!(g.get("r1").expect("r1").parent_run_id.is_none());
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RepeatedCvSummary {
+    pub seeds: usize,
+    pub total_folds: usize,
+    pub mean: f64,
+    pub std: f64,
+    pub ci95_low: f64,
+    pub ci95_high: f64,
+}
+
+/// B4-M2: aggregate repeated cross-validation rounds. Each seed contributes
+/// its fold scores; the mean/std and normal 95% CI are computed over all
+/// fold scores so repeated runs shrink the interval without inventing data.
+pub fn aggregate_repeated_cv(rounds: &[Vec<f64>]) -> Result<RepeatedCvSummary, String> {
+    if rounds.is_empty() || rounds.iter().any(Vec::is_empty) {
+        return Err("repeated CV needs at least one non-empty round".to_owned());
+    }
+    let pooled: Vec<f64> = rounds.iter().flat_map(|r| r.iter().copied()).collect();
+    if pooled.iter().any(|v| !v.is_finite()) {
+        return Err("CV scores must be finite".to_owned());
+    }
+    let n = pooled.len() as f64;
+    let mean = pooled.iter().sum::<f64>() / n;
+    let std = (pooled.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)).sqrt();
+    let half = 1.96 * std / n.sqrt();
+    Ok(RepeatedCvSummary {
+        seeds: rounds.len(),
+        total_folds: pooled.len(),
+        mean,
+        std,
+        ci95_low: mean - half,
+        ci95_high: mean + half,
+    })
+}
+
+#[cfg(test)]
+mod repeated_cv_tests {
+    use super::*;
+
+    #[test]
+    fn repeated_cv_aggregates_rounds_and_rejects_empty() {
+        let summary =
+            aggregate_repeated_cv(&[vec![0.8, 0.9, 1.0], vec![0.7, 0.8, 0.9]]).expect("cv");
+        assert_eq!(summary.seeds, 2);
+        assert_eq!(summary.total_folds, 6);
+        assert!((summary.mean - 0.85).abs() < 1e-9);
+        assert!(summary.std > 0.0);
+        assert!(summary.ci95_low < summary.mean && summary.mean < summary.ci95_high);
+        assert!(aggregate_repeated_cv(&[]).is_err());
+        assert!(aggregate_repeated_cv(&[vec![]]).is_err());
+        assert!(aggregate_repeated_cv(&[vec![f64::NAN]]).is_err());
+    }
+}

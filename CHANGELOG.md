@@ -1,3 +1,7 @@
+## [0.2.75] — 2027-01-02
+
+- **B4-M2 重复 CV/置信区间核心**：`mlops.rs` 新增 `RepeatedCvSummary`、`aggregate_repeated_cv`（多 seed 折分池化、均值/标准差/95% CI、非法输入拒绝）；单测通过。
+- 边界：训练报告 JSON 与 UI 未接。
 ## [0.2.74] — 2027-01-02
 
 - **B4-M5 数据哈希/alias/lineage 核心**：`mlops.rs` 新增 `content_hash`（SHA-256）、`AliasTable`（alias 单调版本校验与解析）、`LineageGraph`（父实验链、祖先/子节点查询、环路检测）；`lineage_tests` 2 个单测通过。
