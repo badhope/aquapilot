@@ -41,6 +41,7 @@ pub mod field_watchdog;
 pub mod fuzzy;
 pub mod gateway;
 pub mod industrial;
+pub mod interlock;
 pub mod metrics;
 pub mod mhe;
 pub mod ml;
