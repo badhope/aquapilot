@@ -1,3 +1,7 @@
+## [0.2.76] — 2027-01-02
+
+- **B3-C3 DAE 初始化/标定边界诊断核心**：新增 `dae_init.rs`：`consistent_initialize`（盒约束阻尼 Newton + 线搜索求解 F(z)=0，返回残差/迭代/收敛状态）、`diagnose_parameter_bounds`（标定参数触下/上界诊断）；2 个单测通过。
+- 边界：未接标定流水线与状态估计初始化路径。
 ## [0.2.75] — 2027-01-02
 
 - **B4-M2 重复 CV/置信区间核心**：`mlops.rs` 新增 `RepeatedCvSummary`、`aggregate_repeated_cv`（多 seed 折分池化、均值/标准差/95% CI、非法输入拒绝）；单测通过。

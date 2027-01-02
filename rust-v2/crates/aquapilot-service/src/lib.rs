@@ -30,6 +30,7 @@ pub mod bsm2_stats;
 pub mod bsm2_tea;
 pub mod bsm2p;
 pub mod calibration;
+pub mod dae_init;
 pub mod data;
 pub mod doctor;
 pub mod electro_np;
