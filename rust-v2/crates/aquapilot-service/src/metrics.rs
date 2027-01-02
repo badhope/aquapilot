@@ -57,12 +57,12 @@ mod tests {
         store
             .create("exp-1", "run-1", "asm1", "{}", None, "hash")
             .expect("create");
-        let text = prometheus_text(&store, "0.2.73", 5);
+        let text = prometheus_text(&store, "0.2.74", 5);
         assert!(text.contains("aquapilot_queue_active 1"), "{text}");
         assert!(text.contains("aquapilot_studies 0"), "{text}");
         assert!(text.contains("aquapilot_store_healthy 1"), "{text}");
         assert!(
-            text.contains("aquapilot_info{version=\"0.2.73\"} 1"),
+            text.contains("aquapilot_info{version=\"0.2.74\"} 1"),
             "{text}"
         );
         assert!(!text.contains("legacy-read-projection"), "{text}");

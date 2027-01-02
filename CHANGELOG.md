@@ -1,3 +1,7 @@
+## [0.2.74] — 2027-01-02
+
+- **B4-M5 数据哈希/alias/lineage 核心**：`mlops.rs` 新增 `content_hash`（SHA-256）、`AliasTable`（alias 单调版本校验与解析）、`LineageGraph`（父实验链、祖先/子节点查询、环路检测）；`lineage_tests` 2 个单测通过。
+- 边界：未落 SQLite store / API / UI。
 ## [0.2.73] — 2027-01-02
 
 - **B5-D2 typed ports 核心**：`workflow.rs` 新增 `node_ports`（各节点输入/输出负载类型）与 `validate_typed_ports`（未知节点、缺失端点、output→input 兼容性、必需输入缺失检测）；新增 `typed_port_tests` 单测通过。

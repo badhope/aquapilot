@@ -840,3 +840,170 @@ mod preprocess_tests {
         assert!(permutation_importance(&features[..1], &targets, 3, score).is_err());
     }
 }
+
+/// B4-M5: SHA-256 hex content hash for dataset/model versioning.
+pub fn content_hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(bytes))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AliasEntry {
+    pub alias: String,
+    pub run_id: String,
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AliasTable {
+    entries: std::collections::BTreeMap<String, AliasEntry>,
+}
+
+impl AliasTable {
+    /// Point an alias at a run/model version. Empty names or run ids are
+    /// rejected; version must increase monotonically per alias.
+    pub fn set(&mut self, alias: &str, run_id: &str, version: u64) -> Result<AliasEntry, String> {
+        if alias.trim().is_empty() || run_id.trim().is_empty() || version == 0 {
+            return Err("alias, run_id and version (>0) are required".to_owned());
+        }
+        if let Some(prev) = self.entries.get(alias) {
+            if version <= prev.version {
+                return Err(format!(
+                    "alias {alias} version must increase (current {})",
+                    prev.version
+                ));
+            }
+        }
+        let entry = AliasEntry {
+            alias: alias.to_owned(),
+            run_id: run_id.to_owned(),
+            version,
+        };
+        self.entries.insert(alias.to_owned(), entry.clone());
+        Ok(entry)
+    }
+
+    pub fn resolve(&self, alias: &str) -> Option<&AliasEntry> {
+        self.entries.get(alias)
+    }
+
+    pub fn list(&self) -> Vec<&AliasEntry> {
+        self.entries.values().collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModelLineage {
+    pub run_id: String,
+    pub dataset_hash: String,
+    pub parent_run_id: Option<String>,
+    pub feature_schema: Vec<String>,
+}
+
+/// B4-M5: lineage registry with parent links; registering a run whose parent
+/// chain would form a cycle is rejected, and ancestor queries are ordered
+/// from immediate parent to root.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LineageGraph {
+    nodes: std::collections::BTreeMap<String, ModelLineage>,
+}
+
+impl LineageGraph {
+    pub fn register(&mut self, lineage: ModelLineage) -> Result<(), String> {
+        if lineage.run_id.trim().is_empty() || lineage.dataset_hash.trim().is_empty() {
+            return Err("run_id and dataset_hash are required".to_owned());
+        }
+        if lineage.feature_schema.iter().any(|f| f.trim().is_empty()) {
+            return Err("feature schema names must be non-empty".to_owned());
+        }
+        if let Some(parent) = &lineage.parent_run_id {
+            let mut cursor = Some(parent.clone());
+            let mut hops = 0;
+            while let Some(id) = cursor {
+                if id == lineage.run_id {
+                    return Err("lineage parent link would create a cycle".to_owned());
+                }
+                hops += 1;
+                if hops > 10_000 {
+                    return Err("lineage chain too deep".to_owned());
+                }
+                cursor = self.nodes.get(&id).and_then(|n| n.parent_run_id.clone());
+            }
+        }
+        self.nodes.insert(lineage.run_id.clone(), lineage);
+        Ok(())
+    }
+
+    pub fn get(&self, run_id: &str) -> Option<&ModelLineage> {
+        self.nodes.get(run_id)
+    }
+
+    pub fn ancestors(&self, run_id: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut cursor = self.nodes.get(run_id).and_then(|n| n.parent_run_id.clone());
+        let mut hops = 0;
+        while let Some(id) = cursor {
+            out.push(id.clone());
+            hops += 1;
+            if hops > 10_000 {
+                break;
+            }
+            cursor = self.nodes.get(&id).and_then(|n| n.parent_run_id.clone());
+        }
+        out
+    }
+
+    pub fn children(&self, run_id: &str) -> Vec<String> {
+        self.nodes
+            .values()
+            .filter(|n| n.parent_run_id.as_deref() == Some(run_id))
+            .map(|n| n.run_id.clone())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod lineage_tests {
+    use super::*;
+
+    #[test]
+    fn aliases_require_monotonic_versions_and_resolve() {
+        let mut table = AliasTable::default();
+        table.set("champion", "run-1", 1).expect("set");
+        assert_eq!(table.resolve("champion").expect("resolve").run_id, "run-1");
+        assert!(table.set("champion", "run-2", 1).is_err());
+        table.set("champion", "run-2", 2).expect("upgrade");
+        assert_eq!(table.resolve("champion").expect("resolve").version, 2);
+        assert!(table.set("", "run", 3).is_err());
+        assert!(table.resolve("missing").is_none());
+        assert_eq!(table.list().len(), 1);
+    }
+
+    #[test]
+    fn lineage_tracks_ancestors_and_rejects_cycles() {
+        assert_eq!(
+            content_hash(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let mut g = LineageGraph::default();
+        for (id, parent) in [("r1", None), ("r2", Some("r1")), ("r3", Some("r2"))] {
+            g.register(ModelLineage {
+                run_id: id.to_owned(),
+                dataset_hash: content_hash(id.as_bytes()),
+                parent_run_id: parent.map(str::to_owned),
+                feature_schema: vec!["x1".to_owned()],
+            })
+            .expect("register");
+        }
+        assert_eq!(g.ancestors("r3"), vec!["r2".to_owned(), "r1".to_owned()]);
+        assert_eq!(g.children("r2"), vec!["r3".to_owned()]);
+        let err = g.register(ModelLineage {
+            run_id: "r1".to_owned(),
+            dataset_hash: content_hash(b"x"),
+            parent_run_id: Some("r3".to_owned()),
+            feature_schema: vec![],
+        });
+        assert!(err.is_err());
+        assert!(g.get("r1").expect("r1").parent_run_id.is_none());
+    }
+}
