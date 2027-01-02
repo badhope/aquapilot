@@ -1,3 +1,7 @@
+## [0.2.70] — 2027-01-02
+
+- **B6-I1 报警状态机核心**：新增 `alarm.rs`：Active/Acknowledged/Cleared/Suppressed 状态迁移（重复触发不重复入历史、确认/清除前置条件、抑制窗口过期恢复）、`replay_conditions` 回放；2 个单测通过。
+- 边界：报警列表/趋势图/组态图元 UI 与 API 未接。
 ## [0.2.69] — 2027-01-02
 
 - **B6-I4 异常检测评价核心**：新增 `anomaly.rs`：`evaluate_pointwise`（TP/FP/TN/FN、precision/recall/F1，除零安全）、`evaluate_events`（按连续异常段计事件，容忍窗口内报警计检出、记录平均检出延迟与误报事件数）；2 个单测通过。

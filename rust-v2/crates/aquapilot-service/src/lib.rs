@@ -12,6 +12,7 @@
 
 pub mod accounts;
 pub mod ai;
+pub mod alarm;
 pub mod analysis;
 pub mod anomaly;
 pub use benchmarks::{benchmark_reports, BenchmarkItem, BenchmarkReport};
