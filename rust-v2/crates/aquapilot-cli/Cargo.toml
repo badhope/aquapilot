@@ -15,7 +15,7 @@ aquapilot-model = { path = "../aquapilot-model" }
 aquapilot-service = { path = "../aquapilot-service" }
 clap.workspace = true
 serde_json.workspace = true
-ureq = { version = "2", features = ["json"] }
+ureq = { version = "3", features = ["json"] }
 thiserror.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 uuid = { version = "1", features = ["v4"] }
